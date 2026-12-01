@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "include-block-selectors",
+  "title": "Named and indexed local include blocks",
+  "description": "Both selectors pick the second body in diagrs. Pinned Java 1.2026.2 accepts both commands and displays the first body in each block.",
+  "input": {
+    "name": "selectors.puml",
+    "file": "tests/pipeline-consumer/fixtures/include-selection/selectors.puml"
+  },
+  "resources": [
+    {
+      "name": "blocks.puml",
+      "file": "tests/pipeline-consumer/fixtures/include-selection/blocks.puml"
+    }
+  ],
+  "permissions": [
+    "local_files"
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Resolver addresses omit selectors",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "local_file": "blocks.puml"
+        },
+        {
+          "local_file": "blocks.puml"
+        }
+      ]
+    },
+    {
+      "label": "Selected declaration with UTF-8 bytes",
+      "at": "/blocks/1/model/elements/Service",
+      "matches": {
+        "command": "component \"Сервис\" as Service",
+        "source_span": {
+          "file": "blocks.puml",
+          "start_byte": 144
+        }
+      }
+    },
+    {
+      "label": "Selected declaration with UTF-8 bytes",
+      "at": "/blocks/2/model/elements/Service",
+      "matches": {
+        "command": "component \"Сервис\" as Service",
+        "source_span": {
+          "file": "blocks.puml",
+          "start_byte": 144
+        }
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ]
+}

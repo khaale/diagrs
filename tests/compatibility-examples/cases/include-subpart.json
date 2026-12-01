@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "include-subpart",
+  "title": "Named subpart with a nested include",
+  "description": "Both renderers select the two network sections in source order. The nested relative include supplies the store used by the selected link.",
+  "input": {
+    "name": "subpart.puml",
+    "file": "tests/pipeline-consumer/fixtures/include-selection/subpart.puml"
+  },
+  "resources": [
+    {
+      "name": "defs/parts.iuml",
+      "file": "tests/pipeline-consumer/fixtures/include-selection/defs/parts.iuml"
+    },
+    {
+      "name": "defs/leaf.iuml",
+      "file": "tests/pipeline-consumer/fixtures/include-selection/defs/leaf.iuml"
+    }
+  ],
+  "permissions": [
+    "local_files"
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Nested resolver addresses",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "local_file": "defs/parts.iuml"
+        },
+        {
+          "local_file": "defs/leaf.iuml"
+        }
+      ]
+    },
+    {
+      "label": "Nested declaration and source file",
+      "at": "/blocks/1/model/elements/Store",
+      "matches": {
+        "command": "component \"Хранилище\" as Store",
+        "source_span": {
+          "file": "defs/leaf.iuml"
+        }
+      }
+    },
+    {
+      "label": "Selected relation",
+      "at": "/blocks/1/model/edges/Client -> Store",
+      "matches": {
+        "label": "чтение"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ]
+}

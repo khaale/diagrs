@@ -1,14 +1,17 @@
+#[path = "include_selection.rs"]
+mod include_selection;
 #[path = "tim_runtime.rs"]
 mod tim_runtime;
 
 use crate::tim_expression::{self, Expr, Value};
+use include_selection::{Selection, SelectionKey};
 use tim_runtime::Scope;
 use url::Url;
 
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
@@ -219,7 +222,9 @@ struct Expander<'a> {
     tim_functions: HashMap<String, Vec<Rc<Procedure>>>,
     tim_globals: Scope,
     procedure_names: HashSet<String>,
-    included: HashSet<std::path::PathBuf>,
+    included: HashSet<PathBuf>,
+    active_resources: HashSet<(PathBuf, SelectionKey)>,
+    subparts: HashMap<String, (PathBuf, Rc<Vec<BodyLine>>)>,
     text: String,
     entries: Vec<(Range<usize>, Origin, Option<Diagnostic>)>,
     diagnostics: Vec<Diagnostic>,
@@ -244,6 +249,8 @@ impl<'a> Expander<'a> {
             tim_globals: Scope::new(),
             procedure_names: HashSet::new(),
             included: HashSet::new(),
+            active_resources: HashSet::new(),
+            subparts: HashMap::new(),
             text: String::new(),
             entries: Vec::new(),
             diagnostics: Vec::new(),
@@ -268,7 +275,11 @@ impl<'a> Expander<'a> {
                 start += raw.len();
             }
         } else {
-            self.expand_file(source, block.body.clone(), None, 0);
+            self.active_resources.insert((
+                source.path().to_owned(),
+                SelectionKey::Body(block.body.bytes().start),
+            ));
+            self.expand_file(source, block.body.clone(), None, None, 0);
         }
         let text = ExpandedText::new(self.text);
         let map = self
@@ -295,11 +306,31 @@ impl<'a> Expander<'a> {
         source: &SourceFile,
         span: SourceSpan,
         parent: Option<&Origin>,
+        ranges: Option<&[Range<usize>]>,
         depth: usize,
     ) {
         let mut input = lines(source, span);
+        let mut ranges = ranges.map(|ranges| ranges.iter().peekable());
         self.expand_lines(depth, |bytes| {
-            let (text, span, _) = input.next()?;
+            let (text, span, _) = loop {
+                if ranges
+                    .as_mut()
+                    .is_some_and(|ranges| ranges.peek().is_none())
+                {
+                    return None;
+                }
+                let item = input.next()?;
+                let Some(ranges) = &mut ranges else {
+                    break item;
+                };
+                let start = item.1.bytes().start;
+                while ranges.peek().is_some_and(|range| range.end <= start) {
+                    ranges.next();
+                }
+                if ranges.peek().is_some_and(|range| range.contains(&start)) {
+                    break item;
+                }
+            };
             let mut origin = Origin::direct(span);
             if let Some(parent) = parent {
                 origin.includes.clone_from(&parent.includes);
@@ -357,6 +388,10 @@ impl<'a> Expander<'a> {
                 continue;
             }
             let (keyword, signature) = block_directive(&line.text);
+            if keyword == "!startsub" {
+                self.define_subpart(line, depth, &mut input);
+                continue;
+            }
             let Some(end) = compound_end(keyword) else {
                 self.expand_line(line, depth);
                 continue;
@@ -523,6 +558,7 @@ impl<'a> Expander<'a> {
             "!endprocedure" => {
                 self.problem(line, DiagnosticKind::Syntax, "Unexpected !endprocedure")
             }
+            "!endsub" => self.problem(line, DiagnosticKind::Syntax, "Unexpected !endsub"),
             _ if line.text[keyword.len()..].trim_start().starts_with('(')
                 && (variable(keyword) || self.procedure_names.contains(keyword))
                 && !self.functions.contains(keyword) =>
@@ -550,6 +586,96 @@ impl<'a> Expander<'a> {
         }
     }
 
+    fn define_subpart(
+        &mut self,
+        line: BodyLine,
+        depth: usize,
+        input: &mut impl FnMut(usize) -> Option<Result<BodyLine, Origin>>,
+    ) {
+        let name = line.text["!startsub".len()..].trim();
+        let mut body = Vec::new();
+        let closing = self.collect_body(depth, input, "!endsub", Some(&mut body));
+        if closing.is_none() {
+            if !self.budget.output_exhausted {
+                self.problem(line, DiagnosticKind::Syntax, "Missing !endsub");
+            }
+            return;
+        }
+        let mut artwork = None;
+        if !include_selection::subpart_name(name)
+            || body.iter().any(|item| {
+                !crate::sprites::literal_line(&mut artwork, &item.text)
+                    && directive(&item.text) == "!startsub"
+            })
+        {
+            self.problem(line, DiagnosticKind::Syntax, "Invalid or nested !startsub");
+            return;
+        }
+        let path = line.origin.authored.path().to_owned();
+        let body = Rc::new(body);
+        let key = (path.clone(), SelectionKey::Subpart(name.to_owned()));
+        if !self.active_resources.insert(key.clone()) {
+            self.problem(line, DiagnosticKind::Include, "Recursive subpart");
+            return;
+        }
+        self.subparts
+            .insert(name.to_owned(), (path, Rc::clone(&body)));
+        self.expand_subpart(&body, None, depth);
+        self.active_resources.remove(&key);
+    }
+
+    fn expand_subpart(&mut self, body: &[BodyLine], caller: Option<&Origin>, depth: usize) {
+        let mut input = body.iter();
+        self.expand_lines(depth, |bytes| {
+            let item = input.next()?;
+            let mut origin = item.origin.clone();
+            if let Some(caller) = caller {
+                append_ancestry(&mut origin.includes, &caller.includes);
+                origin.includes.push(caller.authored.clone());
+                // The replay caller remains the primary invocation location.
+                let mut invocations = caller.invocations.clone();
+                append_ancestry(&mut invocations, &origin.invocations);
+                origin.invocations = invocations;
+            }
+            Some(if depth == 0 || item.text.len() < bytes {
+                Ok(BodyLine {
+                    text: item.text.clone(),
+                    origin,
+                })
+            } else {
+                Err(origin)
+            })
+        });
+    }
+
+    fn current_subpart(&mut self, line: BodyLine, depth: usize) {
+        let name = line.text["!includesub".len()..].trim();
+        if has_expression(name) {
+            self.unsupported_effect(line, Effect::Expressions);
+            return;
+        }
+        let Some((path, body)) = self.subparts.get(name) else {
+            self.problem(
+                line,
+                DiagnosticKind::Include,
+                "Could not find named subpart",
+            );
+            return;
+        };
+        let key = (path.clone(), SelectionKey::Subpart(name.to_owned()));
+        let body = Rc::clone(body);
+        if let Err(message) = self.budget.charge_operation(depth) {
+            self.limit(line, message);
+            return;
+        }
+        if !self.active_resources.insert(key.clone()) {
+            self.problem(line, DiagnosticKind::Include, "Recursive subpart");
+            return;
+        }
+        self.expand_subpart(&body, Some(&line.origin), depth + 1);
+        self.active_resources.remove(&key);
+    }
+
     fn resource(&mut self, line: BodyLine, depth: usize) {
         let keyword = directive(&line.text);
         let argument = line.text[keyword.len()..].trim();
@@ -562,7 +688,22 @@ impl<'a> Expander<'a> {
             return;
         }
 
-        let address = ResourceAddress::parse(keyword, argument, &line.origin.authored);
+        if keyword == "!includesub" && !argument.contains('!') {
+            self.current_subpart(line, depth);
+            return;
+        }
+        let (target, mut suffix) = match keyword {
+            "!includesub" => argument.split_once('!'),
+            "!include" | "!include_once" | "!include_many" => argument.rsplit_once('!'),
+            _ => None,
+        }
+        .map_or((argument, None), |(target, suffix)| (target, Some(suffix)));
+        let mut address = ResourceAddress::parse(keyword, target, &line.origin.authored);
+        if suffix.is_some() && keyword != "!includesub" && matches!(address.effect, Effect::Urls) {
+            // This change handles local selectors. Preserve URL snapshot addresses verbatim.
+            address = ResourceAddress::parse(keyword, argument, &line.origin.authored);
+            suffix = None;
+        }
         let effect = resource_effect(address.target());
         if let Some(denial) = effect.denial(self.permissions) {
             self.deny(line, denial);
@@ -574,14 +715,29 @@ impl<'a> Expander<'a> {
         }
         if !matches!(
             keyword,
-            "!include" | "!includeurl" | "!include_once" | "!include_many" | "!theme"
+            "!include"
+                | "!includeurl"
+                | "!include_once"
+                | "!include_many"
+                | "!includesub"
+                | "!theme"
         ) || !address.valid()
+            || (suffix.is_some() && !matches!(address.target(), ResourceTarget::LocalFile(_)))
         {
             self.problem(
                 line,
                 DiagnosticKind::Unsupported,
                 "Unsupported resource address or directive",
             );
+            return;
+        }
+        if suffix.is_some_and(|suffix| {
+            suffix.is_empty()
+                || suffix.contains(['!', '"'])
+                || suffix.contains(char::is_whitespace)
+                || (keyword == "!includesub" && !include_selection::subpart_name(suffix))
+        }) {
+            self.problem(line, DiagnosticKind::Include, "Invalid include selector");
             return;
         }
         if let Err(message) = self.budget.charge_operation(depth) {
@@ -594,16 +750,6 @@ impl<'a> Expander<'a> {
         };
         match self.resolver.resolve_resource(request) {
             Ok(file) => {
-                if line.origin.authored.path() == file.path()
-                    || line
-                        .origin
-                        .includes
-                        .iter()
-                        .any(|span| span.path() == file.path())
-                {
-                    self.problem(line, DiagnosticKind::Include, "Recursive include");
-                    return;
-                }
                 if !address.matches_identity(&file) {
                     self.deny(
                         line,
@@ -611,7 +757,57 @@ impl<'a> Expander<'a> {
                     );
                     return;
                 }
-                if keyword != "!theme" && !self.included.insert(file.path().to_owned()) {
+                let local_include =
+                    matches!(address.target(), ResourceTarget::LocalFile(_)) && keyword != "!theme";
+                let (span, selection) = if local_include {
+                    let selection = if keyword == "!includesub" {
+                        match include_selection::subpart(&file, suffix.unwrap_or_default()) {
+                            Ok(selection) => selection,
+                            Err(span) => {
+                                self.files.push(file);
+                                let diagnostic = Diagnostic::located(
+                                    DiagnosticKind::Syntax,
+                                    "Invalid !startsub name",
+                                    span,
+                                );
+                                self.emit(line, Some(diagnostic));
+                                return;
+                            }
+                        }
+                    } else {
+                        include_selection::block(&file, suffix)
+                    };
+                    let Some(selection) = selection else {
+                        self.problem(
+                            line,
+                            DiagnosticKind::Include,
+                            "Could not select include body",
+                        );
+                        return;
+                    };
+                    (file.full_span(), Some(selection))
+                } else {
+                    let span = if keyword == "!theme" {
+                        theme_body(&file)
+                    } else {
+                        file.full_span()
+                    };
+                    (span, None)
+                };
+                let (selected, ranges) = selection
+                    .map_or((SelectionKey::Whole, None), |Selection { key, ranges }| {
+                        (key, Some(ranges))
+                    });
+                let key = (file.path().to_owned(), selected);
+                if self.active_resources.contains(&key) {
+                    self.problem(line, DiagnosticKind::Include, "Recursive include");
+                    return;
+                }
+                // Java 1.2026.2 expands repeated local includes in all three modes.
+                if !local_include
+                    && keyword != "!theme"
+                    && !self.included.insert(file.path().to_owned())
+                {
                     match keyword {
                         "!include_many" => {}
                         "!include_once" => {
@@ -625,13 +821,16 @@ impl<'a> Expander<'a> {
                         _ => return,
                     }
                 }
-                let span = if keyword == "!theme" {
-                    theme_body(&file)
-                } else {
-                    file.full_span()
-                };
                 self.files.push(file.clone());
-                self.expand_file(&file, span, Some(&line.origin), depth + 1);
+                self.active_resources.insert(key.clone());
+                self.expand_file(
+                    &file,
+                    span,
+                    Some(&line.origin),
+                    ranges.as_deref(),
+                    depth + 1,
+                );
+                self.active_resources.remove(&key);
             }
             Err(ResourceError::NotFound) => {
                 let message = format!("Could not resolve resource '{}'", address.name);
@@ -832,6 +1031,15 @@ fn directive_permission(keyword: &str) -> Option<Effect> {
     }
 }
 
+fn append_ancestry<T: Clone + PartialEq>(ancestry: &mut Vec<T>, additional: &[T]) {
+    let shared = ancestry
+        .iter()
+        .zip(additional)
+        .take_while(|(existing, additional)| existing == additional)
+        .count();
+    ancestry.extend_from_slice(&additional[shared..]);
+}
+
 fn unquote(text: &str) -> Option<&str> {
     text.strip_prefix('"')?.strip_suffix('"')
 }
@@ -873,7 +1081,8 @@ impl ResourceAddress {
         } else {
             (None, argument)
         };
-        let target = unquote(target).unwrap_or(target);
+        let quoted = unquote(target);
+        let target = quoted.unwrap_or(target);
         if let Some(name) = target
             .strip_prefix('<')
             .and_then(|name| name.strip_suffix('>'))
@@ -908,8 +1117,8 @@ impl ResourceAddress {
         let valid = valid_theme
             && !target.is_empty()
             && !path.is_absolute()
-            && !target.contains(['!', ':', '<', '>', '\x5c'])
-            && (argument.contains('"') || !target.contains(char::is_whitespace));
+            && !target.contains(['!', ':', '<', '>', '"', '\x5c'])
+            && (quoted.is_some() || !target.contains(char::is_whitespace));
         let path = theme_file.map_or_else(
             || path.to_owned(),
             |file| {

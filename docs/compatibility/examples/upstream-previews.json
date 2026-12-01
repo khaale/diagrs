@@ -757,6 +757,79 @@
         "sha256": "843036ade590b3f9710441b650971a7f387ad4fc4d10f1730abf33d24e1eb971"
       }
     },
+    "include-block-selectors": {
+      "block_sha256": [
+        "b73c9fb6ef3608a18cf176ac8502ac43ef389195985aedbb2d6a39382d06b842",
+        "1e9ac7c61435067c99579227e19c839b944d6efdcd32631665e456d5e18721af"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/pipeline-consumer/fixtures/include-selection/blocks.puml",
+          "name": "blocks.puml",
+          "sha256": "2e36d29d93cfea13ce000788d637497199e6efd996c9aef50c7b37d0d2973fc8"
+        }
+      ],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "624626eb5e8ed082b536f38d3b1164a1dddaab325fbf9ddf5b3cf97b1edd0cff"
+          },
+          "status": "accepted",
+          "svg_sha256": "46cda405e33d4c74248bd3a3b6ed6e9029a7b5e629be1d66c57ea4afd8c5b51f",
+          "type": "DESCRIPTION"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "624626eb5e8ed082b536f38d3b1164a1dddaab325fbf9ddf5b3cf97b1edd0cff"
+          },
+          "status": "accepted",
+          "svg_sha256": "46cda405e33d4c74248bd3a3b6ed6e9029a7b5e629be1d66c57ea4afd8c5b51f",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/include-selection/selectors.puml",
+        "name": "selectors.puml",
+        "sha256": "32c91a860f567aeb8192ad816da2b67d28944f99f933abe6fcdd52112817450b"
+      }
+    },
+    "include-subpart": {
+      "block_sha256": [
+        "9815d935f2d919b5504dc66862e4502d9f7187ed325893f10e12dc0bbe219842"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/pipeline-consumer/fixtures/include-selection/defs/parts.iuml",
+          "name": "defs/parts.iuml",
+          "sha256": "8369db7ff80b7fcd0dfe3aa77b613d9f141a38928e5c92fe06d654d3ab04ea20"
+        },
+        {
+          "file": "tests/pipeline-consumer/fixtures/include-selection/defs/leaf.iuml",
+          "name": "defs/leaf.iuml",
+          "sha256": "36308ad349a93e5d95cdaf8bebc6567143acd5c7cc5ef7b0b25ad4768b1ae1e1"
+        }
+      ],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "443d0e4544d0be755462b499cab11b234780ecf401b8c58d75aa33910f52ee59"
+          },
+          "status": "accepted",
+          "svg_sha256": "56e2865bceab0a25a7b61f2802b80c58d32045f3b9d6e132085f8a8737344a5f",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/include-selection/subpart.puml",
+        "name": "subpart.puml",
+        "sha256": "9815d935f2d919b5504dc66862e4502d9f7187ed325893f10e12dc0bbe219842"
+      }
+    },
     "invalid-pragma": {
       "block_sha256": [
         "a4eecd16204bf6b3c9cb70b2cc71976226adc5f3ea61fcb6245072d7cbd76c01"

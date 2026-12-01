@@ -1,0 +1,8 @@
+' 入口 — include library
+@startuml(id=first)
+component "Не выбран" as Other
+@enduml
+/' @startuml(id=detail) '/
+@startuml(id=detail)
+component "Сервис" as Service
+@enduml

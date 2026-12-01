@@ -35,6 +35,8 @@ Each example pairs the public diagrs API with a pinned upstream renderer. See th
 - [Literal Unicode emoji in Creole labels](creole-unicode-emoji.md)
 - [Creole WebP snapshots and file sprites](creole-webp.md)
 - [Hidden and directed component edge](hidden-edge.md)
+- [Named and indexed local include blocks](include-block-selectors.md)
+- [Named subpart with a nested include](include-subpart.md)
 - [Incomplete pragma](invalid-pragma.md)
 - [Sequence recovery after an invalid command](invalid-sequence.md)
 - [Local include denied by default](local-include-denied.md)

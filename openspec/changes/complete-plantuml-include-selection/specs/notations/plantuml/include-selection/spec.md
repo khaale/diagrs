@@ -7,7 +7,7 @@ The implementation SHALL provide the following behavior for the pinned compatibi
 #### Scenario: Select a block or subpart
 
 - **WHEN** a main file selects one of several named or indexed blocks or a named subpart containing a nested include
-- **THEN** only selected commands contribute model facts; each origin points into its original file and Java agrees on selection and ordering.
+- **THEN** only selected commands contribute model facts; each origin points into its original file and subpart selection and ordering agree with pinned Java. Local file block selectors follow the documented zero-based and named syntax because pinned Java 1.2026.2 ignores their suffixes.
 
 #### Scenario: Repeated and failed selections
 

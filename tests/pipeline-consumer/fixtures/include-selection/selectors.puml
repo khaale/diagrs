@@ -1,0 +1,7 @@
+@startuml
+!include blocks.puml!detail
+@enduml
+
+@startuml
+!include blocks.puml!1
+@enduml

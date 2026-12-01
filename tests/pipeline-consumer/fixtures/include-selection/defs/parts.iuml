@@ -1,0 +1,11 @@
+' Объявления
+!startsub unrelated
+component Unrelated
+!endsub
+!startsub network
+component "Клиент" as Client
+!include leaf.iuml
+!endsub
+!startsub network
+Client --> Store : чтение
+!endsub

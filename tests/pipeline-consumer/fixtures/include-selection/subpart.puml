@@ -1,0 +1,3 @@
+@startuml
+!includesub defs/parts.iuml!network
+@enduml

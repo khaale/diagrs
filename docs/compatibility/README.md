@@ -4,7 +4,7 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 
 | Input notation | Upstream comparison target | Detailed matrix |
 |---|---|---|
-| PlantUML | Java PlantUML 1.2026.2, build `bb8550d` | [Diagram types](plantuml.md) · [Shared language features](plantuml.md#shared-plantuml-language-features) · [M5 conformance report](plantuml-m5.md) · [Creole inventory](plantuml-creole.md) · [Command-line compatibility](plantuml-cli.md) |
+| PlantUML | Java PlantUML 1.2026.2, build `bb8550d` | [Diagram types](plantuml.md) · [Shared language features](plantuml.md#shared-plantuml-language-features) · [M5 conformance report](plantuml-m5.md) · [Local include selection](plantuml-include-selection.md) · [Creole inventory](plantuml-creole.md) · [Command-line compatibility](plantuml-cli.md) |
 | Mermaid | Mermaid CLI 11.12.0 with Mermaid 11.12.0 for the listed CLI fixtures | [Mermaid constructs, gaps and evidence](mermaid.md) · [Command-line compatibility](mermaid-cli.md) |
 | BPMN | OMG BPMN 2.0.2 XML and Kroki’s bpmn-js reference viewer | [Process and BPMN DI coverage](bpmn.md) |
 

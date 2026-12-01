@@ -1,5 +1,11 @@
 use diagrs_core::{Diagnostic, DiagnosticKind, SourceFile, SourceSpan};
 
+pub(crate) fn uml_header(text: &str) -> Option<&str> {
+    let header = text.strip_prefix("@startuml")?;
+    (header.is_empty() || header.starts_with(|ch: char| ch == '(' || ch.is_whitespace()))
+        .then_some(header.trim_start())
+}
+
 /// Independently inspectable authored input and its PlantUML block boundaries.
 pub struct Document {
     pub(crate) source: SourceFile,
@@ -63,7 +69,13 @@ impl Document {
             let span = source
                 .span(start_offset + range.start..start_offset + range.end)
                 .unwrap();
-            match raw[range].split_whitespace().next() {
+            let text = &raw[range];
+            let marker = if uml_header(text).is_some() {
+                Some("@startuml")
+            } else {
+                text.split_whitespace().next()
+            };
+            match marker {
                 Some(tag @ ("@startuml" | "@startcreole")) => {
                     if let Some((opening, body, creole)) = start {
                         document.push_unclosed(opening, body, span.bytes().start, creole);

@@ -45,6 +45,8 @@ pub struct InputOptions {
 /// The class of resource whose permission has been checked by the frontend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResourceTarget<'a> {
+    /// Path within the embedding host's local snapshot policy. PlantUML selectors
+    /// are evaluated by the frontend after resolution.
     LocalFile(&'a Path),
     BundledLibrary(&'a str),
     Url(&'a str),
