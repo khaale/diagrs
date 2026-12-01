@@ -2,6 +2,8 @@
 
 PlantUML is the first input language. The compatibility target is to accept existing documents unchanged and preserve the meaning of their constructs. The layout engine may choose different coordinates. Java PlantUML 1.2026.2 is the current comparison baseline. The first release's target version and supported families remain open.
 
+The [target module architecture](module-architecture.md) maps these contracts to Cargo packages, follows requests through them and defines ownership of the data passed between them. Its extension walkthroughs cover an external semantic family, replacement layout and rendering engines, and a new export format.
+
 ## Representations and consumers
 
 | Representation | Data it owns | Consumers |

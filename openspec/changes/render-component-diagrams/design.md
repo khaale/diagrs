@@ -12,6 +12,8 @@ Normalize native backend geometry in the adapter. Nodes, port anchors, labels an
 
 **Export the same placed scene as SVG and PNG.** Construct paint primitives with view identities. Start with SVG output and PNG rasterization from that SVG.
 
+Keep the family presenter, layout engine, raster backend and output encoder independently selectable. The presenter contributes shape measurements before placement and paints them afterward. The PNG adapter can use the default SVG-backed rasterizer or a caller's scene-to-pixels implementation. The [module map](../../../docs/module-architecture.md) identifies contract owners and dependencies.
+
 ## Risks and trade-offs
 
 Geometry varies by backend and font. Use fixed test fonts and check placement invariants such as port attachment, label clearance and relative order.

@@ -15,6 +15,8 @@ The proposed first deliverable is a Rust library that reads an existing PlantUML
 
 ## Milestones
 
+The [target module architecture](module-architecture.md) specifies where each deliverable lives. Milestone 2 introduces the analysis packages. Milestone 3 adds graphics contracts, structural presentation, graph placement and output adapters. Milestone 4 adds the sequence family and its layout engine.
+
 | Milestone | Work | Completion criterion |
 |---|---|---|
 | 1. Establish the compatibility baseline | Choose the target Java PlantUML release. Promote a small set of reproducible cases into the project with their includes, provenance and independently reviewed JSON expectations. Use the existing parser evaluation to decide which parts to reuse, adapt or implement. | From a clean checkout, the same inputs reproduce the expected Java acceptance or rejection. The fixtures specify the semantic facts that exposed the candidate gaps, including nested packages, a hidden directional link and the origin of a macro-generated component. |

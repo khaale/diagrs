@@ -9,3 +9,4 @@
 - [ ] 2.1 Generate the placed scene and SVG. Verify endpoint identity, hidden-edge ordering and absence of its stroke.
 - [ ] 2.2 Add PNG export and compare label line breaks and bounds against SVG using the same fonts.
 - [ ] 2.3 Lay out a labeled edge across two containers using a caller-supplied engine. Check an exact root-space port anchor at unit scale in the scene and SVG, a spacing override isolated to one call, and view-to-model-to-source lookups for the visible component and edge with both engines.
+- [ ] 2.4 Exercise the extension points from a consumer crate. Supply a presenter with a second label band, inspect its measured height, and export the resulting scene through both SVG and a test output adapter. Substitute a test rasterizer in the PNG path and verify the decoded pixel dimensions and colors.
