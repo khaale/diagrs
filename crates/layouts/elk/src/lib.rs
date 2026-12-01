@@ -61,58 +61,83 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             .or(graph.default_direction)
             .map_or(Axis::Horizontal, Axis::of);
         let input = Input::new(graph, axis);
-        let mut best = place_graph(graph, input.graph(options), axis)?;
+        let best = match place_graph(graph, input.graph(options), axis) {
+            Ok(placement) => placement,
+            Err(error) if hierarchy_port_mismatch(&error) => {
+                let mut request = input.graph(options);
+                update_layout_options(&mut request, &|options| {
+                    options["elk.layered.crossingMinimization.strategy"] = json!("NONE");
+                });
+                let mut recovered = place_graph(graph, request, axis).map_err(|_| error)?;
+                recovered.warnings.push(LayoutIssue::new(
+                    "ELK Layer Sweep could not order hierarchical ports. Placement used ELK without crossing minimization.",
+                ));
+                return Ok(recovered);
+            }
+            Err(error) => return Err(error),
+        };
         // Fixed terminals and authored relative ordering stay with their primary
         // engine result. Only retry compact, unconstrained compound graphs.
-        if !input.simple_placement()
-            || graph.nodes.len() > MAX_RESTART_GRAPH_ITEMS
-            || graph.edges.len() > MAX_RESTART_GRAPH_ITEMS
-            || !graph.annotations.is_empty()
-            || graph.edges.iter().any(|edge| edge.direction.is_some())
-            || graph
+        let best = if input.simple_placement()
+            && graph.nodes.len() <= MAX_RESTART_GRAPH_ITEMS
+            && graph.edges.len() <= MAX_RESTART_GRAPH_ITEMS
+            && graph.annotations.is_empty()
+            && graph.edges.iter().all(|edge| edge.direction.is_none())
+            && graph
                 .nodes
                 .iter()
-                .any(|node| node.interface_diameter.is_some())
+                .all(|node| node.interface_diameter.is_none())
         {
-            return Ok(best);
-        }
-        let baseline = routing::quality(&best.placement);
-        if baseline.crossings == 0 {
-            return Ok(best);
-        }
-        let size = best.placement.size;
-        let mut best_quality = baseline;
-        let request = input.graph(options);
-        // Layer Sweep uses a seed to break ordering ties. Evaluate a bounded,
-        // deterministic set on the final shafts, where frame crossings are free
-        // and headings still occupy space.
-        for seed in 1..=CHANNEL_RESTARTS {
-            let mut candidate = request.clone();
-            configure_channels(&mut candidate, seed);
-            let Ok(candidate) = place_graph(graph, candidate, axis) else {
-                continue;
-            };
-            let candidate_size = candidate.placement.size;
-            if candidate_size.width > size.width * 1.15
-                || candidate_size.height > size.height * 1.15
-                || candidate_size.width * candidate_size.height > size.width * size.height * 1.05
-            {
-                continue;
-            }
-            let quality = routing::quality(&candidate.placement);
-            if quality.crossings < baseline.crossings
-                && quality.bends <= baseline.bends
-                && quality.length <= baseline.length
-                && !quality.contacts
-                && quality.better_than(best_quality)
-                && routing::placement_clear(graph, &candidate.placement)
-            {
-                best = candidate;
-                best_quality = quality;
-            }
-        }
+            retry_compound_placement(graph, &input, options, best)
+        } else {
+            best
+        };
         Ok(best)
     }
+}
+
+fn retry_compound_placement(
+    graph: &MeasuredGraph,
+    input: &Input<'_>,
+    options: LayoutOptions,
+    mut best: LayoutOutput<PlacedGraph>,
+) -> LayoutOutput<PlacedGraph> {
+    let baseline = routing::quality(&best.placement);
+    if baseline.crossings == 0 {
+        return best;
+    }
+    let size = best.placement.size;
+    let mut best_quality = baseline;
+    let request = input.graph(options);
+    // Layer Sweep uses a seed to break ordering ties. Evaluate a bounded,
+    // deterministic set on the final shafts, where frame crossings are free
+    // and headings still occupy space.
+    for seed in 1..=CHANNEL_RESTARTS {
+        let mut candidate = request.clone();
+        configure_channels(&mut candidate, seed);
+        let Ok(candidate) = place_graph(graph, candidate, input.axis) else {
+            continue;
+        };
+        let candidate_size = candidate.placement.size;
+        if candidate_size.width > size.width * 1.15
+            || candidate_size.height > size.height * 1.15
+            || candidate_size.width * candidate_size.height > size.width * size.height * 1.05
+        {
+            continue;
+        }
+        let quality = routing::quality(&candidate.placement);
+        if quality.crossings < baseline.crossings
+            && quality.bends <= baseline.bends
+            && quality.length <= baseline.length
+            && !quality.contacts
+            && quality.better_than(best_quality)
+            && routing::placement_clear(graph, &candidate.placement)
+        {
+            best = candidate;
+            best_quality = quality;
+        }
+    }
+    best
 }
 
 fn place_graph(
@@ -125,19 +150,34 @@ fn place_graph(
     Geometry::read(graph, &laid_out, axis)
 }
 
-fn configure_channels(node: &mut Value, seed: u64) {
-    let options = &mut node["layoutOptions"];
-    options["elk.randomSeed"] = json!(seed);
-    options["elk.layered.layering.strategy"] = json!("LONGEST_PATH");
-    options["elk.layered.spacing.edgeNodeBetweenLayers"] = json!(5);
-    options["elk.layered.spacing.edgeEdgeBetweenLayers"] = json!(5);
-    options["elk.spacing.edgeNode"] = json!(12);
-    options["elk.spacing.edgeEdge"] = json!(12);
+// elk-layout 0.12.3 reports this failure as a string after catching the
+// upstream exception. Other configuration and geometry failures propagate.
+fn hierarchy_port_mismatch(error: &LayoutIssue) -> bool {
+    error.message.starts_with(
+        "ELK Layered: org.eclipse.elk.core.UnsupportedConfigurationException: Expected ",
+    ) && error
+        .message
+        .contains(" hierarchical ports, but found only ")
+}
+
+fn update_layout_options(node: &mut Value, update: &impl Fn(&mut Value)) {
+    update(&mut node["layoutOptions"]);
     if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
         for child in children {
-            configure_channels(child, seed);
+            update_layout_options(child, update);
         }
     }
+}
+
+fn configure_channels(node: &mut Value, seed: u64) {
+    update_layout_options(node, &|options| {
+        options["elk.randomSeed"] = json!(seed);
+        options["elk.layered.layering.strategy"] = json!("LONGEST_PATH");
+        options["elk.layered.spacing.edgeNodeBetweenLayers"] = json!(5);
+        options["elk.layered.spacing.edgeEdgeBetweenLayers"] = json!(5);
+        options["elk.spacing.edgeNode"] = json!(12);
+        options["elk.spacing.edgeEdge"] = json!(12);
+    });
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]

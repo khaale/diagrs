@@ -100,10 +100,6 @@ fn overlaps(a: Rect, b: Rect) -> bool {
     )
 }
 
-fn clear(a: Point, b: Point, obstacles: &[Obstacle]) -> bool {
-    obstacles.iter().all(|item| !hits(a, b, item.bounds))
-}
-
 fn obstacles(graph: &MeasuredGraph, placed: &PlacedGraph) -> Vec<Obstacle> {
     let containers: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
     let mut result = Vec::new();
@@ -687,7 +683,7 @@ fn refine_fixed(
         let candidate = endpoints
             .filter(|_| edge.from != edge.to)
             .and_then(|(start, end)| {
-                Grid::new(placed.size, &obstacles, start, end)?.route(start, end, &used)
+                Grid::new(placed.size, &obstacles, start, end, &used)?.route(start, end)
             });
         let revised = candidate
             .filter(|route| {
@@ -733,14 +729,20 @@ fn refine_fixed(
     }
 }
 
-struct Grid<'a> {
+struct Grid {
     xs: Vec<f64>,
     ys: Vec<f64>,
-    obstacles: &'a [Obstacle],
+    tracks: [Tracks; 2],
 }
 
-impl<'a> Grid<'a> {
-    fn new(size: Size, obstacles: &'a [Obstacle], start: Terminal, end: Terminal) -> Option<Self> {
+impl Grid {
+    fn new(
+        size: Size,
+        obstacles: &[Obstacle],
+        start: Terminal,
+        end: Terminal,
+        used: &[(Point, Point)],
+    ) -> Option<Self> {
         let mut xs = vec![
             ROUTE_MARGIN,
             size.width - ROUTE_MARGIN,
@@ -763,7 +765,14 @@ impl<'a> Grid<'a> {
             values.sort_by(f64::total_cmp);
             values.dedup();
         }
-        (xs.len().saturating_mul(ys.len()) <= MAX_GRID_POINTS).then_some(Self { xs, ys, obstacles })
+        if xs.len().saturating_mul(ys.len()) > MAX_GRID_POINTS {
+            return None;
+        }
+        let tracks = [
+            Tracks::new(Axis::Horizontal, &xs, &ys, obstacles, used),
+            Tracks::new(Axis::Vertical, &ys, &xs, obstacles, used),
+        ];
+        Some(Self { xs, ys, tracks })
     }
 
     fn cell(&self, point: Point) -> Option<usize> {
@@ -799,7 +808,14 @@ impl<'a> Grid<'a> {
         .flatten()
     }
 
-    fn route(&self, start: Terminal, end: Terminal, used: &[(Point, Point)]) -> Option<Vec<Point>> {
+    fn track_index(&self, cell: usize, axis: Axis) -> usize {
+        match axis {
+            Axis::Horizontal => cell,
+            Axis::Vertical => (cell % self.xs.len()) * self.ys.len() + cell / self.xs.len(),
+        }
+    }
+
+    fn route(&self, start: Terminal, end: Terminal) -> Option<Vec<Point>> {
         let first = self.cell(start.stub)? * 2 + axis_index(start.axis);
         let last = self.cell(end.stub)?;
         let mut costs = vec![f64::INFINITY; self.xs.len() * self.ys.len() * 2];
@@ -843,18 +859,19 @@ impl<'a> Grid<'a> {
                 let reverses_end = next_cell == last
                     && direction == end.axis
                     && distance(here, end.anchor) < distance(next, end.anchor);
+                let index = axis_index(direction);
+                let track = self.track_index(cell.min(next_cell), direction);
                 if reverses_start
                     || reverses_end
                     || previous[at] / 2 == next_cell
-                    || !clear(here, next, self.obstacles)
+                    || self.tracks[index].blocked[track]
                 {
                     continue;
                 }
-                let index = axis_index(direction);
                 let next_cost = cost
                     + distance(here, next)
                     + if index == at % 2 { 0.0 } else { TURN_COST }
-                    + congestion(here, next, used);
+                    + self.tracks[index].cost[track];
                 let next_state = next_cell * 2 + index;
                 if next_cost < costs[next_state] {
                     costs[next_state] = next_cost;
@@ -912,32 +929,95 @@ impl Ord for State {
     }
 }
 
-fn congestion(a: Point, b: Point, used: &[(Point, Point)]) -> f64 {
-    let (a, b, horizontal) = if axis(a, b) == Axis::Horizontal {
-        (a, b, true)
-    } else {
-        (Point { x: a.y, y: a.x }, Point { x: b.y, y: b.x }, false)
-    };
-    let (min, max) = (a.x.min(b.x), a.x.max(b.x));
-    used.iter()
-        .map(|&(mut c, mut d)| {
-            if !horizontal {
-                std::mem::swap(&mut c.x, &mut c.y);
-                std::mem::swap(&mut d.x, &mut d.y);
-            }
-            if close(c.y, d.y) {
-                if close(a.y, c.y) {
-                    3.0 * (max.min(c.x.max(d.x)) - min.max(c.x.min(d.x))).max(0.0)
-                } else {
-                    0.0
+/// Each row stores the segment that starts at a coordinate along its axis.
+struct Tracks {
+    blocked: Vec<bool>,
+    cost: Vec<f64>,
+}
+
+impl Tracks {
+    fn new(
+        axis: Axis,
+        along: &[f64],
+        across: &[f64],
+        obstacles: &[Obstacle],
+        used: &[(Point, Point)],
+    ) -> Self {
+        let width = along.len();
+        let size = width * across.len();
+        let mut changes = vec![0_i32; size];
+        let mut cost = vec![0.0; size];
+        if width == 0 {
+            return Self {
+                blocked: Vec::new(),
+                cost,
+            };
+        }
+        let segments = |low, high| {
+            let from = along
+                .partition_point(|&point| point <= low)
+                .saturating_sub(1);
+            let until = along.partition_point(|&point| point < high).min(width - 1);
+            from..until
+        };
+        let rows_inside = |low, high| {
+            across.partition_point(|&point| point <= low)
+                ..across.partition_point(|&point| point < high)
+        };
+        for obstacle in obstacles {
+            let bounds = obstacle.bounds;
+            let far = Point {
+                x: right(bounds),
+                y: bottom(bounds),
+            };
+            let span = segments(axis.along(bounds.origin), axis.along(far));
+            if !span.is_empty() {
+                for row in rows_inside(axis.across(bounds.origin), axis.across(far)) {
+                    changes[row * width + span.start] += 1;
+                    changes[row * width + span.end] -= 1;
                 }
-            } else if c.x > min && c.x <= max && a.y > c.y.min(d.y) && a.y < c.y.max(d.y) {
-                12.0
-            } else {
-                0.0
             }
-        })
-        .sum()
+        }
+        let blocked = changes
+            .chunks_exact(width)
+            .flat_map(|row| {
+                row.iter().scan(0, |active, change| {
+                    *active += change;
+                    Some(*active != 0)
+                })
+            })
+            .collect();
+
+        // Preserve the original accumulation order and half-open crossing
+        // convention. A crossing at a grid cut belongs to the lower segment.
+        for &(a, b) in used {
+            let (start, end) = (axis.along(a), axis.along(b));
+            let (near, far) = (axis.across(a), axis.across(b));
+            if close(near, far) {
+                let (low, high) = (start.min(end), start.max(end));
+                let first = across.partition_point(|&row| row < near && !close(row, near));
+                for (offset, _) in across[first..]
+                    .iter()
+                    .take_while(|&&row| close(row, near))
+                    .enumerate()
+                {
+                    let row = first + offset;
+                    for col in segments(low, high) {
+                        let overlap = high.min(along[col + 1]) - low.max(along[col]);
+                        cost[row * width + col] += 3.0 * overlap.max(0.0);
+                    }
+                }
+            } else {
+                let cut = along.partition_point(|&point| point < start);
+                if (1..width).contains(&cut) {
+                    for row in rows_inside(near.min(far), near.max(far)) {
+                        cost[row * width + cut - 1] += 12.0;
+                    }
+                }
+            }
+        }
+        Self { blocked, cost }
+    }
 }
 
 fn simplify(points: impl Iterator<Item = Point>) -> Vec<Point> {
@@ -1062,4 +1142,63 @@ fn place_label(
         }
     }
     expanded.map(|(_, origin)| origin)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_index_matches_segment_clearance_and_congestion() {
+        let coords = [-4.0, 0.0, 1.0, 3.0, 4.0, 8.0, 10.0];
+        let point = |x, y| Point { x, y };
+        let obstacles =
+            [(0.0, 0.0, 3.0, 8.0), (1.0, -4.0, 4.0, 2.0)].map(|(x, y, width, height)| Obstacle {
+                bounds: Rect {
+                    origin: point(x, y),
+                    size: Size { width, height },
+                },
+                kind: ObstacleKind::Solid,
+            });
+        let used = [
+            (point(-2.0, 1.0), point(8.0, 1.0)),
+            (point(3.0, 8.0), point(3.0, -1.0)),
+            (point(7.0, 3.0), point(1.0, 3.0)),
+            (point(3.0, 4.0), point(3.0, 4.0)),
+            (point(3.0, 1.0 + 1e-6), point(4.0, 1.0 + 1e-6)),
+        ];
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            let indexed = Tracks::new(axis, &coords, &coords, &obstacles, &used);
+            for (row, cross) in coords.iter().copied().enumerate() {
+                for (column, pair) in coords.windows(2).enumerate() {
+                    let [start, end] = [pair[0], pair[1]];
+                    let slot = row * coords.len() + column;
+                    let a = axis.at(start, cross);
+                    let b = axis.at(end, cross);
+                    let expected_block = obstacles.iter().any(|item| hits(a, b, item.bounds));
+                    assert_eq!(indexed.blocked[slot], expected_block, "{a:?} → {b:?}");
+                    let expected_cost: f64 = used
+                        .iter()
+                        .map(|&(c, d)| {
+                            let (c_y, d_y) = (axis.across(c), axis.across(d));
+                            let (c_x, d_x) = (axis.along(c), axis.along(d));
+                            if close(c_y, d_y) && close(c_y, cross) {
+                                3.0 * (end.min(c_x.max(d_x)) - start.max(c_x.min(d_x))).max(0.0)
+                            } else if !close(c_y, d_y)
+                                && start < c_x
+                                && c_x <= end
+                                && c_y.min(d_y) < cross
+                                && cross < c_y.max(d_y)
+                            {
+                                12.0
+                            } else {
+                                0.0
+                            }
+                        })
+                        .sum();
+                    assert_eq!(indexed.cost[slot], expected_cost, "{a:?} → {b:?}");
+                }
+            }
+        }
+    }
 }
