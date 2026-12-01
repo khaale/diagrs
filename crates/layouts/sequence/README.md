@@ -30,12 +30,33 @@ labels fit between the participant lines and reserve clearance for activation
 bars. They show the diagram underneath by default, with a backing when an
 arrow background is specified.
 
-When the frontend requests repeated participant cards, the engine reserves a
-footbox row after the interaction. The repeat uses the same dimensions and
-column as the header. Open activations end in the interaction region, above
-the footbox row. PlantUML requests these copies by default. The [message-only fixture](../../../docs/compatibility/examples/sequence-message.md)
+### Participant heads and footboxes
+
+Sequence measurement carries the model's participant kind, label metrics and
+the full glyph envelope. The engine uses that envelope for column spacing,
+aligns the heads on their lifeline-facing edge and aligns any repeated
+footboxes at the end of the interaction. Open activations end above the
+footbox row. A taller glyph adds height at the ends of the interaction while
+message and branch spacing still use the same compact settings.
+
+The default presenter draws an ordinary card, stick actor, boundary, control,
+entity, database cylinder, stacked collections or horizontal queue. Labels sit
+inside the cards, stack and queue. For actor, boundary, control, entity and
+database, labels sit below the top glyph and above the bottom glyph, next to
+the interaction. Styled fills, strokes and linked labels apply to the
+corresponding participant. Each bottom glyph uses the same dimensions and
+column as its head. PlantUML requests these copies by default.
+The [message-only fixture](../../../docs/compatibility/examples/sequence-message.md)
 shows the default, and the [Toy theme fixture](../../../docs/compatibility/examples/m6-shared-sequence.md)
-shows the explicit hide directive.
+shows the explicit hide directive. Mermaid keeps ordinary heads without
+PlantUML's footbox default.
+
+The [sequence render tests](../../../tests/pipeline-consumer/tests/sequence_render.rs)
+compare the eight declarations in otherwise identical PlantUML sources and
+check distinct SVGs and decoded PNGs. The mixed-kind control checks adjacent
+envelopes, lifeline alignment, activation attachments, and explicit
+`show footbox` / `hide footbox`. The shape audit compares the same sources
+with pinned Java PlantUML 1.2026.2 at native size.
 
 PlantUML selects compact spacing at the original SVG scale. Other frontends
 start with the standard spacing. The compact defaults use a 24 px minimum
@@ -92,7 +113,7 @@ Measured fonts, wrapped guards, nested activation clearance and labels on
 parallel arrows account for the differences in the table. The Toy box uses
 the measured title clearance supplied by sequence presentation.
 
-The M4 layout uses rectilinear routes, boxes for participant headers and
+The M4 layout uses rectilinear routes, measured participant envelopes and
 horizontal branch bands. Parallel arrows with overlapping endpoint ranges
 can share segments. Compatibility is evaluated on placement invariants.
 

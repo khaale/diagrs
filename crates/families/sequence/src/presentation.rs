@@ -1,5 +1,7 @@
 //! The sequence view, measurement and root-space geometry exchanged with layout engines.
 
+mod participant_glyph;
+
 use std::collections::BTreeMap;
 
 use diagrs_core::{
@@ -13,7 +15,8 @@ use diagrs_graphics::{
 
 use crate::{
     ActivationId, ArrowHead, BranchId, Endpoint, EventId, EventKind, FragmentKind, LineStyle,
-    Model, ParallelId, ParticipantId, Presentation, Sequence, SequenceDensity, Side,
+    Model, ParallelId, ParticipantId, ParticipantKind, Presentation, Sequence, SequenceDensity,
+    Side,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -94,8 +97,21 @@ pub enum MeasuredEndpoint {
 #[derive(Clone, Debug)]
 pub struct MeasuredParticipant {
     pub id: OccurrenceId,
+    pub kind: ParticipantKind,
     pub repeat_header: bool,
     pub label: MeasuredText,
+}
+
+impl MeasuredParticipant {
+    /// Size of the full participant head, including the glyph and measured text.
+    pub fn head_size(&self, padding: Size, min_card_width: f64) -> Size {
+        participant_glyph::head_size(self.kind, self.label.size, padding, min_card_width)
+    }
+
+    /// Origin of the label inside a placed head envelope.
+    pub fn label_origin(&self, bounds: Rect, center_x: f64) -> Point {
+        participant_glyph::label_origin(self.kind, bounds, self.label.size, center_x)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -437,6 +453,7 @@ impl Presenter for SequencePresenter {
                 };
                 MeasuredParticipant {
                     id: occurrence,
+                    kind: participant.kind,
                     label,
                     repeat_header: view.presentation.show_footboxes
                         && !view.presentation.hidden.contains(&id),
@@ -774,6 +791,11 @@ impl Presenter for SequencePresenter {
             .text
             .as_ref()
             .map_or(Color::BLACK, |value| value.value.into());
+        let header_top = placement
+            .participants
+            .values()
+            .map(|participant| participant.header.origin.y)
+            .reduce(f64::min);
         for group in &measured.boxes {
             if let (Some(first), Some(last)) = (
                 placement.participants.get(&group.first),
@@ -785,7 +807,7 @@ impl Presenter for SequencePresenter {
                 );
                 let origin = Point {
                     x: left,
-                    y: first.header.origin.y - group.heading_clearance(),
+                    y: header_top.unwrap_or(first.header.origin.y) - group.heading_clearance(),
                 };
                 let height = (scene.size.height - origin.y - 6.0).max(0.0);
                 let bounds = Rect {
@@ -883,15 +905,28 @@ impl Presenter for SequencePresenter {
             }
             let link = view.presentation.document.object_link(participant_id);
             let footbox = placed.footbox.map(|bounds| {
-                let at = placed.label.offset(Point {
-                    x: bounds.origin.x - placed.header.origin.x,
-                    y: bounds.origin.y - placed.header.origin.y,
-                });
-                (bounds, at)
+                let at = participant_glyph::footbox_label(
+                    participant.kind,
+                    placed.label,
+                    participant.label.size.height,
+                    placed.header,
+                    bounds,
+                );
+                (bounds, at, true)
             });
-            for (bounds, at) in std::iter::once((placed.header, placed.label)).chain(footbox) {
+            for (bounds, at, is_footbox) in
+                std::iter::once((placed.header, placed.label, false)).chain(footbox)
+            {
                 let start = scene.items.len();
-                rectangle(&mut scene, id, bounds, fill, stroke);
+                participant_glyph::paint(
+                    &mut scene,
+                    id,
+                    participant.kind,
+                    bounds,
+                    is_footbox,
+                    fill,
+                    stroke,
+                );
                 text(&mut scene, Some(id), at, &participant.label, ink);
                 if let Some(link) = link {
                     link_object(&mut scene, start, id, link);

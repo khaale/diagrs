@@ -1,6 +1,7 @@
 #![cfg(feature = "sequence-render")]
 
 use std::{
+    collections::HashSet,
     io::Cursor,
     sync::{Arc, Mutex},
 };
@@ -8,18 +9,18 @@ use std::{
 use diagrs::{
     graphics::{
         ExportOptions, Font, LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions,
-        LayoutOutput, LightTheme, OccurrenceId, Paint, Point, Rect, Size,
+        LayoutOutput, LightTheme, OccurrenceId, Paint, PathCommand, Point, Rect, Size,
     },
     plantuml::{PlantUml, NOTATION},
     png::Png,
     sequence::{
         presentation::{MeasuredSequence, ModelObject, PlacedSequence, View},
-        ActivationId, EventKind, Model, Sequence,
+        ActivationId, EventKind, Model, ParticipantKind, Sequence,
     },
     sequence_layout::SequenceLayout,
     sequence_pipeline,
     svg::Svg,
-    Application, Block, Prepared, RenderOptions, SourceFile,
+    Application, Block, Completeness, Prepared, RenderOptions, SourceFile,
 };
 
 const TEOZ: &str = include_str!("../../plantuml-baseline/cases/sequence-teoz-0008/input.puml");
@@ -714,6 +715,165 @@ end
                 y: text.size.height
             })
         ));
+    }
+}
+
+const PARTICIPANT_GLYPHS: [(&str, ParticipantKind); 8] = [
+    ("participant", ParticipantKind::Participant),
+    ("actor", ParticipantKind::Actor),
+    ("boundary", ParticipantKind::Boundary),
+    ("control", ParticipantKind::Control),
+    ("entity", ParticipantKind::Entity),
+    ("database", ParticipantKind::Database),
+    ("collections", ParticipantKind::Collections),
+    ("queue", ParticipantKind::Queue),
+];
+
+#[test]
+fn all_plantuml_participant_kinds_export_distinct_heads_and_footboxes() {
+    let app = app(None);
+    let mut svg_outputs = HashSet::new();
+    let mut png_pixels_by_kind = HashSet::new();
+    for (spelling, kind) in PARTICIPANT_GLYPHS {
+        let source = format!(
+            "@startuml\nparticipant Anchor as A\n{spelling} \"Inventory item\" as X\nA -> X : request\n@enduml\n"
+        );
+        let (_, block) = block(&app, &source);
+        assert_eq!(block.completeness(), Completeness::Complete);
+        let model = block.model::<Sequence>().unwrap();
+        let (id, participant) = model.participants().nth(1).unwrap();
+        assert_eq!(participant.kind, kind);
+        assert_eq!(participant.alias.as_deref(), Some("X"));
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let id = view(&prepared).participant_id(id);
+        let placed = &placement(&prepared).participants[&id];
+        let footbox = placed.footbox.unwrap();
+        assert_eq!(footbox.size, placed.header.size);
+
+        let mut boxes = [0; 2];
+        let mut paths = [0; 2];
+        let mut labels = [0; 2];
+        for item in &prepared.scene.items {
+            if item.occurrence != Some(id) {
+                continue;
+            }
+            // Anything outside both envelopes belongs to the dashed lifeline.
+            let mark = |point| {
+                [placed.header, footbox]
+                    .into_iter()
+                    .position(|bounds| contains(bounds, point))
+            };
+            match &item.paint {
+                Paint::Box { bounds, .. } => boxes[mark(bounds.origin).unwrap()] += 1,
+                Paint::Path { commands, fill, .. } => {
+                    let points: Vec<_> = commands
+                        .iter()
+                        .flat_map(|command| match *command {
+                            PathCommand::Move(p) | PathCommand::Line(p) => vec![p],
+                            PathCommand::Quad(a, b) => vec![a, b],
+                            PathCommand::Cubic(a, b, c) => vec![a, b, c],
+                            PathCommand::Close => vec![],
+                        })
+                        .collect();
+                    let envelope = mark(points[0]);
+                    if let Some(side) =
+                        envelope.filter(|&side| points.iter().all(|&p| mark(p) == Some(side)))
+                    {
+                        paths[side] += 1;
+                        if fill.is_some() && kind != ParticipantKind::Queue {
+                            let label_y = if side == 0 {
+                                placed.label.y
+                            } else {
+                                footbox.origin.y
+                            };
+                            if side == 0 {
+                                assert!(points.iter().all(|p| p.y < label_y));
+                            } else {
+                                assert!(points.iter().all(|p| p.y > label_y));
+                            }
+                        }
+                    } else {
+                        assert!(fill.is_none(), "glyph exceeds its envelope: {spelling}");
+                    }
+                }
+                Paint::Text { origin, text, .. } => {
+                    let side = mark(*origin).unwrap();
+                    assert_eq!(
+                        mark(origin.offset(Point {
+                            x: text.size.width,
+                            y: text.size.height
+                        })),
+                        Some(side)
+                    );
+                    labels[side] += 1;
+                }
+                _ => {}
+            }
+        }
+        let shape = match kind {
+            ParticipantKind::Participant => (1, 0),
+            ParticipantKind::Collections => (2, 0),
+            _ => (0, 2),
+        };
+        assert_eq!(
+            (boxes, paths, labels),
+            ([shape.0; 2], [shape.1; 2], [1; 2]),
+            "{spelling}"
+        );
+        let svg = app
+            .export(&prepared.scene, "svg", &ExportOptions::default())
+            .unwrap();
+        assert!(
+            svg_outputs.insert(svg.bytes),
+            "duplicate SVG for {spelling}"
+        );
+        let png = app
+            .export(&prepared.scene, "png", &ExportOptions::default())
+            .unwrap();
+        let (width, height, pixels) = png_pixels(&png.bytes);
+        assert!(
+            png_pixels_by_kind.insert((width, height, pixels)),
+            "duplicate PNG for {spelling}"
+        );
+    }
+}
+
+#[test]
+fn mixed_participant_envelopes_keep_activation_anchors_and_optional_footboxes() {
+    let app = app(None);
+    for footboxes in ["show footbox", "hide footbox"] {
+        let (_, block) = block(&app, &format!(
+            "@startuml\n{footboxes}\nactor A\nboundary B\ncontrol C\nentity E\ndatabase D\ncollections F\nqueue Q\nparticipant P\nA -> B ++ : begin\nB -> B : nested work\nB --> A -- : done\n@enduml\n"
+        ));
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let layout = placement(&prepared);
+        let participants: Vec<_> = layout.participants.values().collect();
+        let bar = *layout.activations.values().next().unwrap();
+        for pair in participants.windows(2) {
+            assert!(pair[0].header.origin.x + pair[0].header.size.width < pair[1].header.origin.x);
+            assert_eq!(pair[0].lifeline[0].y, pair[1].lifeline[0].y);
+        }
+        assert!(participants[0].header.size.height > participants[7].header.size.height);
+        assert!(participants[1].header.size.width >= 41.0);
+        assert!(participants[4].header.size.width >= 36.0);
+        for participant in participants {
+            if footboxes == "hide footbox" {
+                assert!(participant.footbox.is_none());
+            } else {
+                let footer = participant.footbox.unwrap();
+                assert_eq!(footer.size, participant.header.size);
+                assert!(footer.origin.y > bar.origin.y + bar.size.height);
+                assert_eq!(participant.lifeline[1].y, footer.origin.y);
+            }
+        }
+        let mut routes = layout.messages.values().map(|message| &message.route);
+        let incoming = routes.next().unwrap();
+        let self_call = routes.next().unwrap();
+        let outgoing = routes.next().unwrap();
+        assert_eq!(incoming[1], bar.origin);
+        assert_eq!(self_call[0].x, bar.origin.x + bar.size.width);
+        assert_eq!(outgoing[0].x, bar.origin.x);
+        assert!((outgoing[0].y - bar.origin.y - bar.size.height).abs() < 1e-9);
     }
 }
 
