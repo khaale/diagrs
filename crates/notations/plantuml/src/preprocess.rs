@@ -1145,7 +1145,7 @@ fn identifier(text: &str) -> bool {
 
 fn has_expression(text: &str) -> bool {
     text.match_indices(['$', '%']).any(|(offset, sigil)| {
-        if sigil == "$" && text[..offset].ends_with('<') {
+        if sigil == "$" && sprite_dollar(&text[..offset]) {
             return false;
         }
         let tail = &text[offset + 1..];
@@ -1157,6 +1157,11 @@ fn has_expression(text: &str) -> bool {
                 .trim_start_matches(|ch: char| ch.is_alphanumeric() || ch == '_')
                 .starts_with('(')
     })
+}
+
+fn sprite_dollar(prefix: &str) -> bool {
+    let before_color = prefix.trim_end_matches(|ch: char| ch.is_ascii_alphanumeric());
+    prefix.ends_with('<') || before_color.len() < prefix.len() && before_color.ends_with("<#")
 }
 
 fn substitute(text: &str, values: &HashMap<&str, String>, limit: usize) -> Option<String> {

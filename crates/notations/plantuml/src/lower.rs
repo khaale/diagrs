@@ -214,8 +214,7 @@ impl<'a> Lowerer<'a> {
                     self.relate(parent, arrow, origin);
                     if self.model.relations().len() > index {
                         if let Some(label) = &arrow.label {
-                            let rich =
-                                crate::creole::label(self.expanded, span, label, true, false);
+                            let rich = crate::creole::relation_label(self.expanded, span, label);
                             if crate::creole::styled(&rich, label) {
                                 self.presentation
                                     .rich_relations
@@ -332,6 +331,7 @@ impl<'a> Lowerer<'a> {
             if let Some(label) = relation
                 .label
                 .as_deref()
+                .filter(|label| !label.contains("__"))
                 .and_then(crate::shared::label_override)
             {
                 self.presentation

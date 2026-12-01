@@ -162,7 +162,7 @@ fn shared_command(command: &Command) -> Value {
                 "placement": placement, "targets": targets, "text": text,
             })
         }
-        Command::Sprite { name, format } => {
+        Command::Sprite { name, format, .. } => {
             json!({"kind": "sprite", "name": name, "format": format})
         }
         Command::TextLine(text) => json!({"kind": "text_line", "text": text}),

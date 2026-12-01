@@ -4,7 +4,9 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 from xml.etree import ElementTree as ET
 
@@ -12,11 +14,14 @@ HERE = Path(__file__).resolve().parent
 ORACLE_SHA = "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f"
 NAMESPACE = {"s": "http://www.w3.org/2000/svg"}
 XLINK = "{http://www.w3.org/1999/xlink}href"
-CASES = ("mixed", "component", "legacy", "document", "multiline", "tables")
+CASES = (
+    "mixed", "component", "legacy", "document", "multiline", "tables",
+    "resources", "permutations", "image-attributes",
+)
 
 
-def run(argv, source, check=True):
-    return subprocess.run(argv, cwd=HERE, input=source, capture_output=True, timeout=30, check=check)
+def run(argv, source, check=True, env=None):
+    return subprocess.run(argv, cwd=HERE, input=source, capture_output=True, timeout=30, check=check, env=env)
 
 
 def parsed(data):
@@ -87,6 +92,31 @@ def verify_java(name, doc):
         assert text("Total").get("font-weight") == "bold"
         assert float(text("Debit").get("x")) > float(text("8").get("x"))
         assert text("Credit").get("font-weight") is None
+    elif name == "resources":
+        sizes = [(e.get("width"), e.get("height")) for e in elements(doc, "image")]
+        assert sizes.count(("8", "6")) == 3 and sizes.count(("16", "12")) == 1
+        assert sizes.count(("16", "8")) == 2 and sizes.count(("17", "9")) == 2
+        assert has_link("https://example.test/guide")
+    elif name == "permutations":
+        assert text("Permuted").get("font-size") == "20"
+        assert text("Permuted").get("fill") == "#0000FF"
+        assert text("Escaped _").get("text-decoration") is None
+        assert text("underlined").get("text-decoration") == "underline"
+        for value in ("<b>literal</b>", "**literal**", "~~waved~~", "SpaceFont"):
+            assert text(value).get("font-family") == "monospace"
+        assert text("nested").get("font-weight") == "bold"
+        assert text("nested").get("fill") == "#FF0000"
+        assert text("inside").get("fill") == "#0000FF"
+        assert text("outside</font>").get("fill") == "#000000"
+        assert text("SpaceColor").get("fill") == "#FF0000"
+        assert text("Second").get("font-weight") == "bold"
+        assert text("Second").get("font-style") == "italic"
+        assert text("Third</i>").get("font-style") is None
+        assert text("<b nonsense>Invalid</b>").get("font-weight") is None
+        assert text("Recovered").get("font-weight") == "bold"
+    elif name == "image-attributes":
+        assert not elements(doc, "image")
+        assert sum((e.text or "") == "(Cannot\u00a0decode)" for e in elements(doc, "text")) == 3
 
 
 def verify_diagrs(name, doc):
@@ -97,6 +127,11 @@ def verify_diagrs(name, doc):
         "document": ["Release notes", "Small print", "service", "Creole", "Item", "Child"],
         "multiline": ["Overview", "First", "Nested", "Section", "Sent"],
         "tables": ["Debit", "Credit", "Total", "Difference"],
+        "resources": ["Publisher", "JPEG", "GIF", "Guide", "Snapshot", "Evidence"],
+        "permutations": ["Permuted", "underlined", "italic", "nested", "inside",
+                         "outside</font>", "SpaceColor", "SpaceFont", "Second", "Third</i>",
+                         "<b nonsense>Invalid</b>", "Recovered"],
+        "image-attributes": ["Alignment", "Following line"],
     }
     for value in wanted[name]:
         assert content(doc, "title", value) is not None
@@ -115,6 +150,31 @@ def verify_diagrs(name, doc):
         assert any(e.get("stroke-width") == "0.5" and e.get("d", "").count("M") == 2 for e in elements(doc, "path"))
     if name == "legacy":
         assert all(not e.get("href", "").startswith("javascript:") for e in elements(doc, "a"))
+    if name == "resources":
+        sizes = [(e.get("width"), e.get("height")) for e in elements(doc, "image")]
+        assert sizes.count(("8", "6")) == 3 and sizes.count(("16", "12")) == 1
+        assert any(e.get("href") == "https://example.test/guide" for e in elements(doc, "a"))
+        parents = {child: parent for parent in doc.iter() for child in parent}
+        assert any(
+            e.get("opacity") is not None
+            and (e.get("width"), e.get("height")) == ("2", "2")
+            and parents[e].get("fill") == "#ff0000"
+            for e in elements(doc, "rect")
+        ), "Missing scaled tinted sprite pixels"
+    if name == "permutations":
+        parents = {child: parent for parent in doc.iter() for child in parent}
+        for value, fill in (("Permuted", "#0000ff"), ("nested", "#ff0000"),
+                            ("inside", "#0000ff"), ("SpaceColor", "#ff0000")):
+            assert parents[parents[content(doc, "title", value)]].get("fill") == fill
+    if name == "image-attributes":
+        images = elements(doc, "image")
+        assert len(images) == 3
+        assert all((e.get("width"), e.get("height")) == ("8", "6") for e in images)
+        parents = {child: parent for parent in doc.iter() for child in parent}
+        ys = [float(re.findall(r"-?\d+(?:\.\d+)?", parents[e].get("transform"))[1])
+              for e in images]
+        assert ys[0] < ys[1] < ys[2]
+        assert abs(ys[1] - (ys[0] + ys[2]) / 2) <= 0.001
 
 
 def wrapper(context, payload):
@@ -163,6 +223,55 @@ def appendix(java):
         return dict(pool.map(observe, ((context, feature) for feature in payloads for context in contexts)))
 
 
+def guide_variants(java, cli):
+    probes = json.loads((HERE / "guide-probes.json").read_text())
+
+    def observe(item):
+        name, probe = item
+        source = probe["source"].encode()
+        command = java
+        environment = None
+        if snapshot := probe.get("url_snapshot"):
+            target = snapshot["target"]
+            launcher = HERE.parent / "compatibility-examples" / "FixtureUrlOracle.java"
+            command = [
+                *java[:2], f"-Dplantuml.allowlist.url={target}",
+                "--class-path", java[-1], str(launcher), "1", target, str(HERE / snapshot["file"]),
+            ]
+            environment = {**os.environ, "PLANTUML_SECURITY_PROFILE": "ALLOWLIST"}
+        doc = parsed(run(command + ["-tsvg", "-pipe"], source, env=environment).stdout)
+        try:
+            for value, attrs in probe.get("text", {}).items():
+                assert any(
+                    (e.text or "").strip() == value
+                    and all(e.get(key) == expected for key, expected in attrs.items())
+                    for e in elements(doc, "text")
+                ), value
+            for target, tooltip in probe.get("links", {}).items():
+                assert any(
+                    e.get("href") == target and e.get("title") == tooltip
+                    for e in elements(doc, "a")
+                ), target
+            assert set(probe.get("fills", [])) <= {e.get("fill") for e in doc.iter()}
+            assert {tuple(size) for size in probe.get("image_sizes", [])} <= {
+                (e.get("width"), e.get("height")) for e in elements(doc, "image")
+            }
+            for message, fills in probe.get("message_path_fills", {}).items():
+                group = next(e for e in elements(doc, "g") if e.get("id") == message)
+                assert set(fills) <= {e.get("fill") for e in elements(group, "path")}
+            if cli and "diagrs_text" in probe:
+                candidate = parsed(run(cli + ["--format", "svg", "-"], source).stdout)
+                titles = {(e.text or "").strip() for e in elements(candidate, "title")}
+                for value in probe["diagrs_text"]:
+                    assert value in titles, (value, titles)
+        except AssertionError as error:
+            raise AssertionError(f"{name}: {error}") from error
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(observe, probes.items()))
+    return len(probes)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java", default="java")
@@ -203,12 +312,13 @@ def main():
             (args.output / f"{key}-{suffix}").write_bytes(data)
     rules = run(java + ["-tsvg", "-pipe"], (HERE / "document-rules.puml").read_bytes(), check=False)
     assert rules.returncode and b"UnsupportedOperationException" in rules.stderr
-    for case in ["emoji 26", "listopeniconic"]:
+    for case in [*(f"emoji {block}" for block in ("26", "27", "1F3", "1F4", "1F5", "1F6", "1F9")),
+                 "listopeniconic"]:
         source = f"@startuml\n{case}\n@enduml\n".encode()
         upstream = parsed(run(java + ["-tsvg", "-pipe"], source).stdout)
         native = parsed(run(cli + ["--format", "svg", "-"], source).stdout)
         assert any(e.get("fill") is not None for e in elements(upstream, "path"))
-        assert len(elements(native, "image")) > 50
+        assert len(elements(native, "image")) > (20 if case == "emoji 27" else 50)
     for context in ("component", "note", "sequence"):
         source = wrapper(context, "* Marker One\n** Marker Inner\n..Rule Title..")
         result = parsed(run(cli + ["--format", "svg", "-"], source).stdout)
@@ -221,6 +331,7 @@ def main():
     else:
         assert observed == json.loads(expected.read_text()), "Appendix oracle observations changed"
     print(f"{len(observed)} appendix contexts verified against the pinned Java JAR")
+    print(f"{guide_variants(java, cli)} guide and text-context probes verified")
 
 
 if __name__ == "__main__":

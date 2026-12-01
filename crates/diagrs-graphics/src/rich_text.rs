@@ -1,7 +1,8 @@
 use diagrs_core::{
     rich_text::{
-        Baseline, Decoration, IconTint, ImageSnapshot, Inline, Inlines, Located, RichBlock,
-        RichDocument, RuleKind, TableBorder, TableRow, TextAlign, TextAsset, TextOrigin, TextStyle,
+        Baseline, Decoration, IconTint, ImageAlignment, ImagePlacement, ImageSnapshot, Inline,
+        Inlines, Located, RichBlock, RichDocument, RuleKind, TableBorder, TableRow, TextAlign,
+        TextAsset, TextOrigin, TextStyle,
     },
     Sprite, SpritePixels,
 };
@@ -563,12 +564,18 @@ impl Layouter<'_> {
                         {
                             style.foreground = Some((*color).into());
                         }
+                        let placement = match asset {
+                            TextAsset::Image { placement, .. } => *placement,
+                            _ => ImagePlacement::default(),
+                        };
+                        let padding = f64::from(placement.vertical_padding);
                         runs.push(Some(Run {
-                            ascent: size.height,
-                            descent: 0.0,
+                            ascent: size.height + padding,
+                            descent: padding,
                             size,
                             paint,
                             style,
+                            placement,
                             origins: node.origins.clone(),
                             link: link.map(|(target, title)| {
                                 (target.to_owned(), title.map(str::to_owned))
@@ -622,20 +629,25 @@ impl Layouter<'_> {
             descent: (size.height - line.baseline - shift).max(0.0),
             paint: FragmentPaint::Text(line),
             style: style.clone(),
+            placement: ImagePlacement::default(),
             origins,
             link,
         }
     }
 
     fn commit_line(&self, result: &mut MeasuredText, line: &mut Vec<Run>) {
-        let ascent = line
+        let baseline = line
             .iter()
+            .filter(|run| run.placement.alignment == ImageAlignment::Baseline);
+        let ascent = baseline
+            .clone()
             .map(|run| run.ascent)
             .fold(self.ascent, f64::max);
-        let descent = line
+        let descent = baseline.map(|run| run.descent).fold(self.descent, f64::max);
+        let height = line
             .iter()
-            .map(|run| run.descent)
-            .fold(self.descent, f64::max);
+            .map(|run| run.ascent + run.descent)
+            .fold(ascent + descent, f64::max);
         let mut x = 0.0;
         let y = result.size.height;
         let mut info = TextLine {
@@ -645,11 +657,15 @@ impl Layouter<'_> {
             outline: Vec::new(),
         };
         for run in line.drain(..) {
+            let padding = f64::from(run.placement.vertical_padding);
+            let top = match run.placement.alignment {
+                ImageAlignment::Baseline => y + ascent - run.ascent + padding,
+                ImageAlignment::Top => y + padding,
+                ImageAlignment::Middle => y + (height - run.size.height) / 2.0,
+                ImageAlignment::Bottom => y + height - run.size.height - padding,
+            };
             let bounds = Rect {
-                origin: Point {
-                    x,
-                    y: y + ascent - run.ascent,
-                },
+                origin: Point { x, y: top },
                 size: run.size,
             };
             if let FragmentPaint::Text(text) = &run.paint {
@@ -657,7 +673,7 @@ impl Layouter<'_> {
             }
             let baseline = match &run.paint {
                 FragmentPaint::Text(text) => text.baseline,
-                _ => run.ascent,
+                _ => run.size.height,
             };
             if let Some(color) = run.style.background {
                 result.rich.push(fragment(
@@ -723,7 +739,7 @@ impl Layouter<'_> {
         }
         info.width = x;
         result.size.width = result.size.width.max(x);
-        result.size.height += ascent + descent;
+        result.size.height += height;
         result.lines.push(info);
     }
 }
@@ -784,6 +800,7 @@ struct Run {
     descent: f64,
     paint: FragmentPaint,
     style: Style,
+    placement: ImagePlacement,
     origins: Vec<TextOrigin>,
     link: Option<(String, Option<String>)>,
 }

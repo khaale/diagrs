@@ -29,7 +29,12 @@ try {
       join(temp, `fixtures/${name}.puml`));
   }
 
-  for (const [source, target] of [["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"], ["chip.png", "chip.png"], ["linked-card.puml", "linked-card.puml"]]) {
+  const richFixtures = [
+    ["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"],
+    ...["chip.png", "chip.jpg", "chip.gif", "image-attributes.puml", "resources.puml", "linked-card.puml"]
+      .map((file) => [file, file]),
+  ];
+  for (const [source, target] of richFixtures) {
     copyFileSync(join(root, "tests/rich-text", source), join(temp, "fixtures", target));
   }
   execFileSync("npm", ["ci", "--ignore-scripts"], { cwd: temp, stdio: "inherit" });
@@ -52,6 +57,7 @@ try {
     "run", "--locked", "--quiet", "-p", "pipeline-consumer", "--example", "browser_inspection_reference",
   ], { cwd: root, encoding: "utf8" }));
 
+  let nativeResourceAst;
   for (const version of [1, 2]) {
     const inspect = (view, file) => JSON.parse(execFileSync("cargo", [
       "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
@@ -61,18 +67,24 @@ try {
     for (const [name, file] of [["shared", "shared.puml"], ["behavioral", "m8-mixed.puml"], ["structuralUml", "m7p-mixed.puml"]]) {
       native[`${name}V${version}`] = { ast: inspect("ast", file), model: inspect("model", file) };
     }
+    if (version === 2) nativeResourceAst = inspect("ast", "resources.puml");
   }
 
-  const nativeRichSvg = execFileSync("cargo", [
+  const nativeRichSvg = (file, ...flags) => execFileSync("cargo", [
     "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
-    "-p", "diagrs-cli", "--", "render", "--notation", "plantuml", "--format", "svg", "rich-mixed.puml",
+    "-p", "diagrs-cli", "--", "render", "--notation", "plantuml", "--format", "svg", ...flags, file,
   ], { cwd: join(temp, "fixtures"), encoding: "utf8" });
+  const nativeRichSources = {
+    rich: nativeRichSvg("rich-mixed.puml"),
+    resources: nativeRichSvg("resources.puml", "--allow-local", "."),
+    imageAttributes: nativeRichSvg("image-attributes.puml", "--allow-local", "."),
+  };
   const module = "/node_modules/diagrs-wasm/";
   const staticFiles = new Map([
     ["/", "index.html"],
     ["/dist/consumer.js", "dist/consumer.js"],
     ...["index.js", "diagrs.js", "diagrs_bg.wasm"].map((file) => [module + file, module.slice(1) + file]),
-    ...[...fixtures, "rich-mixed.puml", "rich-component.puml", "chip.png", "linked-card.puml"].map((file) => [`/fixtures/${file}`, `fixtures/${file}`]),
+    ...[...fixtures, ...richFixtures.map(([, file]) => file)].map((file) => [`/fixtures/${file}`, `fixtures/${file}`]),
   ]);
   const mediaTypes = { ".wasm": "application/wasm", ".js": "text/javascript", ".html": "text/html" };
   server = createServer((request, response) => {
@@ -113,8 +125,12 @@ try {
       await page.goto(`${origin}/?mode=${mode}`);
       const result = await page.evaluate(() => window.outcome);
       assert(result, "Consumer did not run");
-      const nativeRich = await page.evaluate((svg) => window.richSignature(svg), nativeRichSvg);
-      assert.deepEqual(result.rich, nativeRich, "Mixed Creole lines, bounds and links diverged from native");
+      for (const [key, svg] of Object.entries(nativeRichSources)) {
+        const nativeRich = await page.evaluate((svg) => window.richSignature(svg), svg);
+        assert.deepEqual(result[key], nativeRich, `${key} Creole runs, bounds, links or images diverged from native`);
+      }
+      assert(validators[1](result.resourceAst), JSON.stringify(validators[1].errors));
+      assert.deepEqual(result.resourceAst, nativeResourceAst, "Compressed sprite v2 AST diverged from native");
 
       for (const snapshots of [result.snapshots, result.snapshotsV2]) {
         for (const [fixture, views] of Object.entries(snapshots)) {

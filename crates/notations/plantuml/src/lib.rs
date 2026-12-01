@@ -12,6 +12,7 @@ mod lower;
 mod preprocess;
 mod sequence_lower;
 mod shared;
+mod sprites;
 mod stdlib;
 pub mod structural_uml;
 mod styles;

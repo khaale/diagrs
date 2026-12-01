@@ -4,7 +4,7 @@ use diagrs_core::{Diagnostic, DiagnosticKind, Invocation, Origin};
 
 use super::{
     block_directive, compound_end, directive_permission, resource_directive, resource_effect,
-    variable, BodyLine, Effect, Expander, Procedure, ResourceAddress,
+    sprite_dollar, variable, BodyLine, Effect, Expander, Procedure, ResourceAddress,
 };
 use crate::tim_expression::{self, Expr, Value};
 
@@ -244,7 +244,7 @@ impl Expander<'_> {
         while let Some(offset) = input.find(['$', '%']) {
             self.append(&mut output, &input[..offset], line)?;
             input = &input[offset..];
-            let reference = if input.starts_with('$') && output.ends_with('<') {
+            let reference = if input.starts_with('$') && sprite_dollar(&output) {
                 None
             } else {
                 tim_expression::reference(input)

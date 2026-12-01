@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-resources",
+  "title": "Creole raster images and compressed sprites",
+  "description": "Scaled JPEG and GIF snapshots appear alongside compact and multiline compressed grayscale sprites in sequence headers, messages and note cells.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/resources.puml"
+  },
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true,
+      "svg_facts": {
+        "links": [
+          "https://example.test/guide"
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.sequence",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "image": "chip.gif"
+        },
+        {
+          "image": "chip.jpg"
+        },
+        {
+          "image": "chip.jpg"
+        },
+        {
+          "image": "chip.gif"
+        }
+      ]
+    }
+  ],
+  "image_resources": [
+    {
+      "name": "chip.gif",
+      "file": "tests/rich-text/chip.gif"
+    },
+    {
+      "name": "chip.jpg",
+      "file": "tests/rich-text/chip.jpg"
+    }
+  ],
+  "permissions": [
+    "local_files"
+  ]
+}

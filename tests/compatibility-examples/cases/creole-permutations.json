@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-permutations",
+  "title": "Creole formatting permutations",
+  "description": "An attached note shows equivalent markup, delimiter escapes, nested and crossed styles, font attribute order, named colors, and malformed markup recovery.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/permutations.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "links": []
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

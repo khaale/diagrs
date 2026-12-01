@@ -1,0 +1,4 @@
+@startcreole
+<size:28>Alignment</size> <img src="chip.gif" valign="top" vspace="2"> <img valign='middle' src = 'chip.gif' vspace='2'> <img src=chip.gif vspace=2 valign=bottom>
+Following line
+@endcreole

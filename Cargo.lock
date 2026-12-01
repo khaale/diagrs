@@ -420,11 +420,14 @@ dependencies = [
  "diagrs-core",
  "diagrs-sequence",
  "diagrs-structural",
+ "flate2",
+ "gif",
  "png",
  "serde",
  "serde_json",
  "svgtypes",
  "url",
+ "zune-jpeg",
 ]
 
 [[package]]

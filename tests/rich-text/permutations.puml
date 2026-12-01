@@ -1,0 +1,15 @@
+@startuml
+component "Escaped ~___underlined__" as Left
+component "Plain" as Right
+title <font color = "blue" size = "20">Permuted</font>
+Left --> Right : **bold //italic//**
+note right of Left
+""~<b>literal</b>"" ""~**literal**"" ""<U+007E><U+007E>waved<U+007E><U+007E>""
+<font color=red size=18>before <b>nested</b> after</font>
+<font color=red><font color=blue>inside</font> outside</font>
+<color red>SpaceColor</color> <font monospaced>SpaceFont</font>
+<u:#00aaff>Underline</u> <s:#ff8800>Strike</s> <w:#AA33CC>Wave</w>
+<b>First <i>Second</b> Third</i>
+<b nonsense>Invalid</b> **Recovered**
+end note
+@enduml

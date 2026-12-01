@@ -1,0 +1,16 @@
+@startuml
+sprite $badge [8x4/16z] Os1aOcPXPME7KXnGYXDASG4
+sprite $grays [8x4/8z] {
+Os1aOcPXPME7
+KWnGYX5ACG4
+}
+sprite $shade [8x4/4z] Os1aOcO0OYZ50AKOeHGJ
+participant "Publisher <$badge*2>" as A
+participant Reader as B
+A -> B : JPEG <img:chip.jpg{scale=2}> GIF <img:chip.gif> and <$grays*2>
+note over A, B
+|= Snapshot |= Evidence |
+| <img src="chip.gif"> | [[https://example.test/guide Guide]] |
+| <img:chip.jpg> | <#red$shade{scale=2}> |
+end note
+@enduml

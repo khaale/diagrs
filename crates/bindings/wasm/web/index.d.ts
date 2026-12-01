@@ -22,7 +22,7 @@ export interface Permissions {
 }
 
 export interface InputOptions {
-  /** In-memory PNG snapshots by canonical virtual path. */
+  /** In-memory PNG, JPEG or GIF snapshots by canonical virtual path. */
   images?: Record<string, number[]>;
   /** Every grant defaults to false. */
   permissions?: Permissions;
