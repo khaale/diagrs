@@ -6,17 +6,19 @@ Syntax describes the source that diagrs parses into its public AST. Analysis des
 
 ## UML diagrams
 
+All nine types are targeted for syntax and semantic analysis. A partial cell records the verified subset; the remaining documented input coverage for that type is planned.
+
 | Diagram type | Syntax | Analysis |
 |---|---|---|
 | [Sequence](#sequence-scope) | Planned | Planned |
-| Use case | Unsupported | Unsupported |
-| Class | Unsupported | Unsupported |
-| Object | Unsupported | Unsupported |
-| Activity (including legacy syntax) | Unsupported | Unsupported |
+| Use case | Planned | Planned |
+| Class | Planned | Planned |
+| Object | Planned | Planned |
+| Activity (including legacy syntax) | Planned | Planned |
 | [Component](#component-scope) | Partial | Partial |
-| Deployment | Unsupported | Unsupported |
-| State | Unsupported | Unsupported |
-| Timing | Unsupported | Unsupported |
+| Deployment | Planned | Planned |
+| State | Planned | Planned |
+| Timing | Planned | Planned |
 
 ## Non-UML diagrams
 
@@ -47,7 +49,7 @@ The planned subset covers declared and implicit participants, directed messages,
 
 ## Shared PlantUML language features
 
-These statuses describe processing the feature for the stated input scope. Each diagram family still needs its own frontend. The linked [consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) exercise successful expansion, source locations and recovery.
+Shared features are targeted across supported UML inputs. Partial rows retain verified behavior; their remaining scope is planned subject to the evaluation boundary below. Each diagram family still needs its own frontend. The linked [consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) exercise successful expansion, source locations and recovery.
 
 | Feature | Input support | Scope |
 |---|---|---|
@@ -56,16 +58,20 @@ These statuses describe processing the feature for the stated input scope. Each 
 | Comments | Partial | Command and source ranges survive the tested block comments. Other comment placements have no coverage claim. [Comment tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
 | Local file includes | Partial | Relative `!include` uses the caller's resolver and preserves nested include sites. Includes inside a procedure are unsupported. [Nested include fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
 | Standard-library includes and macro expansion | Planned | The acceptance case loads `<C4/C4_Container>` and expands its procedures into structural PlantUML. Queries expose the resulting roles, aliases, titles and labeled relation and can navigate to the authored calls. |
-| Other standard-library and URL includes | Unsupported | The resolver accepts local relative paths. [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
-| Macros and procedures | Partial | Local `!procedure` calls with positional literal arguments expand and preserve invocation and definition spans. Legacy `!define` and `!definelong` lack expansion. [Procedure fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
-| TIM expressions and control flow | Unsupported | Arithmetic arguments and built-ins such as `%version()` produce diagnostics. Conditional, loop and function directives lack evaluation. [Expression fixture](../../tests/pipeline-consumer/fixtures/m2/expressions.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+| Other standard-library resources | Planned | Resolve bundled, versioned resources with the standard-library permission. |
+| URL resources | Planned | Fetch only through an authorized resolver with URL access explicitly enabled; apply the same policy to nested references and themes. [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
+| Macros and procedures | Partial | Planned expansion is limited to the documented fixture-backed subset. Local `!procedure` calls with positional literal arguments expand and preserve invocation and definition spans. Legacy `!define` and `!definelong` lack expansion. [Procedure fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+| Bounded TIM expressions, functions, conditions and loops | Planned | Evaluate the documented subset needed by supported library and theme fixtures under independent permissions. Currently arithmetic arguments and built-ins such as `%version()` produce diagnostics. [Expression fixture](../../tests/pipeline-consumer/fixtures/m2/expressions.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
 | Style blocks | Partial | The AST and analysis expose the tested `<style>` selector and property with their source. [Style fixture](../../tests/plantuml-baseline/cases/hidden-edge/input.puml) · [Consumer assertions](../../tests/pipeline-consumer/tests/plantuml.rs) |
 | Component style precedence | Planned | Resolve competing declarations for a component before label measurement. |
-| Skin parameters | Unsupported | The parser recognizes `skinparam` and emits a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
-| Themes | Unsupported | The preprocessor emits a diagnostic for `!theme`. [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
-| Document annotations and notes | Unsupported | Commands such as `title`, `legend`, `header`, `footer`, `caption` and `note` produce coverage diagnostics. [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml) · [Command parser](../../crates/notations/plantuml/src/ast.rs) |
-| Sprite declarations | Unsupported | The command parser recognizes `sprite` and reports a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
-| Visibility, grouping and orientation directives | Unsupported | Covers `hide`, `show`, `together` and diagram-wide orientation. Hidden or directional modifiers on individual component edges already have their own AST and model fields. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
+| Skin parameters | Planned | The parser recognizes `skinparam` and emits a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
+| Themes | Planned | The preprocessor emits a diagnostic for `!theme`. [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+| Document annotations and notes | Planned | Commands such as `title`, `legend`, `header`, `footer`, `caption` and `note` produce coverage diagnostics. [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml) · [Command parser](../../crates/notations/plantuml/src/ast.rs) |
+| Sprite declarations | Planned | The command parser recognizes `sprite` and reports a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
+| Visibility, grouping and orientation directives | Planned | Covers `hide`, `show`, `together` and diagram-wide orientation. Hidden or directional modifiers on individual component edges already have their own AST and model fields. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
+| Common text markup and hyperlinks | Planned | Preserve authored text, link targets and their source ranges. Reading a link as data performs no resource access. |
+| Runtime permissions for input effects | Planned | Independent opt-ins control local, bundled and URL resources and each supported form of evaluation. [Permission contract](../../openspec/changes/configure-plantuml-input-permissions/specs/notations/plantuml/input-permissions/spec.md) |
+| General macro and TIM program compatibility | Unsupported | Arbitrary macro programs, functions, conditions and loops exceed the bounded evaluation target. |
 
 ### What the remaining support requires
 

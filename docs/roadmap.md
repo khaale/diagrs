@@ -15,7 +15,11 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | M2 | [analyze-plantuml-components](../openspec/changes/analyze-plantuml-components/proposal.md) | M1 fixtures and parser reuse decision, M1a analysis contracts |
 | M3 | [render-component-diagrams](../openspec/changes/render-component-diagrams/proposal.md) | M2 component analysis, M1a render contracts |
 | M4 | [support-plantuml-sequences](../openspec/changes/support-plantuml-sequences/proposal.md) | Analysis can start after M2. Rendering also needs the scene and exporters from M3. |
-| M5 | [expand-plantuml-conformance](../openspec/changes/expand-plantuml-conformance/proposal.md) | Corpus work can start after M1. Release claims use evidence from the implemented families. |
+| M4a | [configure-plantuml-input-permissions](../openspec/changes/configure-plantuml-input-permissions/proposal.md) | After M2. Can run alongside M4. Establishes explicit opt-ins before expanding external resource access or directive execution. |
+| M5 | [expand-plantuml-conformance](../openspec/changes/expand-plantuml-conformance/proposal.md) | Corpus work can start after M1. Library evaluation uses M4a permissions. Release claims use evidence from the implemented families. |
+| M6 | [complete-plantuml-shared-features](../openspec/changes/complete-plantuml-shared-features/proposal.md) | M4a policy and M5 comparison cases. Shared-language work can overlap with M7 and M8. |
+| M7 | [support-plantuml-structural-uml](../openspec/changes/support-plantuml-structural-uml/proposal.md) | M2 model and source contracts, M5 harness. Class, Object, Use Case and Deployment. |
+| M8 | [support-plantuml-behavioral-uml](../openspec/changes/support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Independent of M7. |
 | Optional | [add-mermaid-sequence-frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |
 
 ## Milestones
@@ -38,6 +42,19 @@ Milestone 1 also exercises the semantic comparison from a clean checkout with a 
 **Graph engine selection in milestone 3.** Test the Rust ELK Layered adapter on nested packages with a labeled cross-boundary edge, explicit port sides and the hidden directional link. Check endpoint identity, port boundaries, label clearance and the requested relative order on a satisfiable example. Use Graphviz `dot` for comparison if a case fails, then decide whether to fix the adapter or support a second backend. Milestone 4 delivers a dedicated sequence engine. Its acceptance cases exercise event order, same-row parallel messages and enclosing fragments. [Layout responsibilities](architecture.md#layout-and-output)
 
 **Engine replacement in milestones 3 and 4.** For each family, lay out the same view through the public API with a built-in engine and with a small caller-supplied test engine. Verify that changing a supported spacing option changes the corresponding geometry, that a per-call override takes precedence for that call only, and that both layouts retain view identities and can use the same SVG exporter.
+
+## PlantUML input coverage
+
+The target is parsing unchanged documents and exposing source-linked, queryable meaning for all nine UML types listed in the [PlantUML input matrix](compatibility/plantuml.md). Component and Sequence continue alongside the seven additional types. The target also covers all shared language features across those inputs. Macro, function, conditional and loop evaluation has a bounded compatibility target: implement and document the subset needed by the supported fixtures and libraries, preserve call origins, and report a located diagnostic for unsupported evaluation. Keep broader TIM programs outside the support claim. The non-UML diagram list retains its separate scope.
+
+| Milestone | Acceptance |
+|---|---|
+| M4a. Input permissions | With defaults, no external read or macro evaluation occurs. Enabling local includes and procedures leaves URL access disabled, including inside an included file or theme. A recording resolver and independent callers demonstrate enforcement. |
+| M6. Shared language | Unchanged fixtures exercise common document syntax, includes, themes, styles, pragmas, annotations, markup, sprites and view directives. Public input tests check origin, effective values and incomplete results for unsupported TIM. |
+| M7. Structural UML | Query class members and associations, object values and links, actor/use-case relations and deployment containment through an analysis-only consumer. |
+| M8. Behavioral UML | Query activity branches and joins in both syntaxes, state hierarchy and transitions, and timed lifeline events with their authored locations. |
+
+Use the pinned oracle and per-block semantic evidence for each claimed subset. The matrix distinguishes intended coverage from the behavior already verified.
 
 ## Extension to a second notation
 
