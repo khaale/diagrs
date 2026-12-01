@@ -1,5 +1,7 @@
 # PlantUML compatibility examples
 
+[View all previews side by side](index.html).
+
 Each example pairs the public diagrs API with pinned Java PlantUML per block. See the [reference provenance](upstream-previews.json) and the [support matrix](../plantuml.md) for the scope of each claim and the [case format and commands](../../../tests/compatibility-examples/README.md) to reproduce the pages.
 
 - [Activity analysis with style declarations](activity-style.md)

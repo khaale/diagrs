@@ -5,8 +5,8 @@ The [PlantUML support matrix](../../docs/compatibility/plantuml.md) links to the
 uses one JSON description to check the public consumer API and publish the
 original input, verified observations and a per-block comparison with pinned
 Java PlantUML. Each SVG opens at full size from the page. Selected diagrs
-cases also publish PNG from the same scene. Browse the generated Markdown and
-its relative assets from a local checkout with a Markdown viewer.
+cases also publish PNG from the same scene. Open the [HTML gallery](../../docs/compatibility/examples/index.html)
+in a browser to compare all blocks offline, search cases, inspect their source and open full-size previews.
 
 Run these commands from the repository root with Rust, Cargo and uv. The script
 pins the same Python schema validator as the PlantUML baseline.
@@ -45,8 +45,9 @@ uv run --no-project --script tests/compatibility-examples/publish.py --refresh-u
 uv run --no-project --script tests/compatibility-examples/publish.py --verify-upstream /path/to/plantuml.jar
 ```
 
-Append `--case c4-container` to the refresh command to regenerate just that
-case, its assets and its provenance entry. Refresh the full gallery if the
+Append `--case c4-container` to refresh Java evidence for just that case.
+The publisher rebuilds the combined gallery with recorded Java evidence for the other cases.
+Refresh the full gallery if the
 renderer environment changes. For smaller Cargo builds, set
 `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
 

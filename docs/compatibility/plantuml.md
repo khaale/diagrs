@@ -4,9 +4,9 @@
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
-The [compatibility gallery](examples/README.md) pairs Java PlantUML and diagrs
-SVGs for the same source blocks. Each page records missing or partial results
-and links the [reference provenance](examples/upstream-previews.json).
+The [HTML gallery](examples/index.html) pairs Java PlantUML and diagrs SVGs for
+the same source blocks. The [case pages](examples/README.md) record missing or
+partial results and link to the [reference provenance](examples/upstream-previews.json).
 
 ## UML diagrams
 

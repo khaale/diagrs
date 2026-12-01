@@ -5,12 +5,14 @@
 
 """Check public consumer observations and publish compatibility pages."""
 import argparse
+from html import escape
 import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+from string import Template
 import sys
 from urllib.parse import quote, unquote, urlsplit
 from xml.etree import ElementTree
@@ -348,12 +350,63 @@ def index_markdown(cases):
     entries = "\n".join(f"- [{case['title']}]({case['id']}.md)" for case in cases)
     return (
         "# PlantUML compatibility examples\n\n"
+        "[View all previews side by side](index.html).\n\n"
         "Each example pairs the public diagrs API with pinned Java PlantUML per block. "
         f"See the [reference provenance]({upstream.MANIFEST}) and the [support matrix](../plantuml.md) "
         "for the scope of each claim and the [case format and commands]"
         "(../../../tests/compatibility-examples/README.md) to reproduce the pages.\n\n"
         f"{entries}\n"
     )
+
+
+def gallery_case(case, observed, references, diagrs_version):
+    title = escape(case["title"])
+    case_id = case["id"]
+    search = escape(" ".join([case_id, case["title"], case["description"]]).lower())
+    source = source_file(case["input"]["name"], case["input"]["file"])["text"]
+    parts = [
+        f'<article id="{case_id}" data-search="{search}"><h2><a href="#{case_id}">{title}</a></h2>',
+        f'<p>{escape(case["description"])}</p>',
+        f'<details><summary>PlantUML source</summary><pre><code>{escape(source)}</code></pre></details>',
+    ]
+    for index, (preview, reference) in enumerate(zip(observed["previews"], references, strict=True), 1):
+        block = observed["blocks"][str(index)]
+        parts.append(f'<h3>Block {index}</h3><div class="pair">')
+        for renderer, version in (("PlantUML", upstream.VERSION), ("diagrs", diagrs_version)):
+            image = None
+            status = ""
+            if renderer == "PlantUML":
+                if reference["status"] == "accepted":
+                    image = upstream.asset_name(case, index)
+                else:
+                    status = f'Oracle line {reference["line"]}. {reference["message"]}'
+            elif "svg" in preview:
+                image = image_name(case, index)
+                status = "Partial preview" if block["completeness"] != "Complete" else ""
+            elif preview["unavailable"] == "no-render-pipeline":
+                status = "No rendering pipeline for this family."
+            else:
+                status = "Analysis returned no family model."
+            parts.append(f'<figure><figcaption><strong>{renderer}</strong> {escape(version)}')
+            if image and status:
+                parts.append(f'<small>{escape(status)}</small>')
+            if renderer == "diagrs" and "png" in preview:
+                parts.append(f'<a href="{image_name(case, index, "png")}">PNG</a>')
+            parts.append('</figcaption>')
+            if image:
+                parts.append(f'<a class="preview" href="{image}"><img loading="lazy" src="{image}" '
+                             f'alt="{renderer} · {title} · block {index}"></a>')
+            else:
+                parts.append(f'<p>{escape(status)}</p>')
+            if renderer == "diagrs" and block["diagnostics"]:
+                messages = "".join(f'<li>{escape(d["kind"])} · {escape(d["message"])}</li>'
+                                   for d in block["diagnostics"])
+                parts.append(f'<details><summary>Diagnostics ({len(block["diagnostics"])})</summary>'
+                             f'<ul>{messages}</ul></details>')
+            parts.append('</figure>')
+        parts.append('</div>')
+    parts.append(f'<footer><a href="{case_id}.md">Case details and verified observations</a></footer></article>')
+    return "\n".join(parts)
 
 
 def load_manifest(path):
@@ -391,7 +444,7 @@ def main():
         raise ValueError("no compatibility cases found")
     if args.case and args.case not in cases:
         parser.error(f"unknown case {args.case!r}")
-    selected = [cases[args.case]] if args.case else list(cases.values())
+    selected = list(cases.values())
 
     manifest_path = OUTPUT / upstream.MANIFEST
     jar = args.refresh_upstream or args.verify_upstream
@@ -420,12 +473,13 @@ def main():
         diagrs_version = re.search(r'^version = "([^"]+)"$', cargo, re.MULTILINE)[1]
 
     outputs = {}
+    gallery = []
     for case in selected:
         try:
             if not args.analysis_only:
                 facts, blocks = upstream.prepare_case(case, BASELINE, fixture_path)
                 case_id = case["id"]
-                if args.refresh_upstream:
+                if args.refresh_upstream and (not args.case or case_id == args.case):
                     references, assets = upstream.render_case(java, case, facts, blocks, fixture_path)
                     manifest["cases"][case_id] = {**facts, "results": references}
                 else:
@@ -440,6 +494,9 @@ def main():
                 outputs.update(assets)
             observed, verified = run_case(executable, case, with_svg)
             if with_svg:
+                has_pair = any("svg" in preview and ref["status"] == "accepted"
+                               for preview, ref in zip(observed["previews"], references, strict=True))
+                gallery.append((not has_pair, case["title"], gallery_case(case, observed, references, diagrs_version)))
                 outputs[f"{case['id']}.md"] = markdown(
                     case, observed, verified, references, diagrs_version, "url_transport" in facts
                 )
@@ -453,8 +510,13 @@ def main():
             raise ValueError(f"{case['id']}: {error}") from error
     if with_svg:
         outputs[upstream.MANIFEST] = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-        if not args.case:
-            outputs["README.md"] = index_markdown(selected)
+        outputs["README.md"] = index_markdown(selected)
+        options = "".join(f'<option value="{c["id"]}">{escape(c["title"])}</option>' for c in selected)
+        template = Template((HERE / "gallery.html").read_text(encoding="utf-8"))
+        outputs["index.html"] = template.substitute(
+            case_count=len(selected), block_count=sum(len(c["previews"]) for c in selected),
+            options=options, cards="\n".join(card for _, _, card in sorted(gallery)),
+        )
         if args.check:
             check_outputs(outputs)
         else:

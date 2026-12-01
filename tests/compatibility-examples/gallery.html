@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlantUML render gallery · diagrs</title>
+<style>
+:root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #172f39; background: #f3f5f4; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header, main, nav { width: min(96%, 96rem); margin: auto; }
+header { padding: 2rem 0 1.3rem; }
+h1 { margin: 0; font-size: clamp(2rem,4vw,3rem); letter-spacing: -.04em; }
+header p { margin: .5rem 0 0; }
+a { color: #006755; text-underline-offset: .15em; }
+.toolbar { position: sticky; z-index: 1; top: 0; background: #f3f5f4; border-block: 1px solid #c9d4d0; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .65rem 0; }
+input, select { font: inherit; max-width: 100%; padding: .45rem .7rem; border: 1px solid #869891; border-radius: .35rem; background: white; color: inherit; }
+main { padding-bottom: 4rem; }
+article { margin: 1.3rem 0; padding: clamp(.85rem,2vw,1.5rem); border: 1px solid #ccd6d2; border-radius: .65rem; background: #fff; scroll-margin-top: 5rem; }
+h2 { font-size: 1.35rem; margin: 0; }
+h2 a { color: inherit; text-decoration: none; }
+h2 a:hover { text-decoration: underline; }
+article p { margin: .65rem 0; line-height: 1.45; }
+details { margin: .85rem 0; }
+summary { color: #006755; cursor: pointer; }
+pre { overflow: auto; padding: .9rem; background: #f3f5f4; }
+h3 { font-size: .95rem; margin: 1.2rem 0 .45rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+figure { margin: 0; min-width: 0; border: 1px solid #d6dfdb; border-radius: .35rem; overflow: hidden; }
+figcaption { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem; padding: .55rem .8rem; background: #eff4f1; font-size: .85rem; }
+figcaption small { color: #415750; }
+.preview { display: grid; place-items: center; min-height: 8rem; padding: .75rem; }
+.preview img { display: block; max-width: 100%; max-height: 66vh; width: auto; height: auto; }
+figure p { padding: .6rem .8rem; }
+footer { margin-top: .9rem; font-size: .85rem; }
+@media (max-width: 680px) { .pair { grid-template-columns: 1fr; } .toolbar { position: static; } }
+</style>
+</head>
+<body>
+<header><h1>PlantUML render gallery</h1><p>$case_count examples · $block_count diagram blocks. Select a preview to view the full-size SVG.</p></header>
+<div class="toolbar" hidden id="toolbar"><nav aria-label="Gallery filters">
+<input type="search" id="search" aria-label="Search examples" placeholder="Search examples">
+<select id="jump" aria-label="Jump to an example"><option value="">Jump to an example…</option>$options</select>
+<output id="count" aria-live="polite"></output>
+</nav></div>
+<main>$cards</main>
+<script>
+const cards = Array.from(document.querySelectorAll('article'));
+const search = document.getElementById('search');
+const jump = document.getElementById('jump');
+function filter() {
+  const term = search.value.trim().toLowerCase();
+  let visible = 0;
+  for (const card of cards) {
+    card.hidden = !card.dataset.search.includes(term);
+    if (!card.hidden) visible++;
+  }
+  document.getElementById('count').textContent = visible + ' of ' + cards.length + ' examples';
+}
+search.addEventListener('input', filter);
+jump.addEventListener('change', () => {
+  if (!jump.value) return;
+  search.value = '';
+  filter();
+  location.hash = jump.value;
+  document.getElementById(jump.value).scrollIntoView();
+  jump.value = '';
+});
+filter();
+document.getElementById('toolbar').hidden = false;
+</script>
+</body>
+</html>
