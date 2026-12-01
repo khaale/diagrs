@@ -1,6 +1,6 @@
 # Mermaid support
 
-The [sequence frontend change](../../openspec/changes/add-mermaid-sequence-frontend/proposal.md) verifies a standalone `sequenceDiagram` subset against hand-authored expectations and paired PlantUML fixtures. The [Mermaid sequence syntax reference](https://mermaid.js.org/syntax/sequenceDiagram.html) defines the notation. The [Mermaid CLI matrix](mermaid-cli.md) records upstream 11.12.0 process and SVG evidence for the two supported fixtures.
+The [sequence frontend change](../../openspec/changes/archive/2026-12-02-add-mermaid-sequence-frontend/proposal.md) verifies a standalone `sequenceDiagram` subset against hand-authored expectations and paired PlantUML fixtures. The [Mermaid sequence syntax reference](https://mermaid.js.org/syntax/sequenceDiagram.html) defines the notation. The [Mermaid CLI matrix](mermaid-cli.md) records upstream 11.12.0 process and SVG evidence for the two supported fixtures.
 
 | Construct or case | Syntax | Analysis | Scope and evidence |
 |---|---|---|---|
@@ -34,4 +34,4 @@ cargo test --locked -p mermaid-consumer --no-default-features
 cargo test --locked -p mermaid-consumer --features render
 ```
 
-[Acceptance scenarios](../../openspec/changes/add-mermaid-sequence-frontend/specs/notations/mermaid/sequence-input/spec.md) · [Matrix legend](README.md#reading-the-stages)
+[Acceptance scenarios](../../openspec/changes/archive/2026-12-02-add-mermaid-sequence-frontend/specs/notations/mermaid/sequence-input/spec.md) · [Matrix legend](README.md#reading-the-stages)

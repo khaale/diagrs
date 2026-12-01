@@ -121,6 +121,6 @@ options.
 | Metadata, URL encodings and alternative pipe protocols | Source extraction (`-metadata`), freshness checks (`-checkmetadata`), disable metadata (`-nometadata`), URL encoding/decoding, `-pipeimageindex`, `-pipedelimitor`, `-pipemap`, `-pipenostderr`, `-filename` and `-filedir`. |
 | Other modes | GUI, headless mode selection, clipboard, splash screen, HTTP/FTP servers, language keywords, standard library and font listings, license and author displays. |
 
-See the [OpenSpec change](../../openspec/changes/provide-plantuml-cli/proposal.md),
+See the [OpenSpec change](../../openspec/changes/archive/2026-12-02-provide-plantuml-cli/proposal.md),
 [oracle pin](../../tests/plantuml-baseline/README.md) and
 [upstream CLI guide](https://plantuml.com/command-line).

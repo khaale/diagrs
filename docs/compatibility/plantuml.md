@@ -2,7 +2,7 @@
 
 [Structural symbols, sequence glyphs and external diagram acceptance](plantuml-shapes.md)
 
-**Component, Sequence, C4 Container, Class, Object, Use Case, Deployment, Activity, State and Timing inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
+**Component, Sequence, C4 Container, Class, Object, Use Case, Deployment, Activity, State and Timing inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/archive/2026-12-02-render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/archive/2026-12-02-support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/archive/2026-12-02-configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
 Syntax describes the source forms diagrs parses. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
@@ -24,7 +24,7 @@ while documented input gaps remain.
 | Creole and sprites | General SVG, additional sprite file types, and text positions without family presenters | [Open task 2.1](../../openspec/changes/support-rich-text-and-plantuml-creole/tasks.md) |
 | Sequence and Component | Further fragment operators and lifetimes, decorated arrows and endpoint resolution | Input backlog. The current frame-width and component-routing fixes concern presentation. |
 | Object, Use Case and Deployment | Map objects and decorated links, shorthand actors/use cases and nested boundaries, deployment shapes and implicit endpoints | Input backlog by family; see the structural scope below. |
-| Activity, State and Timing | Fork/join and loops, cross-scope state transitions and pseudostates, relative times and messages between different timestamps | Input backlog by family. [Activity rendering](../../openspec/changes/render-activity-diagrams/proposal.md) covers the already analyzed control flow. |
+| Activity, State and Timing | Fork/join and loops, cross-scope state transitions and pseudostates, relative times and messages between different timestamps | Input backlog by family. [Activity rendering](../../openspec/changes/archive/2026-12-02-render-activity-diagrams/proposal.md) covers the already analyzed control flow. |
 | Shared language | Inline comments, include selectors/subparts, additional bundled resources, style and skin parameters, pragmas, themes, notes and visibility selectors | Shared input backlog; start with an existing Java-accepted fixture that produces a located diagnostic, such as `packageStyle frame`. Respect the per-request grants for resource access. |
 | C4 library usage | Additional library calls, tags and legends through ordinary includes and bounded expansion | Extend the C4 fixture corpus and verify authored call origins. |
 
@@ -54,12 +54,12 @@ Class, Object, Use Case, Deployment and State use ELK Layered. Timing uses
 a shared time axis with separate lifeline bands. The
 [native CLI](../../crates/apps/diagrs-cli/README.md), PlantUML shim and
 [browser package](../../crates/bindings/wasm/README.md) use the same presenters.
-The [remaining UML change](../../openspec/changes/render-remaining-uml-families/proposal.md)
+The [remaining UML change](../../openspec/changes/archive/2026-12-02-render-remaining-uml-families/proposal.md)
 records the case scope.
 
 ## Structural UML scope
 
-The [M7p change](../../openspec/changes/lower-plantuml-structural-uml/proposal.md)
+The [M7p change](../../openspec/changes/archive/2026-12-02-lower-plantuml-structural-uml/proposal.md)
 uses the pinned Java oracle for input acceptance. Java labels the Class and Object
 fixtures `CLASS` and the Use Case and Deployment fixtures `DESCRIPTION`.
 Diagrs reports four distinct model families. The [analysis-only consumer tests](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs)
@@ -73,7 +73,7 @@ and verify the authored UTF-8 byte ranges of syntax and facts.
 | Use Case | Actors, explicit use cases, brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use Case actors and system boundary](examples/m7p-use-case.md) | Shorthand and implicit declarations, flat rectangles and nested boundaries, actor generalization and styled arrows. Actor-only input is ambiguous with Sequence. |
 | Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment nodes and artifacts](examples/m7p-deployment.md) | Additional deployment shapes, implicit endpoints, styled connectors and mixed inventories with other diagram types. |
 
-In [`expand-plantuml-class-input`](../../openspec/changes/expand-plantuml-class-input/proposal.md),
+In [`expand-plantuml-class-input`](../../openspec/changes/archive/2026-12-02-expand-plantuml-class-input/proposal.md),
 Java 1.2026.2 accepts all three [classifier and recovery blocks](../../tests/plantuml-baseline/cases/class-details/expected.json).
 The [graphics-free consumer checks](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs)
 compare direct queries and v2 payloads with the reviewed facts and UTF-8 source
@@ -216,7 +216,7 @@ M6 (`complete-plantuml-shared-features`) extends the component and sequence fron
 | Diagram delimiters and multiple blocks | Supported | Explicit and named `@startuml` frames expose authored spans. Diagnostics and aliases are scoped to a block. [Three independent blocks](examples/m6-mixed-blocks.md) · [Sequence blocks](examples/multi-block.md) |
 | Mixed component and sequence blocks | Supported | The public API returns typed inventories and preserves the valid siblings of a malformed block. [Mixed-family recovery](examples/m6-mixed-blocks.md) · [Mixed-family example](examples/mixed-component-sequence.md) |
 | [Comments](../../openspec/changes/complete-plantuml-comments/proposal.md) | Partial | Authored line and block comment fragments have byte ranges. Leading and trailing block comments preserve adjacent commands and quoted delimiters. Commands split into pieces by an inline comment have no coverage claim. [Block boundaries and comments](examples/m6-mixed-blocks.md) · [Comment origins](examples/block-comments.md) |
-| [Local file includes](../../openspec/changes/complete-plantuml-include-selection/proposal.md) | Partial | Relative targets resolve from the current source, including procedure bodies. Expansion preserves include, invocation and definition sites. Zero-based and named UML block selectors and local subparts preserve original byte ranges. The PlantUML shim matches pinned Java by expanding the first local block even with a suffix. Native diagrs honors the selector. Local repetition follows the pinned executable. [Selection inventory and evidence](plantuml-include-selection.md) · [Local include](examples/local-include.md) · [Nested includes](examples/nested-includes.md) · [Procedure include test](../../tests/pipeline-consumer/tests/plantuml_shared.rs) · [Denied include](examples/local-include-denied.md) |
+| [Local file includes](../../openspec/changes/archive/2026-12-02-complete-plantuml-include-selection/proposal.md) | Partial | Relative targets resolve from the current source, including procedure bodies. Expansion preserves include, invocation and definition sites. Zero-based and named UML block selectors and local subparts preserve original byte ranges. The PlantUML shim matches pinned Java by expanding the first local block even with a suffix. Native diagrs honors the selector. Local repetition follows the pinned executable. [Selection inventory and evidence](plantuml-include-selection.md) · [Local include](examples/local-include.md) · [Nested includes](examples/nested-includes.md) · [Procedure include test](../../tests/pipeline-consumer/tests/plantuml_shared.rs) · [Denied include](examples/local-include-denied.md) |
 | [Standard-library includes and macro expansion](../../openspec/changes/complete-plantuml-themes-and-stdlib/proposal.md) | Partial | Three pinned C4 resources execute the bounded calls with independent grants. Other bundled libraries can be supplied by a caller resolver. [C4 example](examples/c4-container.md) · [Denied library](examples/c4-include-denied.md) · [Denied macros](examples/c4-macros-denied.md) · [M5 evidence](plantuml-m5.md#the-c4-change-measured-against-m4a) |
 | [Other standard-library resources](../../openspec/changes/complete-plantuml-themes-and-stdlib/proposal.md) | Partial | The pinned Toy theme and the Cerulean default style snapshot ship alongside C4. The rest of the upstream resource catalog requires a supplied resolver and compatible source syntax. [Bundled component theme](examples/m6-shared-component.md) |
 | [URL resources](../../openspec/changes/complete-plantuml-url-resources/proposal.md) | Partial | HTTP(S) includes and themes use caller-supplied snapshots. Relative children of a canonical URL are URL requests and preserve the include chain. The resolver owns destinations, redirects and transport. [Nested snapshot](examples/m6-url-include.md) · [Denied snapshot](examples/m6-url-denied.md) · [Unavailable and over-budget tests](../../tests/pipeline-consumer/tests/plantuml_shared.rs) |

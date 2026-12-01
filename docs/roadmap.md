@@ -4,40 +4,40 @@ The proposed first deliverable is a Rust library that reads an existing PlantUML
 
 ## OpenSpec implementation order
 
-The [dialect support matrices](compatibility/README.md) record verified and planned input support.
+The [dialect support matrices](compatibility/README.md) record verified and planned input support. Completed changes live in the [archive](../openspec/changes/archive/) and their active contracts live in [the main specifications](../openspec/specs/).
 
 Follow the rows from top to bottom for a single implementation stream. The dependency column identifies work that can start earlier when contributors work in parallel.
 
 | Milestone | Change | Implementation dependency |
 |---|---|---|
-| M1 | [establish-plantuml-baseline](../openspec/changes/establish-plantuml-baseline/proposal.md) | First change |
-| M1a | [exercise-pipeline-contracts](../openspec/changes/exercise-pipeline-contracts/proposal.md) | After M1. Establishes the public contracts and external consumer used by M2 and M3. |
-| M2 | [analyze-plantuml-components](../openspec/changes/analyze-plantuml-components/proposal.md) | M1 fixtures and parser reuse decision, M1a analysis contracts |
-| M3 | [render-component-diagrams](../openspec/changes/render-component-diagrams/proposal.md) | M2 component analysis, M1a render contracts |
-| M4 | [support-plantuml-sequences](../openspec/changes/support-plantuml-sequences/proposal.md) | Analysis can start after M2. Rendering also needs the scene and exporters from M3. |
-| M4a | [configure-plantuml-input-permissions](../openspec/changes/configure-plantuml-input-permissions/proposal.md) | After M2. Can run alongside M4. Establishes explicit opt-ins before expanding external resource access or directive execution. |
-| M5 | [expand-plantuml-conformance](../openspec/changes/expand-plantuml-conformance/proposal.md) | Corpus work can start after M1. Library evaluation uses M4a permissions. Release claims use evidence from the implemented families. |
-| M5a | [publish-compatibility-examples](../openspec/changes/publish-compatibility-examples/proposal.md) | Uses the consumer fixtures and M5 conformance evidence. Later dialect and shared-feature changes can publish new cases through the same format. |
-| M5b | [provide-plantuml-cli](../openspec/changes/provide-plantuml-cli/proposal.md) | Uses M1 oracle fixtures, M3/M4 renderers and M4a permissions. Can proceed alongside M5a and later UML coverage. |
-| M5c | [provide-native-cli](../openspec/changes/provide-native-cli/proposal.md) | Uses M2–M4a public analysis, rendering and permissions. Owns the initial portable analysis result shared with M5d. Independent of PlantUML CLI parity. |
-| M5d | [provide-browser-wasm](../openspec/changes/provide-browser-wasm/proposal.md) | Target and packaging probes can start alongside M5c. Browser acceptance uses the same analysis result contract and fixtures. |
-| M6 | [complete-plantuml-shared-features](../openspec/changes/complete-plantuml-shared-features/proposal.md) | M4a policy and M5 comparison cases. Shared-language work can overlap with M7 and M8. |
-| M6a | [render-c4-container-example](../openspec/changes/render-c4-container-example/proposal.md) | M5 library expansion, M5a gallery and M6 shared presentation. Render the person pictogram, stereotypes, technology and library colors on the unchanged C4 case. |
-| Gallery | [publish-upstream-previews](../openspec/changes/publish-upstream-previews/proposal.md) | Add the pinned upstream rendering alongside each M5a/M6 gallery result, including cases with partial or missing diagrs output. |
+| M1 | [establish-plantuml-baseline](../openspec/changes/archive/2026-12-02-establish-plantuml-baseline/proposal.md) | First change |
+| M1a | [exercise-pipeline-contracts](../openspec/changes/archive/2026-12-02-exercise-pipeline-contracts/proposal.md) | After M1. Establishes the public contracts and external consumer used by M2 and M3. |
+| M2 | [analyze-plantuml-components](../openspec/changes/archive/2026-12-02-analyze-plantuml-components/proposal.md) | M1 fixtures and parser reuse decision, M1a analysis contracts |
+| M3 | [render-component-diagrams](../openspec/changes/archive/2026-12-02-render-component-diagrams/proposal.md) | M2 component analysis, M1a render contracts |
+| M4 | [support-plantuml-sequences](../openspec/changes/archive/2026-12-02-support-plantuml-sequences/proposal.md) | Analysis can start after M2. Rendering also needs the scene and exporters from M3. |
+| M4a | [configure-plantuml-input-permissions](../openspec/changes/archive/2026-12-02-configure-plantuml-input-permissions/proposal.md) | After M2. Can run alongside M4. Establishes explicit opt-ins before expanding external resource access or directive execution. |
+| M5 | [expand-plantuml-conformance](../openspec/changes/archive/2026-12-02-expand-plantuml-conformance/proposal.md) | Corpus work can start after M1. Library evaluation uses M4a permissions. Release claims use evidence from the implemented families. |
+| M5a | [publish-compatibility-examples](../openspec/changes/archive/2026-12-02-publish-compatibility-examples/proposal.md) | Uses the consumer fixtures and M5 conformance evidence. Later dialect and shared-feature changes can publish new cases through the same format. |
+| M5b | [provide-plantuml-cli](../openspec/changes/archive/2026-12-02-provide-plantuml-cli/proposal.md) | Uses M1 oracle fixtures, M3/M4 renderers and M4a permissions. Can proceed alongside M5a and later UML coverage. |
+| M5c | [provide-native-cli](../openspec/changes/archive/2026-12-02-provide-native-cli/proposal.md) | Uses M2–M4a public analysis, rendering and permissions. Owns the initial portable analysis result shared with M5d. Independent of PlantUML CLI parity. |
+| M5d | [provide-browser-wasm](../openspec/changes/archive/2026-12-02-provide-browser-wasm/proposal.md) | Target and packaging probes can start alongside M5c. Browser acceptance uses the same analysis result contract and fixtures. |
+| M6 | [complete-plantuml-shared-features](../openspec/changes/archive/2026-12-02-complete-plantuml-shared-features/proposal.md) | M4a policy and M5 comparison cases. Shared-language work can overlap with M7 and M8. |
+| M6a | [render-c4-container-example](../openspec/changes/archive/2026-12-02-render-c4-container-example/proposal.md) | M5 library expansion, M5a gallery and M6 shared presentation. Render the person pictogram, stereotypes, technology and library colors on the unchanged C4 case. |
+| Gallery | [publish-upstream-previews](../openspec/changes/archive/2026-12-02-publish-upstream-previews/proposal.md) | Add the pinned upstream rendering alongside each M5a/M6 gallery result, including cases with partial or missing diagrs output. |
 | M6b | [support-rich-text-and-plantuml-creole](../openspec/changes/support-rich-text-and-plantuml-creole/proposal.md) | Uses M6 shared syntax, M6a C4 presentation and the paired gallery. Shared text measurement serves both layout families. Can run alongside M7 model work. |
-| M7i | [generalize-diagram-inspection](../openspec/changes/generalize-diagram-inspection/proposal.md) | Extend M5c portable inspection and the M1a consumer fixture. Shared by current and future families, including M8. |
-| M7m | [model-structural-uml](../openspec/changes/model-structural-uml/proposal.md) | Class, Object, Use Case and Deployment model contracts build on M2 and can start alongside M7i. Portable acceptance uses M7i. |
-| M7p | [lower-plantuml-structural-uml](../openspec/changes/lower-plantuml-structural-uml/proposal.md) | PlantUML AST and lowering into M7m, verified through M7i and the M5 oracle. |
-| Class input follow-up | [expand-plantuml-class-input](../openspec/changes/expand-plantuml-class-input/proposal.md) | After M7p. Start with the known enum diagnostic and verify detailed classifier/member facts. |
-| M8 | [support-plantuml-behavioral-uml](../openspec/changes/support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Family inspection uses M7i. Independent of M7m and M7p. |
-| Activity rendering | [render-activity-diagrams](../openspec/changes/render-activity-diagrams/proposal.md) | After M8. Publish Activity SVG/PNG for styled branching and mixed sequence/activity files. |
-| Remaining UML rendering | [render-remaining-uml-families](../openspec/changes/render-remaining-uml-families/proposal.md) | After M7p, Class signature support and M8. Deliver Class (including packages), Object, Use Case, Deployment, State and Timing with paired previews. |
-| Optional | [add-mermaid-sequence-frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |
-| Optional | [provide-mermaid-cli](../openspec/changes/provide-mermaid-cli/proposal.md) | After the optional Mermaid sequence frontend. A second independently installable compatibility command. |
-| BPMN input | [analyze-bpmn-xml](../openspec/changes/analyze-bpmn-xml/proposal.md) | Uses the M7i projector contract. Independent of PlantUML presentation fixes. Authored-plane rendering follows this analysis slice. |
-| BPMN rendering | [render-bpmn-di](../openspec/changes/render-bpmn-di/proposal.md) | After analyze-bpmn-xml. Render the selected authored plane through shared SVG/PNG exporters. |
+| M7i | [generalize-diagram-inspection](../openspec/changes/archive/2026-12-02-generalize-diagram-inspection/proposal.md) | Extend M5c portable inspection and the M1a consumer fixture. Shared by current and future families, including M8. |
+| M7m | [model-structural-uml](../openspec/changes/archive/2026-12-02-model-structural-uml/proposal.md) | Class, Object, Use Case and Deployment model contracts build on M2 and can start alongside M7i. Portable acceptance uses M7i. |
+| M7p | [lower-plantuml-structural-uml](../openspec/changes/archive/2026-12-02-lower-plantuml-structural-uml/proposal.md) | PlantUML AST and lowering into M7m, verified through M7i and the M5 oracle. |
+| Class input follow-up | [expand-plantuml-class-input](../openspec/changes/archive/2026-12-02-expand-plantuml-class-input/proposal.md) | After M7p. Start with the known enum diagnostic and verify detailed classifier/member facts. |
+| M8 | [support-plantuml-behavioral-uml](../openspec/changes/archive/2026-12-02-support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Family inspection uses M7i. Independent of M7m and M7p. |
+| Activity rendering | [render-activity-diagrams](../openspec/changes/archive/2026-12-02-render-activity-diagrams/proposal.md) | After M8. Publish Activity SVG/PNG for styled branching and mixed sequence/activity files. |
+| Remaining UML rendering | [render-remaining-uml-families](../openspec/changes/archive/2026-12-02-render-remaining-uml-families/proposal.md) | After M7p, Class signature support and M8. Deliver Class (including packages), Object, Use Case, Deployment, State and Timing with paired previews. |
+| Optional | [add-mermaid-sequence-frontend](../openspec/changes/archive/2026-12-02-add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |
+| Optional | [provide-mermaid-cli](../openspec/changes/archive/2026-12-02-provide-mermaid-cli/proposal.md) | After the optional Mermaid sequence frontend. A second independently installable compatibility command. |
+| BPMN input | [analyze-bpmn-xml](../openspec/changes/archive/2026-12-02-analyze-bpmn-xml/proposal.md) | Uses the M7i projector contract. Independent of PlantUML presentation fixes. Authored-plane rendering follows this analysis slice. |
+| BPMN rendering | [render-bpmn-di](../openspec/changes/archive/2026-12-02-render-bpmn-di/proposal.md) | After analyze-bpmn-xml. Render the selected authored plane through shared SVG/PNG exporters. |
 
-| Non-UML Files and JSON | [support-plantuml-files-and-json](../openspec/changes/support-plantuml-files-and-json/proposal.md) | Uses the existing projector, scene and gallery. Can proceed alongside UML family rendering. |
+| Non-UML Files and JSON | [support-plantuml-files-and-json](../openspec/changes/archive/2026-12-02-support-plantuml-files-and-json/proposal.md) | Uses the existing projector, scene and gallery. Can proceed alongside UML family rendering. |
 
 ## Shared PlantUML completion order
 
@@ -46,7 +46,7 @@ Start comments and include selection in parallel. Keep the existing Creole owner
 | Change | Dependencies and parallel ownership |
 |---|---|
 | [Inline and multiline comments](../openspec/changes/complete-plantuml-comments/proposal.md) | Ready. Own the comment scanner in document.rs. Coordinate block framing with Files/JSON. |
-| [Local include selectors and subparts](../openspec/changes/complete-plantuml-include-selection/proposal.md) | Ready. Own selection and resource identities in preprocess.rs. Coordinate scanner interfaces with the comments owner. |
+| [Local include selectors and subparts](../openspec/changes/archive/2026-12-02-complete-plantuml-include-selection/proposal.md) | Ready. Own selection and resource identities in preprocess.rs. Coordinate scanner interfaces with the comments owner. |
 | [Stereotype visibility and structural grouping](../openspec/changes/complete-plantuml-visibility-and-groups/proposal.md) | After the initial wave; coordinate structural presenter edits with remaining UML rendering. Can overlap URL and TIM work. |
 | [Style selectors and skin parameters](../openspec/changes/complete-plantuml-style-cascade/proposal.md) | After the initial wave. Coordinate glyph and measurement contracts with UML and Creole; avoid simultaneous edits to the same presenters. |
 | [Opt-in URL resources](../openspec/changes/complete-plantuml-url-resources/proposal.md) | After include selection settles resolver identity. Native and browser host changes can overlap style work. |
@@ -79,11 +79,11 @@ Milestone 1 also exercises the semantic comparison from a clean checkout with a 
 
 ## Distribution
 
-The native `diagrs` command, independently installable compatibility commands and a browser JS/WASM package use the same Rust facade. Native releases provide installable Cargo packages and executable archives for their documented targets. Browser releases provide an npm-compatible package with ES modules, TypeScript declarations and the matching WASM asset. Each distribution change tests its packed artifact in a clean consumer. See the [product interfaces and target package layout](module-architecture.md#distribution-interfaces).
+The native `diagrs` executable and the browser JS/WASM package use the same Rust facade. The native executable exposes both compatibility modes, and release archives include sibling launchers for their command names. Browser releases provide an npm-compatible package with ES modules, TypeScript declarations and the matching WASM asset. Each distribution change tests its packed artifact in a clean consumer. See the [product interfaces and target package layout](module-architecture.md#distribution-interfaces).
 
 ## PlantUML command-line compatibility
 
-Ship a separate native executable named `plantuml` so scripts can select it on `PATH` and keep their PlantUML arguments. M5b starts with file and pipe rendering, syntax checks, help and version discovery. Test each invocation as an external process against the pinned Java release. Track option spellings, streams, status and output files in the [CLI compatibility matrix](compatibility/plantuml-cli.md). Extend the matrix as additional formats, commands and dialect features become available.
+Ship a `plantuml` launcher so scripts can select it on `PATH` and keep their PlantUML arguments. M5b starts with file and pipe rendering, syntax checks, help and version discovery. Test each invocation as an external process against the pinned Java release. Track option spellings, streams, status and output files in the [CLI compatibility matrix](compatibility/plantuml-cli.md). Extend the matrix as additional formats, commands and dialect features become available.
 
 ## PlantUML input coverage
 
@@ -92,7 +92,7 @@ The target is parsing unchanged documents and exposing source-linked, queryable 
 | Milestone | Acceptance |
 |---|---|
 | M4a. Input permissions | With defaults, no external read or macro evaluation occurs. Enabling local includes and procedures leaves URL access disabled, including inside an included file or theme. A recording resolver and independent callers demonstrate enforcement. |
-| M6. Shared language and default appearance | Unchanged fixtures exercise common document syntax, includes, themes, styles, pragmas, annotations, markup, sprites and view directives. Public input tests check origin, effective values and incomplete results for unsupported TIM. Unstyled component and sequence examples demonstrate the [built-in light theme](../openspec/changes/complete-plantuml-shared-features/specs/core/presentation/default-theme/spec.md). |
+| M6. Shared language and default appearance | Unchanged fixtures exercise common document syntax, includes, themes, styles, pragmas, annotations, markup, sprites and view directives. Public input tests check origin, effective values and incomplete results for unsupported TIM. Unstyled component and sequence examples demonstrate the [built-in light theme](../openspec/changes/archive/2026-12-02-complete-plantuml-shared-features/specs/core/presentation/default-theme/spec.md). |
 | M7. Structural UML | An analysis-only consumer inspects family facts from a consumer-defined input and from PlantUML. Compare class members and associations, object values and links, use-case relations and deployment containment. Each input retains its own AST and source spans. |
 | M8. Behavioral UML | Query activity branches and joins in both syntaxes, state hierarchy and transitions, and timed lifeline events with their authored locations. |
 

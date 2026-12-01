@@ -38,7 +38,7 @@ layout are outside this slice.
 
 [Fixture provenance and expected facts](../../tests/bpmn-consumer/fixtures/README.md) ·
 [Independent Rust checks](../../tests/bpmn-consumer/tests/analysis.rs) ·
-[BPMN XML analysis change](../../openspec/changes/analyze-bpmn-xml/proposal.md)
+[BPMN XML analysis change](../../openspec/changes/archive/2026-12-02-analyze-bpmn-xml/proposal.md)
 
 ## Rust composition
 
