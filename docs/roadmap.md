@@ -39,6 +39,23 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 
 | Non-UML Files and JSON | [support-plantuml-files-and-json](../openspec/changes/support-plantuml-files-and-json/proposal.md) | Uses the existing projector, scene and gallery. Can proceed alongside UML family rendering. |
 
+## Shared PlantUML completion order
+
+Start comments and include selection in parallel. Keep the existing Creole owner for markup and links, including family-specific text positions. The UML rendering change supplies missing presenters. The remaining matrix rows retain their observed status until verified. Additional pragmas are deferred. The bounded TIM and default-off permission contracts still apply.
+
+| Change | Dependencies and parallel ownership |
+|---|---|
+| [Inline and multiline comments](../openspec/changes/complete-plantuml-comments/proposal.md) | Ready. Own the comment scanner in document.rs. Coordinate block framing with Files/JSON. |
+| [Local include selectors and subparts](../openspec/changes/complete-plantuml-include-selection/proposal.md) | Ready. Own selection and resource identities in preprocess.rs. Coordinate scanner interfaces with the comments owner. |
+| [Stereotype visibility and structural grouping](../openspec/changes/complete-plantuml-visibility-and-groups/proposal.md) | After the initial wave; coordinate structural presenter edits with remaining UML rendering. Can overlap URL and TIM work. |
+| [Style selectors and skin parameters](../openspec/changes/complete-plantuml-style-cascade/proposal.md) | After the initial wave. Coordinate glyph and measurement contracts with UML and Creole; avoid simultaneous edits to the same presenters. |
+| [Opt-in URL resources](../openspec/changes/complete-plantuml-url-resources/proposal.md) | After include selection settles resolver identity. Native and browser host changes can overlap style work. |
+| [Bounded library preprocessing](../openspec/changes/complete-plantuml-library-preprocessing/proposal.md) | After include selection; serialize edits to the preprocessing runtime. Themes and catalog consumers provide the acceptance corpus. |
+| [Pinned themes and standard library](../openspec/changes/complete-plantuml-themes-and-stdlib/proposal.md) | Inventory and probe resources independently; implementation follows the style cascade and bounded library preprocessing. Consume URL support for remote themes. |
+| [Document annotations and attached notes](../openspec/changes/complete-plantuml-annotations/proposal.md) | After active Creole Activity work and the relevant family presenters. Reuse their implementation and evidence. |
+| [Remaining sprite and image resources](../openspec/changes/complete-plantuml-sprite-resources/proposal.md) | After Creole resource work. Coordinate missing formats with its owner; reuse the current image resolver, grants and budgets. |
+| [Creole text and hyperlinks](../openspec/changes/support-rich-text-and-plantuml-creole/tasks.md) | Already in progress. Coordinate annotation positions with their family presenters and hand off remaining asset variants to the sprite resource change. |
+
 ## Milestones
 
 The [target module architecture](module-architecture.md) specifies where each deliverable lives. M1a introduces core, optional graphics and the facade. M2 adds the PlantUML and structural family packages. M3 extends the graphics contracts and delivers structural presentation, graph placement and output adapters. M4 adds the sequence family and its layout engine.
