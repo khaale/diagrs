@@ -22,6 +22,17 @@ pub struct NoteTarget {
     pub bounds: Rect,
 }
 
+impl NoteTarget {
+    /// An over-note spans all of its targets; other notes attach to the first.
+    pub fn anchor(self, side: &str, remaining: impl Iterator<Item = Self>) -> Rect {
+        if side == "over" {
+            remaining.fold(self.bounds, |span, item| envelope(span, item.bounds))
+        } else {
+            self.bounds
+        }
+    }
+}
+
 /// Paint an inline hyperlink with the shared text styling.
 pub fn paint_link(
     scene: &mut Scene,
@@ -236,6 +247,65 @@ impl AnnotationLabel {
 
     pub fn note_height(&self) -> f64 {
         self.size.height + NOTE_PADDING_Y
+    }
+
+    /// Compute the same bounds used when painting an attached note.
+    pub fn note_bounds(
+        &self,
+        anchor: Rect,
+        side: &str,
+        obstacles: &[Rect],
+        earlier_notes: &[Rect],
+    ) -> Rect {
+        let over = side == "over";
+        let size = Size {
+            width: (self.size.width + 16.0).max(if over { anchor.size.width + 16.0 } else { 0.0 }),
+            height: self.size.height + NOTE_PADDING_Y,
+        };
+        let center = anchor.origin.offset(Point {
+            x: anchor.size.width / 2.0,
+            y: anchor.size.height / 2.0,
+        });
+        let mut bounds = Rect {
+            size,
+            origin: match side {
+                "left" => Point {
+                    x: anchor.origin.x - NOTE_GAP - size.width,
+                    y: center.y - size.height / 2.0,
+                },
+                "top" => Point {
+                    x: center.x - size.width / 2.0,
+                    y: anchor.origin.y - NOTE_GAP - size.height,
+                },
+                "bottom" => Point {
+                    x: center.x - size.width / 2.0,
+                    y: bottom(anchor) + NOTE_GAP,
+                },
+                "over" => Point {
+                    x: center.x - size.width / 2.0,
+                    y: anchor.origin.y,
+                },
+                _ => Point {
+                    x: right(anchor) + NOTE_GAP,
+                    y: center.y - size.height / 2.0,
+                },
+            },
+        };
+        let vertical = !matches!(side, "top" | "bottom");
+        let obstacles = obstacles
+            .iter()
+            .copied()
+            .filter(|&rect| !contains(rect, anchor))
+            .chain(earlier_notes.iter().copied());
+        while let Some(obstacle) = obstacles.clone().find(|&rect| overlaps(rect, bounds)) {
+            if vertical {
+                bounds.origin.y = bottom(obstacle) + 5.0;
+            } else {
+                bounds.origin.x = right(obstacle) + 5.0;
+            }
+        }
+
+        bounds
     }
 
     fn place(mut self, origin: Point, occurrence: Option<OccurrenceId>) -> Item {
@@ -459,24 +529,16 @@ pub fn annotate_measured<Id: Copy>(
             let Some(first) = targets.next() else {
                 continue;
             };
-            let anchor = if annotation.placement == "over" {
-                targets.fold(first.bounds, |span, item| envelope(span, item.bounds))
-            } else {
-                first.bounds
-            };
-            let label = label.clone();
-            let bounds = paint_note(
+            let anchor = first.anchor(&annotation.placement, targets);
+            let bounds = label.note_bounds(anchor, &annotation.placement, obstacles, &notes);
+            paint_note(
                 scene,
                 first.occurrence,
                 anchor,
                 &annotation.placement,
-                label,
+                label.clone(),
                 NotePaint::new(&annotation.style, NOTE_FILL),
-                obstacles
-                    .iter()
-                    .copied()
-                    .filter(|&rect| !contains(rect, anchor))
-                    .chain(notes.iter().copied()),
+                bounds,
             );
             notes.push(bounds);
             extent = envelope(
@@ -619,52 +681,15 @@ fn paint_note(
     side: &str,
     label: AnnotationLabel,
     appearance: NotePaint,
-    obstacles: impl Iterator<Item = Rect> + Clone,
-) -> Rect {
-    let over = side == "over";
-    let size = Size {
-        width: (label.size.width + 16.0).max(if over { anchor.size.width + 16.0 } else { 0.0 }),
-        height: label.size.height + NOTE_PADDING_Y,
-    };
+    bounds: Rect,
+) {
+    let size = bounds.size;
     let center = anchor.origin.offset(Point {
         x: anchor.size.width / 2.0,
         y: anchor.size.height / 2.0,
     });
-    let mut bounds = Rect {
-        size,
-        origin: match side {
-            "left" => Point {
-                x: anchor.origin.x - NOTE_GAP - size.width,
-                y: center.y - size.height / 2.0,
-            },
-            "top" => Point {
-                x: center.x - size.width / 2.0,
-                y: anchor.origin.y - NOTE_GAP - size.height,
-            },
-            "bottom" => Point {
-                x: center.x - size.width / 2.0,
-                y: bottom(anchor) + NOTE_GAP,
-            },
-            "over" => Point {
-                x: center.x - size.width / 2.0,
-                y: anchor.origin.y,
-            },
-            _ => Point {
-                x: right(anchor) + NOTE_GAP,
-                y: center.y - size.height / 2.0,
-            },
-        },
-    };
     let vertical = !matches!(side, "top" | "bottom");
-    while let Some(obstacle) = obstacles.clone().find(|&rect| overlaps(rect, bounds)) {
-        if vertical {
-            bounds.origin.y = bottom(obstacle) + 5.0;
-        } else {
-            bounds.origin.x = right(obstacle) + 5.0;
-        }
-    }
-
-    if !over {
+    if side != "over" {
         let (start, end) = match side {
             "left" => (
                 Point {
@@ -759,5 +784,4 @@ fn paint_note(
     scene
         .items
         .push(label.place(bounds.origin.offset(Point { x: 8.0, y: 6.0 }), Some(id)));
-    bounds
 }

@@ -426,7 +426,7 @@ fn an_unrelated_activation_row_does_not_move_a_later_event_backwards() {
 }
 
 #[test]
-fn pipeline_opt_frame_encloses_only_its_warning() {
+fn pipeline_frames_cover_only_the_columns_used_by_each_fragment() {
     let app = app(None);
     let (_, block) = block(
         &app,
@@ -450,6 +450,37 @@ fn pipeline_opt_frame_encloses_only_its_warning() {
     assert_eq!(message.label.as_deref(), Some("Diagnostic(Warning)"));
     let view = view(&prepared);
     let layout = placement(&prepared);
+    let mut frames = root.iter().filter_map(|(id, event)| {
+        matches!(
+            event.kind,
+            EventKind::Alternative(_) | EventKind::Optional(_)
+        )
+        .then(|| layout.fragments[&view.event_id(*id)])
+    });
+    let lifelines: Vec<_> = layout
+        .participants
+        .values()
+        .map(|p| p.lifeline[0].x)
+        .collect();
+    for (first, last) in [(0, 2), (1, 3), (0, 3), (0, 4)] {
+        let frame = frames.next().unwrap();
+        let covered: Vec<_> = lifelines
+            .iter()
+            .enumerate()
+            .filter_map(|(column, &x)| {
+                contains(
+                    frame,
+                    Point {
+                        x,
+                        y: frame.origin.y,
+                    },
+                )
+                .then_some(column)
+            })
+            .collect();
+        assert_eq!(covered, (first..=last).collect::<Vec<_>>(), "{frame:?}");
+    }
+    assert!(frames.next().is_none());
     let id = view.event_id(opt);
     let bounds = layout.fragments[&id];
     for point in &layout.messages[&view.event_id(warning)].route {
@@ -472,6 +503,218 @@ fn pipeline_opt_frame_encloses_only_its_warning() {
     assert!(svg.contains("<title>opt</title>"));
     assert!(svg.contains("<title>[parse warnings present]</title>"));
     assert!(svg.contains("<title>Diagnostic(Warning)</title>"));
+}
+
+#[test]
+fn nested_fragments_fit_notes_loops_rails_and_empty_guards_locally() {
+    let source = "@startuml
+participant Before
+participant Client
+participant Gap
+participant Service
+participant Fallback
+participant After
+alt work
+  Client -> Service ++ : find
+  opt local
+    Service -> Service : read the storage
+    note left of Service : this note belongs inside the operation
+  end
+  opt an empty branch with a deliberately long condition to measure across several wrapped lines
+  end
+else alternate
+  Service --> Fallback -- : found
+end
+opt remote
+  Service ->] : leave the interaction
+end
+opt again
+  Client -> Gap : continue
+end
+@enduml
+";
+    let app = app(None);
+    let (_, block) = block(&app, source);
+    let prepared = app
+        .prepare(
+            &block,
+            RenderOptions {
+                layout: LayoutOptions {
+                    node_spacing: Some(110.0),
+                    ..LayoutOptions::default()
+                },
+                ..RenderOptions::default()
+            },
+        )
+        .unwrap();
+    let model = block.model::<Sequence>().unwrap();
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let [outer_event, remote_event, later_event] = model
+        .events_in(Model::ROOT)
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    let EventKind::Alternative(outer) = &model.events[outer_event.0].kind else {
+        panic!("expected an alternative")
+    };
+    let inner: Vec<_> = model
+        .events_in(outer.branches[0])
+        .filter_map(|(id, event)| match &event.kind {
+            EventKind::Optional(fragment) => Some((id, fragment.branches[0])),
+            _ => None,
+        })
+        .collect();
+    let [(local_id, local_branch), (empty_id, empty_branch)] = inner.as_slice() else {
+        panic!("expected two nested options")
+    };
+    let outer = layout.fragments[&view.event_id(outer_event)];
+    let local = layout.fragments[&view.event_id(*local_id)];
+    let empty = layout.fragments[&view.event_id(*empty_id)];
+    let remote = layout.fragments[&view.event_id(remote_event)];
+    let later = layout.fragments[&view.event_id(later_event)];
+    let lifelines: Vec<_> = layout
+        .participants
+        .values()
+        .map(|p| p.lifeline[0].x)
+        .collect();
+    for frame in [outer, local, empty, remote, later] {
+        assert!(frame.origin.x > lifelines[0], "{frame:?}, {lifelines:?}");
+    }
+    for frame in [outer, later] {
+        assert!(frame.origin.x < lifelines[1]);
+        assert!(
+            frame.origin.x + frame.size.width < lifelines[5],
+            "{frame:?}, {lifelines:?}"
+        );
+    }
+    assert!(outer.origin.x + outer.size.width > lifelines[4]);
+    assert!(local.origin.x + local.size.width < lifelines[4]);
+    for nested in [local, empty] {
+        assert!(contains(outer, nested.origin));
+        assert!(contains(
+            outer,
+            nested.origin.offset(Point {
+                x: nested.size.width,
+                y: nested.size.height,
+            })
+        ));
+    }
+    for (id, _, _) in model.messages_in(*local_branch) {
+        for &point in &layout.messages[&view.event_id(id)].route {
+            assert!(contains(local, point));
+        }
+    }
+    let note = prepared
+        .scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Box { bounds, fill, .. } if *fill == diagrs::graphics::Color(255, 249, 218) => {
+                Some(bounds)
+            }
+            _ => None,
+        })
+        .expect("attached note");
+    assert!(contains(local, note.origin));
+    assert!(contains(
+        local,
+        note.origin.offset(Point {
+            x: note.size.width,
+            y: note.size.height
+        })
+    ));
+    let branch = &layout.branches[&view.branch_id(*empty_branch)];
+    let guard = branch.label.unwrap();
+    let guard_text = prepared
+        .scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Text { origin, text, .. } if *origin == guard => Some(text),
+            _ => None,
+        })
+        .unwrap();
+    assert!(guard_text.lines.len() > 1);
+    assert!(contains(
+        empty,
+        guard.offset(Point {
+            x: guard_text.size.width,
+            y: 0.0
+        })
+    ));
+    let remote_message = layout
+        .messages
+        .values()
+        .find(|message| {
+            message.route.last().is_some_and(|p| {
+                p.x > lifelines[5]
+                    && p.y > remote.origin.y
+                    && p.y < remote.origin.y + remote.size.height
+            })
+        })
+        .unwrap();
+    assert!(remote_message
+        .route
+        .iter()
+        .all(|&point| contains(remote, point)));
+    assert!(remote.origin.x > lifelines[2]);
+    assert!(later.size.width < outer.size.width);
+}
+
+#[test]
+fn fragment_header_uses_left_gutter_before_crossing_an_unrelated_column() {
+    let app = app(None);
+    for (guard, excluded) in [("test", 2), ("longer guard value", 3)] {
+        let (_, block) = block(
+            &app,
+            &format!(
+                r#"@startuml
+participant "Long left unused participant" as A
+participant B
+participant C
+participant D
+participant E
+participant F
+opt {guard}
+B -> B : x
+end
+@enduml
+"#
+            ),
+        );
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let layout = placement(&prepared);
+        let frame = *layout.fragments.values().next().unwrap();
+        let lanes: Vec<_> = layout
+            .participants
+            .values()
+            .map(|p| p.lifeline[0].x)
+            .collect();
+        assert!(frame.origin.x > lanes[0]);
+        assert!(frame.origin.x + frame.size.width < lanes[excluded]);
+        for &point in &layout.messages.values().next().unwrap().route {
+            assert!(contains(frame, point));
+        }
+        let guard = layout.branches.values().next().unwrap().label.unwrap();
+        let text = prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } if *origin == guard => Some(text),
+                _ => None,
+            })
+            .unwrap();
+        assert!(contains(
+            frame,
+            guard.offset(Point {
+                x: text.size.width,
+                y: text.size.height
+            })
+        ));
+    }
 }
 
 #[test]

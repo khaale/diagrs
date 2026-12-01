@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "project-puml-pipeline",
   "title": "Project sequence with ordered diagnostic fragments",
-  "description": "The imported pipeline exposes its seven participants and four diagnostic fragments in source order. The opt frame encloses the warning message between the parser self-messages and the parse-error alternative.",
+  "description": "The imported pipeline exposes its seven participants and four diagnostic fragments in source order. The opt frame encloses the warning message between the parser self-messages and the parse-error alternative. Each frame spans the lifelines it uses, including those between its endpoints.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/project-puml-pipeline/input.puml"

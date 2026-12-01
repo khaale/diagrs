@@ -103,6 +103,12 @@ are skipped until a new explicit timestamp establishes the time.
 | Teoz parallel messages | `!pragma teoz true` and the `&` marker have source ranges in the AST. The model records the preceding message and its same-branch parallel messages in source order. Both upstream cases verify two groups and three activation intervals. [Teoz #656](examples/sequence-teoz-0006.md) · [Modified #656](examples/sequence-teoz-0008.md) |
 | Recovery | A Java-rejected command remains a located diagnostic on a partial sequence block. The preceding participant and sibling blocks are queryable. [Partial sequence example](examples/invalid-sequence.md) · [Analysis tests](../../tests/pipeline-consumer/tests/sequence.rs) |
 
+The built-in renderer fits `alt` and `opt` frames to their branch contents.
+The unchanged project pipeline verifies four frame spans against pinned Java,
+including the narrower optional warning. Nested frames, long guards, attached
+notes, self-calls and external endpoints are covered by layout tests.
+[Pipeline evidence](examples/project-puml-pipeline.md) · [Layout verification](../../crates/layouts/sequence/README.md)
+
 Decorated and bidirectional arrows, inline activation on external arrows,
 other fragment operators, repeated declarations that reorder participants,
 explicit ordering and dynamic participant creation or destruction are outside

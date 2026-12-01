@@ -1,6 +1,6 @@
 //! Built-in sequence layout for the public sequence presentation contract.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use diagrs_graphics::{
     LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, OccurrenceId,
@@ -115,7 +115,7 @@ impl LayoutEngine<MeasuredSequence, PlacedSequence> for SequenceLayout {
             placed: PlacedSequence::default(),
         };
         let start = layout.columns.header_bottom + metrics.inset;
-        let bottom = layout.branch(measured.root, start, None)? + metrics.inset;
+        let bottom = layout.branch(measured.root, start, false)? + metrics.inset;
         layout.finish(bottom)?;
         Ok(LayoutOutput {
             placement: layout.placed,
@@ -202,23 +202,10 @@ impl Columns {
                 }
             }
         }
-        let tab_limit = input
-            .branches
-            .values()
-            .filter_map(|branch| branch.operator.as_ref())
-            .map(|operator| operator.size.width + metrics.tab_extra_width)
-            .reduce(f64::max)
-            .map_or(0.0, |width| {
-                metrics.margin
-                    + depths.saturating_sub(1) as f64 * metrics.frame_inset
-                    + width
-                    + LABEL_BAR_GAP
-                    + BAR_WIDTH / 2.0
-            });
         let mut positions = Vec::<f64>::with_capacity(count);
         for (index, half) in half_widths.iter().copied().enumerate() {
             let x = if index == 0 {
-                (rail_margin + half.max(external_left + BAR_WIDTH / 2.0)).max(tab_limit)
+                rail_margin + half.max(external_left + BAR_WIDTH / 2.0)
             } else {
                 let previous = index - 1;
                 positions[previous]
@@ -261,20 +248,7 @@ impl Columns {
                 .max(right_bars[index] + metrics.inset)
                 .max(external_right + right_bars[index])
         });
-        let branch_width = input
-            .branches
-            .values()
-            .map(|branch| {
-                let tab = branch.operator.as_ref().map_or(0.0, |operator| {
-                    operator.size.width + metrics.tab_extra_width + metrics.inset
-                });
-                let label = branch.label.as_ref().map_or(0.0, |label| label.size.width);
-                tab + label + 2.0 * rail_margin
-            })
-            .fold(0.0, f64::max);
-        let width = (right_rail + rail_margin)
-            .max(branch_width)
-            .max(2.0 * rail_margin + metrics.min_card_width);
+        let width = (right_rail + rail_margin).max(2.0 * rail_margin + metrics.min_card_width);
         let (mut extra_left, mut extra_right, mut header_top) = (0.0_f64, 0.0_f64, metrics.margin);
         for group in &input.boxes {
             let first = participant_index(&indices, group.first)?;
@@ -409,6 +383,53 @@ struct ActivationGeometry {
     bottom: f64,
 }
 
+impl ActivationGeometry {
+    fn intersects(&self, top: f64, bottom: f64) -> bool {
+        self.bounds.origin.y <= bottom + STROKE_ALLOWANCE && self.bottom >= top - STROKE_ALLOWANCE
+    }
+}
+
+type Bars = HashMap<OccurrenceId, Vec<ActivationGeometry>>;
+
+#[derive(Clone, Copy)]
+struct Span {
+    left: f64,
+    right: f64,
+}
+
+impl Span {
+    fn new(x: f64) -> Self {
+        Self { left: x, right: x }
+    }
+
+    fn of(rect: Rect) -> Self {
+        Self {
+            left: rect.origin.x,
+            right: rect.origin.x + rect.size.width,
+        }
+    }
+
+    fn include(&mut self, other: Self) {
+        self.left = self.left.min(other.left);
+        self.right = self.right.max(other.right);
+    }
+
+    fn union(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (Some(mut a), Some(b)) => {
+                a.include(b);
+                Some(a)
+            }
+            _ => a.or(b),
+        }
+    }
+
+    fn apply(self, rect: &mut Rect) {
+        rect.origin.x = self.left;
+        rect.size.width = self.right - self.left;
+    }
+}
+
 struct Layout<'a> {
     measured: &'a MeasuredSequence,
     columns: Columns,
@@ -418,20 +439,15 @@ struct Layout<'a> {
 }
 
 impl Layout<'_> {
-    fn branch(
-        &mut self,
-        id: OccurrenceId,
-        mut y: f64,
-        frame: Option<(usize, f64)>,
-    ) -> Result<f64, LayoutIssue> {
+    fn branch(&mut self, id: OccurrenceId, mut y: f64, framed: bool) -> Result<f64, LayoutIssue> {
         let branch = &self.measured.branches[&id];
         let top = y;
         let mut operator_tab = None;
         let mut label_at = None;
-        if let Some((_, left)) = frame {
+        if framed {
             if let Some(operator) = &branch.operator {
                 let tab = Rect {
-                    origin: Point { x: left, y: top },
+                    origin: Point { x: 0.0, y: top },
                     size: Size {
                         width: operator.size.width + self.metrics.tab_extra_width,
                         height: operator.size.height + self.metrics.tab_extra_height,
@@ -448,7 +464,7 @@ impl Layout<'_> {
                 };
             if let Some(label) = &branch.label {
                 let at = Point {
-                    x: left + operator_tab.map_or(0.0, |tab| tab.size.width) + self.metrics.inset,
+                    x: operator_tab.map_or(0.0, |tab| tab.size.width) + self.metrics.inset,
                     y: top + header_gap,
                 };
                 y = y.max(at.y + label.size.height);
@@ -503,20 +519,19 @@ impl Layout<'_> {
                     y = row + height + self.metrics.row_gap;
                 }
                 MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } => {
-                    let depth = frame.map_or(0, |(depth, _)| depth + 1);
-                    y = self.fragment(event_id, branches, depth, y)?;
+                    y = self.fragment(event_id, branches, y)?;
                     preceding = None;
                     standalone_row = None;
                 }
             }
         }
-        if let Some((_, left)) = frame {
+        if framed {
             y += if self.measured.density == SequenceDensity::Compact {
                 self.metrics.route_gap
             } else {
                 self.metrics.inset
             };
-            let bounds = rect(left, top, self.columns.width - left, y);
+            let bounds = rect(0.0, top, 0.0, y);
             self.placed.branches.insert(
                 id,
                 PlacedBranch {
@@ -533,18 +548,16 @@ impl Layout<'_> {
         &mut self,
         id: OccurrenceId,
         branches: &[OccurrenceId],
-        depth: usize,
         top: f64,
     ) -> Result<f64, LayoutIssue> {
-        let left = self.metrics.margin + depth as f64 * self.metrics.frame_inset;
         let mut bottom = top;
         self.placed.event_rows.insert(id, top);
         for &branch in branches {
-            bottom = self.branch(branch, bottom, Some((depth, left)))?;
+            bottom = self.branch(branch, bottom, true)?;
         }
         self.placed
             .fragments
-            .insert(id, rect(left, top, self.columns.width - left, bottom));
+            .insert(id, rect(0.0, top, 0.0, bottom));
         Ok(bottom + self.metrics.row_gap)
     }
 
@@ -711,7 +724,7 @@ impl Layout<'_> {
                 },
             );
         }
-        let mut bars_by_participant: HashMap<_, Vec<_>> = HashMap::new();
+        let mut bars_by_participant = Bars::new();
         for activation in &self.measured.activations {
             let row = |id| {
                 self.placed
@@ -734,69 +747,285 @@ impl Layout<'_> {
                 .push(ActivationGeometry { bounds, bottom });
         }
         self.anchor_messages(&bars_by_participant);
-        self.clear_fragment_guards(&bars_by_participant);
+        self.fit_fragments(&bars_by_participant);
         Ok(())
     }
 
-    fn clear_fragment_guards(
-        &mut self,
-        bars_by_participant: &HashMap<OccurrenceId, Vec<ActivationGeometry>>,
-    ) {
-        let mut bars: Vec<_> = bars_by_participant.values().flatten().collect();
-        bars.sort_by(|a, b| a.bounds.origin.x.total_cmp(&b.bounds.origin.x));
-        let mut extra_width: f64 = 0.0;
-        for (&id, branch) in &mut self.placed.branches {
-            let measured = &self.measured.branches[&id];
-            let (Some(at), Some(label)) = (&mut branch.label, &measured.label) else {
-                continue;
-            };
-            let padding = measured.label_padding;
-            let top = at.y - padding.height;
-            let bottom = at.y + label.size.height + padding.height;
-            for bar in &bars {
-                let left = bar.bounds.origin.x;
-                let right = left + bar.bounds.size.width;
-                if bar.bounds.origin.y <= bottom + STROKE_ALLOWANCE
-                    && bar.bottom >= top - STROKE_ALLOWANCE
-                    && at.x - padding.width < right + LABEL_BAR_GAP
-                    && at.x + label.size.width + padding.width > left - LABEL_BAR_GAP
-                {
-                    at.x = right + LABEL_BAR_GAP + padding.width;
-                }
-            }
-            let frame_right = branch.bounds.origin.x + branch.bounds.size.width;
-            extra_width = extra_width
-                .max(at.x + label.size.width + padding.width + self.metrics.inset - frame_right);
-        }
-        if extra_width <= 0.0 {
+    fn fit_fragments(&mut self, bars_by_participant: &Bars) {
+        if self.placed.fragments.is_empty() {
             return;
         }
-        self.placed.size.width += extra_width;
-        for bounds in self.placed.fragments.values_mut() {
-            bounds.size.width += extra_width;
+        let notes = self.measured.note_horizontal_bounds(&self.placed);
+        let mut contents = HashMap::new();
+        self.collect_contents(
+            self.measured.root,
+            &notes,
+            bars_by_participant,
+            &mut contents,
+        );
+
+        let mut bars: Vec<_> = bars_by_participant.values().flatten().collect();
+        bars.sort_by(|a, b| a.bounds.origin.x.total_cmp(&b.bounds.origin.x));
+        let fallback = self
+            .columns
+            .positions
+            .first()
+            .copied()
+            .unwrap_or(self.columns.left_rail);
+        let mut canvas = Span {
+            left: self.metrics.margin,
+            right: self.placed.size.width - self.metrics.margin,
+        };
+        for &id in &self.measured.branches[&self.measured.root].events {
+            if let Some(frame) = self.fit_fragment(id, fallback, &contents, &bars) {
+                canvas.include(frame);
+            }
+        }
+        self.placed.size.width = canvas.right - canvas.left + 2.0 * self.metrics.margin;
+        self.shift_horizontal(self.metrics.margin - canvas.left);
+    }
+
+    fn collect_contents(
+        &self,
+        branch: OccurrenceId,
+        notes: &BTreeMap<OccurrenceId, (f64, f64)>,
+        bars: &Bars,
+        contents: &mut HashMap<OccurrenceId, Option<Span>>,
+    ) -> Option<Span> {
+        self.measured.branches[&branch]
+            .events
+            .iter()
+            .fold(None, |span, &id| {
+                let item = match &self.measured.events[&id] {
+                    MeasuredEvent::Message(message) => {
+                        let placed = &self.placed.messages[&id];
+                        let row = self.placed.event_rows[&id];
+                        let mut bounds = Span::new(placed.route[0].x);
+                        for point in &placed.route {
+                            bounds.include(Span::new(point.x));
+                        }
+                        for endpoint in [message.source, message.target] {
+                            if let MeasuredEndpoint::Participant(participant) = endpoint {
+                                bounds.include(self.participant_span(participant, row, bars));
+                            }
+                        }
+                        if let (Some(at), Some(label)) = (placed.label, &message.label) {
+                            bounds.include(Span {
+                                left: at.x - message.label_padding.width,
+                                right: at.x + label.size.width + message.label_padding.width,
+                            });
+                        }
+                        Some(bounds)
+                    }
+                    MeasuredEvent::Activation { participant } => {
+                        Some(self.participant_span(*participant, self.placed.event_rows[&id], bars))
+                    }
+                    MeasuredEvent::Annotation { .. } => {
+                        notes.get(&id).map(|&(left, right)| Span { left, right })
+                    }
+                    MeasuredEvent::Alternative { branches }
+                    | MeasuredEvent::Optional { branches } => {
+                        let nested = branches.iter().fold(None, |span, &branch| {
+                            Span::union(span, self.collect_contents(branch, notes, bars, contents))
+                        });
+                        contents.insert(id, nested);
+                        nested
+                    }
+                };
+                Span::union(span, item)
+            })
+    }
+
+    fn participant_span(&self, participant: OccurrenceId, row: f64, bars: &Bars) -> Span {
+        let mut span = Span::new(self.columns.positions[self.columns.indices[&participant]]);
+        for bar in bars.get(&participant).into_iter().flatten() {
+            if bar.bounds.origin.y <= row && row <= bar.bottom {
+                span.include(Span::of(bar.bounds));
+            }
+        }
+        span
+    }
+
+    fn padded_frame(&self, span: Span, padding: f64) -> Span {
+        let lanes = &self.columns.positions;
+        let before = lanes.partition_point(|&x| x < span.left);
+        let after = lanes.partition_point(|&x| x <= span.right);
+        let mut left = span.left - padding;
+        let mut right = span.right + padding;
+        if let Some(previous) = before.checked_sub(1) {
+            left = left.max((lanes[previous] + STROKE_ALLOWANCE).min(span.left));
+        }
+        if let Some(next) = lanes.get(after) {
+            right = right.min((next - STROKE_ALLOWANCE).max(span.right));
+        }
+        Span { left, right }
+    }
+
+    fn fit_fragment(
+        &mut self,
+        id: OccurrenceId,
+        fallback: f64,
+        contents: &HashMap<OccurrenceId, Option<Span>>,
+        bars: &[&ActivationGeometry],
+    ) -> Option<Span> {
+        let (MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches }) =
+            &self.measured.events[&id]
+        else {
+            return None;
+        };
+        // Empty fragments inherit their surrounding lane without pulling a populated
+        // parent frame toward an unrelated participant.
+        let content = contents[&id].unwrap_or_else(|| Span::new(fallback));
+        let padding = self.metrics.inset + self.metrics.frame_inset;
+        let mut frame = self.padded_frame(content, padding);
+        for &branch in branches {
+            for &child in &self.measured.branches[&branch].events {
+                if let Some(nested) = self.fit_fragment(child, content.left, contents, bars) {
+                    frame.include(self.padded_frame(nested, self.metrics.frame_inset));
+                }
+            }
+        }
+
+        let header = self.fit_frame_header(frame, branches, bars);
+        frame.include(header);
+        for &id in branches {
+            let branch = self.placed.branches.get_mut(&id).unwrap();
+            let measured = &self.measured.branches[&id];
+            if let Some(tab) = &mut branch.operator_tab {
+                tab.origin.x = frame.left;
+            }
+            if let (Some(at), Some(label)) = (&mut branch.label, &measured.label) {
+                at.x = guard_x(*at, frame.left, label.size, measured.label_padding, bars);
+            }
+        }
+        frame.apply(self.placed.fragments.get_mut(&id).unwrap());
+        for branch in branches {
+            frame.apply(&mut self.placed.branches.get_mut(branch).unwrap().bounds);
+        }
+        Some(frame)
+    }
+
+    fn fit_frame_header(
+        &self,
+        frame: Span,
+        branches: &[OccurrenceId],
+        bars: &[&ActivationGeometry],
+    ) -> Span {
+        let header = self.frame_header_at(frame.left, branches, bars);
+        let lanes = &self.columns.positions;
+        let after = lanes.partition_point(|&x| x <= frame.right);
+        let Some(next) = lanes.get(after) else {
+            return header;
+        };
+        let limit = next - STROKE_ALLOWANCE;
+        if header.right <= limit {
+            return header;
+        }
+
+        // If a header would cross the next unrelated lane, use the space on
+        // the left of the content before widening the fragment to the right.
+        let before = lanes.partition_point(|&x| x < frame.left);
+        let left_limit = match before.checked_sub(1) {
+            Some(previous) => lanes[previous] + STROKE_ALLOWANCE,
+            None => self.metrics.margin,
+        };
+        let mut best = header;
+        if left_limit < frame.left {
+            let end_column = |right: f64| {
+                lanes.partition_point(|&x| x < right.max(frame.right) + STROKE_ALLOWANCE)
+            };
+            let shifted_left = (frame.left - (header.right - limit)).max(left_limit);
+            for left in [shifted_left, left_limit] {
+                let candidate = self.frame_header_at(left, branches, bars);
+                if candidate.left >= left_limit
+                    && end_column(candidate.right) < end_column(best.right)
+                {
+                    best = candidate;
+                }
+            }
+        }
+        best
+    }
+
+    fn frame_header_at(
+        &self,
+        mut left: f64,
+        branches: &[OccurrenceId],
+        bars: &[&ActivationGeometry],
+    ) -> Span {
+        for &id in branches {
+            if let Some(tab) = self.placed.branches[&id].operator_tab {
+                // Keep a live bar from painting over the operator tab.
+                for bar in bars.iter().rev() {
+                    let edge = bar.bounds.origin.x;
+                    let right = edge + bar.bounds.size.width;
+                    if bar.intersects(tab.origin.y, tab.origin.y + tab.size.height)
+                        && left < right + LABEL_BAR_GAP
+                        && left + tab.size.width > edge - LABEL_BAR_GAP
+                    {
+                        left = edge - LABEL_BAR_GAP - tab.size.width;
+                    }
+                }
+            }
+        }
+        let mut right = left;
+        for &id in branches {
+            let branch = &self.placed.branches[&id];
+            let measured = &self.measured.branches[&id];
+            if let Some(tab) = branch.operator_tab {
+                right = right.max(left + tab.size.width + self.metrics.inset);
+            }
+            if let (Some(at), Some(label)) = (branch.label, &measured.label) {
+                let padding = measured.label_padding;
+                let x = guard_x(at, left, label.size, padding, bars);
+                right = right.max(x + label.size.width + padding.width + self.metrics.inset);
+            }
+        }
+        Span { left, right }
+    }
+
+    fn shift_horizontal(&mut self, dx: f64) {
+        if dx == 0.0 {
+            return;
+        }
+        for participant in self.placed.participants.values_mut() {
+            participant.header.origin.x += dx;
+            participant.label.x += dx;
+            if let Some(footbox) = &mut participant.footbox {
+                footbox.origin.x += dx;
+            }
+            for point in &mut participant.lifeline {
+                point.x += dx;
+            }
+        }
+        for message in self.placed.messages.values_mut() {
+            for point in &mut message.route {
+                point.x += dx;
+            }
+            if let Some(label) = &mut message.label {
+                label.x += dx;
+            }
         }
         for branch in self.placed.branches.values_mut() {
-            branch.bounds.size.width += extra_width;
+            branch.bounds.origin.x += dx;
+            if let Some(tab) = &mut branch.operator_tab {
+                tab.origin.x += dx;
+            }
+            if let Some(label) = &mut branch.label {
+                label.x += dx;
+            }
         }
-        // Widen the right outside gutter with the frame. Labels already fit in its old width.
-        let rail = MeasuredEndpoint::External(Side::Right);
-        for (&id, placed) in &mut self.placed.messages {
-            let MeasuredEvent::Message(message) = &self.measured.events[&id] else {
-                continue;
-            };
-            if message.source == rail {
-                placed.route[0].x += extra_width;
-            }
-            if message.target == rail {
-                placed.route.last_mut().unwrap().x += extra_width;
-            }
+        for bounds in self
+            .placed
+            .fragments
+            .values_mut()
+            .chain(self.placed.activations.values_mut())
+        {
+            bounds.origin.x += dx;
         }
     }
 
-    fn anchor_messages(
-        &mut self,
-        bars_by_participant: &HashMap<OccurrenceId, Vec<ActivationGeometry>>,
-    ) {
+    fn anchor_messages(&mut self, bars_by_participant: &Bars) {
         for (&id, placed) in &mut self.placed.messages {
             let MeasuredEvent::Message(message) = &self.measured.events[&id] else {
                 continue;
@@ -853,11 +1082,34 @@ impl Layout<'_> {
     }
 }
 
+fn guard_x(
+    at: Point,
+    frame_left: f64,
+    size: Size,
+    padding: Size,
+    bars: &[&ActivationGeometry],
+) -> f64 {
+    let mut x = at.x + frame_left;
+    let top = at.y - padding.height;
+    let bottom = at.y + size.height + padding.height;
+    for bar in bars {
+        let left = bar.bounds.origin.x;
+        let right = left + bar.bounds.size.width;
+        if bar.intersects(top, bottom)
+            && x - padding.width < right + LABEL_BAR_GAP
+            && x + size.width + padding.width > left - LABEL_BAR_GAP
+        {
+            x = right + LABEL_BAR_GAP + padding.width;
+        }
+    }
+    x
+}
+
 fn anchor_to_bar(
     point: &mut Point,
     endpoint: MeasuredEndpoint,
     faces_right: bool,
-    bars_by_participant: &HashMap<OccurrenceId, Vec<ActivationGeometry>>,
+    bars_by_participant: &Bars,
 ) {
     let MeasuredEndpoint::Participant(id) = endpoint else {
         return;
