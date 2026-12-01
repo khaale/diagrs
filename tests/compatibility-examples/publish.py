@@ -261,6 +261,19 @@ def describe_diagnostic(diagnostic):
     return f"- `{diagnostic['kind']}`{where}. {message}{excerpt}"
 
 
+def structural_comparison(case, index, reference):
+    """Choose the ELK result and any distinct secondary Java reference."""
+    if reference.get("type") != "DESCRIPTION":
+        return None
+    conventional = upstream.asset_name(case, index)
+    elk = reference["elk"]
+    if elk["status"] == "crashed":
+        return None, f"ELK rendering failed. {elk['message']}", conventional
+    if elk["svg_sha256"] == reference["svg_sha256"]:
+        return conventional, "Identical to the authored reference.", None
+    return upstream.elk_asset_name(case, index), "", conventional
+
+
 def markdown(case, observed, verified, references, diagrs_version, references_use_snapshots):
     is_bpmn = case["notation"] == "bpmn"
     matrix = "[BPMN support matrix](../bpmn.md)" if is_bpmn else "[PlantUML support matrix](../plantuml.md)"
@@ -294,14 +307,22 @@ def markdown(case, observed, verified, references, diagrs_version, references_us
         block = observed["blocks"][str(index)]
         partial = block["completeness"] != "Complete"
         reference = references[index - 1]
-        parts += [
-            f"### Block {index}",
-            (f"**bpmn-js {bpmn_oracle.VERSION}**" if is_bpmn
-             else f"**Java PlantUML {upstream.VERSION} ({upstream.BUILD})**"),
-        ]
+        structural = structural_comparison(case, index, reference)
+        parts.append(f"### Block {index}")
+        java = f"Java PlantUML {upstream.VERSION} ({upstream.BUILD})"
+        if structural:
+            elk_image, elk_status, conventional = structural
+            parts.append(f"**{java} · ELK**")
+        else:
+            parts.append(f"**bpmn-js {bpmn_oracle.VERSION}**" if is_bpmn else f"**{java}**")
         if references_use_snapshots:
             parts.append("Offline reference using the declared URL snapshots.")
-        if reference["status"] == "accepted":
+        if structural:
+            if elk_image:
+                parts.append(f"[![Java PlantUML ELK, {case['title']}, block {index}]({elk_image})]({elk_image})")
+            if elk_status:
+                parts.append(elk_status if elk_image else f"No image. {elk_status}")
+        elif reference["status"] == "accepted":
             name = bpmn_oracle.asset_name(case, index) if is_bpmn else upstream.asset_name(case, index)
             renderer = "bpmn-js" if is_bpmn else "Java PlantUML"
             parts.append(f"[![{renderer}, {case['title']}, block {index}]({name})]({name})")
@@ -336,6 +357,11 @@ def markdown(case, observed, verified, references, diagrs_version, references_us
             parts.append("No image. Analysis returned no family model.")
         if block["diagnostics"]:
             parts.append("\n".join(map(describe_diagnostic, block["diagnostics"])))
+        if structural and conventional:
+            parts += [
+                f"**{java} · Conventional**",
+                f"[![Java PlantUML, {case['title']}, block {index}]({conventional})]({conventional})",
+            ]
     parts.append("<details>\n<summary>Verified analysis observations</summary>")
     parts.append("## Observed diagrs analysis")
     for index, block in observed["blocks"].items():
@@ -399,16 +425,24 @@ def gallery_case(case, observed, references, reference_assets, diagrs_version):
         block = observed["blocks"][str(index)]
         parts.append(f'<section class="sheet"><h3><span class="print-title">{title} · </span>'
                      f'Block {index}</h3><div class="pair">')
-        renderers = ["bpmn-js" if is_bpmn else "PlantUML"]
-        if "elk" in reference:
-            renderers.append("PlantUML · ELK")
+        structural = structural_comparison(case, index, reference)
+        if structural:
+            elk_image, elk_status, conventional = structural
+            renderers = ["PlantUML · ELK", "diagrs"]
+            if conventional:
+                renderers.append("PlantUML · Conventional")
+        else:
+            renderers = ["bpmn-js" if is_bpmn else "PlantUML"]
+            if "elk" in reference:
+                renderers.append("PlantUML · ELK")
+            renderers.append("diagrs")
         asset_names = ((bpmn_oracle.asset_name(case, index),) if is_bpmn else
                        (upstream.asset_name(case, index), upstream.elk_asset_name(case, index)))
         images = {name: data for name, data in reference_assets.items() if name in asset_names}
         if "svg" in preview:
             images[image_name(case, index)] = preview["svg"]
         sizes = {name: bpmn_oracle.svg_dimensions(data) for name, data in images.items()}
-        for renderer in [*renderers, "diagrs"]:
+        for renderer in renderers:
             version = {"diagrs": diagrs_version, "bpmn-js": bpmn_oracle.VERSION}.get(renderer, upstream.VERSION)
             image = None
             status = ""
@@ -417,20 +451,13 @@ def gallery_case(case, observed, references, reference_assets, diagrs_version):
                     image = bpmn_oracle.asset_name(case, index)
                 else:
                     status = f'bpmn-js reported “{reference["message"]}”.'
-            elif renderer == "PlantUML":
+            elif renderer in ("PlantUML", "PlantUML · Conventional"):
                 if reference["status"] == "accepted":
                     image = upstream.asset_name(case, index)
                 else:
                     status = f'Oracle line {reference["line"]}. {reference["message"]}'
             elif renderer == "PlantUML · ELK":
-                if reference["elk"]["status"] == "accepted":
-                    image = upstream.elk_asset_name(case, index)
-                    if reference["elk"]["svg_sha256"] == reference["svg_sha256"]:
-                        status = "Identical to the authored reference"
-                elif reference["elk"]["status"] == "not-applicable":
-                    status = reference["elk"]["message"]
-                else:
-                    status = f'ELK rendering failed. {reference["elk"]["message"]}'
+                image, status = (elk_image, elk_status) if structural else (None, reference["elk"]["message"])
             elif "svg" in preview:
                 image = image_name(case, index)
                 status = "Partial preview" if block["completeness"] != "Complete" else ""

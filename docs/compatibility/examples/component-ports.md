@@ -38,9 +38,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Port ownership and cross-package relations, block 1](component-ports-block-1-upstream.svg)](component-ports-block-1-upstream.svg)
+No image. ELK rendering failed. An error has occured : java.lang.NullPointerException: Cannot invoke "net.sourceforge.plantuml.svek.Cluster.getRectangleArea()" because "this.parent" is null
 
 **diagrs 0.1.0**
 
@@ -108,6 +108,10 @@ Preview (`elk` layout)
 ```
 
 </details>
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Port ownership and cross-package relations, block 1](component-ports-block-1-upstream.svg)](component-ports-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

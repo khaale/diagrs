@@ -70,9 +70,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Project architecture inventory, block 1](project-puml-architecture-block-1-upstream.svg)](project-puml-architecture-block-1-upstream.svg)
+[![Java PlantUML ELK, Project architecture inventory, block 1](project-puml-architecture-block-1-upstream-elk.svg)](project-puml-architecture-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
@@ -85,6 +85,10 @@ Partial preview (`elk` layout)
 The SVG shows the surviving model. See diagnostics below.
 
 - `Unsupported` at `input.puml:130..158`. Unsupported structural shape skin parameter. Authored command `skinparam packageStyle frame`.
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Project architecture inventory, block 1](project-puml-architecture-block-1-upstream.svg)](project-puml-architecture-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

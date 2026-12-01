@@ -27,9 +27,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, C4 definitions loaded with macro calls denied, block 1](c4-macros-denied-block-1-upstream.svg)](c4-macros-denied-block-1-upstream.svg)
+[![Java PlantUML ELK, C4 definitions loaded with macro calls denied, block 1](c4-macros-denied-block-1-upstream-elk.svg)](c4-macros-denied-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
@@ -42,6 +42,10 @@ No image. Analysis returned no family model.
 - `PolicyDenied` at `input.puml:37..54`. PlantUML input permission denied: macros_and_procedures. Authored command `Person(U, "User")`.
 - `PolicyDenied` at `input.puml:55..84`. PlantUML input permission denied: macros_and_procedures. Authored command `Container(Api, "API", "Rust")`.
 - `PolicyDenied` at `input.puml:85..105`. PlantUML input permission denied: macros_and_procedures. Authored command `Rel(U, Api, "calls")`.
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, C4 definitions loaded with macro calls denied, block 1](c4-macros-denied-block-1-upstream.svg)](c4-macros-denied-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

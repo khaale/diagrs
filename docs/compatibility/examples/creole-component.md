@@ -57,9 +57,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Creole component, title and attached table note, block 1](creole-component-block-1-upstream.svg)](creole-component-block-1-upstream.svg)
+[![Java PlantUML ELK, Creole component, title and attached table note, block 1](creole-component-block-1-upstream-elk.svg)](creole-component-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
@@ -81,6 +81,10 @@ Preview (`elk` layout)
 ```
 
 </details>
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Creole component, title and attached table note, block 1](creole-component-block-1-upstream.svg)](creole-component-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

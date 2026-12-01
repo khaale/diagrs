@@ -24,9 +24,11 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Authored component layout pragma, block 1](component-layout-block-1-upstream.svg)](component-layout-block-1-upstream.svg)
+[![Java PlantUML ELK, Authored component layout pragma, block 1](component-layout-block-1-upstream.svg)](component-layout-block-1-upstream.svg)
+
+Identical to the authored reference.
 
 **diagrs 0.1.0**
 

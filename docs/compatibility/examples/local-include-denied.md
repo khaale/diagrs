@@ -33,9 +33,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Local include denied by default, block 1](local-include-denied-block-1-upstream.svg)](local-include-denied-block-1-upstream.svg)
+[![Java PlantUML ELK, Local include denied by default, block 1](local-include-denied-block-1-upstream-elk.svg)](local-include-denied-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
@@ -47,6 +47,10 @@ The SVG shows the surviving model. See diagnostics below.
 
 - `PolicyDenied` at `input.puml:10..28`. PlantUML input permission denied: local_files. Authored command `!include defs.iuml`.
 - `PolicyDenied` at `input.puml:29..44`. PlantUML input permission denied: macros_and_procedures. Authored command `$endpoint(BILL)`.
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Local include denied by default, block 1](local-include-denied-block-1-upstream.svg)](local-include-denied-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

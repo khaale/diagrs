@@ -28,15 +28,19 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Mixed component and sequence blocks, block 1](mixed-component-sequence-block-1-upstream.svg)](mixed-component-sequence-block-1-upstream.svg)
+[![Java PlantUML ELK, Mixed component and sequence blocks, block 1](mixed-component-sequence-block-1-upstream-elk.svg)](mixed-component-sequence-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
 Preview (`elk` layout)
 
 [![diagrs, Mixed component and sequence blocks, block 1](mixed-component-sequence-block-1.svg)](mixed-component-sequence-block-1.svg)
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Mixed component and sequence blocks, block 1](mixed-component-sequence-block-1-upstream.svg)](mixed-component-sequence-block-1-upstream.svg)
 
 ### Block 2
 

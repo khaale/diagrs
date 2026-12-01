@@ -13,8 +13,12 @@ uses one diagram block per A3 landscape page. Enable background graphics when of
 The gallery preserves the reference rendered with the source's own settings. For each
 accepted Java `DESCRIPTION` block it also runs the pinned JAR with `-Playout=elk`
 on the same bytes. Each successful alternate has its own SVG digest in the manifest.
-An ELK crash produces a diagnostic even when Java returns zero. The ports and styles
-fixtures expose this issue in 1.2026.2. The shared component fixture also shows
+Both Markdown and HTML show Java ELK next to diagrs first, followed by the
+conventional Java reference. A byte-identical result from an authored ELK
+pragma is displayed once. An ELK crash produces a diagnostic in the ELK
+position even when Java returns zero, with the conventional image still
+available separately. The ports and styles fixtures expose this issue in
+1.2026.2. The shared component fixture also shows
 `Unused` in the ELK rendering despite its authored hide directive. The sequence
 and modern activity cases in this corpus use their respective PlantUML layout paths.
 

@@ -31,15 +31,19 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Hidden and directed component edge, block 1](hidden-edge-block-1-upstream.svg)](hidden-edge-block-1-upstream.svg)
+[![Java PlantUML ELK, Hidden and directed component edge, block 1](hidden-edge-block-1-upstream-elk.svg)](hidden-edge-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
 Preview (`elk` layout)
 
 [![diagrs, Hidden and directed component edge, block 1](hidden-edge-block-1.svg)](hidden-edge-block-1.svg)
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Hidden and directed component edge, block 1](hidden-edge-block-1-upstream.svg)](hidden-edge-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

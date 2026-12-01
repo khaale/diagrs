@@ -3,11 +3,12 @@
 # dependencies = ["jsonschema==4.25.1"]
 # ///
 
-"""Test Java-free verification of gallery reference evidence."""
+"""Test Java-free verification and presentation of gallery reference evidence."""
 
 from copy import deepcopy
 import json
 from pathlib import Path
+import re
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -120,6 +121,56 @@ class ReferenceEvidenceTest(unittest.TestCase):
         record["url_transport"] = None
         with self.assertRaisesRegex(ValueError, "stale upstream fixture provenance"):
             upstream.recorded_assets(self.root, case, facts, record)
+
+
+class ComparisonOrderTest(unittest.TestCase):
+    def render(self, case_id):
+        case = publish.load_case(publish.HERE / "cases" / f"{case_id}.json")
+        manifest = publish.load_manifest(publish.OUTPUT / upstream.MANIFEST)
+        facts, _ = upstream.prepare_case(case, publish.BASELINE, publish.fixture_path)
+        references, assets = upstream.recorded_assets(
+            publish.OUTPUT, case, facts, manifest["cases"][case_id]
+        )
+        observed = {
+            "blocks": {"1": {"completeness": "Complete", "family": "diagrs.structural", "diagnostics": []}},
+            "previews": [{
+                "engine": "elk",
+                "svg": (publish.OUTPUT / publish.image_name(case, 1)).read_text(encoding="utf-8"),
+            }],
+        }
+        markdown = publish.markdown(case, observed, [], references, "test", False)
+        html = publish.gallery_case(case, observed, references, assets, "test")
+        return [
+            (markdown, re.findall(r"!\[[^\]]+\]\(([^)]+)\)", markdown)),
+            (html, re.findall(r'<img [^>]+src="([^"]+)"', html)),
+        ]
+
+    def test_java_elk_and_diagrs_precede_conventional(self):
+        case = {"id": "project-puml-architecture"}
+        for _, images in self.render(case["id"]):
+            self.assertEqual(images, [
+                upstream.elk_asset_name(case, 1),
+                publish.image_name(case, 1),
+                upstream.asset_name(case, 1),
+            ])
+
+    def test_authored_elk_is_displayed_once(self):
+        case = {"id": "component-layout"}
+        for page, images in self.render(case["id"]):
+            self.assertEqual(images, [upstream.asset_name(case, 1), publish.image_name(case, 1)])
+            self.assertIn("Identical to the authored reference.", page)
+            self.assertNotIn("Conventional", page)
+
+    def test_elk_failure_keeps_the_conventional_image_separate(self):
+        for case_id in ("component-ports", "component-styles"):
+            with self.subTest(case=case_id):
+                case = {"id": case_id}
+                for page, images in self.render(case_id):
+                    self.assertEqual(images, [publish.image_name(case, 1), upstream.asset_name(case, 1)])
+                    self.assertIn("ELK rendering failed.", page)
+                    self.assertIn("NullPointerException", page)
+                    self.assertIn("Conventional", page)
+                    self.assertLess(page.index("ELK rendering failed."), page.index(images[0]))
 
 
 if __name__ == "__main__":

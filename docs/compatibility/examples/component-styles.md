@@ -47,9 +47,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Component style precedence, block 1](component-styles-block-1-upstream.svg)](component-styles-block-1-upstream.svg)
+No image. ELK rendering failed. An error has occured : java.lang.NullPointerException: Cannot invoke "net.sourceforge.plantuml.svek.Cluster.getRectangleArea()" because "this.parent" is null
 
 **diagrs 0.1.0**
 
@@ -58,6 +58,10 @@ Preview (`elk` layout)
 [![diagrs, Component style precedence, block 1](component-styles-block-1.svg)](component-styles-block-1.svg)
 
 [PNG export](component-styles-block-1.png)
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Component style precedence, block 1](component-styles-block-1-upstream.svg)](component-styles-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

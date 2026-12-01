@@ -27,9 +27,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, C4 container diagram, block 1](c4-container-block-1-upstream.svg)](c4-container-block-1-upstream.svg)
+[![Java PlantUML ELK, C4 container diagram, block 1](c4-container-block-1-upstream-elk.svg)](c4-container-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
@@ -99,6 +99,10 @@ Preview (`elk` layout)
 ```
 
 </details>
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, C4 container diagram, block 1](c4-container-block-1-upstream.svg)](c4-container-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

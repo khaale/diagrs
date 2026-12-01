@@ -29,9 +29,9 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 ### Block 1
 
-**Java PlantUML 1.2026.2 (bb8550d)**
+**Java PlantUML 1.2026.2 (bb8550d) · ELK**
 
-[![Java PlantUML, Supported TIM loop and unsupported built-in, block 1](m6-bounded-tim-block-1-upstream.svg)](m6-bounded-tim-block-1-upstream.svg)
+[![Java PlantUML ELK, Supported TIM loop and unsupported built-in, block 1](m6-bounded-tim-block-1-upstream-elk.svg)](m6-bounded-tim-block-1-upstream-elk.svg)
 
 **diagrs 0.1.0**
 
@@ -42,6 +42,10 @@ Partial preview (`elk` layout)
 The SVG shows the surviving model. See diagnostics below.
 
 - `Unsupported` at `input.puml:121..145`. Unsupported TIM statement or expression. Authored command `!$color = %upper("navy")`.
+
+**Java PlantUML 1.2026.2 (bb8550d) · Conventional**
+
+[![Java PlantUML, Supported TIM loop and unsupported built-in, block 1](m6-bounded-tim-block-1-upstream.svg)](m6-bounded-tim-block-1-upstream.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
