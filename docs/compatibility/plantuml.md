@@ -1,31 +1,63 @@
-# PlantUML support
+# PlantUML input support
 
-The comparison target is Java PlantUML **1.2026.2** (`bb8550d`). The
-[baseline](../../tests/plantuml-baseline/README.md) records the artifact digest,
-commands, Java verdicts and reviewed expectations. The statuses below describe
-**M2 (`analyze-plantuml-components`)**. Run the
-[consumer checks](../../tests/pipeline-consumer/README.md#plantuml-component-analysis-m2)
-for the diagrs assertions and the independent Java verdicts.
+**Component diagrams have partial syntax and analysis support.** The remaining diagram types have no dedicated frontend in the M2 revision (`9ea4753`). The rows follow the two diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
-| Construct or case | Syntax | Analysis | Layout | SVG | PNG | Evidence and next milestone |
-|---|---|---|---|---|---|---|
-| Components, aliases, stereotypes, nested packages and a cross-package dependency | Supported | Supported | Unsupported | Unsupported | Unsupported | [Nested packages](../../tests/plantuml-baseline/cases/nested-packages/input.puml) and [identity and source order](../../tests/pipeline-consumer/fixtures/m2/identity.puml). M3 covers rendering. |
-| Relative `!include` and local procedures with positional literal arguments | Supported | Supported | Unsupported | Unsupported | Unsupported | [Two generated commands](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) with byte ranges, invocation and definition spans, and the include chain. |
-| TIM expressions in procedure calls and command text | Partial | Partial | Unsupported | Unsupported | Unsupported | [Expressions](../../tests/pipeline-consumer/fixtures/m2/expressions.puml). The AST retains unsupported expressions and analysis recovers the surrounding components. |
-| Hidden directional edge | Supported | Supported | Unsupported | Unsupported | Unsupported | [Hidden edge](../../tests/plantuml-baseline/cases/hidden-edge/input.puml). The AST and model retain visibility and direction. M3 covers placement and the omitted stroke. |
-| Typed ports, implicit endpoints and edges crossing container boundaries | Supported | Supported | Unsupported | Unsupported | Unsupported | [Ports and aliases](../../tests/pipeline-consumer/fixtures/m2/ports.puml). Queries expose port owners and keep a single identity for repeated endpoints. |
-| Component style properties | Supported | Partial | Unsupported | Unsupported | Unsupported | [Hidden-edge style fixture](../../tests/plantuml-baseline/cases/hidden-edge/input.puml). Analysis exposes source-linked properties. M3 covers style precedence, label measurement and painting. |
-| Invalid component declaration and unrecognized command | Supported | Supported | N/A | N/A | N/A | [Invalid declaration](../../tests/pipeline-consumer/fixtures/m2/invalid.puml) and [unrecognized command](../../tests/pipeline-consumer/fixtures/m2/unknown.puml). Strict validation reports distinct diagnostics and recovery retains the surrounding declarations as a partial inventory. |
-| Recognized note command outside the component subset | Partial | Partial | Unsupported | Unsupported | Unsupported | [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml). Java accepts the note. diagrs retains a recovery node with a located coverage diagnostic and the surrounding components. |
-| Multiple component blocks with different completeness | Supported | Supported | Unsupported | Unsupported | Unsupported | [Consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) exercise independent block diagnostics and mixed family registration. M4 targets structural and sequence queries in one PlantUML file. |
-| Sequence participants, messages, `alt/else` and activations | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | [Branch fixture](../../tests/plantuml-baseline/cases/sequence-branches/expected.json). M4. |
-| Sequence external endpoints and Teoz parallel messages | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | [M4 acceptance tasks](../../openspec/changes/support-plantuml-sequences/tasks.md). |
-| Invalid sequence command and sequence-specific syntax diagnosis | Unsupported | Unsupported | N/A | N/A | N/A | [Negative fixture](../../tests/plantuml-baseline/cases/invalid-sequence/expected.json). Java rejects this case. M4 adds sequence analysis. |
-| Standard C4 include with `Person`, `Container` and `Rel` | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | [M5 C4 scope](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md) targets catalog facts and authored call sites. |
-| Other families, including class, activity, state and timing | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | M2 covers the component subset of structural diagrams. |
+Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
-The M1 hidden-edge comparator uses a hand-authored observation to exercise
-detection of a missing ordering hint. Layout and export evidence for PlantUML
-will come from the M3 pipeline.
-[Comparator commands](../../tests/plantuml-baseline/README.md#exercise-the-semantic-comparator) ·
-[Matrix legend](README.md#reading-the-stages)
+## UML diagrams
+
+| Diagram type | Syntax | Analysis |
+|---|---|---|
+| Sequence | Unsupported | Unsupported |
+| Use case | Unsupported | Unsupported |
+| Class | Unsupported | Unsupported |
+| Object | Unsupported | Unsupported |
+| Activity (including legacy syntax) | Unsupported | Unsupported |
+| [Component](#component-scope) | Partial | Partial |
+| Deployment | Unsupported | Unsupported |
+| State | Unsupported | Unsupported |
+| Timing | Unsupported | Unsupported |
+
+## Non-UML diagrams
+
+| Diagram type | Syntax | Analysis |
+|---|---|---|
+| JSON | Unsupported | Unsupported |
+| YAML | Unsupported | Unsupported |
+| EBNF | Unsupported | Unsupported |
+| Regex | Unsupported | Unsupported |
+| Network (nwdiag) | Unsupported | Unsupported |
+| Salt (wireframe) | Unsupported | Unsupported |
+| ArchiMate | Unsupported | Unsupported |
+| SDL | Unsupported | Unsupported |
+| Ditaa | Unsupported | Unsupported |
+| Gantt | Unsupported | Unsupported |
+| Chronology | Unsupported | Unsupported |
+| MindMap | Unsupported | Unsupported |
+| WBS | Unsupported | Unsupported |
+| Mathematics (AsciiMath / JLaTeXMath) | Unsupported | Unsupported |
+| Information Engineering | Unsupported | Unsupported |
+| Entity Relationship (Chen notation) | Unsupported | Unsupported |
+| Chart | Unsupported | Unsupported |
+| Files (file tree) | Unsupported | Unsupported |
+
+## Shared PlantUML language features
+
+These statuses describe processing the feature in an M2 component document. Each diagram family still needs its own frontend. The linked [consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) exercise successful expansion, source locations and recovery.
+
+| Feature | Input support | Verified scope or gap |
+|---|---|---|
+| Diagram delimiters and multiple blocks | Supported | Separate `@startuml` blocks have independent inventories and diagnostics. [Consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
+| Comments | Partial | Command and source ranges survive the tested block comments. Other comment placements have no coverage claim. [Comment tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
+| Local file includes | Partial | Relative `!include` uses the caller's resolver and preserves nested include sites. Includes inside a procedure are unsupported. [Nested include fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
+| Standard-library and URL includes | Unsupported | The resolver accepts local relative paths. The standard C4 container include is a planned case. [Include handling](../../crates/notations/plantuml/src/preprocess.rs) · [C4 scope](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md) |
+| Macros and procedures | Partial | Local `!procedure` calls with positional literal arguments expand and preserve invocation and definition spans. Legacy `!define` and `!definelong` lack expansion. [Procedure fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+| TIM expressions and control flow | Unsupported | Arithmetic arguments and built-ins such as `%version()` produce diagnostics. Conditional, loop and function directives lack evaluation. [Expression fixture](../../tests/pipeline-consumer/fixtures/m2/expressions.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+| Style blocks | Partial | The AST and analysis expose the tested `<style>` selector and property with their source. Resolving competing declarations is planned. [Style fixture](../../tests/plantuml-baseline/cases/hidden-edge/input.puml) · [Consumer assertions](../../tests/pipeline-consumer/tests/plantuml.rs) |
+| Skin parameters and themes | Unsupported | `skinparam` and `!theme` have no implemented style semantics. [Command parser](../../crates/notations/plantuml/src/ast.rs) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+
+## Component scope
+
+Queries cover component identities and aliases, package containment, ports, cross-package relations and hidden-edge direction. A local include or procedure can be traced to its authored source. Strict and recovering analysis distinguish malformed declarations, recognized but unsupported commands and unrecognized input. [Consumer tests and reproduction](../../tests/pipeline-consumer/README.md#plantuml-component-analysis-m2) · [Component fixtures](../../tests/pipeline-consumer/fixtures/m2)
+
+A component note can leave a partial model. Strict validation reports the unsupported command and recovery retains the surrounding declarations. [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml)
