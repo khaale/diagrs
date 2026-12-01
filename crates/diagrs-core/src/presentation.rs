@@ -22,6 +22,8 @@ pub struct ElementStyle {
     pub stroke: Option<Styled<[u8; 3]>>,
     pub text: Option<Styled<[u8; 3]>>,
     pub font_size: Option<Styled<f64>>,
+    pub stereotype_text: Option<Styled<[u8; 3]>>,
+    pub stereotype_size: Option<Styled<f64>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -59,6 +61,71 @@ pub struct Sprite {
     pub format: String,
     pub data: String,
     pub origin: Origin,
+}
+
+/// A validated, uncompressed monochrome sprite in row-major order.
+#[derive(Clone, Debug)]
+pub struct SpritePixels {
+    width: usize,
+    height: usize,
+    levels: u8,
+    values: Vec<u8>,
+}
+
+impl SpritePixels {
+    pub fn dimensions(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    pub fn levels(&self) -> u8 {
+        self.levels
+    }
+
+    pub fn rows(&self) -> impl Iterator<Item = &[u8]> {
+        self.values.chunks_exact(self.width)
+    }
+}
+
+impl Sprite {
+    pub fn pixels(&self) -> Option<SpritePixels> {
+        let (width, height, levels) = if self.format.is_empty() {
+            (
+                self.data.lines().next()?.len(),
+                self.data.lines().count(),
+                16,
+            )
+        } else {
+            let (dimensions, levels) = self.format.split_once('/')?;
+            let (width, height) = dimensions.split_once('x')?;
+            (
+                width.parse().ok()?,
+                height.parse().ok()?,
+                levels.parse().ok()?,
+            )
+        };
+        if width == 0 || height == 0 || !matches!(levels, 4 | 8 | 16) {
+            return None;
+        }
+        let mut values = Vec::new();
+        for row in self.data.lines() {
+            if row.len() != width {
+                return None;
+            }
+            for ch in row.chars() {
+                let value = ch.to_digit(16)? as u8;
+                if value >= levels {
+                    return None;
+                }
+                values.push(value);
+            }
+        }
+        (values.len() == width.checked_mul(height)?).then_some(SpritePixels {
+            width,
+            height,
+            levels,
+            values,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -112,6 +112,11 @@ impl<'a> Lowerer<'a> {
                         None
                     };
                     if let Some(id) = element {
+                        if declaration.kind == DeclarationKind::Rectangle {
+                            if let Some(bands) = crate::shared::label_bands(&declaration.name) {
+                                self.presentation.label_bands.insert(id, bands);
+                            }
+                        }
                         if let Some(group) = self.groups.last_mut() {
                             if !group.members.contains(&id) {
                                 group.members.push(id);
@@ -202,6 +207,17 @@ impl<'a> Lowerer<'a> {
             crate::styles::resolve(&self.presentation.styles, "componentdiagram", kind, roles)
         };
         self.presentation.document.canvas = style("canvas", &[]).fill;
+        self.presentation.relation_style = style("arrow", &[]);
+        self.presentation.center_labels = self
+            .presentation
+            .styles
+            .iter()
+            .rev()
+            .find(|rule| {
+                rule.selectors == ["skinparam", ""]
+                    && rule.name.eq_ignore_ascii_case("defaultTextAlignment")
+            })
+            .is_some_and(|rule| rule.value.eq_ignore_ascii_case("center"));
         for element in self.model.elements() {
             if let Some(label) = crate::shared::label_override(&element.name) {
                 self.presentation.element_labels.insert(element.id, label);
@@ -221,6 +237,8 @@ impl<'a> Lowerer<'a> {
                 || effective.stroke.is_some()
                 || effective.text.is_some()
                 || effective.font_size.is_some()
+                || effective.stereotype_text.is_some()
+                || effective.stereotype_size.is_some()
             {
                 self.presentation.elements.insert(element.id, effective);
             }
@@ -240,13 +258,15 @@ impl<'a> Lowerer<'a> {
             if let NodeKind::Shared(Command::Visibility { show, selector }) = &node.kind {
                 let origin = ast.expanded.origin(&node.span).unwrap();
                 let selector = selector.trim_matches('"');
-                if let Some(named) = self.names.get(selector) {
+                if selector.eq_ignore_ascii_case("stereotype") {
+                    self.presentation.show_stereotypes = Some(*show);
+                } else if let Some(named) = self.names.get(selector) {
                     if *show {
                         self.presentation.hidden.remove(&named.id);
                     } else {
                         self.presentation.hidden.insert(named.id);
                     }
-                } else if selector != "stereotype" {
+                } else {
                     self.problem(
                         DiagnosticKind::Unsupported,
                         "Unsupported structural visibility selector",
@@ -357,22 +377,20 @@ impl<'a> Lowerer<'a> {
                     (DirectionHint::Down, false) | (DirectionHint::Up, true) => Direction::Down,
                 },
             );
-        self.model.add_relation(Relation {
+        let id = RelationId(self.model.relations().len());
+        let bold = arrow.label.as_deref().and_then(whole_bold);
+        if self.model.add_relation(Relation {
             from,
             to,
             kind,
-            label: arrow.label.as_deref().map(|label| {
-                label
-                    .strip_prefix("**")
-                    .and_then(|text| text.strip_suffix("**"))
-                    .filter(|text| !text.contains("**"))
-                    .unwrap_or(label)
-                    .to_owned()
-            }),
+            label: bold.or(arrow.label.as_deref()).map(str::to_owned),
             hidden: arrow.visibility == Visibility::Hidden,
             direction,
             origin: origin.clone(),
-        });
+        }) && bold.is_some()
+        {
+            self.presentation.bold_relations.insert(id);
+        }
     }
 
     fn endpoint(&mut self, scope: Scope, endpoint: &Endpoint, origin: &Origin) -> ElementId {
@@ -411,6 +429,13 @@ impl<'a> Lowerer<'a> {
             origin.location().clone(),
         ));
     }
+}
+
+fn whole_bold(label: &str) -> Option<&str> {
+    label
+        .strip_prefix("**")?
+        .strip_suffix("**")
+        .filter(|text| !text.contains("**"))
 }
 
 /// The first Creole heading supplies the title of a labeled rectangle. C4

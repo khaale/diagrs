@@ -37,7 +37,7 @@ pub(crate) fn resolve(
     roles: &[String],
 ) -> ElementStyle {
     let mut result = ElementStyle::default();
-    let mut priorities = [None; 4];
+    let mut priorities = [None; 6];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
             continue;
@@ -45,13 +45,27 @@ pub(crate) fn resolve(
         let priority = specificity;
         match name.as_str() {
             "backgroundcolor" => apply(&mut result.fill, &mut priorities[0], priority, rule, rgb),
-            "linecolor" | "bordercolor" => {
+            "linecolor" | "bordercolor" | "color" if kind == "arrow" || name != "color" => {
                 apply(&mut result.stroke, &mut priorities[1], priority, rule, rgb)
             }
             "fontcolor" => apply(&mut result.text, &mut priorities[2], priority, rule, rgb),
             "fontsize" => apply(
                 &mut result.font_size,
                 &mut priorities[3],
+                priority,
+                rule,
+                font_size,
+            ),
+            "stereotypefontcolor" => apply(
+                &mut result.stereotype_text,
+                &mut priorities[4],
+                priority,
+                rule,
+                rgb,
+            ),
+            "stereotypefontsize" => apply(
+                &mut result.stereotype_size,
+                &mut priorities[5],
                 priority,
                 rule,
                 font_size,
@@ -116,13 +130,25 @@ fn skin(
     if role.is_some_and(|role| !roles.iter().any(|name| name.eq_ignore_ascii_case(role))) {
         return None;
     }
+    let scope = scope.to_ascii_lowercase();
+    let (scope, scoped_role) = scope
+        .split_once("<<")
+        .map_or((scope.as_str(), None), |(scope, role)| {
+            (scope, role.strip_suffix(">>"))
+        });
+    if scoped_role.is_some_and(|role| !roles.iter().any(|name| name.eq_ignore_ascii_case(role))) {
+        return None;
+    }
     let (specificity, property) = if scope.is_empty() {
         const PROPERTIES: &[&str] = &[
+            "stereotypefontcolor",
+            "stereotypefontsize",
             "backgroundcolor",
             "bordercolor",
             "linecolor",
             "fontcolor",
             "fontsize",
+            "color",
         ];
         let property = PROPERTIES
             .iter()
@@ -141,13 +167,18 @@ fn skin(
         } else {
             return None;
         }
-    } else if applies_to(&scope.to_ascii_lowercase(), diagram, kind) {
+    } else if applies_to(scope, diagram, kind) {
         (16, name)
     } else {
         return None;
     };
     Some((
-        specificity + if role.is_some() { 32 } else { 0 },
+        specificity
+            + if role.is_some() || scoped_role.is_some() {
+                32
+            } else {
+                0
+            },
         property.to_owned(),
     ))
 }

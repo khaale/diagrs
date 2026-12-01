@@ -26,9 +26,9 @@ Bundled input files are [`<stdlib>/C4/C4_Container.puml`](../../../crates/notati
 **Block 1 · No preview.** Analysis returned no family model.
 
 - `Unrecognized` at `input.puml:0..113`. Could not identify the diagram family.
-- `PolicyDenied` at `<stdlib>/C4/C4.puml:11598..11695`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Rel($from, $to, $label, $techn="", $descr="", $sprite="", $tags="", $link="")`.
-- `PolicyDenied` at `<stdlib>/C4/C4_Context.puml:474..569`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Person($alias, $label, $descr="", $sprite="", $tags="", $link="", $type="")`.
-- `PolicyDenied` at `<stdlib>/C4/C4_Container.puml:94..217`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Container($alias, $label, $techn="", $descr="", $sprite="", $tags="", $link="", $baseShape="rectangle")`.
+- `PolicyDenied` at `<stdlib>/C4/C4.puml:11945..12042`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Rel($from, $to, $label, $techn="", $descr="", $sprite="", $tags="", $link="")`.
+- `PolicyDenied` at `<stdlib>/C4/C4_Context.puml:580..675`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Person($alias, $label, $descr="", $sprite="", $tags="", $link="", $type="")`.
+- `PolicyDenied` at `<stdlib>/C4/C4_Container.puml:209..332`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Container($alias, $label, $techn="", $descr="", $sprite="", $tags="", $link="", $baseShape="rectangle")`.
 - `PolicyDenied` at `input.puml:37..54`. PlantUML input permission denied: macros_and_procedures. Authored command `Person(U, "User")`.
 - `PolicyDenied` at `input.puml:55..84`. PlantUML input permission denied: macros_and_procedures. Authored command `Container(Api, "API", "Rust")`.
 - `PolicyDenied` at `input.puml:85..105`. PlantUML input permission denied: macros_and_procedures. Authored command `Rel(U, Api, "calls")`.

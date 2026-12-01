@@ -1,8 +1,8 @@
-# C4 container inventory
+# C4 container diagram
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The structural query finds User, API and the calls relation. The current preview shows these names and the arrow. The upstream diagram also shows a person pictogram, distinct blue fills, stereotype labels and the technology [Rust]. These visual details are pending.
+The bundled C4 definitions supply the person pictogram, distinct blue cards, stereotypes and the [Rust] technology band. The rendered arrow shows User calling API. The structural query retains the same aliases, titles and relation.
 
 ## Input
 
@@ -25,7 +25,71 @@ Bundled input files are [`<stdlib>/C4/C4_Container.puml`](../../../crates/notati
 
 **Block 1 · Preview** (`elk` layout)
 
-![C4 container inventory, block 1](c4-container-block-1.svg)
+![C4 container diagram, block 1](c4-container-block-1.svg)
+
+[PNG export](c4-container-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "«person»",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "User",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "«container»",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "API",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "[Rust]",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "calls",
+      "fill": "#666666"
+    }
+  ],
+  "box_fills": [
+    "#ffffff",
+    "#08427b",
+    "#438dd5",
+    "#ffffff"
+  ],
+  "path_fills": [
+    "#184f84",
+    "#295b8d",
+    "#396895",
+    "#4a749e",
+    "#5a81a7",
+    "#6b8eb0",
+    "#7b9ab9",
+    "#8ca7c1",
+    "#9cb3ca",
+    "#adc0d3",
+    "#bdcddc",
+    "#ced9e5",
+    "#dee6ed",
+    "#eff2f6",
+    "#ffffff"
+  ],
+  "path_strokes": [
+    "#666666"
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

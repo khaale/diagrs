@@ -2,15 +2,15 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use diagrs_core::{Block, Origin};
+use diagrs_core::{Block, Origin, SpritePixels};
 use diagrs_graphics::{
     annotate, Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
     Presenter, Rect, Scene, Size, Strength,
 };
 
 use crate::{
-    Direction, Element, ElementId, ElementKind, Model, PortKind, Presentation, RelationId,
-    RelationKind, Structural,
+    Direction, Element, ElementId, ElementKind, LabelBand, Model, PortKind, Presentation,
+    RelationId, RelationKind, Structural,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,6 +58,9 @@ pub struct ViewNode {
     pub kind: ElementKind,
     pub side: Option<Constraint<Side>>,
     pub labels: Vec<String>,
+    /// Formatting metadata associated with the original label values and positions.
+    pub label_bands: Option<Vec<LabelBand>>,
+    pub stereotype: Option<(String, f64, Color)>,
     pub style: Style,
 }
 
@@ -70,6 +73,10 @@ pub struct ViewEdge {
     pub hidden: bool,
     pub direction: Option<Constraint<Direction>>,
     pub label: Option<String>,
+    pub stroke: Color,
+    pub text: Color,
+    pub font_size: f64,
+    pub bold: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -78,6 +85,7 @@ pub struct View {
     pub edges: Vec<ViewEdge>,
     associations: HashMap<OccurrenceId, Association>,
     pub canvas: Color,
+    pub center_labels: bool,
     pub orientation: Option<Constraint<Direction>>,
     pub document: diagrs_core::DocumentPresentation<ElementId>,
     groups: Vec<Vec<OccurrenceId>>,
@@ -130,7 +138,29 @@ pub struct MeasuredNode {
     pub id: OccurrenceId,
     pub parent: Option<OccurrenceId>,
     pub size: Size,
-    pub labels: Vec<MeasuredText>,
+    pub labels: Vec<MeasuredLabel>,
+    pub center_labels: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct MeasuredLabel {
+    pub size: Size,
+    pub content: LabelContent,
+}
+
+#[derive(Clone, Debug)]
+pub enum LabelContent {
+    Text(MeasuredText, Option<Color>),
+    Sprite(SpritePixels),
+}
+
+impl From<MeasuredText> for MeasuredLabel {
+    fn from(text: MeasuredText) -> Self {
+        Self {
+            size: text.size,
+            content: LabelContent::Text(text, None),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -245,9 +275,8 @@ impl StructuralPresenter {
                     },
                     wrap_width: 220.0,
                 };
-                if let Some(properties) =
-                    presentation.and_then(|data| data.elements.get(&element.id))
-                {
+                let properties = presentation.and_then(|data| data.elements.get(&element.id));
+                if let Some(properties) = properties {
                     if let Some(value) = &properties.fill {
                         let [r, g, b] = value.value;
                         style.fill = Color(r, g, b);
@@ -264,20 +293,56 @@ impl StructuralPresenter {
                         style.font_size = value.value;
                     }
                 }
+                let stereotype_size = properties.and_then(|style| style.stereotype_size.as_ref());
+                let stereotype_text = properties.and_then(|style| style.stereotype_text.as_ref());
+                let show_stereotype = presentation
+                    .and_then(|data| data.show_stereotypes)
+                    .unwrap_or(stereotype_size.is_some() || stereotype_text.is_some());
+                let stereotype = (show_stereotype
+                    && !element.roles.is_empty()
+                    && matches!(
+                        element.kind,
+                        ElementKind::Rectangle
+                            | ElementKind::Component
+                            | ElementKind::Package
+                            | ElementKind::Interface
+                    ))
+                .then(|| {
+                    (
+                        element
+                            .roles
+                            .iter()
+                            .map(|role| format!("«{role}»"))
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                        stereotype_size.map_or(12.0, |size| size.value),
+                        stereotype_text.map_or(style.text, |color| color.value.into()),
+                    )
+                });
+                let label_bands = presentation.and_then(|data| data.label_bands.get(&element.id));
+                let labels = label_bands.map_or_else(
+                    || {
+                        vec![presentation
+                            .and_then(|data| data.element_labels.get(&element.id))
+                            .cloned()
+                            .unwrap_or_else(|| element.name.replace(r"\n", "\n"))]
+                    },
+                    |bands| bands.iter().map(|band| band.label().to_owned()).collect(),
+                );
                 ViewNode {
                     id,
                     parent,
                     kind: element.kind,
                     side,
                     style,
-                    labels: vec![presentation
-                        .and_then(|data| data.element_labels.get(&element.id))
-                        .cloned()
-                        .unwrap_or_else(|| element.name.replace(r"\n", "\n"))],
+                    stereotype,
+                    label_bands: label_bands.cloned(),
+                    labels,
                 }
             })
             .collect();
 
+        let relation_style = presentation.map(|data| &data.relation_style);
         let edges = model
             .relations()
             .iter()
@@ -302,6 +367,17 @@ impl StructuralPresenter {
                     to: ids[&relation.to],
                     hidden: relation.hidden,
                     kind: relation.kind,
+                    stroke: relation_style
+                        .and_then(|style| style.stroke.as_ref())
+                        .map_or(LightTheme::LINE, |value| value.value.into()),
+                    text: relation_style
+                        .and_then(|style| style.text.as_ref())
+                        .map_or(LightTheme::INK, |value| value.value.into()),
+                    font_size: relation_style
+                        .and_then(|style| style.font_size.as_ref())
+                        .map_or(LightTheme::EDGE_SIZE, |value| value.value),
+                    bold: presentation
+                        .is_some_and(|data| data.bold_relations.contains(&RelationId(index))),
                     direction: relation.direction.map(|value| Constraint {
                         value,
                         strength: Strength::Preference,
@@ -356,6 +432,7 @@ impl StructuralPresenter {
                 .map_or(LightTheme::CANVAS, |fill| fill.value.into()),
             orientation,
             document,
+            center_labels: presentation.is_some_and(|data| data.center_labels),
             groups,
             group_base: model.elements().len() + model.relations().len(),
         };
@@ -403,8 +480,21 @@ impl StructuralPresenter {
             if let Some(geometry) = placed.nodes.get(&node.id) {
                 draw_box(&mut scene, node, geometry.bounds);
                 if let Some(texts) = labels.get(&node.id) {
-                    for (&origin, text) in geometry.labels.iter().zip(*texts) {
-                        draw_text(&mut scene, node.id, origin, text, node.style.text);
+                    for (&origin, label) in geometry.labels.iter().zip(*texts) {
+                        match &label.content {
+                            LabelContent::Text(text, color) => {
+                                draw_text(
+                                    &mut scene,
+                                    node.id,
+                                    origin,
+                                    text,
+                                    color.unwrap_or(node.style.text),
+                                );
+                            }
+                            LabelContent::Sprite(pixels) => {
+                                draw_sprite(&mut scene, node, origin, pixels)
+                            }
+                        }
                     }
                 }
             }
@@ -414,7 +504,7 @@ impl StructuralPresenter {
                 draw_edge(&mut scene, edge, geometry);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
                     LightTheme::label_backing(&mut scene, edge.id, origin, text, view.canvas);
-                    draw_text(&mut scene, edge.id, origin, text, LightTheme::INK);
+                    draw_text(&mut scene, edge.id, origin, text, edge.text);
                 }
             }
         }
@@ -474,17 +564,66 @@ impl Presenter for StructuralPresenter {
             ..MeasuredGraph::default()
         };
         for node in &view.nodes {
-            let labels: Vec<_> = node
+            let measure_text = |text: &str, size, bold, italic| {
+                self.font
+                    .measure_styled(text, size, node.style.wrap_width, bold, italic)
+            };
+            let mut labels: Vec<MeasuredLabel> = node
                 .labels
                 .iter()
-                .map(|text| {
-                    self.font
-                        .measure(text, node.style.font_size, node.style.wrap_width)
+                .enumerate()
+                .map(|(index, text)| {
+                    let band = node
+                        .label_bands
+                        .as_ref()
+                        .and_then(|bands| bands.get(index))
+                        .filter(|band| band.label() == text);
+                    match band {
+                        Some(LabelBand::Text {
+                            size, bold, italic, ..
+                        }) => {
+                            measure_text(text, size.unwrap_or(node.style.font_size), *bold, *italic)
+                                .into()
+                        }
+                        Some(LabelBand::Sprite(name)) => view
+                            .document
+                            .sprites
+                            .iter()
+                            .rev()
+                            .find(|sprite| sprite.name == *name)
+                            .and_then(|sprite| sprite.pixels())
+                            .map_or_else(
+                                || measure_text(text, node.style.font_size, false, false).into(),
+                                |pixels| {
+                                    let (width, height) = pixels.dimensions();
+                                    MeasuredLabel {
+                                        size: Size {
+                                            width: width as f64,
+                                            height: height as f64,
+                                        },
+                                        content: LabelContent::Sprite(pixels),
+                                    }
+                                },
+                            ),
+                        None => measure_text(text, node.style.font_size, false, false).into(),
+                    }
                 })
                 .collect();
-            if let (Some(side), Some(owner), Some(label)) =
-                (&node.side, node.parent, labels.first())
-            {
+            if let Some((text, size, color)) = &node.stereotype {
+                let text = measure_text(text, *size, false, true);
+                labels.insert(
+                    0,
+                    MeasuredLabel {
+                        size: text.size,
+                        content: LabelContent::Text(text, Some(*color)),
+                    },
+                );
+            }
+            if let (Some(side), Some(owner), Some(LabelContent::Text(label, _))) = (
+                &node.side,
+                node.parent,
+                labels.first().map(|label| &label.content),
+            ) {
                 result.ports.push(MeasuredPort {
                     id: node.id,
                     owner,
@@ -510,6 +649,7 @@ impl Presenter for StructuralPresenter {
                     parent: node.parent,
                     size,
                     labels,
+                    center_labels: view.center_labels,
                 });
             }
         }
@@ -536,6 +676,7 @@ impl Presenter for StructuralPresenter {
                 parent,
                 size: Size::default(),
                 labels: Vec::new(),
+                center_labels: false,
             });
         }
         result.edges = view
@@ -547,11 +688,10 @@ impl Presenter for StructuralPresenter {
                 to: edge.to,
                 hidden: edge.hidden,
                 direction: edge.direction.clone(),
-                label: edge
-                    .label
-                    .as_ref()
-                    .filter(|_| !edge.hidden)
-                    .map(|label| self.font.measure(label, LightTheme::EDGE_SIZE, 150.0)),
+                label: edge.label.as_ref().filter(|_| !edge.hidden).map(|label| {
+                    self.font
+                        .measure_styled(label, edge.font_size, 150.0, edge.bold, false)
+                }),
             })
             .collect();
         result
@@ -593,6 +733,66 @@ fn draw_text(scene: &mut Scene, id: OccurrenceId, origin: Point, text: &Measured
     });
 }
 
+fn draw_sprite(scene: &mut Scene, node: &ViewNode, origin: Point, sprite: &SpritePixels) {
+    // Combine runs at each intensity and composite against the opaque card.
+    let mut paths = vec![Vec::new(); usize::from(sprite.levels())];
+    for (row, pixels) in sprite.rows().enumerate() {
+        let mut x = 0;
+        for run in pixels.chunk_by(|a, b| a == b) {
+            let value = run[0];
+            if value != 0 {
+                let left = x as f64;
+                let top = row as f64;
+                let right = left + run.len() as f64;
+                paths[usize::from(value)].extend([
+                    PathCommand::Move(Point { x: left, y: top }),
+                    PathCommand::Line(Point { x: right, y: top }),
+                    PathCommand::Line(Point {
+                        x: right,
+                        y: top + 1.0,
+                    }),
+                    PathCommand::Line(Point {
+                        x: left,
+                        y: top + 1.0,
+                    }),
+                    PathCommand::Close,
+                ]);
+            }
+            x += run.len();
+        }
+    }
+    let Color(r, g, b) = node.style.text;
+    let Color(bg_r, bg_g, bg_b) = node.style.fill;
+    let max = u16::from(sprite.levels() - 1);
+    let items = paths
+        .into_iter()
+        .enumerate()
+        .filter(|(_, path)| !path.is_empty())
+        .map(|(value, commands)| {
+            let value = value as u16;
+            let mix = |fg, bg| {
+                ((u16::from(fg) * value + u16::from(bg) * (max - value) + max / 2) / max) as u8
+            };
+            Item {
+                occurrence: Some(node.id),
+                paint: Paint::Path {
+                    commands,
+                    fill: Some(Color(mix(r, bg_r), mix(g, bg_g), mix(b, bg_b))),
+                    stroke: None,
+                },
+            }
+        })
+        .collect();
+    scene.items.push(Item {
+        occurrence: Some(node.id),
+        paint: Paint::Group {
+            offset: origin,
+            clip: None,
+            items,
+        },
+    });
+}
+
 fn draw_edge(scene: &mut Scene, edge: &ViewEdge, geometry: &PlacedEdge) {
     let Some((&start, rest)) = geometry.route.split_first() else {
         return;
@@ -613,7 +813,7 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, geometry: &PlacedEdge) {
         paint: Paint::Path {
             commands,
             fill: None,
-            stroke: Some(LightTheme::LINE),
+            stroke: Some(edge.stroke),
         },
     });
 }

@@ -26,7 +26,28 @@
         "oneOf": [
           {
             "type": "object", "additionalProperties": false, "required": ["engine"],
-            "properties": { "engine": { "$ref": "#/$defs/text" }, "png": { "const": true } }
+            "properties": {
+              "engine": { "$ref": "#/$defs/text" },
+              "png": { "const": true },
+              "svg_facts": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["text", "fill"],
+                      "properties": { "text": { "type": "string" }, "fill": { "$ref": "#/$defs/color" } }
+                    }
+                  },
+                  "box_fills": { "$ref": "#/$defs/colors" },
+                  "path_fills": { "$ref": "#/$defs/colors" },
+                  "path_strokes": { "$ref": "#/$defs/colors" }
+                }
+              }
+            }
           },
           {
             "type": "object", "additionalProperties": false, "required": ["unavailable"],
@@ -62,6 +83,8 @@
     }
   },
   "$defs": {
+    "color": { "type": "string", "pattern": "^#[a-f0-9]{6}$" },
+    "colors": { "type": "array", "items": { "$ref": "#/$defs/color" } },
     "text": { "type": "string", "pattern": "\\S" },
     "pointer": { "type": "string", "pattern": "^(?:/(?:[^~/]|~[01])*)*$" },
     "source": {

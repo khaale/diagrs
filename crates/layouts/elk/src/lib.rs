@@ -279,7 +279,14 @@ impl<'a> Geometry<'a> {
                 .labels
                 .iter()
                 .map(|label| {
-                    let origin = cursor;
+                    let origin = if node.center_labels {
+                        Point {
+                            x: bounds.origin.x + (bounds.size.width - label.size.width) / 2.0,
+                            ..cursor
+                        }
+                    } else {
+                        cursor
+                    };
                     cursor.y += label.size.height;
                     origin
                 })
