@@ -21,10 +21,10 @@ that render request and takes precedence over a layout directive in the source.
 | --- | --- | --- |
 | `capabilities` | JSON with the version, inspection schema version, notations, families, layouts by family and exporters | Errors |
 | `check` | Empty | Located diagnostics if analysis is incomplete |
-| `inspect` | One JSON document conforming to portable inspection v1, including document and block diagnostics | Usage and I/O errors |
+| `inspect` | One JSON document conforming to the selected portable inspection schema (v1 by default), including document and block diagnostics | Usage and I/O errors |
 | `render` | SVG or PNG bytes, or empty when `-o FILE` is used | Diagnostics, selection failures, layout warnings and errors |
 
-Find the schema at `crates/diagrs/schemas/inspection-v1.schema.json` in the
+Select v2 with `inspect --schema-version 2` for typed shared PlantUML commands and authored declaration styles. Find both schemas in `crates/diagrs/schemas/` in the
 source checkout and in `share/diagrs` alongside this guide in an extracted
 release.
 
@@ -46,7 +46,7 @@ All seven effects start disabled on each invocation.
 | --- | --- |
 | `--allow-local DIR` | Relative includes scoped to the granted directory handle, with symlinks confined inside that directory. Repeat to add roots. |
 | `--allow-bundled-libraries` | The embedded PlantUML standard library subset. |
-| `--allow-urls` | Enables the frontend permission gate for URLs. URL expansion currently reports an unsupported operation. |
+| `--allow-urls` | Enables the frontend permission gate for URLs. The native CLI resolver supplies local and bundled resources and refuses URL destinations. |
 | `--allow-macros-and-procedures` | Macro definitions and procedure calls. |
 | `--allow-functions-and-expressions` | Built-in functions and expression evaluation. |
 | `--allow-conditionals` | Conditional evaluation. |
@@ -75,7 +75,7 @@ Build it on the supported host with
 `$prefix/bin` to `PATH`. The binary needs neither Cargo nor separately
 installed fonts at runtime. It embeds Golos Text under the SIL Open Font
 License and includes the bundled C4-PlantUML subset under MIT. The archive
-includes their license texts and a copy of the inspection schema in
+includes their license texts, the Toy theme attribution and both inspection schemas in
 `share/diagrs`. To uninstall the archive, remove `bin/diagrs` and
 `share/diagrs` from that prefix.
 

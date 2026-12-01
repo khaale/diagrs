@@ -8,6 +8,12 @@ export function packageLicenses(root, staging, metadata, binding) {
   copyFileSync(join(root, "tests/pipeline-consumer/fixtures/m3/font/OFL.txt"), join(directory, "Golos-Text-OFL.txt"));
   copyFileSync(join(root, "crates/notations/plantuml/stdlib/c4/LICENSE"), join(directory, "C4-PlantUML-MIT.txt"));
 
+  const themes = join(root, "crates/notations/plantuml/stdlib/themes");
+  const toy = join(directory, "plantuml-toy");
+  mkdirSync(toy);
+  copyFileSync(join(themes, "LICENSE"), join(toy, "LICENSE"));
+  copyFileSync(join(themes, "README.md"), join(toy, "README.md"));
+
   const sysroot = execFileSync("rustc", ["--print", "sysroot"], { cwd: root, encoding: "utf8" }).trim();
   const rustDocs = join(sysroot, "share/doc/rust");
   const rust = join(directory, "rust");

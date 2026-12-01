@@ -1,10 +1,11 @@
 use serde_json::{json, Value};
 
-use crate::plantuml::ast::{self, sequence as seq, NodeKind, OwnedSyntax};
+use crate::plantuml::ast::{self, sequence as seq, shared::Command, NodeKind, OwnedSyntax};
 
-use super::{model, origin, LocatedDiagnostic};
+use super::{model, origin, InspectionVersion, LocatedDiagnostic};
+use crate::{AnnotationKind, Diagnostic, DiagnosticKind, Origin};
 
-pub(super) fn project(syntax: &OwnedSyntax) -> Value {
+pub(super) fn project(syntax: &OwnedSyntax, version: InspectionVersion) -> Value {
     let diagram_kind = match syntax.diagram_kind {
         ast::DiagramKind::Component => "component",
         ast::DiagramKind::Sequence => "sequence",
@@ -16,17 +17,18 @@ pub(super) fn project(syntax: &OwnedSyntax) -> Value {
         .iter()
         .map(|node| {
             let expanded = &syntax.expanded;
+            let location = expanded.origin(&node.span);
             json!({
                 "text": expanded.text().slice(&node.span),
-                "origin": expanded.origin(&node.span).map(origin),
-                "syntax": node_kind(&node.kind),
+                "origin": location.map(origin),
+                "syntax": node_kind(&node.kind, version, location),
             })
         })
         .collect();
     json!({"kind": "plantuml_ast", "diagram_kind": diagram_kind, "nodes": nodes})
 }
 
-fn node_kind(node: &NodeKind) -> Value {
+fn node_kind(node: &NodeKind, version: InspectionVersion, origin: Option<&Origin>) -> Value {
     match node {
         NodeKind::Declaration(item) => {
             use ast::DeclarationKind::*;
@@ -39,12 +41,29 @@ fn node_kind(node: &NodeKind) -> Value {
                 PortIn => "port_in",
                 PortOut => "port_out",
             };
-            json!({
+            let mut value = json!({
                 "kind": "declaration", "declaration_kind": kind, "name": item.name,
                 "alias": item.alias, "stereotypes": item.stereotypes, "opens_container": item.opens_container,
-            })
+            });
+            if version == InspectionVersion::V2 {
+                value["color"] = json!(item.color);
+            }
+            value
         }
-        NodeKind::Sequence(command) => sequence_command(command),
+        NodeKind::Sequence(command) => sequence_command(command, version),
+        NodeKind::Shared(command) if version == InspectionVersion::V2 => {
+            json!({"kind": "shared", "command": shared_command(command)})
+        }
+        NodeKind::Shared(_) => {
+            // V1 has a closed node union. Preserve the command text and origin
+            // while indicating the wire format cannot describe its syntax.
+            let diagnostic = Diagnostic {
+                kind: DiagnosticKind::Unsupported,
+                message: "Shared PlantUML command requires inspection schema v2".to_owned(),
+                source: origin.map(|origin| origin.location().clone()),
+            };
+            json!({"kind": "recovery", "diagnostic": LocatedDiagnostic::from(&diagnostic)})
+        }
         NodeKind::CloseContainer => json!({"kind": "close_container"}),
         NodeKind::Relation(arrow) => {
             let heads = match arrow.heads {
@@ -86,16 +105,66 @@ fn node_kind(node: &NodeKind) -> Value {
     }
 }
 
+fn shared_command(command: &Command) -> Value {
+    match command {
+        Command::Annotation {
+            kind,
+            placement,
+            targets,
+            text,
+        } => {
+            let annotation_kind = match kind {
+                AnnotationKind::Title => "title",
+                AnnotationKind::Caption => "caption",
+                AnnotationKind::Header => "header",
+                AnnotationKind::Footer => "footer",
+                AnnotationKind::Legend => "legend",
+                AnnotationKind::Note => "note",
+            };
+            json!({
+                "kind": "annotation", "annotation_kind": annotation_kind,
+                "placement": placement, "targets": targets, "text": text,
+            })
+        }
+        Command::Sprite { name, format } => {
+            json!({"kind": "sprite", "name": name, "format": format})
+        }
+        Command::TextLine(text) => json!({"kind": "text_line", "text": text}),
+        Command::EndText => json!({"kind": "end_text"}),
+        Command::SkinParam { scope, name, value } => {
+            json!({"kind": "skin_param", "scope": scope, "name": name, "value": value})
+        }
+        Command::SkinStart(scope) => json!({"kind": "skin_start", "scope": scope}),
+        Command::SkinEnd => json!({"kind": "skin_end"}),
+        Command::Visibility { show, selector } => {
+            json!({"kind": "visibility", "show": show, "selector": selector})
+        }
+        Command::Orientation { sideways } => json!({"kind": "orientation", "sideways": sideways}),
+        Command::GroupStart { label, sequence } => {
+            json!({"kind": "group_start", "label": label, "sequence": sequence})
+        }
+        Command::GroupEnd => json!({"kind": "group_end"}),
+        Command::Link { target } => json!({"kind": "link", "target": target}),
+    }
+}
+
 fn structural_endpoint(endpoint: &ast::Endpoint) -> Value {
     json!({"name": endpoint.name, "bracketed": endpoint.bracketed})
 }
 
-fn sequence_command(command: &seq::Command) -> Value {
+fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value {
     match command {
-        seq::Command::Participant(item) => json!({
-            "kind": "participant", "participant_kind": model::participant_kind(item.kind),
-            "name": item.name, "alias": item.alias,
-        }),
+        seq::Command::Participant(item) => {
+            let mut value = json!({
+                "kind": "participant", "participant_kind": model::participant_kind(item.kind),
+                "name": item.name, "alias": item.alias,
+            });
+            if version == InspectionVersion::V2 {
+                value["color"] = json!(item.color);
+                value["stereotypes"] = json!(item.stereotypes);
+            }
+            value
+        }
         seq::Command::Message(item) => json!({
             "kind": "message", "left": sequence_endpoint(&item.left), "right": sequence_endpoint(&item.right),
             "arrow": item.arrow, "points_left": item.points_left, "line": model::line(item.line),

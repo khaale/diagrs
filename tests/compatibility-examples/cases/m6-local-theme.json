@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-local-theme",
+  "title": "Local theme with bounded preprocessing",
+  "description": "A local theme evaluates a condition, includes its styles and an inline sprite, and retains the source of each winning property and resource.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-local-theme/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-local-theme/expected.json",
+  "permissions": [
+    "local_files",
+    "functions_and_expressions",
+    "conditionals"
+  ],
+  "resources": [
+    {
+      "name": "puml-theme-billing.puml",
+      "file": "tests/plantuml-baseline/cases/m6-local-theme/puml-theme-billing.puml"
+    },
+    {
+      "name": "themes/detail.iuml",
+      "file": "tests/plantuml-baseline/cases/m6-local-theme/themes/detail.iuml"
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Theme and relative include requests",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "local_file": "puml-theme-billing.puml"
+        },
+        {
+          "local_file": "themes/detail.iuml"
+        }
+      ]
+    },
+    {
+      "label": "Conditional branch styles both components",
+      "at": "/blocks/1/presentation/styles",
+      "matches": {
+        "API": {
+          "fill": {
+            "value": [
+              214,
+              235,
+              251
+            ],
+            "source_span": {
+              "file": "themes/detail.iuml"
+            }
+          }
+        },
+        "Ledger": {
+          "fill": {
+            "value": [
+              214,
+              235,
+              251
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Located sprite definition and include chain",
+      "at": "/blocks/1/presentation/document/sprites",
+      "matches": [
+        {
+          "name": "mark",
+          "data": "F0F\n0F0\nF0F",
+          "source_span": {
+            "file": "themes/detail.iuml"
+          },
+          "include_chain": [
+            {
+              "file": "input.puml"
+            },
+            {
+              "file": "puml-theme-billing.puml"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Reference to the sprite",
+      "at": "/blocks/1/presentation/document/references/0",
+      "matches": {
+        "name": "mark",
+        "owner": "API",
+        "kind": "Sprite"
+      }
+    }
+  ]
+}

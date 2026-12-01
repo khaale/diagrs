@@ -1,6 +1,11 @@
-// Project the JSON Schema subset used by portable inspection v1 into TS types.
+// Project the JSON Schema subset used by portable inspection into TS types.
 export function inspectionTypes(schema) {
-  const name = (key) => key[0].toUpperCase() + key.slice(1);
+  const version = schema.properties.schema_version.const;
+  const suffix = version === 1 ? "" : `V${version}`;
+  const name = (key) => key[0].toUpperCase() + key.slice(1) + suffix;
+  const document = name("inspectionDocument");
+  const view = name("inspectionView");
+  const inspection = name("inspection");
   function type(node) {
     if (node.$ref) {
       const prefix = "#/$defs/";
@@ -36,14 +41,14 @@ export function inspectionTypes(schema) {
   }
 
   return [
-    "// Generated from inspection-v1.schema.json.",
+    `// Generated from inspection-v${version}.schema.json.`,
     ...Object.entries(schema.$defs).map(([key, value]) => `export type ${name(key)} = ${type(value)};`),
-    `type InspectionDocument = ${type(schema)};`,
-    'export type InspectionView = InspectionDocument["view"];',
-    'export type Inspection<V extends InspectionView = InspectionView> = V extends InspectionView',
-    '  ? Omit<InspectionDocument, "view" | "blocks"> & {',
+    `type ${document} = ${type(schema)};`,
+    `export type ${view} = ${document}["view"];`,
+    `export type ${inspection}<V extends ${view} = ${view}> = V extends ${view}`,
+    `  ? Omit<${document}, "view" | "blocks"> & {`,
     '      view: V;',
-    '      blocks: Array<Omit<Block, "data"> & {',
+    `      blocks: Array<Omit<${name("block")}, "data"> & {`,
     `        data: V extends "ast" ? ${type(schema.then.properties.blocks.items.properties.data)}`,
     `          : ${type(schema.else.properties.blocks.items.properties.data)};`,
     '      }>;',

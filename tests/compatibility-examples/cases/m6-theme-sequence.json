@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-theme-sequence",
+  "title": "Built-in light theme for sequences",
+  "description": "An alternative fragment, participant headers, and an activation show the shared visual roles. Both export formats use the same scene.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-theme-sequence/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-theme-sequence/expected.json",
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Default-deny input requires no resolver call",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Reviewed inventory",
+      "at": "/blocks/1/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-sequence/expected.json",
+        "at": "/blocks/0/facts/model"
+      }
+    }
+  ]
+}

@@ -15,8 +15,7 @@ the TypeScript consumer and serves the installed ESM and WASM over loopback
 HTTP. Chromium checks default, explicit URL and explicit bytes initialization.
 Set `BROWSER_CONSUMER_KEEP=1` to retain the temporary project for debugging.
 
-The fixture compares AST and model results against the native facade and the
-packaged v1 JSON Schema. It checks ordered component and sequence facts,
+The fixture compares AST and model results against the native facade and the packaged v1 schema. It also compares shared-language AST and model results against the native CLI for v1 and v2 and validates both packaged schemas. It checks ordered component and sequence facts,
 multibyte authored ranges, recoverable document errors, per-call permissions
 and limits, nested virtual includes, bundled C4, and zero implicit fetches.
 Both SVGs must display with shaped text. Both PNGs must decode in the browser.

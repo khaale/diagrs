@@ -73,7 +73,9 @@ pub trait IncludeResolver: Send + Sync {
     /// Validate destinations against caller-owned roots or identifiers before any read.
     /// Check canonical paths and every redirect, and refuse a change of resource class.
     /// Return the snapshot with its resolved identity for nested requests and cycle checks.
-    /// The frontend dispatches supported relative local and bundled includes.
+    /// Use the canonical absolute HTTP(S) URL as the identity of a remote snapshot.
+    /// Relative child directives then stay in the URL class. Built-in bundled
+    /// snapshots use an identity under `<stdlib>/`.
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         match request.target {
             ResourceTarget::LocalFile(relative) => self

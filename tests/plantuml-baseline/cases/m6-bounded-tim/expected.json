@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M6, locally authored",
+    "source": "M6 bounded-tim scenario",
+    "review": "Java accepts the scalar loop and omitted-result uppercase call. The SVG contains the two generated labels and the two surrounding components."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "model": {
+          "components": {
+            "Before": {
+              "name": "Before"
+            },
+            "Generated 0": {
+              "name": "Generated 0"
+            },
+            "Generated 1": {
+              "name": "Generated 1"
+            },
+            "After": {
+              "name": "After"
+            }
+          },
+          "element_count": 4
+        }
+      }
+    }
+  ]
+}

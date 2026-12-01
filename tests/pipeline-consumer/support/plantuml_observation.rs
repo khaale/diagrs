@@ -6,7 +6,7 @@ use diagrs::{
     },
     sequence::{EventKind, Model as SequenceModel, Sequence},
     structural::{ElementKind, Model as StructuralModel, Presentation, Structural, Styled},
-    Block, SourceSpan,
+    Block, DocumentPresentation, ElementStyle, SourceSpan, TextReferenceKind,
 };
 use serde_json::{json, Map, Value};
 
@@ -18,7 +18,7 @@ fn styled<T>(style: &Styled<T>, value: impl FnOnce(&T) -> Value) -> Value {
     json!({"value": value(&style.value), "source_span": span(style.origin.location())})
 }
 
-fn span(source: &SourceSpan) -> Value {
+pub fn span(source: &SourceSpan) -> Value {
     let bytes = source.bytes();
     json!({"file": source.path(), "start_byte": bytes.start, "end_byte": bytes.end})
 }
@@ -56,6 +56,28 @@ pub fn observe(block: &Block, expanded: &ExpandedBlock) -> Value {
     }
     if let Some(model) = block.model::<Sequence>() {
         observation["model"] = observe_sequence(model, expanded);
+        if let Some(data) = block.presentation::<diagrs::sequence::Presentation>() {
+            let name = |id| {
+                let participant = model.participant(id).unwrap();
+                participant
+                    .alias
+                    .as_ref()
+                    .unwrap_or(&participant.name)
+                    .clone()
+            };
+            let mut hidden: Vec<_> = data.hidden.iter().map(|&id| name(id)).collect();
+            hidden.sort();
+            let styles: Map<_, _> = data
+                .participants
+                .iter()
+                .map(|(&id, style)| (name(id), properties(style)))
+                .collect();
+            observation["presentation"] = json!({
+                "styles": styles,
+                "document": document(&data.document, name),
+                "hidden": hidden,
+            });
+        }
     }
     observation["expansion"]["includes"] = json!(observe_includes(expanded));
     observation["ast"] = observe_ast(expanded);
@@ -88,42 +110,7 @@ fn observe_structural(
             + 1;
         let parent = element.parent.and_then(|id| model.element(id));
         if let Some(style) = presentation.and_then(|p| p.elements.get(&element.id)) {
-            let mut properties = Map::new();
-            for (name, value) in [
-                (
-                    "fill",
-                    style
-                        .fill
-                        .as_ref()
-                        .map(|style| styled(style, |value| json!(value))),
-                ),
-                (
-                    "stroke",
-                    style
-                        .stroke
-                        .as_ref()
-                        .map(|style| styled(style, |value| json!(value))),
-                ),
-                (
-                    "text",
-                    style
-                        .text
-                        .as_ref()
-                        .map(|style| styled(style, |value| json!(value))),
-                ),
-                (
-                    "font_size",
-                    style
-                        .font_size
-                        .as_ref()
-                        .map(|style| styled(style, |value| json!(value))),
-                ),
-            ] {
-                if let Some(value) = value {
-                    properties.insert(name.to_owned(), value);
-                }
-            }
-            styles.insert(alias.to_owned(), Value::Object(properties));
+            styles.insert(alias.to_owned(), properties(style));
         }
         if element.kind == ElementKind::Package {
             groups.insert(alias.to_owned(), json!({"parent": parent.map(|p| &p.name)}));
@@ -189,6 +176,121 @@ fn observe_structural(
     });
     observation["expansion"]["components"] = json!(expanded_components);
     observation["presentation"] = json!({"styles": styles});
+    if let Some(data) = presentation {
+        let name = |id| {
+            let element = model.element(id).unwrap();
+            element.alias.as_ref().unwrap_or(&element.name).clone()
+        };
+        let mut hidden: Vec<_> = data.hidden.iter().map(|&id| name(id)).collect();
+        hidden.sort();
+        observation["presentation"]["document"] = document(&data.document, name);
+        observation["presentation"]["hidden"] = json!(hidden);
+        observation["presentation"]["sideways"] = json!(data
+            .sideways
+            .as_ref()
+            .map(|value| styled(value, |value| json!(value))));
+    }
+}
+
+fn properties(style: &ElementStyle) -> Value {
+    let properties: Map<_, _> = [
+        (
+            "fill",
+            style
+                .fill
+                .as_ref()
+                .map(|value| styled(value, |value| json!(value))),
+        ),
+        (
+            "stroke",
+            style
+                .stroke
+                .as_ref()
+                .map(|value| styled(value, |value| json!(value))),
+        ),
+        (
+            "text",
+            style
+                .text
+                .as_ref()
+                .map(|value| styled(value, |value| json!(value))),
+        ),
+        (
+            "font_size",
+            style
+                .font_size
+                .as_ref()
+                .map(|value| styled(value, |value| json!(value))),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| Some((name.to_owned(), value?)))
+    .collect();
+    json!(properties)
+}
+
+fn document<Id: Copy>(data: &DocumentPresentation<Id>, name: impl Fn(Id) -> String) -> Value {
+    let annotations: Vec<_> = data
+        .annotations
+        .iter()
+        .map(|item| {
+            json!({
+                "kind": format!("{:?}", item.kind),
+                "placement": item.placement,
+                "text": item.text,
+                "targets": item.targets.iter().copied().map(&name).collect::<Vec<_>>(),
+                "source_span": span(item.origin.location()),
+            })
+        })
+        .collect();
+    let groups: Vec<_> = data
+        .groups
+        .iter()
+        .map(|group| {
+            json!({
+                "label": group.label,
+                "members": group.members.iter().copied().map(&name).collect::<Vec<_>>(),
+                "source_span": span(group.origin.location()),
+            })
+        })
+        .collect();
+    let sprites: Vec<_> = data
+        .sprites
+        .iter()
+        .map(|sprite| {
+            json!({
+                "name": sprite.name, "data": sprite.data, "format": sprite.format,
+                "source_span": span(sprite.origin.location()),
+                "include_chain": sprite.origin.includes.iter().map(span).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let references: Vec<_> = data
+        .references
+        .iter()
+        .map(|reference| {
+            let value = match &reference.kind {
+                TextReferenceKind::Link { target, label } => {
+                    json!({"kind": "Link", "target": target, "label": label})
+                }
+                TextReferenceKind::Sprite { name } => json!({"kind": "Sprite", "name": name}),
+                TextReferenceKind::Markup => json!({"kind": "Markup"}),
+            };
+            let mut value = value;
+            value["text"] = json!(reference.authored);
+            value["owner"] = json!(reference.owner);
+            value["source_span"] = json!(reference.source.as_ref().map(span));
+            value["expanded_range"] = json!([
+                reference.expanded.bytes().start,
+                reference.expanded.bytes().end
+            ]);
+            value
+        })
+        .collect();
+    json!({
+        "annotations": annotations, "groups": groups, "sprites": sprites, "references": references,
+        "canvas": data.canvas.as_ref().map(|color| styled(color, |value| json!(value))),
+    })
 }
 
 fn observe_sequence(model: &SequenceModel, expanded: &ExpandedBlock) -> Value {

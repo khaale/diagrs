@@ -1,0 +1,32 @@
+@startuml shared-components
+!theme toy
+title **Billing** components
+header Architecture
+caption Customer-facing systems
+footer Internal documentation
+legend right
+  This diagram shows the live integration.
+endlegend
+skinparam component {
+  BackgroundColor #f8fafc
+  FontColor #243447
+}
+<style>
+componentDiagram {
+  .critical {
+    BackgroundColor #d6ebfb
+  }
+}
+</style>
+left to right direction
+together {
+  component "Billing service" as Billing <<critical>> [[https://example.invalid/billing Runbook]]
+  component Ledger
+}
+component Unused
+hide Unused
+Billing --> Ledger : **post**
+note right of Billing
+  Read the [[https://example.invalid/ops operations guide]].
+end note
+@enduml

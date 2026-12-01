@@ -126,15 +126,15 @@ defaults. Passing a resolver alone grants no permission. Each registered
 frontend owns its options. The facade uses those options when analyzing source
 for a render. Rendering an analyzed block consumes the existing model.
 
-| `InputPermissions` field | Recognized input in M4a |
+| `InputPermissions` field | Fixture-backed input effects |
 |---|---|
-| `local_files` | Expands literal relative `!include` outside procedure bodies via the caller's resolver. |
-| `bundled_libraries` | Covers bundled include targets and bundled theme requests. Loading these resources is planned. |
-| `urls` | Covers URL include and theme requests. Fetching these resources is planned. |
-| `macros_and_procedures` | Expands `!procedure` calls with positional literal arguments. Legacy macro expansion is planned. |
-| `functions_and_expressions` | Covers recognized function and expression sites. Evaluation is planned. |
-| `conditionals` | Covers recognized conditional blocks. Execution is planned. |
-| `loops` | Covers recognized loop blocks. Execution is planned. |
+| `local_files` | Expands relative includes and local theme files through the caller's resolver. |
+| `bundled_libraries` | Resolves approved bundled includes and themes, including C4 and Toy. |
+| `urls` | Resolves approved HTTP(S) snapshots and relative children through the caller's resolver. |
+| `macros_and_procedures` | Expands supported positional procedure calls with invocation provenance. |
+| `functions_and_expressions` | Runs the bounded scalar operations and return functions exercised by the TIM fixtures. |
+| `conditionals` | Selects branches in supported TIM conditional blocks with the expression grant. |
+| `loops` | Runs supported TIM while loops with the expression grant and request budget. |
 
 All seven fields default to `false`. A `PolicyDenied` diagnostic names the
 permission and points at the authored request, including requests reached inside
@@ -150,7 +150,7 @@ must check canonical paths and any redirect before reading the destination,
 and return the resolved identity for nested requests. The existing path-based
 resolver and closure forms adapt to relative file requests. Callers remain
 responsible for enforcing their resource restrictions with those forms as well.
-A hyperlink is source data and never triggers a resolver call.
+An HTTP(S) snapshot identifies itself by its canonical URL so relative child requests stay in the URL class. A hyperlink is source data and never triggers a resolver call.
 
 `ExpansionLimits` defaults to 32 simultaneous include and procedure frames,
 10,000 resolver attempts and procedure expansions, and 8 MiB of included and
@@ -164,3 +164,17 @@ located `ExpansionLimit` diagnostic and leaves analysis incomplete.
 cargo test --locked -p pipeline-consumer --no-default-features --test input_permissions
 cargo test --locked -p pipeline-consumer --features render --test input_permissions
 ```
+
+
+## Shared PlantUML language and theme (M6)
+
+```sh
+cargo test --locked -p pipeline-consumer --features render,sequence-render --test plantuml_shared
+uv run --no-project --script tests/compatibility-examples/publish.py --check
+```
+
+The consumer tests check URL resolution, policy denial before dispatch,
+resolution failure, budget exhaustion, invocation provenance and unchanged text
+placement after an inline fill override. The [compatibility matrix](../../docs/compatibility/plantuml.md#shared-plantuml-language-features)
+links the component and sequence views to the reviewed oracle inputs and
+generated previews.

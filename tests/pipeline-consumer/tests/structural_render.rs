@@ -254,7 +254,7 @@ fn elk_places_nested_ports_and_shared_text_exports() {
                 .filter(|&x| {
                     (first..last).any(|y| {
                         let at = ((y * width + x) * 4) as usize;
-                        pixels[at..at + 4] == [0, 0, 0, 255]
+                        pixels[at..at + 4] == [30, 42, 57, 255]
                     })
                 })
                 .count()

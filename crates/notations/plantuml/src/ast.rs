@@ -3,6 +3,7 @@ use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
 use crate::ExpandedBlock;
 
 pub mod sequence;
+pub mod shared;
 
 /// One diagram's syntax in command order, including explicit container boundaries.
 pub struct Ast<'a> {
@@ -44,6 +45,7 @@ pub struct Node {
 pub enum NodeKind {
     Declaration(Declaration),
     Sequence(sequence::Command),
+    Shared(shared::Command),
     CloseContainer,
     Relation(Arrow),
     LayoutRequest(String),
@@ -78,6 +80,7 @@ pub struct Declaration {
     pub alias: Option<String>,
     pub stereotypes: Vec<String>,
     pub opens_container: bool,
+    pub color: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -124,7 +127,7 @@ use DiagnosticKind::{Syntax, Unsupported};
 impl ExpandedBlock {
     pub fn parse(&self) -> Ast<'_> {
         let mut style = None::<Vec<String>>;
-        let mut opaque_end = None;
+        let mut shared = shared::Parser::default();
         let mut opaque_depth = 0;
         let mut nodes = Vec::new();
         let mut evidence = FamilyEvidence::default();
@@ -134,11 +137,6 @@ impl ExpandedBlock {
                 Ok(NodeKind::Recovery {
                     diagnostic: diagnostic.clone(),
                 })
-            } else if let Some(end) = opaque_end {
-                if line.eq_ignore_ascii_case(end) {
-                    opaque_end = None;
-                }
-                Err((Unsupported, "Content of an unsupported command block"))
             } else if opaque_depth > 0 {
                 opaque_depth += brace_delta(line);
                 Err((Unsupported, "Content of an unsupported command block"))
@@ -148,6 +146,8 @@ impl ExpandedBlock {
                     style = None;
                 }
                 item
+            } else if let Some(command) = shared.command(line) {
+                command
             } else if line == "<style>" {
                 style = Some(Vec::new());
                 Ok(NodeKind::StyleStart)
@@ -161,9 +161,7 @@ impl ExpandedBlock {
                     evidence.observe(line, item.as_ref().ok());
                 }
                 if let Err((kind, _)) = item {
-                    if let Some(end) = note_end(line) {
-                        opaque_end = Some(end);
-                    } else if kind != DiagnosticKind::Unrecognized && line.ends_with('{') {
+                    if kind != DiagnosticKind::Unrecognized && line.ends_with('{') {
                         opaque_depth = 1;
                     }
                 }
@@ -190,6 +188,30 @@ impl ExpandedBlock {
                         self.origin(&open.span).unwrap().location().clone(),
                     ),
                 };
+            }
+        }
+        if shared.unfinished() {
+            if let Some(node) = nodes.iter().rev().find(|node| {
+                matches!(
+                    &node.kind,
+                    NodeKind::Shared(
+                        shared::Command::Annotation { .. }
+                            | shared::Command::Sprite { .. }
+                            | shared::Command::SkinStart(_)
+                    )
+                )
+            }) {
+                // Leave the authored command available and report the incomplete block.
+                nodes.push(Node {
+                    span: node.span.clone(),
+                    kind: NodeKind::Recovery {
+                        diagnostic: Diagnostic::located(
+                            Syntax,
+                            "Unclosed shared command",
+                            self.origin(&node.span).unwrap().location().clone(),
+                        ),
+                    },
+                });
             }
         }
         let family = evidence.diagram_kind();
@@ -260,26 +282,6 @@ impl FamilyEvidence {
             DiagramKind::Unknown
         }
     }
-}
-
-fn note_end(line: &str) -> Option<&'static str> {
-    let line = line.strip_prefix('&').map_or(line, str::trim_start);
-    let kind = line
-        .split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if line.contains(':') || !matches!(kind.as_str(), "note" | "hnote" | "rnote") {
-        return None;
-    }
-    if line.ends_with('{') {
-        return Some("}");
-    }
-    Some(match kind.as_str() {
-        "hnote" => "end hnote",
-        "rnote" => "end rnote",
-        _ => "end note",
-    })
 }
 
 fn command(line: &str) -> Result<NodeKind, Failure> {
@@ -415,6 +417,18 @@ fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failur
             break;
         }
     }
+    let mut color = None;
+    while !rest.is_empty() {
+        if let Some(tail) = after_link(rest) {
+            rest = tail;
+        } else if let Some(tail) = rest.strip_prefix('#') {
+            let end = tail.find(char::is_whitespace).unwrap_or(tail.len());
+            color = Some(rest[..end + 1].to_owned());
+            rest = tail[end..].trim_start();
+        } else {
+            break;
+        }
+    }
     let opens_container = rest == "{";
     if !(rest.is_empty()
         || (opens_container
@@ -428,7 +442,13 @@ fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failur
         alias,
         stereotypes,
         opens_container,
+        color,
     })
+}
+
+pub(super) fn after_link(text: &str) -> Option<&str> {
+    let (_, tail) = text.strip_prefix("[[")?.split_once("]]")?;
+    Some(tail.trim_start())
 }
 
 pub(super) fn name_token(input: &str) -> Result<(&str, &str), ()> {

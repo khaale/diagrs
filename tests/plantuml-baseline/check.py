@@ -31,24 +31,26 @@ def java_command(jar):
 
 
 def diagram_blocks(source):
-    """Split plain frames, allowing leading single-line PlantUML comments."""
+    """Split authored frames, including optional names and a comment preamble."""
     blocks = []
-    preamble = []
     current = None
+    in_comment = False
     for number, line in enumerate(source.splitlines(keepends=True), 1):
-        marker = line.rstrip(b"\r\n")
+        content = line.strip()
+        comment = in_comment or content.startswith((b"/'", b"'"))
+        if in_comment or content.startswith(b"/'"):
+            in_comment = b"'/" not in (content if in_comment else content[2:])
+        marker = content.split(None, 1)[0] if content and not comment else b""
         if marker == b"@startuml":
             if current is not None:
                 raise ValueError(f"line {number}: nested @startuml")
-            current = preamble if not blocks else []
+            current = []
         if current is not None:
             current.append(line)
             if marker == b"@enduml":
                 blocks.append(b"".join(current))
                 current = None
-        elif not blocks and (not marker.strip() or marker.lstrip().startswith(b"'")):
-            preamble.append(line)
-        elif marker.strip():
+        elif content and not comment:
             raise ValueError(f"line {number}: text outside a diagram block")
     if current is not None or not blocks:
         raise ValueError("expected at least one complete diagram block")

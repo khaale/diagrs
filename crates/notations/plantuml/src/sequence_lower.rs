@@ -1,13 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
-use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Origin};
+use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup};
 use diagrs_sequence::{
     Activation, ActivationChange, ActivationId, ActivationKind, Alternative, Branch, BranchId,
     Endpoint, Event, EventId, EventKind, Message, Model, ParallelGroup, ParallelId, Participant,
-    ParticipantId, ParticipantKind, Sequence,
+    ParticipantId, ParticipantKind, Presentation, Sequence,
 };
 
-use crate::ast::{sequence as syntax, Ast, NodeKind};
+use crate::ast::{sequence as syntax, shared::Command, Ast, NodeKind};
 
 pub(crate) fn lower(ast: &Ast) -> Block {
     let teoz = ast.nodes().iter().rev().find_map(|node| match node.kind {
@@ -19,10 +19,51 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         diagnostics: ast.expanded.diagnostics.clone(),
         ..Lowerer::default()
     };
+    let mut group = None::<VisualGroup<ParticipantId>>;
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
         match &node.kind {
-            NodeKind::Sequence(command) => lowerer.command(command, origin),
+            NodeKind::Sequence(command) => {
+                lowerer.command(command, origin);
+                if let (syntax::Command::Participant(declaration), Some(group)) =
+                    (command, &mut group)
+                {
+                    if let Some(&id) = lowerer
+                        .names
+                        .get(declaration.alias.as_ref().unwrap_or(&declaration.name))
+                    {
+                        if !group.members.contains(&id) {
+                            group.members.push(id);
+                        }
+                    }
+                }
+            }
+            NodeKind::Shared(Command::GroupStart {
+                label,
+                sequence: true,
+            }) if group.is_none() => {
+                group = Some(VisualGroup {
+                    label: crate::shared::display_text(label),
+                    members: Vec::new(),
+                    origin: origin.clone(),
+                });
+            }
+            NodeKind::Shared(Command::GroupEnd) if group.is_some() => {
+                lowerer
+                    .presentation
+                    .document
+                    .groups
+                    .push(group.take().unwrap());
+            }
+            NodeKind::Shared(
+                Command::GroupStart { .. } | Command::GroupEnd | Command::Orientation { .. },
+            ) => {
+                lowerer.problem(
+                    DiagnosticKind::Unsupported,
+                    "Unsupported sequence group or orientation",
+                    origin,
+                );
+            }
             NodeKind::Recovery { diagnostic } => lowerer.diagnostics.push(diagnostic.clone()),
             NodeKind::LayoutRequest(name) => {
                 lowerer.engine = Some(EngineRequest {
@@ -40,7 +81,92 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             lowerer.model.events[event.0].origin.location().clone(),
         ));
     }
+    if let Some(group) = group {
+        lowerer.problem(DiagnosticKind::Syntax, "Missing end box", &group.origin);
+    }
+    let presentation = &mut lowerer.presentation;
+    presentation.styles = crate::styles::rules(ast);
+    let style = |kind, roles: &[String]| {
+        crate::styles::resolve(&presentation.styles, "sequencediagram", kind, roles)
+    };
+    presentation.document.canvas = style("canvas", &[]).fill;
+    for (id, participant) in lowerer.model.participants() {
+        if let Some(label) = crate::shared::label_override(&participant.name) {
+            presentation.participant_labels.insert(id, label);
+        }
+        let kind = match participant.kind {
+            ParticipantKind::Participant => "participant",
+            ParticipantKind::Actor => "actor",
+            ParticipantKind::Boundary => "boundary",
+            ParticipantKind::Control => "control",
+            ParticipantKind::Entity => "entity",
+            ParticipantKind::Database => "database",
+            ParticipantKind::Collections => "collections",
+            ParticipantKind::Queue => "queue",
+        };
+        let roles = presentation
+            .stereotypes
+            .get(&id)
+            .map_or(&[][..], Vec::as_slice);
+        let mut effective = style(kind, roles);
+        if let Some(inline) = lowerer.inline.remove(&id) {
+            effective.fill = Some(inline);
+        }
+        if effective.fill.is_some()
+            || effective.stroke.is_some()
+            || effective.text.is_some()
+            || effective.font_size.is_some()
+        {
+            presentation.participants.insert(id, effective);
+        }
+    }
+    for (index, event) in lowerer.model.events.iter().enumerate() {
+        if let EventKind::Message(message) = &event.kind {
+            if let Some(label) = message
+                .label
+                .as_deref()
+                .and_then(crate::shared::label_override)
+            {
+                presentation.event_labels.insert(EventId(index), label);
+            }
+        }
+    }
+    for (index, branch) in lowerer.model.branches.iter().enumerate() {
+        if let Some(label) = branch
+            .label
+            .as_deref()
+            .and_then(crate::shared::label_override)
+        {
+            presentation.branch_labels.insert(BranchId(index), label);
+        }
+    }
+    for node in ast.nodes() {
+        if let NodeKind::Shared(Command::Visibility { show, selector }) = &node.kind {
+            let origin = ast.expanded.origin(&node.span).unwrap();
+            let selector = selector.trim_matches('"');
+            if let Some(&id) = lowerer.names.get(selector) {
+                if *show {
+                    lowerer.presentation.hidden.remove(&id);
+                } else {
+                    lowerer.presentation.hidden.insert(id);
+                }
+            } else if !matches!(selector, "footbox" | "stereotype") {
+                lowerer.problem(
+                    DiagnosticKind::Unsupported,
+                    "Unsupported sequence visibility selector",
+                    origin,
+                );
+            }
+        }
+    }
+    crate::shared::collect(
+        ast,
+        &mut lowerer.presentation.document,
+        |name| lowerer.names.get(name).copied(),
+        &mut lowerer.diagnostics,
+    );
     Block::new::<Sequence>(ast.expanded.source().clone(), lowerer.model)
+        .with_presentation(lowerer.presentation)
         .with_diagnostics(lowerer.diagnostics)
         .with_engine_request(lowerer.engine)
 }
@@ -48,6 +174,8 @@ pub(crate) fn lower(ast: &Ast) -> Block {
 #[derive(Default)]
 struct Lowerer {
     model: Model,
+    presentation: Presentation,
+    inline: HashMap<ParticipantId, Styled<[u8; 3]>>,
     names: HashMap<String, ParticipantId>,
     // The alternative and its current branch, from outermost to innermost.
     fragments: Vec<(EventId, BranchId)>,
@@ -172,6 +300,19 @@ impl Lowerer {
         }
         let id = ParticipantId(self.model.participants.len());
         self.names.insert(key.clone(), id);
+        if !declaration.stereotypes.is_empty() {
+            self.presentation
+                .stereotypes
+                .insert(id, declaration.stereotypes.clone());
+        }
+        if let Some(color) = &declaration.color {
+            match crate::styles::inline_fill(color, origin) {
+                Ok(fill) => {
+                    self.inline.insert(id, fill);
+                }
+                Err(diagnostic) => self.diagnostics.push(diagnostic),
+            }
+        }
         self.model.participants.push(Participant {
             name: declaration.name.clone(),
             alias: declaration.alias.clone(),

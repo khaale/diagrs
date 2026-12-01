@@ -38,9 +38,12 @@ try {
     copyFileSync(join(binding, "web", file), join(staging, file));
   }
   copyFileSync(join(binding, "README.md"), join(staging, "README.md"));
-  const schema = join(root, "crates/diagrs/schemas/inspection-v1.schema.json");
-  copyFileSync(schema, join(staging, "inspection-v1.schema.json"));
-  writeFileSync(join(staging, "inspection.d.ts"), inspectionTypes(JSON.parse(readFileSync(schema, "utf8"))));
+  for (const [version, declarations] of [[1, "inspection.d.ts"], [2, "inspection-v2.d.ts"]]) {
+    const file = `inspection-v${version}.schema.json`;
+    const schema = join(root, "crates/diagrs/schemas", file);
+    copyFileSync(schema, join(staging, file));
+    writeFileSync(join(staging, declarations), inspectionTypes(JSON.parse(readFileSync(schema, "utf8"))));
+  }
   const manifest = JSON.parse(readFileSync(join(binding, "web/package.json"), "utf8"));
   writeFileSync(join(staging, "package.json"), JSON.stringify({ ...manifest, version: pkg.version }, null, 2));
   packageLicenses(root, staging, metadata, pkg);

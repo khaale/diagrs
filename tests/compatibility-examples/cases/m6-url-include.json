@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-url-include",
+  "title": "Nested URL include",
+  "description": "The application supplies two URL snapshots. Relative references keep the URL class.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/m6/url/input.puml"
+  },
+  "permissions": [
+    "urls"
+  ],
+  "resources": [
+    {
+      "name": "https://compatibility.example.invalid/fixtures/outer.iuml",
+      "file": "tests/pipeline-consumer/fixtures/m6/url/outer.iuml"
+    },
+    {
+      "name": "https://compatibility.example.invalid/fixtures/nested/child.iuml",
+      "file": "tests/pipeline-consumer/fixtures/m6/url/child.iuml"
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Resolver calls",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "url": "https://compatibility.example.invalid/fixtures/outer.iuml"
+        },
+        {
+          "url": "https://compatibility.example.invalid/fixtures/nested/child.iuml"
+        }
+      ]
+    },
+    {
+      "label": "Nested declaration identity and source",
+      "at": "/blocks/1/model/elements/Child",
+      "matches": {
+        "name": "Child",
+        "implicit": false,
+        "source_span": {
+          "file": "https://compatibility.example.invalid/fixtures/nested/child.iuml"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-url-denied",
+  "title": "URL include with default permissions",
+  "description": "A disabled grant produces a located denial before any resolver request.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/m6/url/input.puml"
+  },
+  "permissions": [],
+  "resources": [
+    {
+      "name": "https://compatibility.example.invalid/fixtures/outer.iuml",
+      "file": "tests/pipeline-consumer/fixtures/m6/url/outer.iuml"
+    },
+    {
+      "name": "https://compatibility.example.invalid/fixtures/nested/child.iuml",
+      "file": "tests/pipeline-consumer/fixtures/m6/url/child.iuml"
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Resolver calls",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Located denial",
+      "at": "/blocks/1/diagnostics",
+      "matches": [
+        {
+          "kind": "PolicyDenied",
+          "command": "!include https://compatibility.example.invalid/fixtures/outer.iuml"
+        }
+      ]
+    },
+    {
+      "label": "Reference survives as an implicit endpoint",
+      "at": "/blocks/1/model/elements/Child",
+      "matches": {
+        "name": "Child",
+        "implicit": true
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ mod tim_runtime;
 
 use crate::tim_expression::{self, Expr, Value};
 use tim_runtime::Scope;
+use url::Url;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -179,6 +180,7 @@ struct Expander<'a> {
     tim_functions: HashMap<String, Vec<Rc<Procedure>>>,
     tim_globals: Scope,
     procedure_names: HashSet<String>,
+    included: HashSet<std::path::PathBuf>,
     text: String,
     entries: Vec<(Range<usize>, Origin, Option<Diagnostic>)>,
     diagnostics: Vec<Diagnostic>,
@@ -201,6 +203,7 @@ impl<'a> Expander<'a> {
             tim_functions: HashMap::new(),
             tim_globals: Scope::new(),
             procedure_names: HashSet::new(),
+            included: HashSet::new(),
             text: String::new(),
             entries: Vec::new(),
             diagnostics: Vec::new(),
@@ -209,7 +212,7 @@ impl<'a> Expander<'a> {
 
     fn expand(mut self, source: &SourceFile, block: &AuthoredBlock) -> ExpandedBlock {
         self.diagnostics.extend(block.diagnostics.iter().cloned());
-        self.expand_file(source, block.body.clone(), &[], 0);
+        self.expand_file(source, block.body.clone(), None, 0);
         let text = ExpandedText::new(self.text);
         let map = self
             .entries
@@ -233,14 +236,18 @@ impl<'a> Expander<'a> {
         &mut self,
         source: &SourceFile,
         span: SourceSpan,
-        includes: &[SourceSpan],
+        parent: Option<&Origin>,
         depth: usize,
     ) {
         let mut input = lines(source, span);
         self.expand_lines(depth, |bytes| {
             let (text, span, _) = input.next()?;
             let mut origin = Origin::direct(span);
-            origin.includes = includes.to_vec();
+            if let Some(parent) = parent {
+                origin.includes.clone_from(&parent.includes);
+                origin.includes.push(parent.authored.clone());
+                origin.invocations.clone_from(&parent.invocations);
+            }
             Some(if text.len() < bytes || depth == 0 {
                 Ok(BodyLine {
                     text: text.to_owned(),
@@ -292,6 +299,26 @@ impl<'a> Expander<'a> {
                 self.expand_line(line, depth);
                 continue;
             };
+
+            if matches!(keyword, "!if" | "!while") && line.origin.invocations.is_empty() {
+                let effect = directive_permission(keyword).unwrap();
+                let denial = effect.denial(self.permissions);
+                let mut body = Vec::new();
+                let closing = self.collect_body(
+                    depth,
+                    &mut input,
+                    end,
+                    denial.is_none().then_some(&mut body),
+                );
+                if let Some(denial) = denial {
+                    self.deny(line, denial);
+                } else if closing.is_none() {
+                    self.problem(line, DiagnosticKind::Syntax, "Missing TIM block end");
+                } else {
+                    self.run_control(line, &body, depth);
+                }
+                continue;
+            }
 
             let permission = directive_permission(keyword);
             let mut declaration = line.text.split_whitespace();
@@ -442,8 +469,14 @@ impl<'a> Expander<'a> {
                     DiagnosticKind::Unsupported,
                     "Unsupported preprocessor directive",
                 ),
-                None if has_expression(&line.text) => {
-                    self.unsupported_effect(line, Effect::Expressions)
+                None if has_expression(
+                    line.text
+                        .strip_prefix("sprite ")
+                        .and_then(|text| text.split_once(char::is_whitespace).map(|(_, tail)| tail))
+                        .unwrap_or(&line.text),
+                ) =>
+                {
+                    self.run_interpolation(line, depth)
                 }
                 None => self.emit(line, None),
             },
@@ -462,8 +495,8 @@ impl<'a> Expander<'a> {
             return;
         }
 
-        let target = resource_target(keyword, argument);
-        let effect = resource_effect(target);
+        let address = ResourceAddress::parse(keyword, argument, &line.origin.authored);
+        let effect = resource_effect(address.target());
         if let Some(denial) = effect.denial(self.permissions) {
             self.deny(line, denial);
             return;
@@ -472,45 +505,15 @@ impl<'a> Expander<'a> {
             self.unsupported_effect(line, Effect::Expressions);
             return;
         }
-
-        let name = match target {
-            ResourceTarget::LocalFile(relative) if relative.as_os_str().is_empty() => {
-                self.problem(line, DiagnosticKind::Syntax, "Expected an include path");
-                return;
-            }
-            ResourceTarget::LocalFile(relative)
-                if !relative.is_absolute()
-                    && (unquote(argument).is_some() || !argument.contains(char::is_whitespace))
-                    && !argument.contains('!') =>
-            {
-                relative.display().to_string()
-            }
-            ResourceTarget::BundledLibrary(name)
-                if argument.starts_with('<')
-                    && argument.ends_with('>')
-                    && name.split('/').all(|segment| {
-                        !matches!(segment, "" | "." | "..")
-                            && segment.chars().all(|ch| {
-                                ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.')
-                            })
-                    }) =>
-            {
-                name.to_owned()
-            }
-            _ => {
-                self.problem(
-                    line,
-                    DiagnosticKind::Unsupported,
-                    "Unsupported resource address",
-                );
-                return;
-            }
-        };
-        if keyword != "!include" || !line.origin.invocations.is_empty() {
+        if !matches!(
+            keyword,
+            "!include" | "!includeurl" | "!include_once" | "!include_many" | "!theme"
+        ) || !address.valid()
+        {
             self.problem(
                 line,
                 DiagnosticKind::Unsupported,
-                "Expected a plain include outside a procedure",
+                "Unsupported resource address or directive",
             );
             return;
         }
@@ -519,22 +522,52 @@ impl<'a> Expander<'a> {
             return;
         }
         let request = ResourceRequest {
-            target,
+            target: address.target(),
             site: &line.origin.authored,
         };
         match self.resolver.resolve_resource(request) {
             Ok(file) => {
-                let mut chain = line.origin.includes.clone();
-                chain.push(line.origin.authored.clone());
-                if chain.iter().any(|span| span.path() == file.path()) {
+                if line.origin.authored.path() == file.path()
+                    || line
+                        .origin
+                        .includes
+                        .iter()
+                        .any(|span| span.path() == file.path())
+                {
                     self.problem(line, DiagnosticKind::Include, "Recursive include");
                     return;
                 }
+                if !address.matches_identity(&file) {
+                    self.deny(
+                        line,
+                        "resource class or invalid identity returned by resolver",
+                    );
+                    return;
+                }
+                if keyword != "!theme" && !self.included.insert(file.path().to_owned()) {
+                    match keyword {
+                        "!include_many" => {}
+                        "!include_once" => {
+                            self.problem(
+                                line,
+                                DiagnosticKind::Include,
+                                "Repeated !include_once resource",
+                            );
+                            return;
+                        }
+                        _ => return,
+                    }
+                }
+                let span = if keyword == "!theme" {
+                    theme_body(&file)
+                } else {
+                    file.full_span()
+                };
                 self.files.push(file.clone());
-                self.expand_file(&file, file.full_span(), &chain, depth + 1);
+                self.expand_file(&file, span, Some(&line.origin), depth + 1);
             }
             Err(ResourceError::NotFound) => {
-                let message = format!("Could not resolve include '{name}'");
+                let message = format!("Could not resolve resource '{}'", address.name);
                 self.problem(line, DiagnosticKind::Include, message);
             }
             Err(ResourceError::Denied) => {
@@ -563,7 +596,7 @@ impl<'a> Expander<'a> {
             return;
         };
         if !arguments.iter().all(|arg| literal(arg)) {
-            self.unsupported_effect(line, Effect::Expressions);
+            self.run_interpolation(line, depth);
             return;
         }
         let arguments = arguments
@@ -753,23 +786,147 @@ fn resource_effect(target: ResourceTarget<'_>) -> Effect {
     }
 }
 
-fn resource_target<'a>(keyword: &str, argument: &'a str) -> ResourceTarget<'a> {
-    let target = if keyword == "!theme" {
-        let Some((_, target)) = argument.split_once(" from ") else {
-            return ResourceTarget::BundledLibrary(argument);
+struct ResourceAddress {
+    effect: Effect,
+    name: String,
+    valid: bool,
+}
+
+impl ResourceAddress {
+    fn parse(keyword: &str, argument: &str, site: &SourceSpan) -> Self {
+        let (theme, target) = if keyword == "!theme" {
+            match argument.split_once(" from ") {
+                Some((name, base)) => (Some(name), base.trim()),
+                None => return Self::bundled(format!("themes/{argument}"), valid_name(argument)),
+            }
+        } else {
+            (None, argument)
         };
-        target.trim()
-    } else {
-        argument
-    };
-    let target = unquote(target).unwrap_or(target);
-    if keyword == "!includeurl" || target.contains("://") {
-        ResourceTarget::Url(target)
-    } else if let Some(name) = target.strip_prefix('<') {
-        ResourceTarget::BundledLibrary(name.strip_suffix('>').unwrap_or(name))
-    } else {
-        ResourceTarget::LocalFile(Path::new(target))
+        let target = unquote(target).unwrap_or(target);
+        if let Some(name) = target
+            .strip_prefix('<')
+            .and_then(|name| name.strip_suffix('>'))
+        {
+            return Self::bundled(name.to_owned(), theme.is_none());
+        }
+        let base = site.path().to_str().unwrap_or_default();
+        let base_url = http_url(base);
+        let valid_theme = theme.is_none_or(valid_name);
+        let theme_file = theme.map(|name| format!("puml-theme-{name}.puml"));
+        if keyword == "!includeurl" || target.contains("://") || base_url.is_some() {
+            let url = if target.contains("://") {
+                http_url(target)
+            } else {
+                base_url
+                    .and_then(|base| base.join(target).ok())
+                    .filter(is_http)
+            };
+            let url = url.and_then(|mut url| {
+                if let Some(file) = &theme_file {
+                    url.path_segments_mut().ok()?.pop_if_empty().push(file);
+                }
+                safe_url(&url).then_some(url)
+            });
+            return Self {
+                effect: Effect::Urls,
+                valid: valid_theme && url.is_some(),
+                name: url.map_or_else(|| target.to_owned(), Into::into),
+            };
+        }
+        let path = Path::new(target);
+        let valid = valid_theme
+            && !target.is_empty()
+            && !path.is_absolute()
+            && !target.contains(['!', ':', '<', '>', '\x5c'])
+            && (argument.contains('"') || !target.contains(char::is_whitespace));
+        let path = theme_file.map_or_else(
+            || path.to_owned(),
+            |file| {
+                path.components()
+                    .filter(|part| *part != std::path::Component::CurDir)
+                    .collect::<std::path::PathBuf>()
+                    .join(file)
+            },
+        );
+        if let Some(base) = base.strip_prefix("<stdlib>/") {
+            let joined = Path::new(base).parent().unwrap_or(Path::new("")).join(path);
+            let name = joined.to_string_lossy();
+            let name = name.strip_suffix(".puml").unwrap_or(&name);
+            return Self::bundled(name.to_owned(), valid);
+        }
+        Self {
+            effect: Effect::LocalFiles,
+            name: path.to_string_lossy().into_owned(),
+            valid,
+        }
     }
+
+    fn bundled(name: String, valid: bool) -> Self {
+        let valid = valid && name.split('/').all(valid_name);
+        Self {
+            effect: Effect::BundledLibraries,
+            name,
+            valid,
+        }
+    }
+
+    fn matches_identity(&self, file: &SourceFile) -> bool {
+        let identity = file.path().to_str().unwrap_or_default();
+        match self.effect {
+            Effect::Urls => http_url(identity).is_some_and(|url| safe_url(&url)),
+            Effect::LocalFiles => !identity.contains("://") && !identity.starts_with("<stdlib>/"),
+            // Embedders may give bundled resources virtual source names.
+            Effect::BundledLibraries => !identity.contains("://"),
+            _ => false,
+        }
+    }
+
+    fn valid(&self) -> bool {
+        self.valid
+    }
+
+    fn target(&self) -> ResourceTarget<'_> {
+        match self.effect {
+            Effect::LocalFiles => ResourceTarget::LocalFile(Path::new(&self.name)),
+            Effect::BundledLibraries => ResourceTarget::BundledLibrary(&self.name),
+            Effect::Urls => ResourceTarget::Url(&self.name),
+            _ => unreachable!("resource effect"),
+        }
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..")
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.'))
+}
+
+fn http_url(text: &str) -> Option<Url> {
+    Url::parse(text).ok().filter(is_http)
+}
+
+fn is_http(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https") && url.has_host()
+}
+
+fn safe_url(url: &Url) -> bool {
+    url.fragment().is_none() && url.username().is_empty() && url.password().is_none()
+}
+
+fn theme_body(file: &SourceFile) -> SourceSpan {
+    let mut offset = 0;
+    let mut lines = file.text().split_inclusive('\n');
+    if let Some(first) = lines.next().filter(|line| line.trim() == "---") {
+        offset += first.len();
+        for line in lines {
+            offset += line.len();
+            if line.trim() == "---" {
+                return file.span(offset..file.text().len()).unwrap();
+            }
+        }
+    }
+    file.full_span()
 }
 
 fn directive(line: &str) -> &str {
@@ -932,6 +1089,9 @@ fn identifier(text: &str) -> bool {
 
 fn has_expression(text: &str) -> bool {
     text.match_indices(['$', '%']).any(|(offset, sigil)| {
+        if sigil == "$" && text[..offset].ends_with('<') {
+            return false;
+        }
         let tail = &text[offset + 1..];
         if !tail.starts_with(|ch: char| ch.is_alphabetic() || ch == '_') {
             return false;

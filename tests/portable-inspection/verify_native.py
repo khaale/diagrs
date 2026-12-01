@@ -20,9 +20,11 @@ SVG = "{http://www.w3.org/2000/svg}"
 
 
 def main(binary):
-    schema = json.loads(SCHEMA.read_text())
-    Draft202012Validator.check_schema(schema)
-    validator = Draft202012Validator(schema)
+    validators = {}
+    for version in (1, 2):
+        schema = json.loads(SCHEMA.with_name(f"inspection-v{version}.schema.json").read_text())
+        Draft202012Validator.check_schema(schema)
+        validators[version] = Draft202012Validator(schema)
 
     def call(*args, source=None, expect=0):
         result = subprocess.run(
@@ -31,11 +33,12 @@ def main(binary):
         assert result.returncode == expect, (args, expect, result)
         return result
 
-    def inspect(view, *args, source=None):
-        result = call("inspect", *INPUT, "--view", view, *args, source=source)
+    def inspect(view, *args, source=None, version=None):
+        selection = [] if version is None else ["--schema-version", str(version)]
+        result = call("inspect", *INPUT, "--view", view, *selection, *args, source=source)
         assert not result.stderr, result.stderr
         value = json.loads(result.stdout)
-        validator.validate(value)
+        validators[version or 1].validate(value)
         return value
 
     def authored(span, sources):
@@ -57,6 +60,7 @@ def main(binary):
     assert info["layouts"] == {"diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"]}
     assert info["exporters"] == ["svg", "png"]
     assert info["inspection_schema_version"] == 1
+    assert info["inspection_schema_versions"] == [1, 2]
     assert not call("check", *INPUT, "-", source=MIXED).stdout
 
     mixed = inspect("model", "-", source=MIXED)
@@ -106,6 +110,40 @@ def main(binary):
     assert command["syntax"]["arrow"] == "->"
     assert command["text"] == authored(command["origin"]["location"], {"mixed.puml": MIXED})
 
+    v1 = inspect("ast", "shared.puml")
+    assert v1 == inspect("ast", "shared.puml", version=1)
+    v2 = inspect("ast", "shared.puml", version=2)
+    assert [block["completeness"] for block in v1["blocks"]] == ["complete", "complete"]
+    assert [block["completeness"] for block in v2["blocks"]] == ["complete", "complete"]
+    shared_source = {"shared.puml": (FIXTURES / "shared.puml").read_bytes()}
+    for old, new in zip(v1["blocks"], v2["blocks"], strict=True):
+        assert old["diagnostics"] == new["diagnostics"] == []
+        for before, after in zip(old["data"]["nodes"], new["data"]["nodes"], strict=True):
+            assert before["origin"] == after["origin"]
+            assert before["text"] == after["text"] == authored(after["origin"]["location"], shared_source)
+            if after["syntax"]["kind"] == "shared":
+                assert before["syntax"]["kind"] == "recovery"
+                assert before["syntax"]["diagnostic"]["source"] == before["origin"]["location"]
+    syntax = [[node["syntax"] for node in block["data"]["nodes"]] for block in v2["blocks"]]
+    commands = [node["command"] for block in syntax for node in block if node["kind"] == "shared"]
+    assert {command["kind"] for command in commands} == {
+        "annotation", "skin_start", "skin_param", "skin_end", "orientation", "sprite",
+        "text_line", "end_text", "group_start", "group_end", "visibility", "link",
+    }
+    assert {"kind": "annotation", "annotation_kind": "note", "placement": "over",
+            "targets": ["client", "Ledger"], "text": "Review"} in commands
+    assert {"kind": "link", "target": "api"} in commands
+    assert {"kind": "skin_param", "scope": "component", "name": "FontColor", "value": "#243447"} in commands
+    component = next(node for node in syntax[0] if node.get("alias") == "api")
+    assert component["color"] == "#bada55" and component["stereotypes"] == ["critical"]
+    participant = next(node for node in syntax[1] if node.get("alias") == "client")
+    assert participant["color"] == "#aabbcc" and participant["stereotypes"] == ["external"]
+    assert next(node for node in syntax[1] if node.get("name") == "Ledger")["color"] is None
+    old_model = inspect("model", "shared.puml")
+    new_model = inspect("model", "shared.puml", version=2)
+    assert new_model == {**old_model, "schema_version": 2}
+    call("inspect", *INPUT, "--view", "ast", "--schema-version", "3", "shared.puml", expect=2)
+
     recovered = inspect("model", "-", source=PARTIAL)
     bad, good = recovered["blocks"]
     assert (bad["id"], bad["completeness"], good["id"], good["completeness"]) == (1, "partial", 2, "complete")
@@ -139,10 +177,11 @@ def main(binary):
         assert escaped["diagnostics"][0]["kind"] == "policy_denied"
 
     url_input = b"@startuml\ncomponent A\n!include https://example.invalid/input.iuml\n@enduml\n"
-    for optional, kind in (([], "policy_denied"), (["--allow-urls"], "unsupported")):
+    for optional in ([], ["--allow-urls"]):
         block, = inspect("model", *optional, "-", source=url_input)["blocks"]
         diagnostic, = block["diagnostics"]
-        assert diagnostic["kind"] == kind
+        assert diagnostic["kind"] == "policy_denied"
+        assert ("destination refused by resolver" in diagnostic["message"]) == bool(optional)
         assert authored(diagnostic["source"], {"<stdin>": url_input}).startswith("!include https:")
 
     c4 = FIXTURES.parent / "plantuml-baseline/cases/c4-container/input.puml"

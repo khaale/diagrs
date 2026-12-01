@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-bounded-tim",
+  "title": "Supported TIM loop and unsupported built-in",
+  "description": "The declared loop creates two components. An unsupported built-in has a located coverage diagnostic while later commands remain queryable.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-bounded-tim/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-bounded-tim/expected.json",
+  "permissions": [
+    "functions_and_expressions",
+    "loops"
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Unsupported expression location",
+      "at": "/blocks/1/diagnostics",
+      "matches": [
+        {
+          "kind": "Unsupported",
+          "command": "!$color = %upper(\"navy\")",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Reviewed inventory",
+      "at": "/blocks/1/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/m6-bounded-tim/expected.json",
+        "at": "/blocks/0/facts/model"
+      }
+    }
+  ]
+}

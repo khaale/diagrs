@@ -35,6 +35,7 @@ export async function initialize(module) {
       return {
         notation: "plantuml",
         inspection_schema_version: 1,
+        inspection_schema_versions: [1, 2],
         families: [
           { family: "diagrs.structural", diagram: "component", engines: ["elk"] },
           { family: "diagrs.sequence", diagram: "sequence", engines: ["sequence"] },
@@ -42,8 +43,11 @@ export async function initialize(module) {
         formats: ["svg", "png"],
       };
     },
-    inspect(source, options = {}, view = "model") {
-      return inspect(input(source), input(options), input(view));
+    inspect(source, options = {}, view = "model", schemaVersion = 1) {
+      if (schemaVersion !== 1 && schemaVersion !== 2) {
+        throw new RangeError("Unsupported inspection schema version");
+      }
+      return inspect(input(source), input(options), input(view), schemaVersion);
     },
     render(source, blockId, options = {}, settings = {}) {
       if (!Number.isInteger(blockId) || blockId < 1 || blockId > 0xffffffff) {

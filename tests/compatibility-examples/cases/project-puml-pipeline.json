@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "project-puml-pipeline",
   "title": "Project sequence with unsupported branches",
-  "description": "The imported sequence exposes the reviewed participants and three alternative fragments. The opt branch and its warning message are absent. The opt block and a note produce coverage diagnostics.",
+  "description": "The imported sequence exposes the reviewed participants and three alternative fragments. The opt branch and its warning message are absent. The opt block produces coverage diagnostics, and the note is retained.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/project-puml-pipeline/input.puml"
@@ -46,7 +46,7 @@
       ]
     },
     {
-      "at": "/blocks/1/diagnostics/1",
+      "at": "/blocks/1/diagnostics/0",
       "label": "Located coverage diagnostic",
       "matches": {
         "kind": "Unsupported",

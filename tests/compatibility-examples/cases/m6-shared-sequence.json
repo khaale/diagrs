@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-shared-sequence",
+  "title": "Theme and shared directives in a sequence diagram",
+  "description": "Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-shared-sequence/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-shared-sequence/expected.json",
+  "permissions": [
+    "bundled_libraries"
+  ],
+  "bundled_sources": [
+    {
+      "name": "<stdlib>/themes/puml-theme-toy.puml",
+      "file": "crates/notations/plantuml/stdlib/themes/puml-theme-toy.puml"
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Reviewed declarations",
+      "at": "/blocks/1/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/m6-shared-sequence/expected.json",
+        "at": "/blocks/0/facts/model"
+      }
+    },
+    {
+      "label": "Only the theme uses the resolver",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "bundled_library": "themes/toy"
+        }
+      ]
+    },
+    {
+      "label": "Effective element styling",
+      "at": "/blocks/1/presentation/styles",
+      "matches": {
+        "Billing": {
+          "fill": {
+            "value": [
+              214,
+              235,
+              251
+            ]
+          },
+          "stroke": {
+            "value": [
+              69,
+              70,
+              69
+            ],
+            "source_span": {
+              "file": "<stdlib>/themes/puml-theme-toy.puml"
+            }
+          }
+        },
+        "Ledger": {
+          "fill": {
+            "value": [
+              248,
+              250,
+              252
+            ]
+          },
+          "stroke": {
+            "value": [
+              69,
+              70,
+              69
+            ],
+            "source_span": {
+              "file": "<stdlib>/themes/puml-theme-toy.puml"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "Theme canvas",
+      "at": "/blocks/1/presentation/document/canvas",
+      "matches": {
+        "value": [
+          221,
+          221,
+          221
+        ],
+        "source_span": {
+          "file": "<stdlib>/themes/puml-theme-toy.puml"
+        }
+      }
+    },
+    {
+      "label": "Group membership",
+      "at": "/blocks/1/presentation/document/groups",
+      "matches": [
+        {
+          "label": "Billing boundary",
+          "members": [
+            "Billing",
+            "Ledger"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Annotations and relationships to their targets",
+      "at": "/blocks/1/presentation/document/annotations",
+      "matches": [
+        {
+          "kind": "Title",
+          "text": "**Billing** sequence",
+          "targets": []
+        },
+        {
+          "kind": "Note",
+          "placement": "over",
+          "targets": [
+            "Billing",
+            "Ledger"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Located markup and links",
+      "at": "/blocks/1/presentation/document/references",
+      "matches": [
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Link",
+          "owner": "Billing",
+          "target": "https://example.invalid/billing",
+          "label": "Runbook",
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 289,
+            "end_byte": 332
+          }
+        },
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Link",
+          "target": "https://example.invalid/ops",
+          "label": "operations guide",
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 439,
+            "end_byte": 487
+          }
+        }
+      ]
+    }
+  ]
+}

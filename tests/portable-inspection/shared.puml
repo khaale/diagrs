@@ -1,0 +1,32 @@
+@startuml
+title Café billing
+skinparam component {
+  FontColor #243447
+}
+left to right direction
+sprite $mark [2x2/16] {
+F0
+0F
+}
+together {
+  component "Café API" as api <<critical>> #bada55
+  component Ledger
+}
+component Unused
+hide Unused
+url of api is [[https://example.invalid/runbook]]
+api --> Ledger : post
+note right of api
+  Read the runbook
+end note
+@enduml
+
+@startuml
+title Équipe
+box "Billing boundary"
+participant "Élodie" as client <<external>> #aabbcc
+participant Ledger
+end box
+client -> Ledger : post
+note over client, Ledger : Review
+@enduml

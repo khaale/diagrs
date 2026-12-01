@@ -10,13 +10,16 @@
       "import": "./index.js"
     },
     "./diagrs_bg.wasm": "./diagrs_bg.wasm",
-    "./inspection-v1.schema.json": "./inspection-v1.schema.json"
+    "./inspection-v1.schema.json": "./inspection-v1.schema.json",
+    "./inspection-v2.schema.json": "./inspection-v2.schema.json"
   },
   "files": [
     "index.js",
     "index.d.ts",
     "inspection.d.ts",
     "inspection-v1.schema.json",
+    "inspection-v2.d.ts",
+    "inspection-v2.schema.json",
     "diagrs.js",
     "diagrs_bg.wasm",
     "licenses"

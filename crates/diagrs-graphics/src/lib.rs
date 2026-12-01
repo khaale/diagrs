@@ -5,6 +5,7 @@ mod layout;
 mod raster;
 mod scene;
 mod text;
+mod theme;
 mod view;
 
 pub use export::{Artifact, ExportError, ExportOptions, Exporter};
@@ -14,4 +15,5 @@ pub use layout::{
 pub use raster::{Alpha, PixelFormat, Pixels, Rasterizer};
 pub use scene::{Color, Item, Line, Paint, PathCommand, Point, Rect, Scene, Size};
 pub use text::{Font, MeasuredText, TextLine};
+pub use theme::{annotate, LightTheme};
 pub use view::{OccurrenceId, Presenter};

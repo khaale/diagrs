@@ -25,12 +25,12 @@ impl IncludeResolver for Resolver {
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         let relative = match request.target {
             ResourceTarget::LocalFile(relative) => relative,
-            ResourceTarget::BundledLibrary("C4/C4_Container") => {
-                self.0
-                    .lock()
-                    .unwrap()
-                    .requests
-                    .push("C4/C4_Container".into());
+            ResourceTarget::BundledLibrary(name @ ("C4/C4_Container" | "themes/Example"))
+            | ResourceTarget::Url(
+                name @ ("https://invalid.example/input.iuml"
+                | "https://invalid.example/themes/puml-theme-Example.puml"),
+            ) => {
+                self.0.lock().unwrap().requests.push(name.into());
                 return Err(ResourceError::NotFound);
             }
             _ => panic!("unexpected resource class or identifier"),
@@ -44,6 +44,7 @@ impl IncludeResolver for Resolver {
             "trusted/sub/nested.iuml" => include_str!("../fixtures/m4a/nested.iuml"),
             "trusted/sub/restricted.iuml" => "!include ../../outside.iuml",
             "trusted/redirect.iuml" => return Err(ResourceError::Denied),
+            "trusted/../themes/puml-theme-Example.puml" => return Err(ResourceError::NotFound),
             "trusted/sub/../../outside.iuml" => return Err(ResourceError::Denied),
             _ => panic!("unexpected resource access to {}", path.display()),
         };
@@ -192,22 +193,25 @@ fn all_seven_permissions_are_independent() {
         for (field, _) in fields {
             assert_eq!(
                 diagnostics.iter().filter(|d| d.kind == DiagnosticKind::PolicyDenied && d.message.ends_with(field)).count(),
-                usize::from(enabled != Some(field)),
+                usize::from(enabled != Some(field)) + usize::from(
+                    field == "functions_and_expressions" && matches!(enabled, Some("conditionals" | "loops"))
+                ),
                 "grant {enabled:?}, denial {field}"
             );
         }
         let local = enabled == Some("local_files");
         let bundled = enabled == Some("bundled_libraries");
+        let remote = enabled == Some("urls");
         assert_eq!(
             resolver.0.lock().unwrap().requests.len(),
-            usize::from(local || bundled)
+            usize::from(local || bundled || remote)
         );
         assert_eq!(
             diagnostics
                 .iter()
                 .filter(|d| d.kind == DiagnosticKind::Include)
                 .count(),
-            usize::from(bundled)
+            usize::from(bundled || remote)
         );
         let coverage = diagnostics
             .iter()
@@ -215,7 +219,10 @@ fn all_seven_permissions_are_independent() {
             .count();
         assert_eq!(
             coverage,
-            usize::from(enabled.is_some() && !local && !bundled)
+            usize::from(matches!(
+                enabled,
+                Some("macros_and_procedures" | "functions_and_expressions")
+            ))
         );
         assert_eq!(names(&expanded.analyze()).contains(&"Included"), local);
     }
@@ -242,14 +249,12 @@ fn conditional_keyword_with_adjacent_variable_keeps_body_opaque() {
         let [diagnostic] = block.validate_strict().unwrap_err() else {
             panic!("expected exactly one diagnostic");
         };
-        assert_eq!(
-            diagnostic.kind,
-            if conditionals {
-                DiagnosticKind::Unsupported
-            } else {
-                DiagnosticKind::PolicyDenied
-            }
-        );
+        assert_eq!(diagnostic.kind, DiagnosticKind::PolicyDenied);
+        assert!(diagnostic.message.ends_with(if conditionals {
+            "functions_and_expressions"
+        } else {
+            "conditionals"
+        }));
         assert_eq!(
             source.slice(diagnostic.source.as_ref().unwrap()),
             Some("!if$flag")
@@ -329,7 +334,7 @@ fn unsupported_procedure_terminators_preserve_following_commands() {
 }
 
 #[test]
-fn recognized_theme_targets_and_hyperlinks_never_trigger_resource_access() {
+fn theme_targets_require_matching_grants_and_plain_links_never_dispatch() {
     let source = source(
         "component \"See [[https://invalid.example/help]]\" as A\n\
          !theme Example\n!theme Example from ../themes\n\
@@ -348,6 +353,7 @@ fn recognized_theme_targets_and_hyperlinks_never_trigger_resource_access() {
         assert_eq!(diagnostic.kind, DiagnosticKind::PolicyDenied);
         assert!(diagnostic.message.ends_with(permission));
     }
+    assert!(resolver.0.lock().unwrap().requests.is_empty());
     let allowed = document
         .expand_with_options(
             0,
@@ -364,12 +370,20 @@ fn recognized_theme_targets_and_hyperlinks_never_trigger_resource_access() {
     assert_eq!(diagnostics.len(), 3);
     assert!(diagnostics
         .iter()
-        .all(|d| d.kind == DiagnosticKind::Unsupported));
+        .all(|d| d.kind == DiagnosticKind::Include));
     assert_eq!(
         names(&allowed.analyze()),
         ["See [[https://invalid.example/help]]"]
     );
-    assert!(resolver.0.lock().unwrap().requests.is_empty());
+    let requests = &resolver.0.lock().unwrap().requests;
+    assert_eq!(
+        requests,
+        &[
+            PathBuf::from("themes/Example"),
+            PathBuf::from("trusted/../themes/puml-theme-Example.puml"),
+            PathBuf::from("https://invalid.example/themes/puml-theme-Example.puml"),
+        ]
+    );
 }
 
 #[test]

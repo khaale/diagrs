@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The imported sequence exposes the reviewed participants and three alternative fragments. The opt branch and its warning message are absent. The opt block and a note produce coverage diagnostics.
+The imported sequence exposes the reviewed participants and three alternative fragments. The opt branch and its warning message are absent. The opt block produces coverage diagnostics, and the note is retained.
 
 ## Input
 
@@ -96,7 +96,6 @@ Output --> User : hello.svg (exit 0)
 
 The SVG shows the surviving model. See diagnostics below.
 
-- `Unsupported` at `input.puml:522..571`. Unsupported or unrecognized sequence command. Authored command `note over CLI : resolve --format, --dialect flags`.
 - `Unsupported` at `input.puml:1034..1060`. Unsupported sequence fragment. Authored command `opt parse warnings present`.
 - `Unsupported` at `input.puml:1063..1099`. Content of an unsupported sequence fragment. Authored command `Parser --> CLI : Diagnostic(Warning)`.
 - `Unsupported` at `input.puml:1100..1103`. Content of an unsupported sequence fragment. Authored command `end`.
@@ -106,7 +105,7 @@ The SVG shows the surviving model. See diagnostics below.
 
 ## Observed diagrs analysis
 
-- Block 1 is **Partial** with `diagrs.sequence` and 4 diagnostic(s).
+- Block 1 is **Partial** with `diagrs.sequence` and 3 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 

@@ -3,13 +3,15 @@ use std::collections::HashMap;
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Family, Origin};
 use diagrs_structural::{
     Declaration as ElementDeclaration, Direction, ElementId, ElementKind, Model, PortKind,
-    Presentation, Relation, RelationKind, Structural, StyleProperty,
+    Presentation, Relation, RelationId, RelationKind, Structural,
 };
+
+use diagrs_core::{Styled, VisualGroup};
 
 use crate::{
     ast::{
-        Arrow, ArrowHeads, Ast, Declaration, DeclarationKind, DiagramKind, DirectionHint, Endpoint,
-        Node, NodeKind, Visibility,
+        shared::Command, Arrow, ArrowHeads, Ast, Declaration, DeclarationKind, DiagramKind,
+        DirectionHint, Endpoint, Node, NodeKind, Visibility,
     },
     ExpandedBlock,
 };
@@ -75,6 +77,9 @@ struct Lowerer<'a> {
     diagnostics: Vec<Diagnostic>,
     names: HashMap<String, NamedElement>,
     containers: Vec<Scope>,
+    scopes: Vec<bool>,
+    groups: Vec<VisualGroup<ElementId>>,
+    inline: HashMap<ElementId, Styled<[u8; 3]>>,
 }
 
 impl<'a> Lowerer<'a> {
@@ -86,6 +91,9 @@ impl<'a> Lowerer<'a> {
             diagnostics: expanded.diagnostics.clone(),
             names: HashMap::new(),
             containers: Vec::new(),
+            scopes: Vec::new(),
+            groups: Vec::new(),
+            inline: HashMap::new(),
         }
     }
 
@@ -103,13 +111,37 @@ impl<'a> Lowerer<'a> {
                     } else {
                         None
                     };
+                    if let Some(id) = element {
+                        if let Some(group) = self.groups.last_mut() {
+                            if !group.members.contains(&id) {
+                                group.members.push(id);
+                            }
+                        }
+                        if let Some(color) = &declaration.color {
+                            match crate::styles::inline_fill(color, origin) {
+                                Ok(fill) => {
+                                    self.inline.insert(id, fill);
+                                }
+                                Err(diagnostic) => self.diagnostics.push(diagnostic),
+                            }
+                        }
+                    }
                     if declaration.opens_container {
+                        self.scopes.push(false);
                         self.containers.push(element);
                     }
                 }
-                NodeKind::CloseContainer => {
-                    self.containers.pop();
-                }
+                NodeKind::CloseContainer => match self.scopes.pop() {
+                    Some(true) => self
+                        .presentation
+                        .document
+                        .groups
+                        .push(self.groups.pop().unwrap()),
+                    Some(false) => {
+                        self.containers.pop();
+                    }
+                    None => {}
+                },
                 NodeKind::Relation(arrow) if usable_scope => self.relate(parent, arrow, origin),
                 NodeKind::LayoutRequest(name) => {
                     engine_request = Some(EngineRequest {
@@ -117,22 +149,118 @@ impl<'a> Lowerer<'a> {
                         origin: origin.clone(),
                     });
                 }
-                NodeKind::StyleProperty {
-                    selectors,
-                    name,
-                    value,
-                } => {
-                    self.presentation.styles.push(StyleProperty {
-                        selectors: selectors.clone(),
-                        name: name.clone(),
-                        value: value.clone(),
+                NodeKind::Shared(Command::SkinParam { scope, name, .. })
+                    if scope.is_empty()
+                        && ["packageStyle", "componentStyle"]
+                            .iter()
+                            .any(|property| name.eq_ignore_ascii_case(property)) =>
+                {
+                    self.problem(
+                        DiagnosticKind::Unsupported,
+                        "Unsupported structural shape skin parameter",
+                        origin,
+                    );
+                }
+                NodeKind::Shared(Command::Orientation { sideways }) => {
+                    self.presentation.sideways = Some(Styled {
+                        value: *sideways,
                         origin: origin.clone(),
                     });
+                }
+                NodeKind::Shared(Command::GroupStart {
+                    label,
+                    sequence: false,
+                }) => {
+                    self.scopes.push(true);
+                    self.groups.push(VisualGroup {
+                        label: label.clone(),
+                        members: Vec::new(),
+                        origin: origin.clone(),
+                    });
+                }
+                NodeKind::Shared(
+                    Command::GroupStart { sequence: true, .. } | Command::GroupEnd,
+                ) => {
+                    self.problem(
+                        DiagnosticKind::Unsupported,
+                        "Sequence box in structural diagram",
+                        origin,
+                    );
                 }
                 _ => {}
             }
         }
-        crate::styles::resolve(&self.model, &mut self.presentation);
+        for group in &self.groups {
+            self.diagnostics.push(Diagnostic::located(
+                DiagnosticKind::Syntax,
+                "Missing end for together group",
+                group.origin.location().clone(),
+            ));
+        }
+        self.presentation.styles = crate::styles::rules(ast);
+        let style = |kind, roles: &[String]| {
+            crate::styles::resolve(&self.presentation.styles, "componentdiagram", kind, roles)
+        };
+        self.presentation.document.canvas = style("canvas", &[]).fill;
+        for element in self.model.elements() {
+            if let Some(label) = crate::shared::label_override(&element.name) {
+                self.presentation.element_labels.insert(element.id, label);
+            }
+            let kind = match element.kind {
+                ElementKind::Component => "component",
+                ElementKind::Package => "package",
+                ElementKind::Interface => "interface",
+                ElementKind::Rectangle => "rectangle",
+                ElementKind::Port(_) => "port",
+            };
+            let mut effective = style(kind, &element.roles);
+            if let Some(inline) = self.inline.remove(&element.id) {
+                effective.fill = Some(inline);
+            }
+            if effective.fill.is_some()
+                || effective.stroke.is_some()
+                || effective.text.is_some()
+                || effective.font_size.is_some()
+            {
+                self.presentation.elements.insert(element.id, effective);
+            }
+        }
+        for (index, relation) in self.model.relations().iter().enumerate() {
+            if let Some(label) = relation
+                .label
+                .as_deref()
+                .and_then(crate::shared::label_override)
+            {
+                self.presentation
+                    .relation_labels
+                    .insert(RelationId(index), label);
+            }
+        }
+        for node in ast.nodes() {
+            if let NodeKind::Shared(Command::Visibility { show, selector }) = &node.kind {
+                let origin = ast.expanded.origin(&node.span).unwrap();
+                let selector = selector.trim_matches('"');
+                if let Some(named) = self.names.get(selector) {
+                    if *show {
+                        self.presentation.hidden.remove(&named.id);
+                    } else {
+                        self.presentation.hidden.insert(named.id);
+                    }
+                } else if selector != "stereotype" {
+                    self.problem(
+                        DiagnosticKind::Unsupported,
+                        "Unsupported structural visibility selector",
+                        origin,
+                    );
+                }
+            }
+        }
+        crate::shared::collect(
+            ast,
+            &mut self.presentation.document,
+            |name| self.names.get(name).map(|named| named.id),
+            &mut self.diagnostics,
+        );
         Block::new::<Structural>(self.expanded.source.clone(), self.model)
             .with_presentation(self.presentation)
             .with_engine_request(engine_request)

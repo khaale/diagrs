@@ -1,0 +1,11 @@
+@startuml
+participant "Customer portal" as Portal
+participant "Payment API" as API
+Portal -> API ++ : authorize payment
+alt approved
+  API --> Portal : confirmation
+else declined
+  API --> Portal : try another card
+end
+deactivate API
+@enduml

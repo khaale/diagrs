@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL("./", import.meta.url));
 const root = resolve(here, "../..");
 const tarball = resolve(process.argv[2] ?? "target/browser-dist/diagrs-wasm-0.1.0.tgz");
-const fixtures = ["mixed.puml", "partial.puml", "invalid.puml", "denied.iuml"];
+const fixtures = ["mixed.puml", "partial.puml", "invalid.puml", "denied.iuml", "shared.puml"];
 const temp = mkdtempSync(join(tmpdir(), "diagrs-browser-consumer-"));
 let server;
 let browser;
@@ -33,12 +33,24 @@ try {
   const require = createRequire(join(temp, "package.json"));
   const { chromium } = require("playwright");
   const Ajv2020 = require("ajv/dist/2020").default;
-  const schema = require("diagrs-wasm/inspection-v1.schema.json");
-  assert.deepEqual(schema, JSON.parse(readFileSync(join(root, "crates/diagrs/schemas/inspection-v1.schema.json"))));
-  const validate = new Ajv2020({ strictTypes: false }).compile(schema);
+  const validators = new Map([1, 2].map((version) => {
+    const file = `inspection-v${version}.schema.json`;
+    const schema = require(`diagrs-wasm/${file}`);
+    assert.deepEqual(schema, JSON.parse(readFileSync(join(root, "crates/diagrs/schemas", file))));
+    return [version, new Ajv2020({ strictTypes: false }).compile(schema)];
+  }));
   const native = JSON.parse(execFileSync("cargo", [
     "run", "--locked", "--quiet", "-p", "pipeline-consumer", "--example", "browser_inspection_reference",
   ], { cwd: root, encoding: "utf8" }));
+
+  for (const version of [1, 2]) {
+    const inspect = (view) => JSON.parse(execFileSync("cargo", [
+      "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
+      "-p", "diagrs-cli", "--", "inspect", "--notation", "plantuml", "--view", view,
+      "--schema-version", String(version), "shared.puml",
+    ], { cwd: join(temp, "fixtures"), encoding: "utf8" }));
+    native[`sharedV${version}`] = { ast: inspect("ast"), model: inspect("model") };
+  }
 
   const module = "/node_modules/diagrs-wasm/";
   const staticFiles = new Map([
@@ -88,7 +100,8 @@ try {
       assert(result, "Consumer did not run");
       for (const [fixture, views] of Object.entries(result.snapshots)) {
         for (const [view, snapshot] of Object.entries(views)) {
-          assert(validate(snapshot), `${fixture}/${view}: ${JSON.stringify(validate.errors)}`);
+          const validate = validators.get(snapshot.schema_version);
+          assert(validate && validate(snapshot), `${fixture}/${view}: ${JSON.stringify(validate?.errors)}`);
           assert.deepEqual(snapshot, native[fixture][view], `${fixture}/${view} diverged from native`);
         }
       }
