@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant C as Client
+    participant B as Billing API
+    alt найдено
+        C->>B: find
+        B-->>C: found
+    else пусто
+        C->>B: create
+    end

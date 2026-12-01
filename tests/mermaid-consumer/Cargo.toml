@@ -1,0 +1,26 @@
+[package]
+name = "mermaid-consumer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+compose = ["dep:diagrs"]
+render = ["compose", "diagrs/sequence-render", "diagrs/svg", "dep:roxmltree"]
+
+[dev-dependencies]
+diagrs-core = { path = "../../crates/diagrs-core" }
+diagrs-mermaid = { path = "../../crates/notations/mermaid" }
+diagrs-sequence = { path = "../../crates/families/sequence", default-features = false }
+serde_json = "1"
+
+[dependencies]
+diagrs = { path = "../../crates/diagrs", default-features = false, optional = true }
+roxmltree = { version = "0.21", optional = true }
+
+[[test]]
+name = "analysis"
+
+[[test]]
+name = "paired"
+required-features = ["compose"]
