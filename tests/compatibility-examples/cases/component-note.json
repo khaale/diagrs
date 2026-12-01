@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "component-note",
+  "title": "Partial component model with a note",
+  "description": "The note produces a coverage diagnostic. The partial model retains both components around it.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/m2/unsupported.puml"
+  },
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Block 1 diagnostic locations",
+      "at": "/blocks/1/diagnostics",
+      "matches": [
+        {
+          "kind": "Unsupported",
+          "command": "note right of First : Java accepts this note",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Retained inventory size",
+      "at": "/blocks/1/model/element_count",
+      "equals": 2
+    },
+    {
+      "label": "Retained components",
+      "at": "/blocks/1/model/components",
+      "matches": {
+        "First": {
+          "name": "First"
+        },
+        "Last": {
+          "name": "Last"
+        }
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

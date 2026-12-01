@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "c4-include-denied",
+  "title": "C4 include denied by default",
+  "description": "The bundled-library request reaches the policy gate with all grants disabled. The resolver receives no requests. The block has diagnostics and no diagram model.",
+  "input": {
+    "file": "tests/plantuml-baseline/cases/c4-container/input.puml",
+    "name": "input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/c4-container/expected.json",
+  "previews": [
+    {
+      "unavailable": "no-family-model"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Resolver requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Partial block with no model",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial",
+        "model": null
+      }
+    },
+    {
+      "label": "Authored include denial",
+      "at": "/blocks/1/input_policy_denials/0",
+      "matches": {
+        "command": "!include <C4/C4_Container>",
+        "kind": "PolicyDenied",
+        "message": "PlantUML input permission denied: bundled_libraries",
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 10,
+          "end_byte": 36
+        }
+      }
+    }
+  ]
+}

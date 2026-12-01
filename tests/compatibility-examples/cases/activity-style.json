@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "activity-style",
+  "title": "Style declarations in an unsupported activity diagram",
+  "description": "The AST retains the reviewed style rules. The activity model and effective action fills are absent.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/activity-style/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/activity-style/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Parsed style rules",
+      "at": "/blocks/1/ast",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/activity-style/expected.json",
+        "at": "/blocks/0/facts/ast"
+      }
+    },
+    {
+      "label": "Family model",
+      "at": "/blocks/1/model",
+      "equals": null
+    },
+    {
+      "at": "/blocks/1/diagnostics/2",
+      "label": "Located coverage diagnostic",
+      "matches": {
+        "kind": "Unrecognized",
+        "message": "Unrecognized PlantUML command",
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 250,
+          "end_byte": 267
+        },
+        "command": ":Receive request;"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "unavailable": "no-family-model"
+    }
+  ]
+}

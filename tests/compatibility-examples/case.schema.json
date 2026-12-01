@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "diagrs compatibility example, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "notation", "id", "title", "description", "input", "previews", "assertions"],
+  "properties": {
+    "version": { "const": 1 },
+    "notation": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "title": { "$ref": "#/$defs/text" },
+    "description": { "$ref": "#/$defs/text" },
+    "input": { "$ref": "#/$defs/source" },
+    "resources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "bundled_sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["local_files", "bundled_libraries", "urls", "macros_and_procedures", "functions_and_expressions", "conditionals", "loops"] }
+    },
+    "upstream": { "$ref": "#/$defs/text" },
+    "previews": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object", "additionalProperties": false, "required": ["engine"],
+            "properties": { "engine": { "$ref": "#/$defs/text" } }
+          },
+          {
+            "type": "object", "additionalProperties": false, "required": ["unavailable"],
+            "properties": { "unavailable": { "const": "no-family-model" } }
+          }
+        ]
+      }
+    },
+    "assertions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "at"],
+        "oneOf": [{ "required": ["equals"] }, { "required": ["matches"] }, { "required": ["from"] }],
+        "properties": {
+          "label": { "$ref": "#/$defs/text" },
+          "at": { "$ref": "#/$defs/pointer" },
+          "equals": true,
+          "matches": true,
+          "from": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "at"],
+            "properties": {
+              "file": { "$ref": "#/$defs/text" },
+              "at": { "$ref": "#/$defs/pointer" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "pointer": { "type": "string", "pattern": "^(?:/(?:[^~/]|~[01])*)*$" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "file"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "file": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "component-ports",
+  "title": "Port ownership and cross-package relations",
+  "description": "Input, output and bidirectional ports belong to Service. The edge from Billing service reaches Service's output port across package boundaries. Bracketed references reuse one implicit component in the component inventory.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/m2/ports.puml"
+  },
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Owners and implicit component",
+      "at": "/blocks/1/model/elements",
+      "matches": {
+        "OUT": {
+          "name": "Events",
+          "kind": "Port(Output)",
+          "parent": "API"
+        },
+        "Input": {
+          "kind": "Port(Input)",
+          "parent": "API"
+        },
+        "Health": {
+          "kind": "Port(Bidirectional)",
+          "parent": "API"
+        },
+        "Implicit service": {
+          "implicit": true,
+          "count": 1,
+          "parent": "Billing"
+        }
+      }
+    },
+    {
+      "label": "Resolved cross-package edge",
+      "at": "/blocks/1/model/edges/BILL -> OUT",
+      "matches": {
+        "source": "BILL",
+        "target": "OUT"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

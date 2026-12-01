@@ -7,16 +7,16 @@ in the [support matrix](plantuml.md) and [oracle instructions](../../tests/plant
 
 ## Observed block results
 
-| Input and reviewed facts | Java outcome | diagrs analysis and claim |
+| Executable example | Java outcome | diagrs analysis and claim |
 |---|---|---|
-| [C4 container](../../tests/plantuml-baseline/cases/c4-container/expected.json), block 1 | Accepted, description | Complete. Includes the C4 library, declares two rectangles with their aliases, titles and stereotypes, and resolves a labeled relation with the authored locations. The reviewed facts match. |
-| [Local same-name procedure](../../tests/plantuml-baseline/cases/local-person/expected.json), block 1 | Accepted, description | Complete. A local `Person` definition yields a `service` rectangle. The reviewed facts and call span match, and the role query for `person` is empty. |
-| [Three sequence blocks](../../tests/plantuml-baseline/cases/multi-block/expected.json), blocks 1, 2 and 3 | All accepted, sequence | All complete. The independently scoped participants, message endpoints, labels and block order match. |
-| [Project architecture](../../tests/plantuml-baseline/cases/project-puml-architecture/expected.json), block 1 | Accepted, description | Partial. All reviewed component names, package memberships and selected edges match. The scope covers those inventory facts. The `skinparam packageStyle frame` directive produces a coverage diagnostic and is excluded. |
-| [Project pipeline](../../tests/plantuml-baseline/cases/project-puml-pipeline/expected.json), block 1 | Accepted, sequence | Partial. The model has seven participants and three `alt` fragments. The reviewed comparison fails because the `opt` branch and its warning message are absent. A note also produces a coverage diagnostic. There is no passing claim for this input. |
-| [Styled activity](../../tests/plantuml-baseline/cases/activity-style/expected.json), block 1 | Accepted, activity | Partial. The AST retains the reviewed selectors and values. The activity model and effective action fills are absent. There is no passing claim for this input. |
-| [Mixed sequence and activity](../../tests/plantuml-baseline/cases/mixed-sequence-activity/expected.json), blocks 1 and 2 | Block 1 accepted, sequence. Block 2 accepted, activity. | Partially covered document. Block 1 is complete and its reviewed message matches. Block 2 has no activity model and fails its reviewed action assertion. The scoped claim covers block 1. |
-| [Incomplete pragma](../../tests/plantuml-baseline/cases/invalid-pragma/expected.json), block 1 | Rejected, exit 200, Java line 1 | Invalid source per Java. diagrs returns a partial block with a located unsupported-command diagnostic at `!pragma`. |
+| [C4 container](examples/c4-container.md), block 1 | Accepted, description | Complete. Includes the C4 library, declares two rectangles with their aliases, titles and stereotypes, and resolves a labeled relation with the authored locations. The reviewed facts match. |
+| [Local same-name procedure](examples/local-person.md), block 1 | Accepted, description | Complete. A local `Person` definition yields a `service` rectangle. The reviewed facts and call span match, and the role query for `person` is empty. |
+| [Three sequence blocks](examples/multi-block.md), blocks 1, 2 and 3 | All accepted, sequence | All complete. The independently scoped participants, message endpoints, labels and block order match. |
+| [Project architecture](examples/project-puml-architecture.md), block 1 | Accepted, description | Partial. All reviewed component names, package memberships and selected edges match. The scope covers those inventory facts. The `skinparam packageStyle frame` directive produces a coverage diagnostic and is excluded. |
+| [Project pipeline](examples/project-puml-pipeline.md), block 1 | Accepted, sequence | Partial. The model has seven participants and three `alt` fragments. The reviewed comparison fails because the `opt` branch and its warning message are absent. A note also produces a coverage diagnostic. There is no passing claim for this input. |
+| [Styled activity](examples/activity-style.md), block 1 | Accepted, activity | Partial. The AST retains the reviewed selectors and values. The activity model and effective action fills are absent. There is no passing claim for this input. |
+| [Mixed sequence and activity](examples/mixed-sequence-activity.md), blocks 1 and 2 | Block 1 accepted, sequence. Block 2 accepted, activity. | Partially covered document. Block 1 is complete and its reviewed message matches. Block 2 has no activity model and fails its reviewed action assertion. The scoped claim covers block 1. |
+| [Incomplete pragma](examples/invalid-pragma.md), block 1 | Rejected, exit 200, Java line 1 | Invalid source per Java. diagrs returns a partial block with a located unsupported-command diagnostic at `!pragma`. |
 
 The Git blob IDs and source revisions for the imported project files are listed
 with the [corpus provenance](../../tests/plantuml-baseline/README.md#expanded-corpus).
@@ -57,6 +57,9 @@ functions and expressions, conditionals, or loops independently yields a
 located denial in the corresponding upstream definition. Default permissions
 deny the include before any resolver request. Nested destinations remain
 under the caller's resolver policy.
+
+The [default-off include](examples/c4-include-denied.md) and
+[denied procedure calls](examples/c4-macros-denied.md) have their own examples.
 
 ## Negative control
 

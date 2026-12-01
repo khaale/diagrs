@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "component-layout",
+  "title": "Authored component layout pragma",
+  "description": "The component block retains the authored ELK request with its source location. The public rendering pipeline resolves the request and exports the analysis block.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/compatibility/component-layout.puml"
+  },
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Layout request",
+      "at": "/blocks/1/presentation/layout_request",
+      "matches": {
+        "name": "ELK",
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 10,
+          "end_byte": 28
+        }
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

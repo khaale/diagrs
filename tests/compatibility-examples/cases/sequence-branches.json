@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "sequence-branches",
+  "title": "Sequence alternatives and aliases",
+  "description": "Declared aliases resolve to the same identities across the two branches. The branch messages preserve their Cyrillic labels and activation changes.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/sequence-branches/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/sequence-branches/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/sequence-branches/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ]
+}

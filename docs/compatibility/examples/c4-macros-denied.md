@@ -1,0 +1,115 @@
+# C4 definitions loaded with macro calls denied
+
+[PlantUML support matrix](../plantuml.md) · [Example index](README.md)
+
+The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. Analysis returns no structural model.
+
+## Input
+
+Enabled input grants are `bundled_libraries`, `functions_and_expressions`, `conditionals`, `loops`.
+
+[`input.puml`](../../../tests/plantuml-baseline/cases/c4-container/input.puml)
+
+```plantuml
+@startuml
+!include <C4/C4_Container>
+Person(U, "User")
+Container(Api, "API", "Rust")
+Rel(U, Api, "calls")
+@enduml
+```
+
+Bundled input files are [`<stdlib>/C4/C4_Container.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Container.puml), [`<stdlib>/C4/C4_Context.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Context.puml), [`<stdlib>/C4/C4.puml`](../../../crates/notations/plantuml/stdlib/c4/C4.puml).
+
+## Diagrs output
+
+**Block 1 · No preview.** Analysis returned no family model.
+
+- `Unrecognized` at `input.puml:0..113`. Could not identify the diagram family.
+- `PolicyDenied` at `<stdlib>/C4/C4.puml:11598..11695`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Rel($from, $to, $label, $techn="", $descr="", $sprite="", $tags="", $link="")`.
+- `PolicyDenied` at `<stdlib>/C4/C4_Context.puml:474..569`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Person($alias, $label, $descr="", $sprite="", $tags="", $link="", $type="")`.
+- `PolicyDenied` at `<stdlib>/C4/C4_Container.puml:94..217`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Container($alias, $label, $techn="", $descr="", $sprite="", $tags="", $link="", $baseShape="rectangle")`.
+- `PolicyDenied` at `input.puml:37..54`. PlantUML input permission denied: macros_and_procedures. Authored command `Person(U, "User")`.
+- `PolicyDenied` at `input.puml:55..84`. PlantUML input permission denied: macros_and_procedures. Authored command `Container(Api, "API", "Rust")`.
+- `PolicyDenied` at `input.puml:85..105`. PlantUML input permission denied: macros_and_procedures. Authored command `Rel(U, Api, "calls")`.
+
+<details>
+<summary>Verified analysis observations</summary>
+
+## Observed diagrs analysis
+
+- Block 1 is **Partial** with no family model and 7 diagnostic(s).
+
+Source locations use zero-based UTF-8 byte ranges with an exclusive end.
+
+### Block count
+
+```json
+1
+```
+
+### Block 1 status
+
+```json
+{
+  "completeness": "Partial"
+}
+```
+
+### Transitive bundled resource requests
+
+```json
+[
+  {
+    "bundled_library": "C4/C4_Container"
+  },
+  {
+    "bundled_library": "C4/C4_Context"
+  },
+  {
+    "bundled_library": "C4/C4"
+  }
+]
+```
+
+### Family model
+
+```json
+null
+```
+
+### Block 1 diagnostic locations
+
+```json
+[
+  {
+    "kind": "PolicyDenied",
+    "command": "Person(U, \"User\")",
+    "source_span": {
+      "file": "input.puml"
+    }
+  },
+  {
+    "kind": "PolicyDenied",
+    "command": "Container(Api, \"API\", \"Rust\")",
+    "source_span": {
+      "file": "input.puml"
+    }
+  },
+  {
+    "kind": "PolicyDenied",
+    "command": "Rel(U, Api, \"calls\")",
+    "source_span": {
+      "file": "input.puml"
+    }
+  }
+]
+```
+
+</details>
+
+## Upstream comparison
+
+The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/c4-container/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
+
+- Block 1 accepted as `DESCRIPTION`.

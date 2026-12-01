@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "multi-block",
+  "title": "Three independent sequence blocks",
+  "description": "One document contains three delimited sequence diagrams. Analysis returns three blocks in source order with distinct participant inventories.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/multi-block/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/multi-block/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 3
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Block 3 status",
+      "at": "/blocks/3",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Block 1 participants and message",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/multi-block/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    },
+    {
+      "label": "Block 2 participants and message",
+      "at": "/blocks/2",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/multi-block/expected.json",
+        "at": "/blocks/1/facts"
+      }
+    },
+    {
+      "label": "Block 3 participants and message",
+      "at": "/blocks/3",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/multi-block/expected.json",
+        "at": "/blocks/2/facts"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    },
+    {
+      "engine": "sequence"
+    },
+    {
+      "engine": "sequence"
+    }
+  ]
+}

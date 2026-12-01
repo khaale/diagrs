@@ -1,0 +1,165 @@
+//! Analyze a prepared case through the same public APIs available to other consumers.
+use std::{
+    collections::BTreeMap,
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use diagrs::{
+    plantuml::{
+        BundledLibraries, Document, IncludeResolver, InputOptions, InputPermissions, PlantUml,
+        ResourceError, ResourceRequest, ResourceTarget, NOTATION,
+    },
+    sequence::Sequence,
+    structural::Structural,
+    Application, Block, SourceFile,
+};
+use serde_json::{json, Map, Value};
+
+#[path = "../support/plantuml_observation.rs"]
+mod plantuml_observation;
+
+#[derive(Clone, Default)]
+struct Resolver {
+    local: BTreeMap<PathBuf, SourceFile>,
+    requests: Arc<Mutex<Vec<Value>>>,
+    bundled: Arc<Mutex<BTreeMap<String, SourceFile>>>,
+}
+
+impl IncludeResolver for Resolver {
+    fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
+        let mut requests = self.requests.lock().unwrap();
+        match request.target {
+            ResourceTarget::LocalFile(relative) => {
+                let path = request.site.path().parent().unwrap().join(relative);
+                requests.push(json!({"local_file": path}));
+                self.local.get(&path).cloned().ok_or(ResourceError::Denied)
+            }
+            ResourceTarget::BundledLibrary(name) => {
+                requests.push(json!({"bundled_library": name}));
+                let mut snapshots = self.bundled.lock().unwrap();
+                if let Some(file) = snapshots.get(name) {
+                    return Ok(file.clone());
+                }
+                let file = BundledLibraries.resolve_resource(request)?;
+                snapshots.insert(name.to_owned(), file.clone());
+                Ok(file)
+            }
+            ResourceTarget::Url(url) => {
+                requests.push(json!({"url": url}));
+                Err(ResourceError::Denied)
+            }
+        }
+    }
+}
+
+fn options(grants: &[Value]) -> InputOptions {
+    let enabled = |name| grants.iter().any(|grant| grant.as_str() == Some(name));
+    InputOptions {
+        permissions: InputPermissions {
+            local_files: enabled("local_files"),
+            bundled_libraries: enabled("bundled_libraries"),
+            urls: enabled("urls"),
+            macros_and_procedures: enabled("macros_and_procedures"),
+            functions_and_expressions: enabled("functions_and_expressions"),
+            conditionals: enabled("conditionals"),
+            loops: enabled("loops"),
+        },
+        ..InputOptions::default()
+    }
+}
+
+#[cfg(all(feature = "render", feature = "sequence-render"))]
+fn render(app: &mut Application, blocks: &[Block]) -> Result<Vec<Value>, String> {
+    use diagrs::{graphics::Font, svg::Svg};
+
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice())
+        .map_err(|error| format!("{error:?}"))?;
+    app.register_pipeline(diagrs::structural_pipeline(font.clone()))
+        .map_err(|error| format!("{error:?}"))?;
+    app.register_pipeline(diagrs::sequence_pipeline(font))
+        .map_err(|error| format!("{error:?}"))?;
+    blocks
+        .iter()
+        .enumerate()
+        .map(|(index, block)| {
+            if block.family_key().is_none() {
+                return Ok(json!({"unavailable": "no-family-model"}));
+            }
+            let rendered = app
+                .render(block, None, &Svg)
+                .map_err(|error| format!("SVG block {}: {error:?}", index + 1))?;
+            let svg =
+                std::str::from_utf8(&rendered.artifact.bytes).map_err(|error| error.to_string())?;
+            Ok(json!({"engine": rendered.prepared.engine, "svg": svg}))
+        })
+        .collect()
+}
+
+#[cfg(not(all(feature = "render", feature = "sequence-render")))]
+fn render(_: &mut Application, _: &[Block]) -> Result<Vec<Value>, String> {
+    Err("SVG output requires the consumer rendering features".into())
+}
+
+fn observe(request: &Value) -> Result<Value, String> {
+    let file = |entry: &Value| {
+        SourceFile::new(
+            entry["name"].as_str().unwrap(),
+            entry["text"].as_str().unwrap(),
+        )
+    };
+    let source = file(&request["source"]);
+    let mut resolver = Resolver::default();
+    for entry in request["resources"].as_array().unwrap() {
+        let resource = file(entry);
+        resolver.local.insert(resource.path().to_owned(), resource);
+    }
+    let options = options(request["permissions"].as_array().unwrap());
+    let mut app = Application::new();
+    app.register_frontend(NOTATION, PlantUml::with_options(resolver.clone(), options));
+    app.register_family::<Structural>().unwrap();
+    app.register_family::<Sequence>().unwrap();
+    let blocks = app
+        .analyze(NOTATION, &source)
+        .map_err(|error| format!("{error:?}"))?;
+    let requests = resolver.requests.lock().unwrap().clone();
+    let mut bundled_files: Vec<_> = resolver.bundled.lock().unwrap().values().cloned().collect();
+    bundled_files.sort_by(|left, right| left.path().cmp(right.path()));
+    let bundled: Vec<_> = bundled_files
+        .iter()
+        .map(|file| json!({"name": file.path(), "text": file.text()}))
+        .collect();
+
+    // AST inspection reuses the same source snapshots. Only facade requests
+    // are included in the observed resolver trace.
+    let document = Document::scan(&source);
+    let observations: Map<_, _> = blocks
+        .iter()
+        .enumerate()
+        .map(|(index, block)| {
+            let expanded = document
+                .expand_with_options(index, &resolver, options)
+                .unwrap();
+            (
+                (index + 1).to_string(),
+                plantuml_observation::observe(block, &expanded),
+            )
+        })
+        .collect();
+    let previews = if request["with_svg"] == true {
+        render(&mut app, &blocks)?
+    } else {
+        Vec::new()
+    };
+    Ok(json!({
+        "blocks": observations, "block_count": blocks.len(),
+        "resource_requests": requests, "bundled_sources": bundled, "previews": previews,
+    }))
+}
+
+fn main() -> Result<(), String> {
+    let request = serde_json::from_reader(io::stdin().lock()).map_err(|error| error.to_string())?;
+    let observed = observe(&request)?;
+    serde_json::to_writer(io::stdout().lock(), &observed).map_err(|error| error.to_string())
+}

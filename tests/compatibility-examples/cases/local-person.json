@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "local-person",
+  "title": "Local procedure named Person",
+  "description": "A local definition named Person expands to a rectangle with the service stereotype.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/local-person/input.puml"
+  },
+  "resources": [
+    {
+      "name": "defs.iuml",
+      "file": "tests/plantuml-baseline/cases/local-person/defs.iuml"
+    }
+  ],
+  "permissions": [
+    "local_files",
+    "macros_and_procedures"
+  ],
+  "upstream": "tests/plantuml-baseline/cases/local-person/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/local-person/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    },
+    {
+      "label": "Inventory size",
+      "at": "/blocks/1/model/element_count",
+      "equals": 1
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

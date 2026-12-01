@@ -1,0 +1,77 @@
+# C4 include denied by default
+
+[PlantUML support matrix](../plantuml.md) · [Example index](README.md)
+
+The bundled-library request reaches the policy gate with all grants disabled. The resolver receives no requests. The block has diagnostics and no diagram model.
+
+## Input
+
+Uses default input permissions (all grants off).
+
+[`input.puml`](../../../tests/plantuml-baseline/cases/c4-container/input.puml)
+
+```plantuml
+@startuml
+!include <C4/C4_Container>
+Person(U, "User")
+Container(Api, "API", "Rust")
+Rel(U, Api, "calls")
+@enduml
+```
+
+## Diagrs output
+
+**Block 1 · No preview.** Analysis returned no family model.
+
+- `Unrecognized` at `input.puml:0..113`. Could not identify the diagram family.
+- `PolicyDenied` at `input.puml:10..36`. PlantUML input permission denied: bundled_libraries. Authored command `!include <C4/C4_Container>`.
+- `Unrecognized` at `input.puml:37..54`. Unrecognized PlantUML command. Authored command `Person(U, "User")`.
+- `Unrecognized` at `input.puml:55..84`. Unrecognized PlantUML command. Authored command `Container(Api, "API", "Rust")`.
+- `Unrecognized` at `input.puml:85..105`. Unrecognized PlantUML command. Authored command `Rel(U, Api, "calls")`.
+
+<details>
+<summary>Verified analysis observations</summary>
+
+## Observed diagrs analysis
+
+- Block 1 is **Partial** with no family model and 5 diagnostic(s).
+
+Source locations use zero-based UTF-8 byte ranges with an exclusive end.
+
+### Resolver requests
+
+```json
+[]
+```
+
+### Partial block with no model
+
+```json
+{
+  "completeness": "Partial",
+  "model": null
+}
+```
+
+### Authored include denial
+
+```json
+{
+  "command": "!include <C4/C4_Container>",
+  "kind": "PolicyDenied",
+  "message": "PlantUML input permission denied: bundled_libraries",
+  "source_span": {
+    "file": "input.puml",
+    "start_byte": 10,
+    "end_byte": 36
+  }
+}
+```
+
+</details>
+
+## Upstream comparison
+
+The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/c4-container/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
+
+- Block 1 accepted as `DESCRIPTION`.

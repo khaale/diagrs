@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "c4-macros-denied",
+  "title": "C4 definitions loaded with macro calls denied",
+  "description": "The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. Analysis returns no structural model.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/c4-container/input.puml"
+  },
+  "bundled_sources": [
+    {
+      "name": "<stdlib>/C4/C4_Container.puml",
+      "file": "crates/notations/plantuml/stdlib/c4/C4_Container.puml"
+    },
+    {
+      "name": "<stdlib>/C4/C4_Context.puml",
+      "file": "crates/notations/plantuml/stdlib/c4/C4_Context.puml"
+    },
+    {
+      "name": "<stdlib>/C4/C4.puml",
+      "file": "crates/notations/plantuml/stdlib/c4/C4.puml"
+    }
+  ],
+  "permissions": [
+    "bundled_libraries",
+    "functions_and_expressions",
+    "conditionals",
+    "loops"
+  ],
+  "upstream": "tests/plantuml-baseline/cases/c4-container/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Transitive bundled resource requests",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "bundled_library": "C4/C4_Container"
+        },
+        {
+          "bundled_library": "C4/C4_Context"
+        },
+        {
+          "bundled_library": "C4/C4"
+        }
+      ]
+    },
+    {
+      "label": "Family model",
+      "at": "/blocks/1/model",
+      "equals": null
+    },
+    {
+      "label": "Block 1 diagnostic locations",
+      "at": "/blocks/1/input_policy_denials",
+      "matches": [
+        {
+          "kind": "PolicyDenied",
+          "command": "Person(U, \"User\")",
+          "source_span": {
+            "file": "input.puml"
+          }
+        },
+        {
+          "kind": "PolicyDenied",
+          "command": "Container(Api, \"API\", \"Rust\")",
+          "source_span": {
+            "file": "input.puml"
+          }
+        },
+        {
+          "kind": "PolicyDenied",
+          "command": "Rel(U, Api, \"calls\")",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    }
+  ],
+  "previews": [
+    {
+      "unavailable": "no-family-model"
+    }
+  ]
+}

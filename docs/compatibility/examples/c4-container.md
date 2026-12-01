@@ -1,0 +1,135 @@
+# C4 container inventory
+
+[PlantUML support matrix](../plantuml.md) · [Example index](README.md)
+
+With the listed independent grants, the bundled C4 definitions process Person, Container and Rel. The structural model exposes two rectangles and a labeled relation. Technology is accepted as an argument.
+
+## Input
+
+Enabled input grants are `bundled_libraries`, `macros_and_procedures`, `functions_and_expressions`, `conditionals`, `loops`.
+
+[`input.puml`](../../../tests/plantuml-baseline/cases/c4-container/input.puml)
+
+```plantuml
+@startuml
+!include <C4/C4_Container>
+Person(U, "User")
+Container(Api, "API", "Rust")
+Rel(U, Api, "calls")
+@enduml
+```
+
+Bundled input files are [`<stdlib>/C4/C4_Container.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Container.puml), [`<stdlib>/C4/C4_Context.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Context.puml), [`<stdlib>/C4/C4.puml`](../../../crates/notations/plantuml/stdlib/c4/C4.puml).
+
+## Diagrs output
+
+**Block 1 · Preview** (`elk` layout)
+
+![C4 container inventory, block 1](c4-container-block-1.svg)
+
+<details>
+<summary>Verified analysis observations</summary>
+
+## Observed diagrs analysis
+
+- Block 1 is **Complete** with `diagrs.structural` and 0 diagnostic(s).
+
+Source locations use zero-based UTF-8 byte ranges with an exclusive end.
+
+### Block count
+
+```json
+1
+```
+
+### Block 1 status
+
+```json
+{
+  "completeness": "Complete",
+  "diagnostics": []
+}
+```
+
+### Reviewed analysis
+
+[Reviewed corpus facts](../../../tests/plantuml-baseline/cases/c4-container/expected.json)
+
+```json
+{
+  "expansion": {
+    "includes": {
+      "C4/C4_Container": {
+        "kind": "standard_library",
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 10,
+          "end_byte": 36
+        }
+      }
+    }
+  },
+  "model": {
+    "elements": {
+      "U": {
+        "alias": "U",
+        "name": "User",
+        "role": "person",
+        "count": 1,
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 37,
+          "end_byte": 54
+        }
+      },
+      "Api": {
+        "alias": "Api",
+        "name": "API",
+        "role": "container",
+        "count": 1,
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 55,
+          "end_byte": 84
+        }
+      }
+    },
+    "edges": {
+      "U -> Api": {
+        "source": "U",
+        "target": "Api",
+        "label": "calls",
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 85,
+          "end_byte": 105
+        }
+      }
+    }
+  }
+}
+```
+
+### Transitive bundled resource requests
+
+```json
+[
+  {
+    "bundled_library": "C4/C4_Container"
+  },
+  {
+    "bundled_library": "C4/C4_Context"
+  },
+  {
+    "bundled_library": "C4/C4"
+  }
+]
+```
+
+</details>
+
+## Upstream comparison
+
+The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/c4-container/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
+
+- Block 1 accepted as `DESCRIPTION`.

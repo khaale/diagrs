@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "project-puml-pipeline",
+  "title": "Project sequence with unsupported branches",
+  "description": "The imported sequence exposes the reviewed participants and three alternative fragments. The opt branch and its warning message are absent. The opt block and a note produce coverage diagnostics.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/project-puml-pipeline/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/project-puml-pipeline/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Reviewed participants",
+      "at": "/blocks/1/model/participants",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/project-puml-pipeline/expected.json",
+        "at": "/blocks/0/facts/model/participants"
+      }
+    },
+    {
+      "label": "Surviving fragments",
+      "at": "/blocks/1/model/fragments",
+      "matches": [
+        {
+          "kind": "alt"
+        },
+        {
+          "kind": "alt"
+        },
+        {
+          "kind": "alt"
+        }
+      ]
+    },
+    {
+      "at": "/blocks/1/diagnostics/1",
+      "label": "Located coverage diagnostic",
+      "matches": {
+        "kind": "Unsupported",
+        "message": "Unsupported sequence fragment",
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 1034,
+          "end_byte": 1060
+        },
+        "command": "opt parse warnings present"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ]
+}

@@ -7,6 +7,9 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 | PlantUML | Java PlantUML 1.2026.2, build `bb8550d` | [Diagram types](plantuml.md) · [Shared language features](plantuml.md#shared-plantuml-language-features) · [M5 conformance report](plantuml-m5.md) |
 | Mermaid | Version selection pending for the optional sequence frontend | [Mermaid constructs, gaps and evidence](mermaid.md) |
 
+[Browse the PlantUML compatibility examples](examples/README.md) to see the
+original inputs, SVGs and verified public API observations.
+
 ## Reading the stages
 
 | Stage | What a passing case demonstrates |
@@ -26,5 +29,9 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 ## Maintaining a matrix
 
 When a change affects dialect behavior, update the affected rows in the same commit. Record the upstream target and the tested diagrs revision or change ID. Link the smallest reproducible input and the check that exercises the claimed stage. Keep one row per diagram type in a type index. Record subset details and links below it, and track cross-cutting features in their own table. A regression should name the failing case and narrow the claim. An upstream acceptance result, candidate-parser experiment or test-only notation supplies comparison evidence only.
+
+For executable evidence, link the generated Markdown page from the matrix
+row. The [case format and commands](../../tests/compatibility-examples/README.md)
+describe how to add examples and check for stale pages and images.
 
 For a new notation, add a page to this directory and an entry above. Use the same stages and statuses, with rows named in that notation's own syntax. Each input notation needs its own tests through the public AST and query APIs. Release reports can link to the matrix at their release tag and to the underlying per-block results.

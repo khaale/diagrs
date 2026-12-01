@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "invalid-sequence",
+  "title": "Sequence recovery after an invalid command",
+  "description": "The authored invalid command produces a located diagnostic. The partial model retains Alice.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/invalid-sequence/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/invalid-sequence/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Block 1 diagnostic locations",
+      "at": "/blocks/1/diagnostics",
+      "matches": [
+        {
+          "kind": "Unrecognized",
+          "command": "this is deliberately invalid plantuml !?!",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Surviving participants",
+      "at": "/blocks/1/model/participants",
+      "equals": {
+        "Alice": {
+          "name": "Alice"
+        }
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ]
+}

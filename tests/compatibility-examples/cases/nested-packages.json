@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "nested-packages",
+  "title": "Nested component packages",
+  "description": "The model preserves package nesting, component aliases, a stereotype and a cross-package relation with a Cyrillic label.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/nested-packages/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/nested-packages/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/nested-packages/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

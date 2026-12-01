@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "component-styles",
+  "title": "Component style precedence",
+  "description": "Two matching component selectors set the background. The later fill wins, and the earlier font size remains in effect. The preview also exercises nested packages, ports, and Cyrillic labels.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/m3/compound.puml"
+  },
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Winning style values and their authored spans",
+      "at": "/blocks/1/presentation/styles/A",
+      "matches": {
+        "fill": {
+          "value": [
+            221,
+            255,
+            221
+          ],
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 117,
+            "end_byte": 140
+          }
+        },
+        "font_size": {
+          "value": 19.0,
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 83,
+            "end_byte": 94
+          }
+        }
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

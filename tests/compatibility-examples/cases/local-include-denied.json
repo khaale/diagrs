@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "local-include-denied",
+  "title": "Local include denied by default",
+  "description": "The same input and side file are available to the consumer. With default permissions, the frontend denies the include before calling the resolver. The resulting component inventory is partial. The authored relation still introduces an implicit BILL, without the procedure-defined display name.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/local-include/input.puml"
+  },
+  "resources": [
+    {
+      "name": "defs.iuml",
+      "file": "tests/plantuml-baseline/cases/local-include/defs.iuml"
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/local-include/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Resolver requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Retained inventory size",
+      "at": "/blocks/1/model/element_count",
+      "equals": 2
+    },
+    {
+      "label": "Retained component",
+      "at": "/blocks/1/model/components/GW",
+      "matches": {
+        "name": "Шлюз"
+      }
+    },
+    {
+      "label": "Block 1 diagnostic locations",
+      "at": "/blocks/1/diagnostics",
+      "matches": [
+        {
+          "kind": "PolicyDenied",
+          "command": "!include defs.iuml",
+          "source_span": {
+            "file": "input.puml"
+          }
+        },
+        {
+          "kind": "PolicyDenied",
+          "command": "$endpoint(BILL)",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Implicit relationship target",
+      "at": "/blocks/1/model/elements/BILL",
+      "matches": {
+        "name": "BILL",
+        "implicit": true
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

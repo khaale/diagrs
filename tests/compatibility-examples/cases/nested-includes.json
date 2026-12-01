@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "nested-includes",
+  "title": "Nested includes and literal procedure expansion",
+  "description": "The first include resolves another file relative to its own directory. A literal procedure call expands to a component and link with the two include sites and the authored definition.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/m2/expansion.puml"
+  },
+  "resources": [
+    {
+      "name": "defs/outer.iuml",
+      "file": "tests/pipeline-consumer/fixtures/m2/defs/outer.iuml"
+    },
+    {
+      "name": "defs/commands.iuml",
+      "file": "tests/pipeline-consumer/fixtures/m2/defs/commands.iuml"
+    }
+  ],
+  "permissions": [
+    "local_files",
+    "macros_and_procedures"
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Resolver requests in order",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "local_file": "defs/outer.iuml"
+        },
+        {
+          "local_file": "defs/commands.iuml"
+        }
+      ]
+    },
+    {
+      "label": "Procedure and include origins",
+      "at": "/blocks/1/expansion/components/BILL",
+      "matches": {
+        "definition_command": "component \"Биллинг\" as $id <<catalog.service>>",
+        "invocation": {
+          "file": "input.puml",
+          "start_byte": 59,
+          "end_byte": 74
+        },
+        "include_chain": [
+          {
+            "file": "input.puml"
+          },
+          {
+            "file": "defs/outer.iuml"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Expanded relation",
+      "at": "/blocks/1/model/edges/GW -> BILL",
+      "matches": {
+        "label": "запрос"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

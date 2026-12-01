@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "sequence-external",
+  "title": "External arrows and nested lifetimes",
+  "description": "Four arrows cross the diagram boundary. The only participant is Gateway. Activation start and end values are zero-based event IDs.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/sequence-external/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/sequence-external/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/sequence-external/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    },
+    {
+      "label": "Participant inventory size",
+      "at": "/blocks/1/model/participant_count",
+      "equals": 1
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ]
+}

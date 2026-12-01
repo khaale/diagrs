@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "block-comments",
+  "title": "Components around block comments",
+  "description": "Three component commands survive inline and multiline block comments. Their locations point to the authored commands.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/m2/comments.puml"
+  },
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Parsed commands with authored byte ranges",
+      "at": "/blocks/1/ast/commands",
+      "equals": [
+        {
+          "text": "component A",
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 10,
+            "end_byte": 21
+          }
+        },
+        {
+          "text": "component B",
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 36,
+            "end_byte": 47
+          }
+        },
+        {
+          "text": "component C",
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 78,
+            "end_byte": 89
+          }
+        }
+      ]
+    },
+    {
+      "label": "Surviving components",
+      "at": "/blocks/1/model/element_count",
+      "equals": 3
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

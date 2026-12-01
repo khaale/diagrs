@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "invalid-pragma",
+  "title": "Incomplete pragma",
+  "description": "The incomplete pragma produces a located coverage diagnostic. The following message survives in the partial block.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/invalid-pragma/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/invalid-pragma/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Block 1 diagnostic locations",
+      "at": "/blocks/1/diagnostics",
+      "matches": [
+        {
+          "kind": "Unsupported",
+          "command": "!pragma",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Surviving message",
+      "at": "/blocks/1/model/messages",
+      "equals": [
+        {
+          "source": "A",
+          "target": "B",
+          "label": "hello"
+        }
+      ]
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ]
+}

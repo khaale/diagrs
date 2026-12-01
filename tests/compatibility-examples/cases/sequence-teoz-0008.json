@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "sequence-teoz-0008",
+  "title": "Teoz parallel messages with directed endpoints",
+  "description": "Two sets of three messages share a row in the default sequence layout. The model groups the authored events and resolves three activation intervals. Event IDs are zero-based.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/sequence-teoz-0008/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/sequence-teoz-0008/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/sequence-teoz-0008/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ]
+}

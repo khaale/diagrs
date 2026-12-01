@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "mixed-sequence-activity",
+  "title": "Mixed document with an unsupported activity block",
+  "description": "The sequence block is complete. The activity block yields diagnostics and has no activity model.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/mixed-sequence-activity/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/mixed-sequence-activity/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 2
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/mixed-sequence-activity/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    },
+    {
+      "label": "Activity family model",
+      "at": "/blocks/2/model",
+      "equals": null
+    },
+    {
+      "at": "/blocks/2/diagnostics/2",
+      "label": "Located coverage diagnostic",
+      "matches": {
+        "kind": "Unrecognized",
+        "message": "Unrecognized PlantUML command",
+        "source_span": {
+          "file": "input.puml",
+          "start_byte": 51,
+          "end_byte": 68
+        },
+        "command": ":Process request;"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    },
+    {
+      "unavailable": "no-family-model"
+    }
+  ]
+}

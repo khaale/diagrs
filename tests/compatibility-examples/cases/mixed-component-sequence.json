@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "mixed-component-sequence",
+  "title": "Mixed component and sequence blocks",
+  "description": "Each block resolves the alias Shared independently. It refers to Catalog in the structural block and Caller in the sequence block.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/mixed-component-sequence/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/mixed-component-sequence/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 2
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Structural alias",
+      "at": "/blocks/1/model/elements/Shared/alias",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/mixed-component-sequence/expected.json",
+        "at": "/blocks/0/facts/model/alias"
+      }
+    },
+    {
+      "label": "Structural display name",
+      "at": "/blocks/1/model/elements/Shared/name",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/mixed-component-sequence/expected.json",
+        "at": "/blocks/0/facts/model/component"
+      }
+    },
+    {
+      "label": "Family of the first block",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.structural"
+    },
+    {
+      "label": "Family of the second block",
+      "at": "/blocks/2/family",
+      "equals": "diagrs.sequence"
+    },
+    {
+      "label": "Sequence alias and message",
+      "at": "/blocks/2",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/mixed-component-sequence/expected.json",
+        "at": "/blocks/1/facts"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    },
+    {
+      "engine": "sequence"
+    }
+  ]
+}

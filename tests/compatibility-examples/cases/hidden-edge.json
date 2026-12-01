@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "hidden-edge",
+  "title": "Hidden and directed component edge",
+  "description": "The syntax retains the hidden modifier and rightward direction hint. The hidden relation stays queryable in the structural model.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/hidden-edge/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/hidden-edge/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Parsed hidden arrow",
+      "at": "/blocks/1/ast",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/hidden-edge/expected.json",
+        "at": "/blocks/0/facts/ast"
+      }
+    },
+    {
+      "label": "Queryable hidden relation",
+      "at": "/blocks/1/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/hidden-edge/expected.json",
+        "at": "/blocks/0/facts/model"
+      }
+    },
+    {
+      "label": "Resolved model direction",
+      "at": "/blocks/1/model/edges/A -> B/direction",
+      "equals": "Right"
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

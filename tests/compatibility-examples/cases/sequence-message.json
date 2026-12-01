@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "sequence-message",
+  "title": "Message-only sequence",
+  "description": "One message creates two implicit participants. The parsed arrow and its expanded byte range are available alongside the directed model message.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/sequence-message/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/sequence-message/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/sequence-message/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    },
+    {
+      "label": "Parsed arrow",
+      "at": "/blocks/1/ast/sequence_arrows",
+      "matches": [
+        {
+          "token": "->",
+          "expanded_bytes": [
+            7,
+            9
+          ],
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 10
+          }
+        }
+      ]
+    },
+    {
+      "label": "Implicit participant identities",
+      "at": "/blocks/1/model/implicit_participants",
+      "equals": [
+        "Client",
+        "Billing"
+      ]
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence"
+    }
+  ]
+}

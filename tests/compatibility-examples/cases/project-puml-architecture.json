@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "project-puml-architecture",
+  "title": "Project architecture inventory",
+  "description": "The imported project diagram retains the reviewed component and relation facts. The skinparam directive produces a coverage diagnostic, so the inventory remains partial.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/project-puml-architecture/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/project-puml-architecture/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/project-puml-architecture/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    },
+    {
+      "label": "Block 1 diagnostic locations",
+      "at": "/blocks/1/diagnostics",
+      "matches": [
+        {
+          "kind": "Unsupported",
+          "command": "skinparam packageStyle frame",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}

@@ -5,13 +5,15 @@ use diagrs::{
         ast::{sequence::Command, DiagramKind, NodeKind},
         Document, PlantUml, NOTATION,
     },
-    sequence::{
-        ActivationKind, BranchId, Endpoint, EventKind, Model, ParticipantId, Sequence, Side,
-    },
+    sequence::{ActivationKind, Endpoint, EventKind, Model, Sequence, Side},
     structural::Structural,
     Application, Block, Completeness, DiagnosticKind, Family, SourceFile,
 };
 use serde_json::{json, Map, Value};
+
+#[path = "../support/sequence_facts.rs"]
+mod sequence_facts;
+use sequence_facts::{activations, endpoint, messages, participants};
 
 macro_rules! fixture {
     ($case:literal) => {
@@ -48,73 +50,6 @@ fn strict_sequence(block: &Block) -> &Model {
     assert_eq!(block.family_key(), Some(Sequence::KEY));
     assert!(block.validate_strict().is_ok(), "{:?}", block.diagnostics());
     block.model::<Sequence>().unwrap()
-}
-
-fn key(model: &Model, id: ParticipantId) -> &str {
-    let participant = model.participant(id).unwrap();
-    participant.alias.as_deref().unwrap_or(&participant.name)
-}
-
-fn endpoint(model: &Model, endpoint: Endpoint) -> &str {
-    match endpoint {
-        Endpoint::Participant(id) => key(model, id),
-        Endpoint::External(Side::Left) => "external:left",
-        Endpoint::External(Side::Right) => "external:right",
-    }
-}
-
-fn participants(model: &Model) -> Value {
-    Value::Object(
-        model
-            .participants()
-            .map(|(id, participant)| {
-                (
-                    key(model, id).to_owned(),
-                    json!({ "name": participant.name }),
-                )
-            })
-            .collect(),
-    )
-}
-
-fn messages(model: &Model, branch: BranchId) -> Value {
-    Value::Array(
-        model
-            .messages_in(branch)
-            .map(|(_, message, _)| {
-                let mut fact = json!({
-                    "source": endpoint(model, message.source),
-                    "target": endpoint(model, message.target),
-                    "label": message.label,
-                });
-                for change in &message.changes {
-                    let field = match change.kind {
-                        ActivationKind::Start => "activates",
-                        ActivationKind::End => "deactivates",
-                    };
-                    fact[field] = json!(key(model, change.participant));
-                }
-                fact
-            })
-            .collect(),
-    )
-}
-
-fn activations(model: &Model) -> Value {
-    Value::Array(
-        model
-            .activations
-            .iter()
-            .map(|activation| {
-                json!({
-                    "participant": key(model, activation.participant),
-                    "start": activation.start.0,
-                    "end": activation.end.map(|id| id.0),
-                    "depth": activation.depth,
-                })
-            })
-            .collect(),
-    )
 }
 
 fn expected(text: &str, block: usize) -> Value {

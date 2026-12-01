@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "c4-container",
+  "title": "C4 container inventory",
+  "description": "With the listed independent grants, the bundled C4 definitions process Person, Container and Rel. The structural model exposes two rectangles and a labeled relation. Technology is accepted as an argument.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/c4-container/input.puml"
+  },
+  "bundled_sources": [
+    {
+      "name": "<stdlib>/C4/C4_Container.puml",
+      "file": "crates/notations/plantuml/stdlib/c4/C4_Container.puml"
+    },
+    {
+      "name": "<stdlib>/C4/C4_Context.puml",
+      "file": "crates/notations/plantuml/stdlib/c4/C4_Context.puml"
+    },
+    {
+      "name": "<stdlib>/C4/C4.puml",
+      "file": "crates/notations/plantuml/stdlib/c4/C4.puml"
+    }
+  ],
+  "permissions": [
+    "bundled_libraries",
+    "macros_and_procedures",
+    "functions_and_expressions",
+    "conditionals",
+    "loops"
+  ],
+  "upstream": "tests/plantuml-baseline/cases/c4-container/expected.json",
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Reviewed analysis",
+      "at": "/blocks/1",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/c4-container/expected.json",
+        "at": "/blocks/0/facts"
+      }
+    },
+    {
+      "label": "Transitive bundled resource requests",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "bundled_library": "C4/C4_Container"
+        },
+        {
+          "bundled_library": "C4/C4_Context"
+        },
+        {
+          "bundled_library": "C4/C4"
+        }
+      ]
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ]
+}
