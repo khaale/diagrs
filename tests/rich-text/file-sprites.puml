@@ -1,0 +1,16 @@
+@startuml
+sprite $raster chip.png
+sprite $vector chip-vector.svg
+participant Client as A
+participant Publisher as B
+A -> B : **Raster** <$raster*2> **Vector** <$vector*2>
+note right of B : <$raster> [[https://example.test/guide Guide]] <$vector>
+@enduml
+
+@startuml
+sprite $raster chip.jpg
+sprite $vector chip-vector.svg
+component "**Catalog** <$raster*2>" as Catalog
+component "**Delivery** <$vector*2>" as Delivery
+Catalog --> Delivery : **Transfer** <$raster>
+@enduml

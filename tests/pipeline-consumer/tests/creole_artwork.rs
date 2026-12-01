@@ -235,3 +235,121 @@ fn packed_and_authored_sprite_artwork_need_no_resource_grants() {
         .unwrap()
         .starts_with("sprite orbit <svg"));
 }
+
+#[test]
+fn file_sprites_use_authored_paths_and_independent_local_permission() {
+    struct Files;
+
+    impl IncludeResolver for Files {
+        fn resolve_resource(
+            &self,
+            request: ResourceRequest<'_>,
+        ) -> Result<SourceFile, ResourceError> {
+            assert_eq!(
+                request.target,
+                ResourceTarget::LocalFile(std::path::Path::new("parts/assets.puml"))
+            );
+            Ok(SourceFile::new(
+                "project/parts/assets.puml",
+                concat!(
+                    "sprite $raster artwork badge.png\n",
+                    "sprite $unsafe unsafe.svg\n",
+                ),
+            ))
+        }
+
+        fn resolve_image(
+            &self,
+            request: ResourceRequest<'_>,
+            _: usize,
+        ) -> Result<Vec<u8>, ResourceError> {
+            assert_eq!(
+                request.site.path(),
+                std::path::Path::new("project/parts/assets.puml")
+            );
+            match request.target {
+                ResourceTarget::LocalFile(path)
+                    if path == std::path::Path::new("artwork badge.png") =>
+                {
+                    Ok(include_bytes!("../../rich-text/chip.png").to_vec())
+                }
+                ResourceTarget::LocalFile(path) if path == std::path::Path::new("unsafe.svg") => {
+                    Ok(UNSAFE_SVG.to_vec())
+                }
+                _ => panic!("Unexpected image target {:?}", request.target),
+            }
+        }
+    }
+
+    let source = SourceFile::new(
+        "project/input.puml",
+        concat!(
+            "@startuml\n!include parts/assets.puml\n",
+            "sprite $remote https://example.test/a.png\n",
+            "sprite $archive package.zip~a.png\n",
+            "A -> B : <$raster*2> <$raster> <$unsafe>\n@enduml\n",
+        ),
+    );
+    let block = PlantUml::with_options(
+        Files,
+        InputOptions {
+            permissions: InputPermissions {
+                local_files: true,
+                urls: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    )
+    .analyze(&source)
+    .unwrap()
+    .remove(0);
+    let diagnostics = block.diagnostics();
+    assert_eq!(diagnostics.len(), 3);
+    assert!(diagnostics
+        .iter()
+        .any(|d| d.kind == DiagnosticKind::PolicyDenied
+            && source.slice(d.source.as_ref().unwrap())
+                == Some("sprite $remote https://example.test/a.png")));
+    assert!(diagnostics
+        .iter()
+        .any(|d| d.kind == DiagnosticKind::Unsupported
+            && source.slice(d.source.as_ref().unwrap())
+                == Some("sprite $archive package.zip~a.png")));
+    let data = block.presentation::<Presentation>().unwrap();
+    let sprites = &data.document.sprites;
+    assert_eq!(sprites[0].data, "artwork badge.png");
+    assert_eq!(
+        sprites[0].origin.authored.path(),
+        std::path::Path::new("project/parts/assets.puml")
+    );
+    assert_eq!(sprites[0].image.as_ref().unwrap().dimensions(), (8, 6));
+    assert!(sprites[1].image.is_none());
+    assert!(sprites[2].image.is_none());
+    assert!(sprites[3].image.is_none());
+
+    let source = SourceFile::new(
+        "default.puml",
+        "@startuml\nsprite $raster chip.png\nA -> B : <$raster>\n@enduml\n",
+    );
+    for urls in [false, true] {
+        let resolver = Snapshots::default();
+        let block = frontend(resolver.clone(), false, urls)
+            .analyze(&source)
+            .unwrap()
+            .remove(0);
+        assert!(resolver.0.lock().unwrap().is_empty());
+        assert_eq!(block.diagnostics()[0].kind, DiagnosticKind::PolicyDenied);
+        assert_eq!(
+            source.slice(block.diagnostics()[0].source.as_ref().unwrap()),
+            Some("sprite $raster chip.png")
+        );
+        assert!(block
+            .presentation::<Presentation>()
+            .unwrap()
+            .document
+            .sprites[0]
+            .image
+            .is_none());
+    }
+}

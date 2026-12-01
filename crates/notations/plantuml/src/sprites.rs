@@ -3,6 +3,8 @@ use flate2::{Decompress, FlushDecompress, Status};
 
 use crate::preprocess::Budget;
 
+pub(crate) const FILE_FORMAT: &str = "file";
+
 const MAX_SPRITE_PIXELS: usize = 1024 * 1024;
 const MAX_SPRITE_INPUT: usize = 2 * MAX_SPRITE_PIXELS;
 const HEX: &[u8; 16] = b"0123456789ABCDEF";

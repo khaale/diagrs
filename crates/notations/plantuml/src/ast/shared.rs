@@ -228,10 +228,19 @@ impl Parser {
         let (format, payload) = if tail.starts_with("<svg") {
             ("svg", tail)
         } else if let Some(tail) = tail.strip_prefix('[') {
-            tail.split_once(']')
-                .ok_or((Syntax, "Unclosed sprite format"))?
-        } else {
+            let (format, payload) = tail
+                .split_once(']')
+                .ok_or((Syntax, "Unclosed sprite format"))?;
+            if format == crate::sprites::FILE_FORMAT {
+                return Err((Unsupported, "Unsupported inline sprite format"));
+            }
+            (format, payload)
+        } else if tail == "{" {
             ("", tail)
+        } else if !tail.is_empty() && !tail.contains(['{', '}', '<', '>', '"', '#']) {
+            (crate::sprites::FILE_FORMAT, tail)
+        } else {
+            return Err((Unsupported, "Unsupported sprite payload or file target"));
         };
         let payload = payload.trim();
         let ending = if payload == "{" {
@@ -243,7 +252,9 @@ impl Parser {
         };
         let inline_data = if payload == "{" {
             None
-        } else if (format.ends_with('z') || format.ends_with("/color") || format == "svg")
+        } else if (format.ends_with('z')
+            || format.ends_with("/color")
+            || matches!(format, "svg" | crate::sprites::FILE_FORMAT))
             && !payload.is_empty()
         {
             Some(payload.to_owned())
