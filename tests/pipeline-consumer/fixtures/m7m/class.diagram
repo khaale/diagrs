@@ -1,0 +1,8 @@
+class ACCOUNT "Account"
+attribute ACCOUNT currency: Currency
+class SAVINGS "Savings account"
+interface AUDIT "Auditable"
+operation AUDIT audit()
+SAVINGS specializes ACCOUNT
+ACCOUNT implements AUDIT
+ACCOUNT associates AUDIT "records"

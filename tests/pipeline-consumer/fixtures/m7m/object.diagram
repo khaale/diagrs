@@ -1,0 +1,6 @@
+object CART "Café cart"
+field CART total = 19.50
+field CART coupon =
+object ORDER "Order #1"
+CART links ORDER "checks out"
+unresolved command

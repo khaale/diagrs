@@ -1,0 +1,130 @@
+use diagrs_core::inspection::{origin, InspectionVersion, PayloadSchema, Projection};
+use serde_json::{json, Value};
+
+use super::{class, deployment, object, use_case, Graph};
+
+pub(super) fn projection<M>(project: fn(&M, InspectionVersion) -> Value) -> Projection<M> {
+    let schema = serde_json::from_str(include_str!("structural-uml-v1.schema.json"))
+        .expect("structural UML schema JSON");
+    Projection::new(
+        PayloadSchema::extension(&schema).expect("structural UML payload schema"),
+        project,
+    )
+}
+
+fn elements<K: Copy, R>(graph: &Graph<K, R>, kind: impl Fn(K) -> &'static str) -> Vec<Value> {
+    graph
+        .elements()
+        .iter()
+        .map(|element| {
+            json!({
+                "id": element.id.0, "kind": kind(element.kind), "name": element.name,
+                "alias": element.alias, "parent": element.parent.map(|id| id.0),
+                "origin": origin(&element.origin),
+            })
+        })
+        .collect()
+}
+
+fn relations<K, R: Copy>(graph: &Graph<K, R>, kind: impl Fn(R) -> &'static str) -> Vec<Value> {
+    graph
+        .relations()
+        .iter()
+        .map(|relation| {
+            json!({
+                "id": relation.id.0, "kind": kind(relation.kind),
+                "from": relation.from.0, "to": relation.to.0, "label": relation.label,
+                "origin": origin(&relation.origin),
+            })
+        })
+        .collect()
+}
+
+pub(super) fn class(model: &class::Model, _: InspectionVersion) -> Value {
+    use class::{ClassifierKind::*, MemberKind::*, RelationKind::*};
+    let members: Vec<_> = model
+        .members()
+        .iter()
+        .map(|member| {
+            let kind = match member.kind {
+                Attribute => "attribute",
+                Operation => "operation",
+            };
+            json!({
+                "id": member.id.0, "owner": member.owner.0, "kind": kind,
+                "name": member.name, "type_name": member.type_name, "origin": origin(&member.origin),
+            })
+        })
+        .collect();
+    json!({
+        "kind": "class",
+        "elements": elements(model.graph(), |kind| match kind {
+            Class => "class",
+            Interface => "interface",
+        }),
+        "relations": relations(model.graph(), |kind| match kind {
+            Inheritance => "inheritance",
+            Realization => "realization",
+            Association => "association",
+            DirectedAssociation => "directed_association",
+        }),
+        "members": members,
+    })
+}
+
+pub(super) fn object(model: &object::Model, _: InspectionVersion) -> Value {
+    use object::{ElementKind::*, RelationKind::*};
+    let fields: Vec<_> = model
+        .fields()
+        .iter()
+        .map(|field| {
+            json!({
+                "owner": field.owner.0, "name": field.name, "value": field.value,
+                "origin": origin(&field.origin),
+            })
+        })
+        .collect();
+    json!({
+        "kind": "object",
+        "elements": elements(model.graph(), |kind| match kind {
+            Instance => "instance",
+        }),
+        "relations": relations(model.graph(), |kind| match kind {
+            Link => "link",
+            DirectedLink => "directed_link",
+        }),
+        "fields": fields,
+    })
+}
+
+pub(super) fn use_case(model: &use_case::Model, _: InspectionVersion) -> Value {
+    use use_case::{ElementKind::*, RelationKind::*};
+    json!({
+        "kind": "use_case",
+        "elements": elements(model.graph(), |kind| match kind {
+            Actor => "actor",
+            UseCase => "use_case",
+            Boundary => "boundary",
+        }),
+        "relations": relations(model.graph(), |kind| match kind {
+            Association => "association",
+            Include => "include",
+            Extend => "extend",
+        }),
+    })
+}
+
+pub(super) fn deployment(model: &deployment::Model, _: InspectionVersion) -> Value {
+    use deployment::{ElementKind::*, RelationKind::*};
+    json!({
+        "kind": "deployment",
+        "elements": elements(model.graph(), |kind| match kind {
+            Node => "node",
+            Artifact => "artifact",
+        }),
+        "relations": relations(model.graph(), |kind| match kind {
+            Connection => "connection",
+            DirectedConnection => "directed_connection",
+        }),
+    })
+}
