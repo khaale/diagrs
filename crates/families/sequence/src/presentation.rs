@@ -9,8 +9,8 @@ use diagrs_graphics::{
 };
 
 use crate::{
-    ActivationId, ArrowHead, BranchId, Endpoint, EventId, EventKind, LineStyle, Model, ParallelId,
-    ParticipantId, Presentation, Sequence, Side,
+    ActivationId, ArrowHead, BranchId, Endpoint, EventId, EventKind, FragmentKind, LineStyle,
+    Model, ParallelId, ParticipantId, Presentation, Sequence, Side,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -86,6 +86,8 @@ pub struct MeasuredMessage {
     pub source: MeasuredEndpoint,
     pub target: MeasuredEndpoint,
     pub label: Option<MeasuredText>,
+    /// The horizontal and vertical backing padding on each side of the label.
+    pub label_padding: Size,
     pub parallel: Option<ParallelId>,
 }
 
@@ -94,6 +96,7 @@ pub enum MeasuredEvent {
     Message(MeasuredMessage),
     Activation { participant: OccurrenceId },
     Alternative { branches: Vec<OccurrenceId> },
+    Optional { branches: Vec<OccurrenceId> },
 }
 
 #[derive(Clone, Debug)]
@@ -208,20 +211,35 @@ impl Presenter for SequencePresenter {
         let model = view.model();
         let participants = model
             .participants()
-            .map(|(id, participant)| MeasuredParticipant {
-                id: view.participant_id(id),
-                label: self.font.measure(
-                    view.presentation
-                        .participant_labels
-                        .get(&id)
-                        .unwrap_or(&participant.name),
-                    view.presentation
-                        .participants
-                        .get(&id)
-                        .and_then(|style| style.font_size.as_ref())
-                        .map_or(LightTheme::LABEL_SIZE, |size| size.value),
-                    224.0,
-                ),
+            .map(|(id, participant)| {
+                let name = view
+                    .presentation
+                    .participant_labels
+                    .get(&id)
+                    .unwrap_or(&participant.name);
+                let mut label = String::new();
+                if !view.presentation.hide_stereotypes {
+                    if let Some(stereotypes) = view.presentation.stereotypes.get(&id) {
+                        for role in stereotypes {
+                            label.push('«');
+                            label.push_str(role);
+                            label.push_str("»\n");
+                        }
+                    }
+                }
+                label.push_str(name);
+                MeasuredParticipant {
+                    id: view.participant_id(id),
+                    label: self.font.measure(
+                        &label,
+                        view.presentation
+                            .participants
+                            .get(&id)
+                            .and_then(|style| style.font_size.as_ref())
+                            .map_or(LightTheme::LABEL_SIZE, |size| size.value),
+                        224.0,
+                    ),
+                }
             })
             .collect();
 
@@ -242,29 +260,39 @@ impl Presenter for SequencePresenter {
                             .map(String::as_str)
                             .filter(|label| !label.is_empty())
                             .map(|label| self.measure_label(label)),
+                        label_padding: LightTheme::LABEL_BACKING_PADDING,
                         parallel: message.parallel,
                     }),
                     EventKind::Activation(change) => MeasuredEvent::Activation {
                         participant: view.participant_id(change.participant),
                     },
-                    EventKind::Alternative(alternative) => MeasuredEvent::Alternative {
-                        branches: alternative
+                    EventKind::Alternative(fragment) | EventKind::Optional(fragment) => {
+                        let branches = fragment
                             .branches
                             .iter()
                             .map(|&id| view.branch_id(id))
-                            .collect(),
-                    },
+                            .collect();
+                        if matches!(event.kind, EventKind::Alternative(_)) {
+                            MeasuredEvent::Alternative { branches }
+                        } else {
+                            MeasuredEvent::Optional { branches }
+                        }
+                    }
                 };
                 (view.event_id(EventId(index)), item)
             })
             .collect();
 
-        let first_branches: std::collections::HashSet<_> = model
+        let first_branches: BTreeMap<_, _> = model
             .events
             .iter()
-            .filter_map(|event| match &event.kind {
-                EventKind::Alternative(alternative) => alternative.branches.first().copied(),
-                _ => None,
+            .filter_map(|event| {
+                let (kind, fragment) = event.kind.fragment()?;
+                let keyword = match kind {
+                    FragmentKind::Alternative => "alt",
+                    FragmentKind::Optional => "opt",
+                };
+                Some((*fragment.branches.first()?, keyword))
             })
             .collect();
         let branches = model
@@ -279,11 +307,12 @@ impl Presenter for SequencePresenter {
                     .get(&id)
                     .or(branch.label.as_ref())
                     .map(String::as_str);
-                let label = match (first_branches.contains(&id), text) {
-                    (true, Some(label)) => Some(format!("alt [{label}]")),
-                    (true, None) => Some("alt".to_owned()),
-                    (false, Some(label)) => Some(format!("[{label}]")),
-                    (false, None) => None,
+                let keyword = first_branches.get(&id);
+                let label = match (keyword, text) {
+                    (Some(keyword), Some(label)) => Some(format!("{keyword} [{label}]")),
+                    (Some(keyword), None) => Some((*keyword).to_owned()),
+                    (None, Some(label)) => Some(format!("[{label}]")),
+                    (None, None) => None,
                 };
                 (
                     view.branch_id(id),
@@ -291,7 +320,7 @@ impl Presenter for SequencePresenter {
                         label: label.as_deref().map(|label| {
                             self.font.measure(
                                 label,
-                                if first_branches.contains(&id) {
+                                if keyword.is_some() {
                                     LightTheme::GROUP_SIZE
                                 } else {
                                     LightTheme::EDGE_SIZE

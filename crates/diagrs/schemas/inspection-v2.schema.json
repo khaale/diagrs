@@ -421,7 +421,7 @@
           "type": "object",
           "required": ["kind", "label"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "alt"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {"kind": {"enum": ["alt", "opt"]}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
         },
         {
           "type": "object",
@@ -596,7 +596,7 @@
                     "required": ["kind", "branches", "end"],
                     "additionalProperties": false,
                     "properties": {
-                      "kind": {"const": "alternative"},
+                      "kind": {"enum": ["alternative", "optional"]},
                       "branches": {"type": "array", "items": {"type": "integer", "minimum": 0}},
                       "end": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]}
                     }

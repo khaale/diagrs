@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "m6-shared-sequence",
   "title": "Theme and shared directives in a sequence diagram",
-  "description": "Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.",
+  "description": "The sequence uses the bundled Toy theme, a local skin parameter and a stereotype override. The participant header displays «critical» above Billing service with the authored Toy text colour.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/m6-shared-sequence/input.puml"
@@ -20,7 +20,39 @@
   ],
   "previews": [
     {
-      "engine": "sequence"
+      "engine": "sequence",
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Billing boundary",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "«critical»",
+            "fill": "#ffffff"
+          },
+          {
+            "text": "Billing service",
+            "fill": "#ffffff"
+          },
+          {
+            "text": "Ledger",
+            "fill": "#ffffff"
+          },
+          {
+            "text": "post",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Billing sequence",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "See operations guide.",
+            "fill": "#1e2a39"
+          }
+        ]
+      }
     }
   ],
   "assertions": [

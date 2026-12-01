@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.
+The sequence uses the bundled Toy theme, a local skin parameter and a stereotype override. The participant header displays «critical» above Billing service with the authored Toy text colour.
 
 ## Input
 
@@ -52,6 +52,46 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`sequence` layout)
 
 [![diagrs, Theme and shared directives in a sequence diagram, block 1](m6-shared-sequence-block-1.svg)](m6-shared-sequence-block-1.svg)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Billing boundary",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "«critical»",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "Billing service",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "Ledger",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "post",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Billing sequence",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "See operations guide.",
+      "fill": "#1e2a39"
+    }
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

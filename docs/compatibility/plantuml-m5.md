@@ -13,7 +13,7 @@ in the [support matrix](plantuml.md) and [oracle instructions](../../tests/plant
 | [Local same-name procedure](examples/local-person.md), block 1 | Accepted, description | Complete. A local `Person` definition yields a `service` rectangle. The reviewed facts and call span match, and the role query for `person` is empty. |
 | [Three sequence blocks](examples/multi-block.md), blocks 1, 2 and 3 | All accepted, sequence | All complete. The independently scoped participants, message endpoints, labels and block order match. |
 | [Project architecture](examples/project-puml-architecture.md), block 1 | Accepted, description | Partial. All reviewed component names, package memberships and selected edges match. The scope covers those inventory facts. The `skinparam packageStyle frame` directive produces a coverage diagnostic and is excluded. |
-| [Project pipeline](examples/project-puml-pipeline.md), block 1 | Accepted, sequence | Partial. The model has seven participants and three `alt` fragments. The reviewed comparison fails because the `opt` branch and its warning message are absent. A note also produces a coverage diagnostic. There is no passing claim for this input. |
+| [Project pipeline](examples/project-puml-pipeline.md), block 1 | Accepted, sequence | Complete after the M4 follow-up. The reviewed seven participants and all four diagnostic fragments match, including the warning inside `opt`. The original M5 comparison lacked that fragment and reported a coverage diagnostic for the note. |
 | [Styled activity](examples/activity-style.md), block 1 | Accepted, activity | Partial. The AST retains the reviewed selectors and values. The activity model and effective action fills are absent. There is no passing claim for this input. |
 | [Mixed sequence and activity](examples/mixed-sequence-activity.md), blocks 1 and 2 | Block 1 accepted, sequence. Block 2 accepted, activity. | Partially covered document. Block 1 is complete and its reviewed message matches. Block 2 has no activity model and fails its reviewed action assertion. The scoped claim covers block 1. |
 | [Incomplete pragma](examples/invalid-pragma.md), block 1 | Rejected, exit 200, Java line 1 | Invalid source per Java. diagrs returns a partial block with a located unsupported-command diagnostic at `!pragma`. |
@@ -82,13 +82,13 @@ cargo test -p pipeline-consumer
 cargo build -p pipeline-consumer --example m5_observe
 observe=target/debug/examples/m5_observe
 
-for case in c4-container local-person multi-block project-puml-architecture; do
+for case in c4-container local-person multi-block project-puml-architecture project-puml-pipeline; do
   "$observe" "$case" >"$baseline_tmp/$case.json"
   baseline compare "$case" "$baseline_tmp/$case.json" || break
 done
 
 # These Java-valid inputs have documented semantic gaps (comparison exits 1).
-for case in activity-style project-puml-pipeline mixed-sequence-activity; do
+for case in activity-style mixed-sequence-activity; do
   "$observe" "$case" >"$baseline_tmp/$case.json"
   baseline compare "$case" "$baseline_tmp/$case.json"
 done

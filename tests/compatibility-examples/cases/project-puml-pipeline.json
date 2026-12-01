@@ -2,8 +2,8 @@
   "version": 1,
   "notation": "plantuml",
   "id": "project-puml-pipeline",
-  "title": "Project sequence with unsupported branches",
-  "description": "The imported sequence exposes the reviewed participants and three alternative fragments. The opt branch and its warning message are absent. The opt block produces coverage diagnostics, and the note is retained.",
+  "title": "Project sequence with ordered diagnostic fragments",
+  "description": "The imported pipeline exposes its seven participants and four diagnostic fragments in source order. The opt frame encloses the warning message between the parser self-messages and the parse-error alternative.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/project-puml-pipeline/input.puml"
@@ -19,7 +19,7 @@
       "label": "Block 1 status",
       "at": "/blocks/1",
       "matches": {
-        "completeness": "Partial"
+        "completeness": "Complete"
       }
     },
     {
@@ -31,32 +31,11 @@
       }
     },
     {
-      "label": "Surviving fragments",
+      "label": "Reviewed diagnostic fragments and their messages in source order",
       "at": "/blocks/1/model/fragments",
-      "matches": [
-        {
-          "kind": "alt"
-        },
-        {
-          "kind": "alt"
-        },
-        {
-          "kind": "alt"
-        }
-      ]
-    },
-    {
-      "at": "/blocks/1/diagnostics/0",
-      "label": "Located coverage diagnostic",
-      "matches": {
-        "kind": "Unsupported",
-        "message": "Unsupported sequence fragment",
-        "source_span": {
-          "file": "input.puml",
-          "start_byte": 1034,
-          "end_byte": 1060
-        },
-        "command": "opt parse warnings present"
+      "from": {
+        "file": "tests/plantuml-baseline/cases/project-puml-pipeline/expected.json",
+        "at": "/blocks/0/facts/model/fragments"
       }
     }
   ],

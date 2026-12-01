@@ -260,7 +260,8 @@ impl FamilyEvidence {
                         self.other_structural = true;
                     }
                     "participant" | "actor" | "boundary" | "control" | "entity" | "queue"
-                    | "collections" | "database" | "activate" | "deactivate" | "alt" | "loop" => {
+                    | "collections" | "database" | "activate" | "deactivate" | "alt" | "opt"
+                    | "loop" => {
                         self.sequence_command = true;
                     }
                     _ => self.sequence |= sequence::is_message(line),

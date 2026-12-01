@@ -1,8 +1,8 @@
-# Project sequence with unsupported branches
+# Project sequence with ordered diagnostic fragments
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The imported sequence exposes the reviewed participants and three alternative fragments. The opt branch and its warning message are absent. The opt block produces coverage diagnostics, and the note is retained.
+The imported pipeline exposes its seven participants and four diagnostic fragments in source order. The opt frame encloses the warning message between the parser self-messages and the parse-error alternative.
 
 ## Input
 
@@ -96,26 +96,20 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 **Java PlantUML 1.2026.2 (bb8550d)**
 
-[![Java PlantUML, Project sequence with unsupported branches, block 1](project-puml-pipeline-block-1-upstream.svg)](project-puml-pipeline-block-1-upstream.svg)
+[![Java PlantUML, Project sequence with ordered diagnostic fragments, block 1](project-puml-pipeline-block-1-upstream.svg)](project-puml-pipeline-block-1-upstream.svg)
 
 **diagrs 0.1.0**
 
-Partial preview (`sequence` layout)
+Preview (`sequence` layout)
 
-[![diagrs, Project sequence with unsupported branches, block 1](project-puml-pipeline-block-1.svg)](project-puml-pipeline-block-1.svg)
-
-The SVG shows the surviving model. See diagnostics below.
-
-- `Unsupported` at `input.puml:1034..1060`. Unsupported sequence fragment. Authored command `opt parse warnings present`.
-- `Unsupported` at `input.puml:1063..1099`. Content of an unsupported sequence fragment. Authored command `Parser --> CLI : Diagnostic(Warning)`.
-- `Unsupported` at `input.puml:1100..1103`. Content of an unsupported sequence fragment. Authored command `end`.
+[![diagrs, Project sequence with ordered diagnostic fragments, block 1](project-puml-pipeline-block-1.svg)](project-puml-pipeline-block-1.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
 
 ## Observed diagrs analysis
 
-- Block 1 is **Partial** with `diagrs.sequence` and 3 diagnostic(s).
+- Block 1 is **Complete** with `diagrs.sequence` and 0 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
@@ -129,7 +123,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 ```json
 {
-  "completeness": "Partial"
+  "completeness": "Complete"
 }
 ```
 
@@ -163,35 +157,72 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 }
 ```
 
-### Surviving fragments
+### Reviewed diagnostic fragments and their messages in source order
+
+[Reviewed corpus facts](../../../tests/plantuml-baseline/cases/project-puml-pipeline/expected.json)
 
 ```json
 [
   {
-    "kind": "alt"
+    "kind": "alt",
+    "condition": "preprocessor error",
+    "messages": [
+      {
+        "source": "Preprocessor",
+        "target": "CLI",
+        "label": "Diagnostic(Error)"
+      },
+      {
+        "source": "CLI",
+        "target": "User",
+        "label": "stderr + exit 1"
+      }
+    ]
   },
   {
-    "kind": "alt"
+    "kind": "opt",
+    "condition": "parse warnings present",
+    "messages": [
+      {
+        "source": "Parser",
+        "target": "CLI",
+        "label": "Diagnostic(Warning)"
+      }
+    ]
   },
   {
-    "kind": "alt"
+    "kind": "alt",
+    "condition": "parse error",
+    "messages": [
+      {
+        "source": "Parser",
+        "target": "CLI",
+        "label": "Diagnostic(Error)"
+      },
+      {
+        "source": "CLI",
+        "target": "User",
+        "label": "stderr + exit 1"
+      }
+    ]
+  },
+  {
+    "kind": "alt",
+    "condition": "normalizer error",
+    "messages": [
+      {
+        "source": "Normalizer",
+        "target": "CLI",
+        "label": "Diagnostic(Error)"
+      },
+      {
+        "source": "CLI",
+        "target": "User",
+        "label": "stderr + exit 1"
+      }
+    ]
   }
 ]
-```
-
-### Located coverage diagnostic
-
-```json
-{
-  "kind": "Unsupported",
-  "message": "Unsupported sequence fragment",
-  "source_span": {
-    "file": "input.puml",
-    "start_byte": 1034,
-    "end_byte": 1060
-  },
-  "command": "opt parse warnings present"
-}
 ```
 
 </details>

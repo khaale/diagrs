@@ -16,6 +16,10 @@ impl LightTheme {
     pub const LABEL_SIZE: f64 = 14.0;
     pub const GROUP_SIZE: f64 = 16.0;
     pub const EDGE_SIZE: f64 = 13.0;
+    pub const LABEL_BACKING_PADDING: Size = Size {
+        width: 3.0,
+        height: 1.0,
+    };
 
     pub fn canvas(scene: &mut Scene, color: Color) {
         scene.items.insert(
@@ -38,13 +42,17 @@ impl LightTheme {
         label: &MeasuredText,
         fill: Color,
     ) {
+        let padding = Self::LABEL_BACKING_PADDING;
         scene.items.push(solid(
             Some(id),
             Rect {
-                origin: origin.offset(Point { x: -3.0, y: -1.0 }),
+                origin: origin.offset(Point {
+                    x: -padding.width,
+                    y: -padding.height,
+                }),
                 size: Size {
-                    width: label.size.width + 6.0,
-                    height: label.size.height + 2.0,
+                    width: label.size.width + 2.0 * padding.width,
+                    height: label.size.height + 2.0 * padding.height,
                 },
             },
             fill,

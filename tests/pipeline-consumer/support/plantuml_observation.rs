@@ -4,7 +4,7 @@ use diagrs::{
         ast::{sequence::Command, NodeKind, Visibility},
         ExpandedBlock,
     },
-    sequence::{EventKind, Model as SequenceModel, Sequence},
+    sequence::{FragmentKind, Model as SequenceModel, Sequence},
     structural::{ElementKind, Model as StructuralModel, Presentation, Structural, Styled},
     Block, DocumentPresentation, ElementStyle, SourceSpan, TextReferenceKind,
 };
@@ -55,7 +55,7 @@ pub fn observe(block: &Block, expanded: &ExpandedBlock) -> Value {
         observe_structural(&mut observation, block, expanded, model);
     }
     if let Some(model) = block.model::<Sequence>() {
-        observation["model"] = observe_sequence(model, expanded);
+        observation["model"] = observe_sequence(model);
         if let Some(data) = block.presentation::<diagrs::sequence::Presentation>() {
             let name = |id| {
                 let participant = model.participant(id).unwrap();
@@ -293,28 +293,28 @@ fn document<Id: Copy>(data: &DocumentPresentation<Id>, name: impl Fn(Id) -> Stri
     })
 }
 
-fn observe_sequence(model: &SequenceModel, expanded: &ExpandedBlock) -> Value {
+fn observe_sequence(model: &SequenceModel) -> Value {
     let fragments: Vec<_> = model
         .events_in(SequenceModel::ROOT)
         .filter_map(|(_, event)| {
-            let EventKind::Alternative(alternative) = &event.kind else {
-                return None;
-            };
-            let &id = alternative.branches.first()?;
+            let (kind, fragment) = event.kind.fragment()?;
+            let &id = fragment.branches.first()?;
             let branch = model.branch(id)?;
             let branch_messages = messages(model, id);
-            let kind = expanded
-                .authored_slice(event.origin.location())?
-                .split_whitespace()
-                .next()?;
+            let kind = match kind {
+                FragmentKind::Alternative => "alt",
+                FragmentKind::Optional => "opt",
+            };
             Some(json!({"kind": kind, "condition": branch.label, "messages": branch_messages}))
         })
         .collect();
     let branches: Map<_, _> = model
         .events_in(SequenceModel::ROOT)
-        .filter_map(|(_, event)| match &event.kind {
-            EventKind::Alternative(alternative) => Some(&alternative.branches),
-            _ => None,
+        .filter_map(|(_, event)| {
+            event
+                .kind
+                .fragment()
+                .map(|(_, fragment)| &fragment.branches)
         })
         .flatten()
         .filter_map(|&id| {

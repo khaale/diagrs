@@ -36,5 +36,6 @@ pub struct Presentation {
     pub event_labels: std::collections::HashMap<EventId, String>,
     pub branch_labels: std::collections::HashMap<BranchId, String>,
     pub hidden: std::collections::HashSet<ParticipantId>,
+    pub hide_stereotypes: bool,
     pub stereotypes: std::collections::HashMap<ParticipantId, Vec<String>>,
 }

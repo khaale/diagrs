@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Four arrows cross the diagram boundary. The only participant is Gateway. Activation start and end values are zero-based event IDs.
+Four arrows cross the diagram boundary. Gateway is the only participant. The nested self-message labels and their backings clear the live activation bars. Activation start and end values are zero-based event IDs.
 
 ## Input
 
@@ -38,6 +38,8 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`sequence` layout)
 
 [![diagrs, External arrows and nested lifetimes, block 1](sequence-external-block-1.svg)](sequence-external-block-1.svg)
+
+[PNG export](sequence-external-block-1.png)
 
 <details>
 <summary>Verified analysis observations</summary>

@@ -33,7 +33,7 @@ Each example pairs the public diagrs API with pinned Java PlantUML per block. Se
 - [Nested includes and literal procedure expansion](nested-includes.md)
 - [Nested component packages](nested-packages.md)
 - [Project architecture inventory](project-puml-architecture.md)
-- [Project sequence with unsupported branches](project-puml-pipeline.md)
+- [Project sequence with ordered diagnostic fragments](project-puml-pipeline.md)
 - [Sequence alternatives and aliases](sequence-branches.md)
 - [External arrows and nested lifetimes](sequence-external.md)
 - [Message-only sequence](sequence-message.md)
