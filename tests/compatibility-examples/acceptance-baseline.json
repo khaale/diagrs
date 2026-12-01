@@ -231,8 +231,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              2412.938994140625,
-              2880.713041015625
+              2100.8976666666667,
+              2820.160009765625
             ],
             "palette": [
               "#000000",
@@ -251,8 +251,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              2412.938994140625,
-              2880.713041015625
+              2100.8976666666667,
+              2820.160009765625
             ]
           },
           "resolved_bundled": [],
@@ -303,8 +303,8 @@
             "engine": "elk",
             "image": "bundled-diagrs.svg",
             "native_size": [
-              2375.792099609375,
-              2813.6135107421874
+              1958.4874333333332,
+              2613.639890136719
             ],
             "palette": [
               "#000080",
@@ -328,8 +328,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              2375.792099609375,
-              2813.6135107421874
+              1958.4874333333332,
+              2613.639890136719
             ]
           },
           "resolved_bundled": [
@@ -470,8 +470,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              602.8000000000001,
-              1674.400048828125
+              597.8,
+              1318.0000244140624
             ],
             "palette": [
               "#000000",
@@ -482,15 +482,15 @@
               "#ffffff"
             ],
             "routing": {
-              "bends": 56,
-              "near_parallel_length_px": 1430.8,
-              "proper_crossings": 37,
+              "bends": 36,
+              "near_parallel_length_px": 692.3,
+              "proper_crossings": 10,
               "shafts": 21,
-              "shared_shaft_length_px": 0.5
+              "shared_shaft_length_px": 0.0
             },
             "view_box_size": [
-              602.8000000000001,
-              1674.400048828125
+              597.8,
+              1318.0000244140624
             ]
           },
           "resolved_bundled": [],
@@ -4845,8 +4845,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              540.906,
-              706.4000366210937
+              520.906,
+              544.6399963378906
             ],
             "palette": [
               "#000000",
@@ -4857,15 +4857,15 @@
               "#ffffff"
             ],
             "routing": {
-              "bends": 18,
-              "near_parallel_length_px": 67.6,
-              "proper_crossings": 6,
+              "bends": 16,
+              "near_parallel_length_px": 0.0,
+              "proper_crossings": 0,
               "shafts": 10,
               "shared_shaft_length_px": 0.0
             },
             "view_box_size": [
-              540.906,
-              706.4000366210937
+              520.906,
+              544.6399963378906
             ]
           },
           "resolved_bundled": [],
@@ -4987,8 +4987,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              1558.2959999999998,
-              2114.319920349121
+              1746.5649999999998,
+              1571.716046875
             ],
             "palette": [
               "#000000",
@@ -5006,8 +5006,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              1558.2959999999998,
-              2114.319920349121
+              1746.5649999999998,
+              1571.716046875
             ]
           },
           "resolved_bundled": [],
@@ -5058,8 +5058,8 @@
             "engine": "elk",
             "image": "bundled-diagrs.svg",
             "native_size": [
-              1507.8579999999997,
-              2079.3543783569335
+              1686.7579999999998,
+              1505.1046289062501
             ],
             "palette": [
               "#000080",
@@ -5080,8 +5080,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              1507.8579999999997,
-              2079.3543783569335
+              1686.7579999999998,
+              1505.1046289062501
             ]
           },
           "resolved_bundled": [
@@ -5171,7 +5171,7 @@
       "stress": false
     }
   },
-  "diagrs_revision": "502f6f319a0f1aab16a53821bf4a476626e772df",
+  "diagrs_revision": "4283e9fbc8a58fbc23077ab23bfb38c128c6b2d5",
   "renderer": {
     "build": "bb8550d",
     "jar_sha256": "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f",

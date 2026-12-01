@@ -37,6 +37,7 @@ enum ObstacleKind {
     Solid,
     /// Only endpoint shapes may be crossed by their own terminal stub.
     Shape(Id),
+    GlyphLabel(Id),
     EdgeLabel(Id),
 }
 
@@ -143,7 +144,11 @@ fn obstacles(graph: &MeasuredGraph, placed: &PlacedGraph) -> Vec<Obstacle> {
                             },
                             CLEARANCE,
                         ),
-                        kind: ObstacleKind::Solid,
+                        kind: if node.glyph_size().is_some() {
+                            ObstacleKind::GlyphLabel(node.id)
+                        } else {
+                            ObstacleKind::Solid
+                        },
                     }),
             );
         }
@@ -219,6 +224,60 @@ fn terminal(
             stub,
             axis: axis(anchor, stub),
         })
+}
+
+/// For a blocked implicit compound-face terminal, check the nearest clear
+/// position on the same face. A connection to a descendant can point into its
+/// source frame, so the authored heading may block the original terminal stub.
+fn repair_terminal(
+    id: Id,
+    anchor: Point,
+    adjacent: Point,
+    graph: &MeasuredGraph,
+    placed: &PlacedGraph,
+    obstacles: &[Obstacle],
+    repairing: bool,
+) -> Option<Terminal> {
+    let original = terminal(id, anchor, adjacent, &graph.ports, placed, obstacles);
+    if original.is_some() || !repairing || !graph.nodes.iter().any(|node| node.parent == Some(id)) {
+        return original;
+    }
+    let face = placed.nodes.get(&id)?.bounds;
+    let along = axis(anchor, adjacent);
+    let far = Point {
+        x: right(face),
+        y: bottom(face),
+    };
+    let on_face = close(along.along(anchor), along.along(face.origin))
+        || close(along.along(anchor), along.along(far));
+    if !on_face {
+        return None;
+    }
+    let low = along.across(face.origin) + TERMINAL_GAP;
+    let high = along.across(far) - TERMINAL_GAP;
+    let channel = along.across(anchor);
+    let mut slots: Vec<_> = obstacles
+        .iter()
+        .flat_map(|item| {
+            [
+                along.across(item.bounds.origin) - 1.0,
+                along.across(Point {
+                    x: right(item.bounds),
+                    y: bottom(item.bounds),
+                }) + 1.0,
+            ]
+        })
+        .filter(|&p| low <= p && p <= high)
+        .collect();
+    slots.sort_by(|a, b| (a - channel).abs().total_cmp(&(b - channel).abs()));
+    for slot in slots {
+        let moved = along.at(along.along(anchor), slot);
+        let next = along.at(along.along(adjacent), slot);
+        if let Some(clear) = terminal(id, moved, next, &graph.ports, placed, obstacles) {
+            return Some(clear);
+        }
+    }
+    None
 }
 
 impl Axis {
@@ -443,13 +502,95 @@ pub(super) fn quality(placed: &PlacedGraph) -> RouteQuality {
     quality
 }
 
-fn native_shaft_clear(edge: &MeasuredEdge, route: &[Point], shapes: &[Obstacle]) -> bool {
-    route.windows(2).all(|pair| {
+/// Check the same endpoint label detours that the structural presenter
+/// paints. Candidate scoring includes these extra bends and shaft lengths.
+pub(super) fn detour_endpoint_labels(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+    separate_stems: bool,
+) {
+    for node in graph
+        .nodes
+        .iter()
+        .filter(|node| node.glyph_size().is_some())
+    {
+        let geometry = &placed.nodes[&node.id];
+        let mut sides = [Vec::new(), Vec::new()];
+        for edge in graph
+            .edges
+            .iter()
+            .filter(|edge| edge.from == node.id || edge.to == node.id)
+        {
+            let from = edge.from == node.id;
+            let route = &placed.edges[&edge.id].route;
+            let points = |index: usize| route[if from { index } else { route.len() - 1 - index }];
+            let Some(stub) = (1..route.len())
+                .map(points)
+                .find(|point| *point != points(0))
+            else {
+                continue;
+            };
+            let tip = points(0);
+            let Some(detour) = node.endpoint_label_detour(geometry, [tip, stub].into_iter()) else {
+                continue;
+            };
+            let side = usize::from(detour[1].x > detour[0].x);
+            let distance = (detour[1].x - detour[0].x).abs();
+            sides[side].push((distance, edge.id, from, tip, stub, detour));
+        }
+        for (index, stems) in sides.iter_mut().enumerate() {
+            let outward = if index == 0 { -1.0 } else { 1.0 };
+            stems.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let mut preceding_y = f64::INFINITY;
+            for (lane, (_, id, from, tip, stub, mut detour)) in stems.iter().copied().enumerate() {
+                let spacing = lane as f64 * 6.0;
+                let before = detour[0].y.min(preceding_y - 1.0).max(tip.y + 0.5);
+                let after = detour[2].y + spacing;
+                if separate_stems && (after < stub.y - EPSILON || lane == 0) {
+                    detour[0].y = before;
+                    detour[1].y = before;
+                    detour[1].x += outward * spacing;
+                    detour[2].x += outward * spacing;
+                    detour[2].y = after;
+                    detour[3].y = after;
+                }
+                preceding_y = detour[0].y;
+                let route = &mut placed.edges.get_mut(&id).expect("edge was placed").route;
+                route.dedup();
+                if from {
+                    route.splice(1..1, detour);
+                } else {
+                    let end = route.len() - 1;
+                    route.splice(end..end, detour.into_iter().rev());
+                }
+            }
+        }
+    }
+}
+
+fn native_shaft_clear(
+    edge: &MeasuredEdge,
+    route: &[Point],
+    shapes: &[Obstacle],
+    interfaces: &BTreeSet<Id>,
+) -> bool {
+    let last = route.len().saturating_sub(2);
+    route.windows(2).enumerate().all(|(index, pair)| {
         let [a, b] = [pair[0], pair[1]];
         (close(a.x, b.x) || close(a.y, b.y))
             && shapes.iter().all(|item| {
                 let tolerance = match item.kind {
-                    ObstacleKind::Shape(id) if id == edge.from || id == edge.to => CLEARANCE,
+                    ObstacleKind::Shape(id) if id == edge.from || id == edge.to => {
+                        // A circle contact sits inside the layout envelope. The
+                        // terminal leg can pass through that part of its envelope.
+                        if interfaces.contains(&id)
+                            && ((id == edge.from && index == 0) || (id == edge.to && index == last))
+                        {
+                            return true;
+                        }
+                        CLEARANCE
+                    }
+                    ObstacleKind::GlyphLabel(id) if id == edge.from || id == edge.to => CLEARANCE,
                     _ => 0.0,
                 };
                 !hits(a, b, padded(item.bounds, -tolerance - EPSILON))
@@ -458,16 +599,24 @@ fn native_shaft_clear(edge: &MeasuredEdge, route: &[Point], shapes: &[Obstacle])
 }
 
 /// Keep clear native shafts fixed and repair only the ones that intrude on
-/// a card or heading. Dense placement tries this on portless, unlabeled edges.
+/// a card or heading. Existing edge labels can be repositioned afterwards.
 pub(super) fn repair_native_shaft_clearance(
     graph: &MeasuredGraph,
     placed: &mut PlacedGraph,
 ) -> bool {
     let shapes = obstacles(graph, placed);
+    let interfaces = graph
+        .nodes
+        .iter()
+        .filter(|n| n.interface_diameter.is_some())
+        .map(|n| n.id)
+        .collect();
     let preserved: BTreeSet<_> = graph
         .edges
         .iter()
-        .filter(|edge| native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes))
+        .filter(|edge| {
+            native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes, &interfaces)
+        })
         .map(|edge| edge.id)
         .collect();
     let repairs = graph.edges.len() - preserved.len();
@@ -478,13 +627,98 @@ pub(super) fn repair_native_shaft_clearance(
         return false;
     }
 
-    // Only the ordinary adapter needs frame bounds for label placement.
-    refine_fixed(graph, placed, shapes, &[], Some(&preserved));
-    let shapes = obstacles(graph, placed);
-    graph.edges.iter().all(|edge| {
-        preserved.contains(&edge.id)
-            || native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes)
-    })
+    let repaired = |placed: &PlacedGraph| {
+        graph.edges.iter().all(|edge| {
+            preserved.contains(&edge.id)
+                || native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes, &interfaces)
+        })
+    };
+    let clear_labels: Vec<_> = graph
+        .edges
+        .iter()
+        .filter_map(|edge| label_obstacle(edge, placed))
+        .filter(|label| !shaft_hits(placed, padded(label.bounds, -CLEARANCE + EPSILON)))
+        .map(|label| Obstacle {
+            kind: ObstacleKind::Solid,
+            ..label
+        })
+        .collect();
+    if !clear_labels.is_empty() {
+        let mut candidate = placed.clone();
+        let occupied = shapes.iter().copied().chain(clear_labels).collect();
+        refine_fixed(graph, &mut candidate, occupied, &[], Some(&preserved));
+        if repaired(&candidate) {
+            *placed = candidate;
+            return true;
+        }
+    }
+    refine_fixed(graph, placed, shapes.clone(), &[], Some(&preserved));
+    repaired(placed)
+}
+
+fn shaft_hits(placed: &PlacedGraph, bounds: Rect) -> bool {
+    placed
+        .edges
+        .values()
+        .any(|edge| edge.route.windows(2).any(|p| hits(p[0], p[1], bounds)))
+}
+
+/// Move measured relation labels that intersect shafts, cards, or other labels.
+pub(super) fn repair_label_clearance(graph: &MeasuredGraph, placed: &mut PlacedGraph) -> bool {
+    let mut shapes = obstacles(graph, placed);
+    let borders: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
+    let borders: Vec<_> = borders
+        .into_iter()
+        .map(|id| placed.nodes[&id].bounds)
+        .collect();
+    let mut moved = Vec::new();
+    for edge in &graph.edges {
+        let Some(label) = label_obstacle(edge, placed) else {
+            continue;
+        };
+        let ink = padded(label.bounds, -CLEARANCE + EPSILON);
+        let needs_move = shapes.iter().any(|item| overlaps(ink, item.bounds))
+            || borders.iter().any(|&border| crosses_border(ink, border))
+            || shaft_hits(placed, ink);
+        if needs_move {
+            moved.push(edge);
+        } else {
+            shapes.push(label);
+        }
+    }
+
+    // Reserve room for the largest displaced text first. An old label that
+    // needs to move cannot obstruct another label's new position.
+    moved.sort_by(|a, b| {
+        let size = |edge: &MeasuredEdge| edge.label.as_ref().expect("visible edge label").size;
+        let (a, b) = (size(a), size(b));
+        (b.width * b.height).total_cmp(&(a.width * a.height))
+    });
+    for edge in moved {
+        let lanes = LabelLanes {
+            obstacles: &shapes,
+            borders: &borders,
+            gaps: &[EDGE_LABEL_GAP, 3.5, 8.0, 12.0, 20.0],
+        };
+        let Some(origin) = locate_label(
+            &placed.edges[&edge.id].route,
+            edge.label.as_ref().expect("visible edge label").size,
+            placed,
+            edge.id,
+            lanes,
+            Some(placed.size),
+            &[0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875],
+        ) else {
+            return false;
+        };
+        placed
+            .edges
+            .get_mut(&edge.id)
+            .expect("edge was present")
+            .label = Some(origin);
+        shapes.extend(label_obstacle(edge, placed));
+    }
+    true
 }
 
 pub(super) fn placement_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
@@ -740,8 +974,24 @@ fn refine_fixed(
                 .rev()
                 .find(|&&point| distance(end, point) > 1e-5)?;
             Some((
-                terminal(edge.from, start, next, &graph.ports, placed, &obstacles)?,
-                terminal(edge.to, end, previous, &graph.ports, placed, &obstacles)?,
+                repair_terminal(
+                    edge.from,
+                    start,
+                    next,
+                    graph,
+                    placed,
+                    &obstacles,
+                    preserve.is_some(),
+                )?,
+                repair_terminal(
+                    edge.to,
+                    end,
+                    previous,
+                    graph,
+                    placed,
+                    &obstacles,
+                    preserve.is_some(),
+                )?,
             ))
         });
         let candidate = endpoints
@@ -758,7 +1008,9 @@ fn refine_fixed(
                             && route.len() <= original.len()))
             })
             .and_then(|route| {
-                let label = if let Some(text) = &edge.label {
+                let label = if preserve.is_some() {
+                    native.label
+                } else if let Some(text) = &edge.label {
                     Some(place_label(
                         &route, text.size, placed, edge.id, &obstacles, borders, None,
                     )?)
@@ -772,7 +1024,7 @@ fn refine_fixed(
             actual.route = route;
             actual.label = label;
         }
-        if let (Some(origin), Some(text)) = (actual.label, &edge.label) {
+        if let (None, Some(origin), Some(text)) = (preserve, actual.label, &edge.label) {
             let rect = Rect {
                 origin,
                 size: text.size,
@@ -1135,6 +1387,36 @@ fn place_label(
     borders: &[Rect],
     fixed_viewport: Option<Size>,
 ) -> Option<Point> {
+    locate_label(
+        route,
+        size,
+        placed,
+        id,
+        LabelLanes {
+            obstacles,
+            borders,
+            gaps: &[EDGE_LABEL_GAP],
+        },
+        fixed_viewport,
+        &[0.5, 0.25, 0.75],
+    )
+}
+
+struct LabelLanes<'a> {
+    obstacles: &'a [Obstacle],
+    borders: &'a [Rect],
+    gaps: &'a [f64],
+}
+
+fn locate_label(
+    route: &[Point],
+    size: Size,
+    placed: &PlacedGraph,
+    id: Id,
+    lanes: LabelLanes<'_>,
+    fixed_viewport: Option<Size>,
+    fractions: &[f64],
+) -> Option<Point> {
     let mut segments: Vec<_> = route.windows(2).collect();
     segments.sort_by(|a, b| distance(b[0], b[1]).total_cmp(&distance(a[0], a[1])));
     let viewport = fixed_viewport.unwrap_or(placed.size);
@@ -1146,43 +1428,47 @@ fn place_label(
     let mut expanded: Option<(f64, Point)> = None;
     for pair in segments {
         let [a, b] = [pair[0], pair[1]];
-        for fraction in [0.5, 0.25, 0.75] {
+        for &fraction in fractions {
             let at = Point {
                 x: a.x + fraction * (b.x - a.x),
                 y: a.y + fraction * (b.y - a.y),
             };
-            let offsets = match axis(a, b) {
+            let offsets = |gap| match axis(a, b) {
                 Axis::Horizontal => [
                     Point {
                         x: -size.width / 2.0,
-                        y: -size.height - EDGE_LABEL_GAP,
+                        y: -size.height - gap,
                     },
                     Point {
                         x: -size.width / 2.0,
-                        y: EDGE_LABEL_GAP,
+                        y: gap,
                     },
                 ],
                 Axis::Vertical => [
                     Point {
-                        x: -size.width - EDGE_LABEL_GAP,
+                        x: -size.width - gap,
                         y: -size.height / 2.0,
                     },
                     Point {
-                        x: EDGE_LABEL_GAP,
+                        x: gap,
                         y: -size.height / 2.0,
                     },
                 ],
             };
-            for offset in offsets {
+            for offset in lanes.gaps.iter().copied().flat_map(offsets) {
                 let origin = at.offset(offset);
                 let rect = Rect { origin, size };
                 let area = padded(rect, CLEARANCE);
                 if origin.x >= inset - 1e-5
                     && origin.y >= inset - 1e-5
-                    && obstacles
+                    && lanes
+                        .obstacles
                         .iter()
                         .all(|obstacle| !overlaps(area, obstacle.bounds))
-                    && borders.iter().all(|&border| !crosses_border(area, border))
+                    && lanes
+                        .borders
+                        .iter()
+                        .all(|&border| !crosses_border(area, border))
                     && route.windows(2).all(|pair| !hits(pair[0], pair[1], area))
                     && placed
                         .edges
@@ -1293,14 +1579,24 @@ mod tests {
             );
         }
         let shapes = obstacles(&graph, &placed);
-        assert!(!native_shaft_clear(&graph.edges[0], &obstructed, &shapes));
+        assert!(!native_shaft_clear(
+            &graph.edges[0],
+            &obstructed,
+            &shapes,
+            &BTreeSet::new()
+        ));
         assert!(repair_native_shaft_clearance(&graph, &mut placed));
         assert_eq!(placed.edges[&Id(7)].route, clear);
         let repaired = &placed.edges[&Id(6)].route;
         assert_ne!(*repaired, obstructed);
         assert_eq!(repaired.first(), obstructed.first());
         assert_eq!(repaired.last(), obstructed.last());
-        assert!(native_shaft_clear(&graph.edges[0], repaired, &shapes));
+        assert!(native_shaft_clear(
+            &graph.edges[0],
+            repaired,
+            &shapes,
+            &BTreeSet::new()
+        ));
         assert!(!quality(&placed).contacts);
     }
 
