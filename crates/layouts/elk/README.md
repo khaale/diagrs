@@ -64,14 +64,19 @@ showed that most detours were already in the native routes. The adapter's
 orthogonal bridge added turns where the native sections had a diagonal.
 Removing labels from ELK shortened some routes and changed placement.
 
-The adapter searches clear orthogonal channels after placement. Cards,
-heading and label extents, and port glyphs occupy space. Shafts can cross
-container borders while retaining their original terminal anchors. The
-search penalizes turns, shared strokes and crossings. It retains the
+The adapter first searches orthogonal channels with the original anchors.
+The search penalizes turns, shared strokes and crossings. It retains the
 existing route when a candidate exceeds the original length or bend budget
-or when its label cannot be placed. Labels sit beside the chosen route
-and clear package borders. A wide label can extend the canvas margin
-while all node coordinates stay fixed.
+or when its label cannot be placed. A wide label beside a routed shaft can
+extend the canvas margin while all node coordinates stay fixed.
+
+With those routes fixed, the adapter checks whether implicit attachments on
+opposing sides of two rectangular leaf nodes can share a straight lane.
+That lane must clear shapes, headings, port glyphs, labels and finalized
+routes. It must leave room for its label beside the shaft within the native
+canvas. The native sides, node positions, explicit port anchors and circular
+interface contacts remain fixed. Shafts can cross container borders. The
+adapter recalculates the label margin from the final label positions.
 
 | Gallery example | Shaft bends before → after | Shaft length before → after |
 |---|---:|---:|
@@ -80,9 +85,52 @@ while all node coordinates stay fixed.
 | `component-styles`, send to receive | 10 → 2 | 472.6 → 472.6 px |
 | `project-puml-architecture`, 13 edges | 86 → 30 | 7,287.0 → 3,577.7 px |
 
-The dense fixture checks each route against its original length and turn
-count. It also checks for shared strokes, reversals, entry into unrelated
-cards and headings, and junction markers on unrelated edges.
+The dense fixture checks each route against its length and turn budget. It
+also checks for shared strokes, reversals, entry into unrelated cards and
+headings, and junction markers on unrelated edges. The architecture SVG
+went from nine to eight interior shaft crossings. Both revisions had
+zero shared strokes and zero endpoint contacts between distinct shafts. A separate
+branching regression checks that shifting an implicit attachment cannot
+change a later grid choice and introduce a shared shaft.
+
+| Follow-up from `3266fe5` | Shaft bends before → after | Shaft length before → after |
+|---|---:|---:|
+| `project-puml-architecture`, 13 edges | 30 → 20 | 3,577.7 → 3,353.5 px |
+| AST → Normalizer | 2 → 0 | 27.0 → 22.0 px |
+| Normalizer → Renderer | 2 → 0 | 34.8 → 22.0 px |
+| Renderer → Outputs | 4 → 0 | 206.9 → 115.2 px |
+| `m6-theme-component`, authorize payment | 4 → 0 | 214.5 → 182.0 px |
+| `m6-theme-component`, record | 0 → 0 | 59.6 → 59.6 px |
+| `component-styles`, send to receive | 2 → 2 | 472.6 → 472.6 px |
+| `nested-packages`, order label | 4 → 0 | 193.1 → 184.8 px |
+
+The direct backend comparison fed the same captured production JSON bytes
+and options to Java ELK 0.10.0 from the PlantUML 1.2026.2 oracle and Rust
+`elk-layout` 0.12.3. Eclipse ELK's 0.10.0 JSON exporter writes
+parent-relative shapes and container-relative edges despite the root-coordinate
+options in the input. The comparison translates Java output into the root
+frame before comparing absolute positions. Both engines use diagrs measurements. The paired native
+PlantUML images use the oracle's own measurements and graph construction.
+
+| Raw backend configuration | Architecture Java / Rust width | Theme Java / Rust width |
+|---|---:|---:|
+| `SIMPLE` | 525.5 / 525.5 px | 200.5 / 200.5 px |
+| `BRANDES_KOEPF` | 781.0 / 771.0 px | 319.2 / 319.2 px |
+| `LINEAR_SEGMENTS` | 1,016.9 / 1,011.7 px | 319.2 / 319.2 px |
+
+The raw theme geometry agrees across the two engines within 0.000004 px
+in these three configurations. For architecture under `SIMPLE`, both engines report 68
+interior waypoints and 9 diagonal segments that the adapter must make
+orthogonal. Java placement is 8 px taller, and its raw Normalizer to
+Renderer shaft is 18 px longer. `BRANDES_KOEPF` straightens the two short
+rank gaps but widens the diagrams. Its `favorStraightEdges` option leaves
+these outputs unchanged. Both engines failed to lay out the probes using
+`NETWORK_SIMPLEX`. Omitting the theme labels reduces native backend height
+from 392.0 to 316.8 px. Putting them at the tail changes the footprint to
+217.0 × 352.0 px and still leaves the compound detour in the raw shaft.
+Keeping the existing placement profile and moving implicit anchors removes
+that detour. The label fits in the native 201 × 392 px canvas next to the
+straight shaft.
 
 ## Native footprint
 
@@ -97,7 +145,7 @@ the standard placement strategy.
 |---|---:|---:|---:|---:|
 | Nested packages | 628 × 202 | 425 × 574 | 224 × 382 | 227 × 367 |
 | C4 container | 326 × 134 | 121 × 320 | 109 × 248 | 107 × 247 |
-| Light theme components | 864 × 189 | 372 × 604 | 225 × 392 | 235 × 397 |
+| Light theme components | 864 × 189 | 372 × 604 | 201 × 392 | 235 × 397 |
 
 Sizes are native viewport pixels rounded up to the PNG canvas. Previous
 diagrs values come from the integrated gallery at `7e8c700`. The Java

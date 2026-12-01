@@ -1,4 +1,4 @@
-//! Obstacle-aware route refinement after ELK has fixed nodes and port anchors.
+//! Obstacle-aware route refinement after ELK has fixed nodes and explicit ports.
 
 use std::{
     cmp::Ordering,
@@ -6,12 +6,16 @@ use std::{
 };
 
 use diagrs_graphics::{OccurrenceId as Id, Point, Rect, Size};
-use diagrs_structural::presentation::{MeasuredGraph, PlacedGraph, Side, LABEL_INSET};
+use diagrs_structural::presentation::{
+    MeasuredEdge, MeasuredGraph, MeasuredPort, PlacedGraph, Side, LABEL_INSET,
+};
 
 use super::{close, Axis};
 
 const CLEARANCE: f64 = 3.0;
 const TERMINAL_GAP: f64 = 8.0;
+const EDGE_LABEL_GAP: f64 = 5.0;
+const ROUTE_MARGIN: f64 = 1.0;
 const TURN_COST: f64 = 14.0;
 // A very large graph can still use the placement and routes returned by ELK.
 const MAX_GRID_POINTS: usize = 60_000;
@@ -75,6 +79,14 @@ fn hits(a: Point, b: Point, rect: Rect) -> bool {
         && a.x.min(b.x) < right(rect)
         && a.y.max(b.y) > rect.origin.y
         && a.y.min(b.y) < bottom(rect)
+}
+
+fn touches(a: Point, b: Point, c: Point, d: Point) -> bool {
+    // All four points are on orthogonal segments. Include their endpoints to
+    // rule out accidental T-junctions and shared implicit attachment points.
+    let meets =
+        |a: f64, b: f64, c: f64, d: f64| a.min(b) <= c.max(d) + 1e-5 && c.min(d) <= a.max(b) + 1e-5;
+    meets(a.x, b.x, c.x, d.x) && meets(a.y, b.y, c.y, d.y)
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {
@@ -158,11 +170,11 @@ fn terminal(
     id: Id,
     anchor: Point,
     adjacent: Point,
-    graph: &MeasuredGraph,
+    ports: &[MeasuredPort],
     placed: &PlacedGraph,
     obstacles: &[Obstacle],
 ) -> Option<Terminal> {
-    let port = graph.ports.iter().find(|port| port.id == id);
+    let port = ports.iter().find(|port| port.id == id);
     let direction = port.map_or_else(
         || match axis(anchor, adjacent) {
             Axis::Horizontal if adjacent.x < anchor.x => Side::West,
@@ -207,10 +219,137 @@ fn terminal(
         })
 }
 
+impl Axis {
+    fn along(self, point: Point) -> f64 {
+        match self {
+            Self::Horizontal => point.x,
+            Self::Vertical => point.y,
+        }
+    }
+
+    fn across(self, point: Point) -> f64 {
+        match self {
+            Self::Horizontal => point.y,
+            Self::Vertical => point.x,
+        }
+    }
+
+    fn at(self, along: f64, across: f64) -> Point {
+        match self {
+            Self::Horizontal => Point {
+                x: along,
+                y: across,
+            },
+            Self::Vertical => Point {
+                x: across,
+                y: along,
+            },
+        }
+    }
+}
+
+/// Try common lanes on the native sides, in order of distance from their anchors.
+fn aligned_routes(
+    cards: [Rect; 2],
+    terminals: [Terminal; 2],
+    obstacles: &[Obstacle],
+    foreign_segments: &[(Point, Point)],
+    label: Option<Size>,
+    viewport: Size,
+) -> Vec<[Point; 2]> {
+    let [from, to] = cards;
+    let [start, end] = terminals;
+    let axis = start.axis;
+    if axis != end.axis {
+        return Vec::new();
+    }
+    let a = axis.along(start.anchor);
+    let b = axis.along(end.anchor);
+    let forward = b > a;
+    if close(a, b)
+        || (axis.along(start.stub) > a) != forward
+        || (axis.along(end.stub) < b) != forward
+    {
+        return Vec::new();
+    }
+    let far = |rect: Rect| Point {
+        x: right(rect),
+        y: bottom(rect),
+    };
+    // Match the native geometric boundary, including the side selected by ELK.
+    let from_side = if forward { far(from) } else { from.origin };
+    let to_side = if forward { to.origin } else { far(to) };
+    if !close(a, axis.along(from_side)) || !close(b, axis.along(to_side)) {
+        return Vec::new();
+    }
+    // Leave room for the arrow marker near the endpoints' corners.
+    let separation = 2.0 * CLEARANCE;
+    let low = axis.across(from.origin).max(axis.across(to.origin)) + separation;
+    let high = axis.across(far(from)).min(axis.across(far(to))) - separation;
+    if low > high {
+        return Vec::new();
+    }
+    let preferred = ((axis.across(start.anchor) + axis.across(end.anchor)) / 2.0).clamp(low, high);
+    let mut lanes = vec![low, high, preferred];
+    let occupies_span = |p, q| {
+        let c = axis.along(p);
+        let d = axis.along(q);
+        c.min(d) < a.max(b) && c.max(d) > a.min(b)
+    };
+    for obstacle in obstacles {
+        let bounds = obstacle.bounds;
+        if occupies_span(bounds.origin, far(bounds)) {
+            lanes.extend([axis.across(bounds.origin), axis.across(far(bounds))]);
+        }
+    }
+    let nearby_parallel: Vec<_> = foreign_segments
+        .iter()
+        .filter_map(|&(p, q)| {
+            let at = axis.across(p);
+            (close(at, axis.across(q)) && occupies_span(p, q)).then_some(at)
+        })
+        .collect();
+    for &at in &nearby_parallel {
+        lanes.extend([at - separation, at + separation]);
+    }
+    // A lane near the edge of the viewport can move just enough to fit a label.
+    if let Some(size) = label {
+        let across_size = |size: Size| {
+            axis.across(Point {
+                x: size.width,
+                y: size.height,
+            })
+        };
+        let room = across_size(size) + EDGE_LABEL_GAP + LABEL_INSET;
+        lanes.extend([room, across_size(viewport) - room]);
+    }
+    lanes.retain(|&lane| {
+        (low..=high).contains(&lane)
+            && nearby_parallel
+                .iter()
+                .all(|at| (at - lane).abs() >= separation - 1e-5)
+    });
+    lanes.sort_by(f64::total_cmp);
+    lanes.dedup();
+    lanes.sort_by(|x, y| (x - preferred).abs().total_cmp(&(y - preferred).abs()));
+    lanes
+        .into_iter()
+        .map(|lane| [axis.at(a, lane), axis.at(b, lane)])
+        .collect()
+}
+
+fn label_obstacle(graph_edge: &MeasuredEdge, placed: &PlacedGraph) -> Option<Obstacle> {
+    let origin = placed.edges.get(&graph_edge.id)?.label?;
+    let size = graph_edge.label.as_ref()?.size;
+    Some(Obstacle {
+        bounds: padded(Rect { origin, size }, CLEARANCE),
+        kind: ObstacleKind::EdgeLabel(graph_edge.id),
+    })
+}
+
 pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
-    // Preserve native routes as a fallback whenever endpoint or label clearance
-    // cannot be maintained within the existing viewport.
-    let mut obstacles = obstacles(graph, placed);
+    let viewport = placed.size;
+    let shapes = obstacles(graph, placed);
     let containers: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
     let borders: Vec<_> = graph
         .nodes
@@ -218,23 +357,152 @@ pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
         .filter(|node| containers.contains(&node.id) && !node.labels.is_empty())
         .map(|node| placed.nodes[&node.id].bounds)
         .collect();
-    for edge in &graph.edges {
-        if let (Some(text), Some(origin)) = (
-            &edge.label,
-            placed.edges.get(&edge.id).and_then(|route| route.label),
-        ) {
-            obstacles.push(Obstacle {
-                bounds: padded(
-                    Rect {
-                        origin,
-                        size: text.size,
-                    },
-                    CLEARANCE,
-                ),
-                kind: ObstacleKind::EdgeLabel(edge.id),
+    let mut occupied = shapes.clone();
+    occupied.extend(
+        graph
+            .edges
+            .iter()
+            .filter_map(|edge| label_obstacle(edge, placed)),
+    );
+    refine_fixed(graph, placed, occupied, &borders);
+
+    // Check straight lanes against the finalized fixed-anchor routes. Moving
+    // anchors during the grid search could perturb another edge's route.
+    let mut occupied = shapes;
+    occupied.extend(
+        graph
+            .edges
+            .iter()
+            .filter_map(|edge| label_obstacle(edge, placed)),
+    );
+    align_implicit(graph, placed, viewport, &containers, occupied, &borders);
+
+    let labeled = graph
+        .edges
+        .iter()
+        .filter_map(|edge| label_obstacle(edge, placed))
+        .fold(viewport, |size, label| Size {
+            width: size.width.max(right(label.bounds)),
+            height: size.height.max(bottom(label.bounds)),
+        });
+    // The grid may have routed another edge through margin that a label
+    // has since vacated. Retain enough canvas for that shaft as well.
+    placed.size =
+        placed
+            .edges
+            .values()
+            .flat_map(|edge| &edge.route)
+            .fold(labeled, |size, point| Size {
+                width: size.width.max(point.x + ROUTE_MARGIN),
+                height: size.height.max(point.y + ROUTE_MARGIN),
             });
+}
+
+fn align_implicit(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+    viewport: Size,
+    containers: &BTreeSet<Id>,
+    mut obstacles: Vec<Obstacle>,
+    borders: &[Rect],
+) {
+    let movable: BTreeSet<_> = graph
+        .nodes
+        .iter()
+        .filter(|node| !containers.contains(&node.id) && node.interface_diameter.is_none())
+        .map(|node| node.id)
+        .collect();
+    for edge in &graph.edges {
+        if edge.from == edge.to || !movable.contains(&edge.from) || !movable.contains(&edge.to) {
+            continue;
         }
+        let Some(actual) = placed.edges.get(&edge.id) else {
+            continue;
+        };
+        let route = simplify(actual.route.iter().copied());
+        if route.len() <= 2 {
+            continue;
+        }
+        obstacles.retain(|item| item.kind != ObstacleKind::EdgeLabel(edge.id));
+        if let Some((route, label)) =
+            align_edge(edge, &route, placed, viewport, &obstacles, borders)
+        {
+            let actual = placed.edges.get_mut(&edge.id).expect("edge was present");
+            actual.route = route.to_vec();
+            actual.label = label;
+        }
+        obstacles.extend(label_obstacle(edge, placed));
     }
+}
+
+fn align_edge(
+    edge: &MeasuredEdge,
+    route: &[Point],
+    placed: &PlacedGraph,
+    viewport: Size,
+    obstacles: &[Obstacle],
+    borders: &[Rect],
+) -> Option<([Point; 2], Option<Point>)> {
+    let last = route.len() - 1;
+    let start = terminal(edge.from, route[0], route[1], &[], placed, obstacles)?;
+    let end = terminal(
+        edge.to,
+        route[last],
+        route[last - 1],
+        &[],
+        placed,
+        obstacles,
+    )?;
+    let foreign_segments: Vec<_> = placed
+        .edges
+        .iter()
+        .filter(|(&id, _)| id != edge.id)
+        .flat_map(|(_, edge)| edge.route.windows(2).map(|p| (p[0], p[1])))
+        .collect();
+    let cards = [
+        placed.nodes[&edge.from].bounds,
+        placed.nodes[&edge.to].bounds,
+    ];
+    aligned_routes(
+        cards,
+        [start, end],
+        obstacles,
+        &foreign_segments,
+        edge.label.as_ref().map(|label| label.size),
+        viewport,
+    )
+    .into_iter()
+    .filter(|&[a, b]| {
+        obstacles.iter().all(|item| {
+            item.kind == ObstacleKind::Shape(edge.from)
+                || item.kind == ObstacleKind::Shape(edge.to)
+                || !hits(a, b, item.bounds)
+        }) && foreign_segments.iter().all(|&(c, d)| !touches(a, b, c, d))
+    })
+    .find_map(|route| {
+        let label = if let Some(text) = &edge.label {
+            Some(place_label(
+                &route,
+                text.size,
+                placed,
+                edge.id,
+                obstacles,
+                borders,
+                Some(viewport),
+            )?)
+        } else {
+            None
+        };
+        Some((route, label))
+    })
+}
+
+fn refine_fixed(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+    mut obstacles: Vec<Obstacle>,
+    borders: &[Rect],
+) {
     let mut used = Vec::new();
     for edge in &graph.edges {
         let Some(native) = placed.edges.get(&edge.id) else {
@@ -249,8 +517,8 @@ pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
                 .rev()
                 .find(|&&point| distance(end, point) > 1e-5)?;
             Some((
-                terminal(edge.from, start, next, graph, placed, &obstacles)?,
-                terminal(edge.to, end, previous, graph, placed, &obstacles)?,
+                terminal(edge.from, start, next, &graph.ports, placed, &obstacles)?,
+                terminal(edge.to, end, previous, &graph.ports, placed, &obstacles)?,
             ))
         });
         let candidate = endpoints
@@ -273,7 +541,7 @@ pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
             .and_then(|route| {
                 let label = if let Some(text) = &edge.label {
                     Some(place_label(
-                        &route, text.size, placed, edge.id, &obstacles, &borders,
+                        &route, text.size, placed, edge.id, &obstacles, borders, None,
                     )?)
                 } else {
                     None
@@ -315,8 +583,18 @@ struct Grid<'a> {
 
 impl<'a> Grid<'a> {
     fn new(size: Size, obstacles: &'a [Obstacle], start: Terminal, end: Terminal) -> Option<Self> {
-        let mut xs = vec![1.0, size.width - 1.0, start.stub.x, end.stub.x];
-        let mut ys = vec![1.0, size.height - 1.0, start.stub.y, end.stub.y];
+        let mut xs = vec![
+            ROUTE_MARGIN,
+            size.width - ROUTE_MARGIN,
+            start.stub.x,
+            end.stub.x,
+        ];
+        let mut ys = vec![
+            ROUTE_MARGIN,
+            size.height - ROUTE_MARGIN,
+            start.stub.y,
+            end.stub.y,
+        ];
         for item in obstacles {
             let bounds = item.bounds;
             xs.extend([bounds.origin.x, right(bounds)]);
@@ -552,10 +830,16 @@ fn place_label(
     id: Id,
     obstacles: &[Obstacle],
     borders: &[Rect],
+    fixed_viewport: Option<Size>,
 ) -> Option<Point> {
-    const GAP: f64 = 5.0;
     let mut segments: Vec<_> = route.windows(2).collect();
     segments.sort_by(|a, b| distance(b[0], b[1]).total_cmp(&distance(a[0], a[1])));
+    let viewport = fixed_viewport.unwrap_or(placed.size);
+    let inset = if fixed_viewport.is_some() {
+        LABEL_INSET
+    } else {
+        CLEARANCE
+    };
     let mut expanded: Option<(f64, Point)> = None;
     for pair in segments {
         let [a, b] = [pair[0], pair[1]];
@@ -568,29 +852,30 @@ fn place_label(
                 Axis::Horizontal => [
                     Point {
                         x: -size.width / 2.0,
-                        y: -size.height - GAP,
+                        y: -size.height - EDGE_LABEL_GAP,
                     },
                     Point {
                         x: -size.width / 2.0,
-                        y: GAP,
+                        y: EDGE_LABEL_GAP,
                     },
                 ],
                 Axis::Vertical => [
                     Point {
-                        x: -size.width - GAP,
+                        x: -size.width - EDGE_LABEL_GAP,
                         y: -size.height / 2.0,
                     },
                     Point {
-                        x: GAP,
+                        x: EDGE_LABEL_GAP,
                         y: -size.height / 2.0,
                     },
                 ],
             };
             for offset in offsets {
                 let origin = at.offset(offset);
-                let area = padded(Rect { origin, size }, CLEARANCE);
-                if area.origin.x >= 0.0
-                    && area.origin.y >= 0.0
+                let rect = Rect { origin, size };
+                let area = padded(rect, CLEARANCE);
+                if origin.x >= inset - 1e-5
+                    && origin.y >= inset - 1e-5
                     && obstacles
                         .iter()
                         .all(|obstacle| !overlaps(area, obstacle.bounds))
@@ -606,12 +891,12 @@ fn place_label(
                                 .all(|pair| !hits(pair[0], pair[1], area))
                         })
                 {
-                    let growth = (right(area) - placed.size.width).max(0.0)
-                        + (bottom(area) - placed.size.height).max(0.0);
-                    if growth == 0.0 {
+                    let growth = (right(rect) + inset - viewport.width).max(0.0)
+                        + (bottom(rect) + inset - viewport.height).max(0.0);
+                    if growth <= 1e-5 {
                         return Some(origin);
                     }
-                    if expanded.is_none_or(|(best, _)| growth < best) {
+                    if fixed_viewport.is_none() && expanded.is_none_or(|(best, _)| growth < best) {
                         expanded = Some((growth, origin));
                     }
                 }

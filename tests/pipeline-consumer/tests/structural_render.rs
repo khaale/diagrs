@@ -1533,7 +1533,11 @@ fn structural_edge_labels_have_clearance_and_only_authored_backing() {
                     assert_eq!(route.len(), 2);
                     assert_eq!(route[0].x, route[1].x);
                 }
-                Some("authorize payment") => assert!(route.len() <= 6),
+                Some("authorize payment") => {
+                    assert_eq!(route.len(), 2);
+                    assert_eq!(route[0].x, route[1].x);
+                    assert!(placed.size.width < 225.0, "the label fits the compact viewport");
+                }
                 _ => panic!("unexpected edge"),
             }
             let item = prepared.scene.items.iter().find_map(|item| match &item.paint {
@@ -1730,8 +1734,9 @@ fn compound_layers_stay_compact_and_rank_spacing_remains_overridable() {
 
 #[test]
 fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
-    // Reference budgets were measured from the unmodified aaedb37 SVG, in
-    // declaration order. Count only the shaft and round its length to 0.1 px.
+    // The first ten budgets were measured at aaedb37. The last three
+    // connections exercise alignment on the existing sides. Count only the
+    // shaft and round its length to 0.1 px.
     let budgets = [
         (8, 509.5),
         (10, 1021.7),
@@ -1743,9 +1748,11 @@ fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
         (2, 154.7),
         (10, 754.1),
         (0, 22.0),
-        (2, 27.0),
-        (2, 34.8),
-        (6, 460.1),
+        // AST → Normalizer and Normalizer → Renderer are short rank gaps.
+        (0, 22.0),
+        (0, 22.0),
+        // Renderer → Outputs uses a straight lane beside the package heading.
+        (0, 115.2),
     ];
     let source = SourceFile::new(
         "architecture.puml",
@@ -1842,7 +1849,7 @@ fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
         total_bends += bends;
         total_length += length;
     }
-    assert!(total_bends <= 35 && total_length < 4000.0);
+    assert!(total_bends <= 22 && total_length < 3500.0);
 
     let overlap = |a: f64, b: f64, c: f64, d: f64| a.max(b).min(c.max(d)) - a.min(b).max(c.min(d));
     for (index, &(a, b)) in segments.iter().enumerate() {
@@ -1867,4 +1874,52 @@ fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
         )),
         "crossings between unrelated edges must not create junction markers"
     );
+}
+
+#[test]
+fn implicit_alignment_keeps_finalized_channels_distinct() {
+    // Moving an implicit attachment during the grid search can change the
+    // congestion costs enough for N0 → N2 and N0 → N5 to share a shaft.
+    let (_, block) = analyze(
+        r#"@startuml
+package Alpha {
+  component "BannerBannerBanner 0" as N0
+  component "BannerBannerBanner 1" as N1
+  component "Banner 2" as N2
+}
+package Beta {
+  component "Banner 3" as N3
+  component "Banner 4" as N4
+  component "BannerBannerBannerBanner 5" as N5
+}
+N0 --> N1
+N0 --> N4
+N0 --> N2
+N0 --> N5
+N1 --> N3
+N2 --> N4
+N1 --> N2
+@enduml"#,
+    );
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let edges = &view(&prepared).edges;
+    let placed = placement(&prepared);
+    let first = &placed.edges[&edges[2].id].route;
+    let second = &placed.edges[&edges[3].id].route;
+    for pair in first.windows(2) {
+        let [a, b] = [pair[0], pair[1]];
+        for pair in second.windows(2) {
+            let [c, d] = [pair[0], pair[1]];
+            let near = |x: f64, y: f64| (x - y).abs() < 1e-5;
+            if near(a.y, b.y) && near(c.y, d.y) && near(a.y, c.y) {
+                let overlap = a.x.max(b.x).min(c.x.max(d.x)) - a.x.min(b.x).max(c.x.min(d.x));
+                assert!(
+                    overlap < 1e-5,
+                    "distinct destinations share a horizontal shaft"
+                );
+            }
+        }
+    }
 }
