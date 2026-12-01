@@ -14,6 +14,8 @@ Milestones 3 and 4 can overlap once component analysis establishes the frontend 
 
 **Graph engine selection in milestone 3.** Test the Rust ELK Layered adapter on nested packages with a labeled cross-boundary edge, explicit port sides and the hidden directional link. Check endpoint identity, port boundaries, label clearance and the requested relative order on a satisfiable example. Use Graphviz `dot` for comparison if a case fails, then decide whether to fix the adapter or support a second backend. Milestone 4 delivers a dedicated sequence engine. Its acceptance cases exercise event order, same-row parallel messages and enclosing fragments. [Layout responsibilities](architecture.md#layout-and-output)
 
+**Engine replacement in milestones 3 and 4.** For each family, lay out the same view through the public API with a built-in engine and with a small caller-supplied test engine. Verify that changing a supported spacing option changes the corresponding geometry, that a per-call override takes precedence for that call only, and that both layouts retain view identities and can use the same SVG exporter.
+
 ## Extension to a second notation
 
 Once the PlantUML sequence model works, a narrow Mermaid sequence frontend would test the input extension point. A pair of equivalent diagrams should pass the same participant, message and branch assertions, produce notation-specific source spans, and use the same sequence layout and exporters. This is an optional milestone alongside broader PlantUML coverage. Its timing depends on demand for a second notation.
