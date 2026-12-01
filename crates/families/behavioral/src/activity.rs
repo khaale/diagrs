@@ -93,3 +93,14 @@ impl Model {
         self.flows.iter().filter(move |flow| flow.to == id)
     }
 }
+
+/// Resolved visual properties supplied by a frontend or another model producer.
+#[derive(Clone, Debug, Default)]
+pub struct Presentation {
+    pub action: diagrs_core::ElementStyle,
+    pub diamond: diagrs_core::ElementStyle,
+    pub arrow: diagrs_core::ElementStyle,
+}
+
+#[cfg(feature = "presentation")]
+pub mod presentation;

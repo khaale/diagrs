@@ -62,14 +62,15 @@ The architecture repository supplies the matching policy. It chooses the element
 
 ### Layout and output
 
-The graph engine takes a containment tree, relations crossing that tree, ports, measured labels and constraints. The sequence engine takes ordered participants, events, activations and fragments. Both use the same text measurement service and return geometry to the scene builder.
+The graph engine takes a containment tree, relations crossing that tree, ports, measured labels and constraints. The sequence engine takes ordered participants, events, activations and fragments. The Activity engine receives a directed control-flow graph with measured nodes and guards in authored branch order. All three use the same text measurement service and return geometry to the scene builder.
 
 | Family | Backend | Responsibilities |
 |---|---|---|
 | Structural diagrams, starting with components | ELK Layered via the native Rust `elk-layout` crate. [M3 evaluation](../crates/layouts/elk/README.md) | diagrs measures labels, defines shapes and ports, and translates dialect hints. The backend places containers and nodes, positions labels and routes edges. The adapter converts backend coordinates into the placed view. [ELK Layered](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html) · [Rust port](https://docs.rs/elk-layout/latest/elk_layout/) |
 | Sequence diagrams | Implement a sequence layout module in Rust against the shared sequence model. PlantUML's sequence implementation and its regression cases provide references. | Compute participant columns from measured headers and messages, assign vertical positions from event order and parallelism, then compute activation bars and fragment bounds. Both PlantUML and a future Mermaid frontend use this module. |
+| Activity diagrams | Dedicated rank and track layout in Rust. | Place actions and terminals, split ordered branches at a decision, rejoin at a merge, and place routes and guard labels. |
 
-**Accepted requirement.** Both graph and sequence layout engines are configurable and replaceable through the public Rust library API. An application can supply its own implementation of either family's layout contract. Built-in and caller-supplied engines receive the same measured input and return placed geometry keyed by view identities. The same view can be laid out again with another engine and passed to the existing exporters.
+**Accepted requirement.** Structural, sequence and Activity layout engines are configurable and replaceable through the public Rust library API. An application can supply its own implementation of a family's layout contract. Built-in and caller-supplied engines receive the same measured input and return placed geometry keyed by view identities. The same view can be laid out again with another engine and passed to the existing exporters.
 
 Public placement uses logical pixels in a single root-view frame. The top-left origin has x increasing to the right and y increasing downwards. Container and node bounds, port anchors, label positions and edge routes all use that frame. Adapters convert backend-local coordinates at the boundary. Exporters apply output scaling. A model-backed occurrence resolves through the view to the element or relationship and its source origin, independently of the chosen engine.
 

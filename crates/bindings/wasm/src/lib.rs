@@ -74,6 +74,8 @@ pub fn render(
         .map_err(JsError::new)?;
     app.register_pipeline(diagrs::sequence_pipeline(font.clone()))
         .map_err(JsError::new)?;
+    app.register_pipeline(diagrs::activity_pipeline(font.clone()))
+        .map_err(JsError::new)?;
     render::selected(&app, &source, block_id, decode(settings)?)
 }
 

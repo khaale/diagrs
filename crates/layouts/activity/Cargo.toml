@@ -1,0 +1,8 @@
+[package]
+name = "diagrs-activity-layout"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+diagrs-behavioral = { path = "../../families/behavioral", features = ["presentation"] }
+diagrs-graphics = { path = "../../diagrs-graphics" }

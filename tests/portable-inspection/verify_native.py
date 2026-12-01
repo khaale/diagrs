@@ -61,7 +61,9 @@ def main(binary):
         "diagrs.structural.class", "diagrs.structural.object",
         "diagrs.structural.use-case", "diagrs.structural.deployment",
     ]
-    assert info["layouts"] == {"diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"]}
+    assert info["layouts"] == {
+        "diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"], "diagrs.activity": ["activity"],
+    }
     assert info["exporters"] == ["svg", "png"]
     assert info["inspection_schema_version"] == 1
     assert info["inspection_schema_versions"] == [1, 2]
@@ -206,9 +208,20 @@ def main(binary):
         assert block["data"]["diagram_kind"] == family
         assert block["data"]["nodes"][0]["syntax"]["kind"] == family
     assert all(block["data"] is None for block in inspect("model", "-", source=behavioral)["blocks"][:3])
-    complete_activity = b"@startuml\nstart\n:Review;\nstop\n@enduml\n"
-    assert not call("check", *INPUT, "-", source=complete_activity).stderr
-    assert b"MissingPresenter" in call("render", *INPUT, "--format", "svg", "-", source=complete_activity, expect=3).stderr
+    mixed_activity = (FIXTURES.parent / "plantuml-baseline/cases/mixed-sequence-activity/input.puml").read_bytes()
+    assert not call("check", *INPUT, "-", source=mixed_activity).stderr
+    sequence_svg = call("render", *INPUT, "--block", "1", "--format", "svg", "-", source=mixed_activity)
+    activity_svg = call("render", *INPUT, "--block", "2", "--layout", "activity", "--format", "svg", "-", source=mixed_activity)
+    assert "request" in svg_labels(sequence_svg.stdout)
+    assert svg_labels(activity_svg.stdout) == ["Process request"]
+    activity_png = call("render", *INPUT, "--block", "2", "--format", "png", "-", source=mixed_activity)
+    with Image.open(io.BytesIO(activity_png.stdout)) as image:
+        image.load()
+        assert image.format == "PNG" and len(image.getcolors(image.width * image.height)) > 1
+    partial_activity = call("render", *INPUT, "--block", "2", "--format", "svg", "-", source=behavioral, expect=1)
+    fork = behavioral.index(b"\nfork\n") + 1
+    assert not partial_activity.stdout
+    assert f"<stdin>:{fork}..{fork + 4}: Unsupported:".encode() in partial_activity.stderr
 
     uml_cases = FIXTURES.parent / "plantuml-baseline/cases"
     mixed_uml = (uml_cases / "m7p-mixed/input.puml").read_bytes()

@@ -297,6 +297,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 name = "diagrs"
 version = "0.1.0"
 dependencies = [
+ "diagrs-activity-layout",
  "diagrs-behavioral",
  "diagrs-core",
  "diagrs-elk",
@@ -313,10 +314,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagrs-activity-layout"
+version = "0.1.0"
+dependencies = [
+ "diagrs-behavioral",
+ "diagrs-graphics",
+]
+
+[[package]]
 name = "diagrs-behavioral"
 version = "0.1.0"
 dependencies = [
  "diagrs-core",
+ "diagrs-graphics",
  "serde_json",
 ]
 

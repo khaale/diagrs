@@ -15,16 +15,17 @@ The paths below are relative to the future workspace root. Each row represents o
 | core | `crates/diagrs-core/` | `source`, `diagnostic`, `analysis`, `family`, `presentation`. Source files, origins, block results and contracts for family models and source-linked presentation data. | — |
 | structural | `crates/families/structural/` | `model`, `query`; optional `presentation` with structural view, measured graph, placed graph and default component renderer. | core; graphics for presentation |
 | sequence | `crates/families/sequence/` | `model`, `query`; optional `presentation` with interaction view, measured events, placed events and default sequence renderer. | core; graphics for presentation |
-| behavioral | `crates/families/behavioral/` | `activity`, `state`, `timing`. Typed model queries and portable projections for the three behavioral families. | core |
+| behavioral | `crates/families/behavioral/` | `activity`, `state`, `timing`. Typed model queries and portable projections. Optional Activity view, measurement and scene mapping. | core; graphics for Activity presentation |
 | plantuml | `crates/notations/plantuml/` | `document`, `preprocess`, `ast`, `lower`, `styles`. Owns PlantUML syntax, expansion, family dispatch and style precedence. | core, structural, sequence, behavioral |
 | graphics | `crates/diagrs-graphics/` | `view`, `text`, `theme`, `layout`, `scene`, `raster`, `export`. Shared presentation contracts, default visual roles, geometry, paint primitives, raster buffer and artifact types. | core |
 | elk | `crates/layouts/elk/` | Default structural layout adapter. Translates measured graphs and constraints to backend requests and returns root-space geometry. [ELK evaluation](../crates/layouts/elk/README.md) | structural with presentation, graphics |
 | sequence-layout | `crates/layouts/sequence/` | Places participant columns, messages, activation intervals and fragments. Default sequence engine. [M4 layout evidence](../crates/layouts/sequence/README.md) | sequence with presentation, graphics |
+| activity-layout | `crates/layouts/activity/` | Places Activity nodes and directed flow tracks by rank and authored branch order. | behavioral with presentation, graphics |
 | svg | `crates/formats/svg/` | Vector exporter. Writes scene primitives and placed text as SVG. | graphics |
 | png | `crates/formats/png/` | PNG encoder, raster export composition and default SVG-backed rasterizer. | graphics, svg for the default rasterizer |
 | diagrs | `crates/diagrs/` | `builder`, `analysis`, `inspection`, `render`. Public convenience API and composition root. Wires defaults and per-application overrides. | core; selected families, notations, graphics, engines and formats through features |
 
-At milestone 2, the analysis path uses core, structural, plantuml and optionally the diagrs facade. Sequence joins that path at milestone 4. An application can also depend directly on a notation or family crate. The structural and sequence crates build with their presentation features disabled. The M8 behavioral families use the same analysis path and have no rendering dependencies. The frontend resolves dialect-specific style precedence and visible labels into source-linked presentation data accompanying the model. The default presenters combine those properties with shared visual roles before measurement. Exporters consume the resulting scene.
+At milestone 2, the analysis path uses core, structural, plantuml and optionally the diagrs facade. Sequence joins that path at milestone 4. An application can also depend directly on a notation or family crate. The structural and sequence crates build with their presentation features disabled. The M8 behavioral families use the same analysis path. The graphics dependency for the Activity presenter is optional. The frontend resolves dialect-specific style precedence and visible labels into source-linked presentation data accompanying the model. The default presenters combine those properties with shared visual roles before measurement. Exporters consume the resulting scene.
 
 The arrows below point from a consumer to the package it imports. Optional imports from the facade are grouped in the table above.
 
@@ -43,8 +44,10 @@ flowchart LR
     sequence --> core
     elk["ELK adapter"] --> structural
     sl["Sequence layout"] --> sequence
+    al["Activity layout"] --> behavioral
     structural -. presentation .-> graphics["Graphics contracts"]
     sequence -. presentation .-> graphics
+    behavioral -. Activity presentation .-> graphics
     svg["SVG exporter"] --> graphics
     png["PNG exporter"] --> graphics
     png -. default rasterizer .-> svg

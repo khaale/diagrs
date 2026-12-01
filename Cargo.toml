@@ -13,6 +13,7 @@ members = [
     "crates/notations/mermaid",
     "crates/layouts/elk",
     "crates/layouts/sequence",
+    "crates/layouts/activity",
     "crates/formats/svg",
     "crates/formats/png",
     "crates/bindings/wasm",

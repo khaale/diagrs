@@ -121,7 +121,7 @@ def build(with_svg):
     command = ["cargo", "build", "--locked", "-p", "pipeline-consumer", "--example", EXAMPLE,
                "--message-format=json"]
     if with_svg:
-        command.extend(["--features", "render,sequence-render"])
+        command.extend(["--features", "render,sequence-render,activity-render"])
     result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE)
     executable = None
     for line in result.stdout.splitlines():

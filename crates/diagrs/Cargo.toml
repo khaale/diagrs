@@ -6,11 +6,13 @@ edition = "2021"
 [features]
 render = ["dep:diagrs-graphics"]
 structural-render = ["render", "diagrs-structural/presentation", "dep:diagrs-elk"]
+activity-render = ["render", "diagrs-behavioral/presentation", "dep:diagrs-activity-layout"]
 sequence-render = ["render", "diagrs-sequence/presentation", "dep:diagrs-sequence-layout"]
 svg = ["render", "dep:diagrs-svg"]
 png = ["render", "dep:diagrs-png"]
 
 [dependencies]
+diagrs-activity-layout = { path = "../layouts/activity", optional = true }
 diagrs-behavioral = { path = "../families/behavioral" }
 diagrs-core = { path = "../diagrs-core" }
 diagrs-graphics = { path = "../diagrs-graphics", optional = true }

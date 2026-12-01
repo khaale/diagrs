@@ -34,6 +34,29 @@ fn source_facts(case: &str, block: usize) -> Value {
 }
 
 #[test]
+fn activity_fixture_exposes_source_linked_styles_with_analysis() {
+    let source = SourceFile::new(
+        "activity-style.puml",
+        include_str!("../../plantuml-baseline/cases/activity-style/input.puml"),
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    let block = &blocks[0];
+    block.validate_strict().unwrap();
+    let style = block.presentation::<activity::Presentation>().unwrap();
+    for (property, color, authored) in [
+        (&style.action.fill, [239, 246, 255], "BackgroundColor #eff6ff"),
+        (&style.action.stroke, [37, 99, 235], "BorderColor #2563eb"),
+        (&style.action.text, [30, 58, 138], "FontColor #1e3a8a"),
+        (&style.diamond.fill, [254, 243, 199], "BackgroundColor #fef3c7"),
+        (&style.arrow.stroke, [29, 78, 216], "ArrowColor #1d4ed8"),
+    ] {
+        let value = property.as_ref().unwrap();
+        assert_eq!(value.value, color);
+        assert_eq!(source.slice(value.origin.location()), Some(authored));
+    }
+}
+
+#[test]
 fn activity_branches_join_with_origins_in_both_syntaxes() {
     let source = SourceFile::new("activity.puml", ACTIVITY);
     let blocks = app().analyze(NOTATION, &source).unwrap();

@@ -7,6 +7,10 @@ pub mod inspection;
 mod render;
 
 pub use builder::Application;
+#[cfg(feature = "activity-render")]
+pub use diagrs_activity_layout as activity_layout;
+#[cfg(feature = "activity-render")]
+pub use render::activity_pipeline;
 pub use diagrs_behavioral::{activity, state, timing};
 pub use diagrs_core::*;
 #[cfg(feature = "structural-render")]

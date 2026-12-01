@@ -280,13 +280,36 @@ async function exercise() {
   assert(rendered(app.render(partial, 1, enabled)).diagnostics.length === 0,
     "Rendering did not apply the virtual include grant");
 
+  const [mixedActivity, styledActivity] = await Promise.all([
+    source("mixed-sequence-activity.puml"), source("activity-style.puml"),
+  ]);
+  const [sequenceBlock, activityBlock] = app.inspect(mixedActivity, undefined, "model", 2).blocks;
+  assert(sequenceBlock.family === "diagrs.sequence" && activityBlock.family === "diagrs.activity",
+    "Activity did not retain its own block selection");
+  const partialActivity = rendered(app.render(behavioral, 2));
+  assert(partialActivity.engine === "activity" && partialActivity.completeness === "partial"
+    && partialActivity.diagnostics.some(({ source }) => source?.source_id === behavioral.id),
+    "Recovering Activity render omitted the partial status or located diagnostics");
+  assert(partialActivity.artifact.format === "svg" && partialActivity.artifact.text.includes("Before"),
+    "Partial Activity preview lost its supported action");
+  const styled = rendered(app.render(styledActivity, 1, undefined, { engine: "activity" }));
+  assert(styled.completeness === "complete" && styled.artifact.format === "svg"
+    && styled.artifact.text.includes('#eff6ff') && styled.artifact.text.includes('#1d4ed8'),
+    "Styled Activity did not retain authored colors");
+
   const svg = [
     await displaySvg(app.render(mixed, blocks[0].id), "Café API"),
     await displaySvg(app.render(mixed, blocks[1].id), "Élodie"),
+    await displaySvg(app.render(mixedActivity, sequenceBlock.id), "request"),
+    await displaySvg(app.render(mixedActivity, activityBlock.id), "Process request"),
+    await displaySvg(styled, "ready?"),
   ];
   const png = capabilities.formats.includes("png") ? [
     await decodePng(app.render(mixed, blocks[0].id, undefined, { format: "png" })),
     await decodePng(app.render(mixed, blocks[1].id, undefined, { format: "png" })),
+    await decodePng(app.render(mixedActivity, sequenceBlock.id, undefined, { format: "png" })),
+    await decodePng(app.render(mixedActivity, activityBlock.id, undefined, { format: "png" })),
+    await decodePng(app.render(styledActivity, 1, undefined, { engine: "activity", format: "png" })),
   ] : [];
   const [richSource, richComponent, chip] = await Promise.all([
     source("rich-mixed.puml"), source("rich-component.puml"),

@@ -364,10 +364,13 @@ def rust_cases():
     for flags in (("-tpdf",), ("--pdf",), ("--format", "pdf")):
         yield Case("unsupported-format-" + flags[0], (*flags, "flow.puml"), 1, inputs={"flow.puml": GOOD},
                    rust_only=True, stderr_contains=(b"No exporter available", b"pdf"))
-    yield Case("activity-analysis-only", ("--check-syntax", "flow.puml"), 0,
+    yield Case("activity-check-syntax", ("--check-syntax", "flow.puml"), 0,
                inputs={"flow.puml": ACTIVITY}, rust_only=True)
-    yield Case("activity-render-unavailable", ("--svg", "flow.puml"), 1,
-               inputs={"flow.puml": ACTIVITY}, rust_only=True, stderr_contains=(b"MissingPresenter",))
+    yield Case("activity-svg-file", ("--svg", "flow.puml"), 0, inputs={"flow.puml": ACTIVITY},
+               outputs={"flow.svg": ("Receive request", "ready?", "yes", "no", "Ship order", "Queue retry")},
+               rust_only=True)
+    yield Case("activity-png-pipe", ("--png", "--pipe"), 0, stdin=ACTIVITY,
+               stdout=("png", 1), rust_only=True)
     for name, text, line in (("foreign-first", JSON_BLOCK + GOOD, 1),
                              ("foreign-last", GOOD + JSON_BLOCK, 4)):
         marker = b"unsupported diagram delimiter @startjson"

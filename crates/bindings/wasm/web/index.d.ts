@@ -35,7 +35,7 @@ export interface InputOptions {
   files?: Record<string, string>;
 }
 
-export type Engine = "elk" | "sequence";
+export type Engine = "elk" | "sequence" | "activity";
 export type Format = "svg" | "png";
 
 export interface Capabilities {
@@ -45,7 +45,7 @@ export interface Capabilities {
   families: (
     | { family: "diagrs.structural"; diagram: "component"; engines: "elk"[] }
     | { family: "diagrs.sequence"; diagram: "sequence"; engines: "sequence"[] }
-    | { family: "diagrs.activity"; diagram: "activity"; engines: [] }
+    | { family: "diagrs.activity"; diagram: "activity"; engines: "activity"[] }
     | { family: "diagrs.state"; diagram: "state"; engines: [] }
     | { family: "diagrs.timing"; diagram: "timing"; engines: [] }
     | { family: "diagrs.structural.class"; diagram: "class"; engines: [] }
@@ -75,6 +75,7 @@ export type RenderedArtifact =
 
 export type RenderResult = {
   block_id: number;
+  completeness: "complete" | "partial";
   document_diagnostics: Diagnostic[];
   diagnostics: Diagnostic[];
 } & (

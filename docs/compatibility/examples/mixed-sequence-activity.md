@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Both blocks expose complete analysis models. The sequence has a rendering pipeline.
+The sequence request and Activity flow are independently selectable. The Activity block shows Process request between its initial and final nodes.
 
 ## Input
 
@@ -45,7 +45,27 @@ Preview (`sequence` layout)
 
 **diagrs 0.1.0**
 
-No image. This family has no rendering pipeline.
+Preview (`activity` layout)
+
+[![diagrs, Mixed sequence and activity document, block 2](mixed-sequence-activity-block-2.svg)](mixed-sequence-activity-block-2.svg)
+
+[PNG export](mixed-sequence-activity-block-2.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Process request",
+      "fill": "#1e2a39"
+    }
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>
