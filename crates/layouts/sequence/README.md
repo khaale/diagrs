@@ -13,10 +13,14 @@ The engine uses logical pixels. `LayoutOptions::node_spacing` sets the
 preferred participant gap and `rank_spacing` sets the row gap. Header widths,
 message labels and self-message loops can widen the participant gaps.
 Parallel groups share a row with separate label bands. External arrows use
-rails at the two margins. Alternative and optional frames reserve space for
-their operator tab and wrapped guard. Guard bounds clear live activation
-bars, and subsequent branches use dashed separators. The [pipeline example](../../../docs/compatibility/examples/project-puml-pipeline.md)
-shows the warning inside its optional frame.
+rails at the two margins. After anchoring the routes, the engine fits each
+alternative or optional frame to the union of its branch contents. It includes
+the interacting lifelines, self-message bends, outside rails reached by messages,
+attached note bounds and nested frames. Intervening lifelines fall inside that
+span. The operator tab and measured guards can extend the span when they need
+clearance from live activation bars. The header uses available room to the left
+when that keeps more unrelated lifelines outside the frame.
+Empty nested frames start in their parent’s content lane. Subsequent branches use dashed separators.
 
 Horizontal message legs attach to the facing edge of the deepest activation
 present at that row, including a bar starting or ending there. Unactivated
@@ -58,6 +62,20 @@ diagrs at `7e8c700`, before repeated cards and compact spacing.
 | Modified Teoz #656 | 504.0 × 258.4 | 205.9 × 180.0 | 191 × 180 |
 | Payment alternative | 395.1 × 368.4 | 287.2 × 251.6 | 290 × 226 |
 | Toy sequence with hidden footboxes | 326.1 × 269.2 | 214.1 × 195.4 | 205 × 205 |
+
+The [project pipeline](../../../docs/compatibility/examples/project-puml-pipeline.md)
+keeps the existing vertical frame positions and heights. At `2260305`, every
+frame crossed all seven lifelines and occupied x = 8.0–1060.3 px. The local
+frames now cover the same lifelines as the Java reference:
+
+| Fragment | Lifelines spanned | Local x range (px) | Java x range (px) |
+|---|---|---:|---:|
+| Preprocessor error | User through Preprocessor | 30.6–331.0 | 10.0–362.8 |
+| Parse warnings | CLI through Parser | 153.1–551.2 | 141.9–516.8 |
+| Parse error | User through Parser | 30.6–551.2 | 10.0–516.8 |
+| Normalizer error | User through Normalizer | 30.6–670.1 | 10.0–649.9 |
+
+The local pipeline’s full SVG viewBox is 1049.9 × 1299.4 px.
 
 The last two labeled external arrows are 28.6 px apart, compared with
 41.6 px at the starting revision and 29.3 px in Java. The payment arrows are

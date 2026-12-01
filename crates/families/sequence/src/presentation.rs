@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use diagrs_core::{
     rich_text::{Inline, Located, RichBlock, RichDocument, TextStyle},
-    Block, Origin,
+    AnnotationKind, Block, Origin,
 };
 use diagrs_graphics::{
     annotate_measured, link_object, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
@@ -152,6 +152,114 @@ pub struct MeasuredSequence {
     pub activations: Vec<MeasuredActivation>,
     pub parallel_groups: Vec<MeasuredParallel>,
     pub annotations: Vec<AnnotationLabel>,
+    pub notes: BTreeMap<usize, MeasuredNote>,
+}
+
+/// A targeted document note, keyed by its corresponding annotation index.
+#[derive(Clone, Debug)]
+pub struct MeasuredNote {
+    pub occurrence: OccurrenceId,
+    pub placement: String,
+    pub targets: Vec<OccurrenceId>,
+}
+
+impl MeasuredSequence {
+    /// Horizontal extents of attached notes and their connectors.
+    pub fn note_horizontal_bounds(
+        &self,
+        placement: &PlacedSequence,
+    ) -> BTreeMap<OccurrenceId, (f64, f64)> {
+        if self.notes.is_empty() {
+            return BTreeMap::new();
+        }
+        let obstacles = self.note_obstacles(placement);
+        let mut previous = Vec::new();
+        let mut bounds = BTreeMap::new();
+        for (&index, note) in &self.notes {
+            let mut targets = note
+                .targets
+                .iter()
+                .filter_map(|&id| self.note_target(index, placement, id));
+            let Some(first) = targets.next() else {
+                continue;
+            };
+            let anchor = first.anchor(&note.placement, targets);
+            let rect =
+                self.annotations[index].note_bounds(anchor, &note.placement, &obstacles, &previous);
+            previous.push(rect);
+            // The connector reaches the target as well as the note itself.
+            let left = anchor.origin.x.min(rect.origin.x);
+            let right = (anchor.origin.x + anchor.size.width).max(rect.origin.x + rect.size.width);
+            bounds.insert(note.occurrence, (left, right));
+        }
+        bounds
+    }
+
+    fn note_target(
+        &self,
+        index: usize,
+        placement: &PlacedSequence,
+        occurrence: OccurrenceId,
+    ) -> Option<NoteTarget> {
+        let note = self.notes.get(&index)?;
+        let participant = placement.participants.get(&occurrence)?;
+        let bounds = if note.placement == "top" {
+            participant.header
+        } else {
+            let row = placement
+                .event_rows
+                .get(&note.occurrence)
+                .copied()
+                .unwrap_or(participant.lifeline[0].y + 6.0);
+            let y = if note.placement == "over" {
+                row
+            } else {
+                (row + self.annotations[index].note_height() / 2.0).min(participant.lifeline[1].y)
+            };
+            Rect {
+                origin: Point {
+                    x: participant.lifeline[0].x,
+                    y,
+                },
+                size: Size::default(),
+            }
+        };
+        Some(NoteTarget { occurrence, bounds })
+    }
+
+    fn note_obstacles(&self, placement: &PlacedSequence) -> Vec<Rect> {
+        placement
+            .participants
+            .values()
+            .flat_map(|participant| std::iter::once(participant.header).chain(participant.footbox))
+            .chain(placement.messages.iter().filter_map(|(id, message)| {
+                let origin = message.label?;
+                let MeasuredEvent::Message(event) = self.events.get(id)? else {
+                    return None;
+                };
+                Some(Rect {
+                    origin,
+                    size: event.label.as_ref()?.size,
+                })
+            }))
+            .chain(placement.messages.values().flat_map(|message| {
+                message.route.windows(2).map(|segment| {
+                    let [a, b] = [segment[0], segment[1]];
+                    // Reserve space for the arrowhead as well as the routed stroke.
+                    Rect {
+                        origin: Point {
+                            x: a.x.min(b.x) - 4.0,
+                            y: a.y.min(b.y) - 4.0,
+                        },
+                        size: Size {
+                            width: (a.x - b.x).abs() + 8.0,
+                            height: (a.y - b.y).abs() + 8.0,
+                        },
+                    }
+                })
+            }))
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -463,22 +571,44 @@ impl Presenter for SequencePresenter {
             })
             .collect();
 
+        let notes: BTreeMap<_, _> = view
+            .presentation
+            .document
+            .annotations
+            .iter()
+            .enumerate()
+            .filter(|(_, annotation)| {
+                annotation.kind == AnnotationKind::Note && !annotation.targets.is_empty()
+            })
+            .filter_map(|(index, annotation)| {
+                let targets: Vec<_> = annotation
+                    .targets
+                    .iter()
+                    .filter(|id| !view.presentation.hidden.contains(id))
+                    .map(|&id| view.participant_id(id))
+                    .collect();
+                (!targets.is_empty()).then(|| {
+                    (
+                        index,
+                        MeasuredNote {
+                            occurrence: view.note_id(index),
+                            placement: annotation.placement.clone(),
+                            targets,
+                        },
+                    )
+                })
+            })
+            .collect();
+
         // Insert in reverse source order to keep each branch's semantic index valid.
         for (&index, position) in view.presentation.note_positions.iter().rev() {
-            let Some(note) = view.presentation.document.annotations.get(index) else {
+            let Some(note) = notes.get(&index) else {
                 continue;
             };
-            if !note
-                .targets
-                .iter()
-                .any(|id| !view.presentation.hidden.contains(id))
-            {
-                continue;
-            }
             let Some(branch) = branches.get_mut(&view.branch_id(position.branch)) else {
                 continue;
             };
-            let id = view.note_id(index);
+            let id = note.occurrence;
             branch
                 .events
                 .insert(position.before_event.min(branch.events.len()), id);
@@ -557,6 +687,7 @@ impl Presenter for SequencePresenter {
             activations,
             parallel_groups,
             annotations,
+            notes,
         }
     }
 
@@ -777,74 +908,17 @@ impl Presenter for SequencePresenter {
             }
         }
         if !view.presentation.document.annotations.is_empty() {
-            let obstacles: Vec<_> = placement
-                .participants
-                .values()
-                .flat_map(|participant| {
-                    std::iter::once(participant.header).chain(participant.footbox)
-                })
-                .chain(placement.messages.iter().filter_map(|(id, message)| {
-                    let origin = message.label?;
-                    let MeasuredEvent::Message(event) = measured.events.get(id)? else {
-                        return None;
-                    };
-                    Some(Rect {
-                        origin,
-                        size: event.label.as_ref()?.size,
-                    })
-                }))
-                .chain(placement.messages.values().flat_map(|message| {
-                    message.route.windows(2).map(|segment| {
-                        let [a, b] = [segment[0], segment[1]];
-                        // Reserve space for the arrowhead as well as the routed stroke.
-                        Rect {
-                            origin: Point {
-                                x: a.x.min(b.x) - 4.0,
-                                y: a.y.min(b.y) - 4.0,
-                            },
-                            size: Size {
-                                width: (a.x - b.x).abs() + 8.0,
-                                height: (a.y - b.y).abs() + 8.0,
-                            },
-                        }
-                    })
-                }))
-                .collect();
+            let obstacles = measured.note_obstacles(placement);
             annotate_measured(
                 &mut scene,
                 &view.presentation.document.annotations,
                 &measured.annotations,
                 &obstacles,
-                |index, annotation, id| {
+                |index, _, id| {
                     if view.presentation.hidden.contains(&id) {
                         return None;
                     }
-                    let occurrence = view.participant_id(id);
-                    let participant = placement.participants.get(&occurrence)?;
-                    let bounds = if annotation.placement == "top" {
-                        participant.header
-                    } else {
-                        let start = participant.lifeline[0].y;
-                        let row = placement
-                            .event_rows
-                            .get(&view.note_id(index))
-                            .copied()
-                            .unwrap_or(start + 6.0);
-                        let y = if annotation.placement == "over" {
-                            row
-                        } else {
-                            (row + measured.annotations[index].note_height() / 2.0)
-                                .min(participant.lifeline[1].y)
-                        };
-                        Rect {
-                            origin: Point {
-                                x: participant.lifeline[0].x,
-                                y,
-                            },
-                            size: Size::default(),
-                        }
-                    };
-                    Some(NoteTarget { occurrence, bounds })
+                    measured.note_target(index, placement, view.participant_id(id))
                 },
             );
         }

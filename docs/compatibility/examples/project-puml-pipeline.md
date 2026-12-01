@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The imported pipeline exposes its seven participants and four diagnostic fragments in source order. The opt frame encloses the warning message between the parser self-messages and the parse-error alternative.
+The imported pipeline exposes its seven participants and four diagnostic fragments in source order. The opt frame encloses the warning message between the parser self-messages and the parse-error alternative. Each frame spans the lifelines it uses, including those between its endpoints.
 
 ## Input
 
