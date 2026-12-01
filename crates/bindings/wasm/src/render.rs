@@ -31,6 +31,7 @@ enum Engine {
     Sequence,
     Activity,
     Outline,
+    Timing,
 }
 
 impl Engine {
@@ -40,6 +41,7 @@ impl Engine {
             Self::Sequence => "sequence",
             Self::Activity => "activity",
             Self::Outline => "outline",
+            Self::Timing => "timing",
         }
     }
 }

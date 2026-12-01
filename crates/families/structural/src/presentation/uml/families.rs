@@ -1,0 +1,297 @@
+use diagrs_graphics::OccurrenceId as Id;
+
+use super::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
+use crate::{
+    uml::{class, deployment, object, use_case, Element, Graph, Id as ModelId, Relation},
+    Direction,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClassObject {
+    Classifier(class::ClassifierId),
+    Package(class::PackageId),
+    Member(class::MemberId),
+    Relation(class::RelationId),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GraphObject<K, R> {
+    Element(ModelId<K>),
+    Relation(ModelId<R>),
+}
+
+impl CompoundFamily for class::Class {
+    type Object = ClassObject;
+    fn compound(model: &class::Model) -> Diagram<Self::Object> {
+        let mut diagram = Diagram::default();
+        let mut packages = Vec::new();
+        for package in model.packages() {
+            let parent = package.parent.map(|id| packages[id.0]);
+            packages.push(diagram.node(
+                parent,
+                Glyph::Package,
+                &package.origin,
+                ClassObject::Package(package.id),
+                vec![(
+                    heading(&package.name, &package.origin),
+                    ClassObject::Package(package.id),
+                )],
+            ));
+        }
+        let mut elements = Vec::new();
+        for classifier in model.graph().elements() {
+            use class::ClassifierKind::*;
+            let association = ClassObject::Classifier(classifier.id);
+            let mut labels = vec![(heading(&classifier.name, &classifier.origin), association)];
+            let title = &mut labels[0].0;
+            title.centered = true;
+            title.italic = classifier.kind == AbstractClass;
+            let stereotype = match classifier.kind {
+                Interface => Some("«interface»"),
+                Enum => Some("«enumeration»"),
+                _ => None,
+            };
+            if let Some(stereotype) = stereotype {
+                let mut label = Label::new(stereotype, &classifier.origin);
+                label.centered = true;
+                labels.insert(0, (label, association));
+            }
+            for kind in [
+                class::MemberKind::EnumLiteral,
+                class::MemberKind::Attribute,
+                class::MemberKind::Operation,
+            ] {
+                for (index, member) in model
+                    .members_of(classifier.id)
+                    .filter(|member| member.kind == kind)
+                    .enumerate()
+                {
+                    let mut label = Label::new(signature(member), &member.origin);
+                    label.divider = index == 0;
+                    labels.push((label, ClassObject::Member(member.id)));
+                }
+            }
+            elements.push(diagram.node(
+                model.package_of(classifier.id).map(|id| packages[id.0]),
+                Glyph::Classifier,
+                &classifier.origin,
+                association,
+                labels,
+            ));
+        }
+        relations(
+            &mut diagram,
+            &elements,
+            model.graph(),
+            ClassObject::Relation,
+            |relation| {
+                use class::RelationKind::*;
+                let (ending, dashed) = match relation.kind {
+                    Association => (Ending::None, false),
+                    DirectedAssociation => (Ending::Arrow, false),
+                    Inheritance => (Ending::Triangle, false),
+                    Realization => (Ending::Triangle, true),
+                };
+                (
+                    ending,
+                    dashed,
+                    relation.label.clone().unwrap_or_default(),
+                    None,
+                )
+            },
+        );
+        diagram
+    }
+}
+
+fn signature(member: &class::Member) -> String {
+    use class::{MemberKind, Visibility};
+    let visibility = match member.visibility {
+        Some(Visibility::Public) => "+ ",
+        Some(Visibility::Private) => "− ",
+        Some(Visibility::Protected) => "# ",
+        Some(Visibility::Package) => "~ ",
+        None => "",
+    };
+    let mut label = format!("{visibility}{}", member.name);
+    if member.kind == MemberKind::Operation {
+        label.push('(');
+        for (index, parameter) in member.parameters.iter().enumerate() {
+            if index != 0 {
+                label.push_str(", ");
+            }
+            label.push_str(&format!("{} : {}", parameter.name, parameter.type_name));
+        }
+        label.push(')');
+    }
+    if let Some(ty) = &member.type_name {
+        label.push_str(" : ");
+        label.push_str(ty);
+    }
+    label
+}
+
+impl CompoundFamily for object::Object {
+    type Object = GraphObject<object::ElementKind, object::RelationKind>;
+    fn compound(model: &object::Model) -> Diagram<Self::Object> {
+        graph(
+            model.graph(),
+            |element| {
+                let mut labels = vec![heading(&element.name, &element.origin)];
+                for (index, field) in model.fields_of(element.id).enumerate() {
+                    let mut label =
+                        Label::new(format!("{} = {}", field.name, field.value), &field.origin);
+                    label.divider = index == 0;
+                    labels.push(label);
+                }
+                (Glyph::Instance, labels)
+            },
+            |relation| {
+                let ending = match relation.kind {
+                    object::RelationKind::Link => Ending::None,
+                    object::RelationKind::DirectedLink => Ending::Arrow,
+                };
+                (
+                    ending,
+                    false,
+                    relation.label.clone().unwrap_or_default(),
+                    None,
+                )
+            },
+        )
+    }
+}
+
+impl CompoundFamily for use_case::UseCase {
+    type Object = GraphObject<use_case::ElementKind, use_case::RelationKind>;
+    fn compound(model: &use_case::Model) -> Diagram<Self::Object> {
+        let mut diagram = graph(
+            model.graph(),
+            |element| {
+                let glyph = match element.kind {
+                    use_case::ElementKind::Actor => Glyph::Actor,
+                    use_case::ElementKind::UseCase => Glyph::UseCase,
+                    use_case::ElementKind::Boundary => Glyph::Boundary,
+                };
+                (glyph, vec![Label::new(&element.name, &element.origin)])
+            },
+            |relation| {
+                use use_case::RelationKind::*;
+                let stereotype = match relation.kind {
+                    Include => "«include»",
+                    Extend => "«extend»",
+                    Association | DirectedAssociation => {
+                        let ending = if relation.kind == DirectedAssociation {
+                            Ending::Arrow
+                        } else {
+                            Ending::None
+                        };
+                        return (
+                            ending,
+                            false,
+                            relation.label.clone().unwrap_or_default(),
+                            None,
+                        );
+                    }
+                };
+                let label = match relation.label.as_deref() {
+                    Some(detail)
+                        if !["include", "extend", "extends"]
+                            .iter()
+                            .any(|name| detail.eq_ignore_ascii_case(name)) =>
+                    {
+                        detail.to_owned()
+                    }
+                    _ => String::new(),
+                };
+                (Ending::Arrow, true, label, Some(stereotype))
+            },
+        );
+        diagram.direction = Some(Direction::Right);
+        diagram
+    }
+}
+
+impl CompoundFamily for deployment::Deployment {
+    type Object = GraphObject<deployment::ElementKind, deployment::RelationKind>;
+    fn compound(model: &deployment::Model) -> Diagram<Self::Object> {
+        graph(
+            model.graph(),
+            |element| {
+                let glyph = match element.kind {
+                    deployment::ElementKind::Node => Glyph::Deployment,
+                    deployment::ElementKind::Artifact => Glyph::Artifact,
+                };
+                (glyph, vec![Label::new(&element.name, &element.origin)])
+            },
+            |relation| {
+                let ending = match relation.kind {
+                    deployment::RelationKind::Connection => Ending::None,
+                    deployment::RelationKind::DirectedConnection => Ending::Arrow,
+                };
+                (
+                    ending,
+                    false,
+                    relation.label.clone().unwrap_or_default(),
+                    None,
+                )
+            },
+        )
+    }
+}
+
+fn heading(name: &str, origin: &diagrs_core::Origin) -> Label {
+    let mut label = Label::new(name, origin);
+    label.bold = true;
+    label
+}
+
+fn graph<K, R>(
+    graph: &Graph<K, R>,
+    node: impl Fn(&Element<K>) -> (Glyph, Vec<Label>),
+    edge: impl Fn(&Relation<K, R>) -> (Ending, bool, String, Option<&'static str>),
+) -> Diagram<GraphObject<K, R>> {
+    let mut diagram = Diagram::default();
+    let mut elements = Vec::new();
+    for element in graph.elements() {
+        let parent = element.parent.map(|id| elements[id.0]);
+        let (glyph, labels) = node(element);
+        let labels = labels
+            .into_iter()
+            .map(|label| (label, GraphObject::Element(element.id)))
+            .collect();
+        elements.push(diagram.node(
+            parent,
+            glyph,
+            &element.origin,
+            GraphObject::Element(element.id),
+            labels,
+        ));
+    }
+    relations(&mut diagram, &elements, graph, GraphObject::Relation, edge);
+    diagram
+}
+
+fn relations<K, R, O>(
+    diagram: &mut Diagram<O>,
+    elements: &[Id],
+    graph: &Graph<K, R>,
+    object: impl Fn(ModelId<R>) -> O,
+    edge: impl Fn(&Relation<K, R>) -> (Ending, bool, String, Option<&'static str>),
+) {
+    for relation in graph.relations() {
+        let (ending, dashed, label, stereotype) = edge(relation);
+        diagram.edge(
+            Edge {
+                from: elements[relation.from.0],
+                to: elements[relation.to.0],
+                label,
+                ending,
+                dashed,
+                stereotype,
+            },
+            &relation.origin,
+            object(relation.id),
+        );
+    }
+}

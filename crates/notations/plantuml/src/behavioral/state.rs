@@ -101,6 +101,7 @@ fn arrow(ends: &str) -> Option<(&str, &str, bool)> {
 
 pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut model = Model::default();
+    let mut presentation = crate::uml_presentation::Source::new(ast, "statediagram");
     let mut names = HashMap::new();
     let mut scopes = Vec::<StateId>::new();
     let mut edges = Vec::new();
@@ -124,6 +125,8 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 let fresh =
                     if let std::collections::hash_map::Entry::Vacant(slot) = names.entry(key) {
                         slot.insert(id);
+                        presentation.label(&node.span, name, name, false);
+                        presentation.style(&node.span, "state");
                         model.states.push(State {
                             name: name.clone(),
                             alias: alias.clone(),
@@ -158,7 +161,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 }
             }
             NodeKind::State(command @ Command::Transition { .. }) => {
-                edges.push((parent, command, origin));
+                edges.push((parent, command, origin, &node.span));
             }
             NodeKind::Recovery { .. }
                 if ast
@@ -187,7 +190,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     for (_, name) in names.keys() {
         declared_elsewhere.insert(name.clone());
     }
-    for (scope, command, origin) in edges {
+    for (scope, command, origin, span) in edges {
         let Command::Transition {
             from,
             to,
@@ -233,15 +236,24 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         let from = resolve(from, true);
         let to = resolve(to, false);
         if let (Some(from), Some(to)) = (from, to) {
-            model.transitions.push(Transition {
+            let transition = Transition {
                 from,
                 to,
                 event: event.clone(),
                 guard: guard.clone(),
                 action: action.clone(),
                 origin: origin.clone(),
-            });
+            };
+            let raw = ast.expanded.text().slice(span).unwrap();
+            if let Some((_, label)) = raw.split_once(':') {
+                presentation.label(span, label.trim(), &transition.label(), true);
+            }
+            presentation.style(span, "arrow");
+            model.transitions.push(transition);
         }
     }
-    Block::new::<StateMachine>(ast.expanded.source().clone(), model)
+    presentation.attach(Block::new::<StateMachine>(
+        ast.expanded.source().clone(),
+        model,
+    ))
 }

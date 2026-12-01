@@ -4,8 +4,14 @@ use serde_json::{json, Value};
 use super::{class, deployment, object, use_case, Graph};
 
 pub(super) fn projection<M>(project: fn(&M, InspectionVersion) -> Value) -> Projection<M> {
-    let schema = serde_json::from_str(include_str!("structural-uml-v1.schema.json"))
-        .expect("structural UML schema JSON");
+    projection_with_schema(include_str!("structural-uml-v1.schema.json"), project)
+}
+
+pub(super) fn projection_with_schema<M>(
+    schema: &str,
+    project: fn(&M, InspectionVersion) -> Value,
+) -> Projection<M> {
+    let schema = serde_json::from_str(schema).expect("structural UML schema JSON");
     Projection::new(
         PayloadSchema::extension(&schema).expect("structural UML payload schema"),
         project,
@@ -40,7 +46,7 @@ fn relations<K, R: Copy>(graph: &Graph<K, R>, kind: impl Fn(R) -> &'static str) 
         .collect()
 }
 
-pub(super) fn class(model: &class::Model, _: InspectionVersion) -> Value {
+pub(super) fn class(model: &class::Model, version: InspectionVersion) -> Value {
     use class::{ClassifierKind::*, MemberKind::*, RelationKind::*};
     let members: Vec<_> = model
         .members()
@@ -69,7 +75,7 @@ pub(super) fn class(model: &class::Model, _: InspectionVersion) -> Value {
             fact
         })
         .collect();
-    json!({
+    let mut payload = json!({
         "kind": "class",
         "elements": elements(model.graph(), |kind| match kind {
             Class => "class",
@@ -84,7 +90,37 @@ pub(super) fn class(model: &class::Model, _: InspectionVersion) -> Value {
             DirectedAssociation => "directed_association",
         }),
         "members": members,
-    })
+    });
+    if version == InspectionVersion::V2 && !model.packages().is_empty() {
+        payload["packages"] = json!(model
+            .packages()
+            .iter()
+            .map(|package| {
+                let mut fact = json!({
+                    "id": package.id.0, "name": package.name, "alias": package.alias,
+                    "parent": package.parent.map(|id| id.0), "origin": origin(&package.origin),
+                });
+                if !package.reopened.is_empty() {
+                    fact["reopened"] =
+                        json!(package.reopened.iter().map(origin).collect::<Vec<_>>());
+                }
+                fact
+            })
+            .collect::<Vec<_>>());
+        payload["membership"] = json!(model
+            .graph()
+            .elements()
+            .iter()
+            .filter_map(|element| {
+                model.package_of(element.id).map(|package| {
+                    json!({
+                        "classifier": element.id.0, "package": package.0,
+                    })
+                })
+            })
+            .collect::<Vec<_>>());
+    }
+    payload
 }
 
 pub(super) fn object(model: &object::Model, _: InspectionVersion) -> Value {
@@ -122,7 +158,7 @@ pub(super) fn use_case(model: &use_case::Model, _: InspectionVersion) -> Value {
             Boundary => "boundary",
         }),
         "relations": relations(model.graph(), |kind| match kind {
-            Association => "association",
+            Association | DirectedAssociation => "association",
             Include => "include",
             Extend => "extend",
         }),

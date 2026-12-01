@@ -1,0 +1,12 @@
+@startuml
+package "Billing" {
+  package "Invoice lifecycle" {
+    class Invoice {
+      -total : Money
+      +send()
+    }
+  }
+}
+class Ledger
+Invoice --> Ledger : posts to
+@enduml

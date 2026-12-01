@@ -25,13 +25,21 @@ Behavioral model data is null in v1. The block still reports its family,
 completeness and analysis diagnostics.
 
 V2 adds `structural_uml` AST commands for Class, Object, Use Case and
-Deployment blocks. Their model payloads use the
+Deployment blocks. The Object, Use Case and Deployment payloads use the
 [structural UML extension schema](../../families/structural/src/uml/structural-uml-v1.schema.json)
-with ID `urn:diagrs-structural:uml:1`. V1 uses the existing `other_structural`
+with ID `urn:diagrs-structural:uml:1`. Class uses the
+[Class extension schema](../../families/structural/src/uml/class-v2.schema.json)
+with ID `urn:diagrs-structural:class:2` for the package facts. V1 uses the existing `other_structural`
 diagram kind and recovery nodes for the new syntax. Model data is null, with
 family identity, analysis diagnostics and completeness still available.
 
-Class payloads include `abstract_class` and `enum` classifier kinds and
+Class payloads with declared packages include `packages` and `membership`.
+Each package has an ID, optional parent package ID and authored origin.
+A package reopened in the same scope lists the later declaration origins in
+`reopened`.
+Membership records pair a classifier ID with its immediate package ID.
+Classifier, member and relationship IDs keep their original domains.
+Class payloads also include `abstract_class` and `enum` classifier kinds and
 `enum_literal` members. Members with authored visibility expose
 `visibility`. Operations with parameters expose an ordered `parameters`
 array with `name`, `type_name` and `origin` for each parameter. An operation's
@@ -88,7 +96,8 @@ IDs describe a particular analysis snapshot.
 
 Activity flows point to node indices and carry both their authored origin
 and an optional branch-label origin. State parents and scoped endpoints
-point to state indices. Timing events point to lifeline indices and carry
+point to state indices. Timing lifeline notation is available in the typed Rust model and the AST.
+Timing events point to lifeline indices and carry
 both the authored command origin and the timestamp origin. Portable times
 are integer ticks in the exact JSON number range shared with JavaScript.
 

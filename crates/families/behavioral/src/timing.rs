@@ -6,6 +6,9 @@ use diagrs_core::{
 };
 use serde_json::json;
 
+#[cfg(feature = "timing-presentation")]
+pub mod presentation;
+
 pub struct Timing;
 
 impl Family for Timing {
@@ -48,8 +51,16 @@ pub struct LifelineId(pub usize);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Time(pub i64);
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LifelineKind {
+    Robust,
+    Concise,
+}
+
 #[derive(Clone, Debug)]
 pub struct Lifeline {
+    pub kind: LifelineKind,
     pub name: String,
     pub alias: String,
     pub origin: Origin,

@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "class-details",
+  "title": "Class compartments and signatures",
+  "description": "Classifier headers, enum literals, visibility, parameters and inheritance. Two later blocks show how supported members survive unsupported signatures.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/class-details/input.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 3
+    },
+    {
+      "label": "Typed family",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.structural.class"
+    },
+    {
+      "label": "Block 1 completeness",
+      "at": "/blocks/1/completeness",
+      "equals": "Complete"
+    },
+    {
+      "label": "Ordered operation signature",
+      "at": "/blocks/1/model/members/5",
+      "matches": {
+        "owner": 1,
+        "kind": "operation",
+        "name": "lookup",
+        "visibility": "public",
+        "type_name": "Result",
+        "parameters": [
+          {
+            "name": "key",
+            "type_name": "String"
+          },
+          {
+            "name": "quantité",
+            "type_name": "Integer"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Inheritance endpoints",
+      "at": "/blocks/1/model/relations/0",
+      "matches": {
+        "kind": "inheritance",
+        "to": 1,
+        "from": 2
+      }
+    },
+    {
+      "label": "Recovered block status",
+      "at": "/blocks/2/completeness",
+      "equals": "Partial"
+    },
+    {
+      "label": "First unsupported signature location",
+      "at": "/blocks/2/diagnostics/0/command",
+      "equals": "+find(key : Map<String, Item>) : Item"
+    },
+    {
+      "label": "Interface-first block status",
+      "at": "/blocks/3/completeness",
+      "equals": "Partial"
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/class-details/expected.json"
+}

@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m7p-use-case",
+  "title": "Use Case actors and system boundary",
+  "description": "Customer connects to Pay inside Checkout system. Include points from Pay to Verify card, and extend points from Send receipt to Pay.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m7p-use-case/input.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Typed family",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.structural.use-case"
+    },
+    {
+      "label": "Block 1 completeness",
+      "at": "/blocks/1/completeness",
+      "equals": "Complete"
+    },
+    {
+      "label": "Actor and boundary membership",
+      "at": "/blocks/1/model/elements",
+      "matches": [
+        {
+          "kind": "actor",
+          "name": "Customer",
+          "parent": null
+        },
+        {
+          "kind": "boundary",
+          "name": "Checkout system",
+          "parent": null
+        },
+        {
+          "kind": "use_case",
+          "name": "Pay",
+          "parent": 1
+        },
+        {
+          "kind": "use_case",
+          "name": "Verify card",
+          "parent": 1
+        },
+        {
+          "kind": "use_case",
+          "name": "Send receipt",
+          "parent": 1
+        }
+      ]
+    },
+    {
+      "label": "Relationship endpoints",
+      "at": "/blocks/1/model/relations",
+      "matches": [
+        {
+          "kind": "association",
+          "from": 0,
+          "to": 2
+        },
+        {
+          "kind": "include",
+          "from": 2,
+          "to": 3
+        },
+        {
+          "kind": "extend",
+          "from": 4,
+          "to": 2
+        }
+      ]
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/m7p-use-case/expected.json"
+}

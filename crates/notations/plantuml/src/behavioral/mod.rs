@@ -67,6 +67,8 @@ pub(crate) fn lower(ast: &Ast<'_>) -> Block {
     for Node { span, kind, .. } in &ast.nodes {
         match kind {
             NodeKind::Recovery { diagnostic } => diagnostics.push(diagnostic.clone()),
+            kind if ast.diagram_kind() != DiagramKind::Activity
+                && crate::uml_presentation::handles(kind) => {}
             NodeKind::Shared(_) | NodeKind::LayoutRequest(_) => diagnostics.push(located(
                 ast.expanded.origin(span).unwrap(),
                 DiagnosticKind::Unsupported,

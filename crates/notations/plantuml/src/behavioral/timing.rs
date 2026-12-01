@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+pub use diagrs_behavioral::timing::LifelineKind;
 use diagrs_behavioral::timing::{Event, EventKind, Lifeline, LifelineId, Model, Time, Timing};
 use diagrs_core::{Block, Diagnostic, DiagnosticKind};
 
@@ -26,13 +27,6 @@ pub enum Command {
         to: String,
         label: Option<String>,
     },
-}
-
-#[derive(Clone, Copy, Debug, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LifelineKind {
-    Robust,
-    Concise,
 }
 
 pub(super) fn recognizes(line: &str) -> bool {
@@ -92,6 +86,7 @@ pub(super) fn parse(line: &str) -> Option<Command> {
 
 pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut model = Model::default();
+    let mut presentation = crate::uml_presentation::Source::new(ast, "timingdiagram");
     let mut names = HashMap::new();
     let mut time = None;
     for node in ast.nodes() {
@@ -123,7 +118,11 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             })
         };
         let fact = match command {
-            Command::Lifeline { name, alias, .. } => {
+            Command::Lifeline {
+                name,
+                alias,
+                notation,
+            } => {
                 if names.contains_key(alias) {
                     diagnostics.push(located(
                         origin,
@@ -132,7 +131,10 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                     ));
                 } else {
                     names.insert(alias.clone(), LifelineId(model.lifelines.len()));
+                    presentation.label(&node.span, name, name, false);
+                    presentation.style(&node.span, "lifeline");
                     model.lifelines.push(Lifeline {
+                        kind: *notation,
                         name: name.clone(),
                         alias: alias.clone(),
                         origin: origin.clone(),
@@ -162,6 +164,14 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         };
         if let Some(kind) = fact {
             if let Some((time, time_origin)) = time {
+                let (label, role) = match &kind {
+                    EventKind::Change { state, .. } => (Some(state), "lifeline"),
+                    EventKind::Message { label, .. } => (label.as_ref(), "arrow"),
+                };
+                if let Some(label) = label {
+                    presentation.label(&node.span, label, label, true);
+                }
+                presentation.style(&node.span, role);
                 model.events.push(Event {
                     time,
                     time_origin: time_origin.clone(),
@@ -178,5 +188,5 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         }
     }
     model.events.sort_by_key(|event| event.time);
-    Block::new::<Timing>(ast.expanded.source().clone(), model)
+    presentation.attach(Block::new::<Timing>(ast.expanded.source().clone(), model))
 }

@@ -9,6 +9,6 @@ name = "plantuml"
 path = "src/main.rs"
 
 [dependencies]
-diagrs = { path = "../../diagrs", features = ["structural-render", "sequence-render", "activity-render", "data-render", "svg", "png"] }
+diagrs = { path = "../../diagrs", features = ["uml-render", "sequence-render", "activity-render", "data-render", "svg", "png"] }
 glob = "0.3"
 tempfile = "3"

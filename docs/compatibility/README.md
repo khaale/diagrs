@@ -19,7 +19,9 @@ and model inspection through their registered frontend and family projectors. Bo
 by the [native CLI acceptance suite](../../tests/portable-inspection/verify_native.py)
 and the [browser consumer](../../tests/browser-consumer/). V2 records per-block
 projection availability alongside the authored byte range and diagnostics.
-Diagram coverage follows the [PlantUML support matrix](plantuml.md).
+Class inspection v2 includes package ancestry and classifier membership.
+The six UML rendering additions and their executable comparisons are linked
+from the [PlantUML support matrix](plantuml.md#uml-diagrams).
 
 ## Reading the stages
 

@@ -433,6 +433,11 @@ impl Frontend for Independent {
             let lifelines = [("Client", "C"), ("Server", "S")]
                 .into_iter()
                 .map(|(name, alias)| timing::Lifeline {
+                    kind: if alias == "C" {
+                        timing::LifelineKind::Robust
+                    } else {
+                        timing::LifelineKind::Concise
+                    },
                     name: name.into(),
                     alias: alias.into(),
                     origin: origin.clone(),

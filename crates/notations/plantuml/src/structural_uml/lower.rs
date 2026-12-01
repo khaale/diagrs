@@ -1,10 +1,13 @@
-use std::collections::{hash_map::Entry, HashMap};
+use std::collections::HashMap;
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Family, Origin};
 use diagrs_structural::uml::{class, deployment, object, use_case};
 
 use super::{Command, DeclarationKind};
-use crate::ast::{Ast, DiagramKind, NodeKind};
+use crate::{
+    ast::{Ast, DiagramKind, NodeKind},
+    uml_presentation,
+};
 
 pub(crate) fn lower(ast: &Ast<'_>) -> Block {
     match ast.diagram_kind() {
@@ -26,6 +29,16 @@ where
     let mut names = HashMap::new();
     let mut bodies = Vec::<(Option<_>, &Origin)>::new();
     let mut relations = Vec::new();
+    let mut presentation = uml_presentation::Source::new(
+        ast,
+        match ast.diagram_kind() {
+            DiagramKind::Class => "classdiagram",
+            DiagramKind::Object => "objectdiagram",
+            DiagramKind::UseCase => "usecasediagram",
+            DiagramKind::Deployment => "deploymentdiagram",
+            _ => unreachable!("structural UML family dispatch"),
+        },
+    );
 
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
@@ -35,6 +48,7 @@ where
                 diagnostics.push(diagnostic.clone());
                 continue;
             }
+            kind if uml_presentation::handles(kind) => continue,
             _ => {
                 diagnostics.push(located(
                     origin,
@@ -53,30 +67,35 @@ where
             } => {
                 let mut id = None;
                 if !matches!(bodies.last(), Some((None, _))) {
-                    match names.entry(alias.as_deref().unwrap_or(name)) {
-                        Entry::Occupied(_) => diagnostics.push(located(
+                    let is_package = *declaration_kind == DeclarationKind::Package;
+                    let key = alias.as_deref().unwrap_or(name);
+                    if !is_package && names.contains_key(key) {
+                        diagnostics.push(located(
                             origin,
                             DiagnosticKind::Resolution,
                             "Duplicate structural UML identifier",
-                        )),
-                        Entry::Vacant(entry) => {
-                            let parent = bodies.last().and_then(|(id, _)| *id);
-                            id = model.add_element(
-                                *declaration_kind,
-                                name,
-                                alias.as_deref(),
-                                parent,
-                                origin,
-                            );
-                            if let Some(id) = id {
-                                entry.insert(id);
-                            } else {
-                                diagnostics.push(located(
-                                    origin,
-                                    DiagnosticKind::Unsupported,
-                                    "Unsupported structural UML containment",
-                                ));
+                        ));
+                    } else {
+                        let parent = bodies.last().and_then(|(id, _)| *id);
+                        id = model.add_element(
+                            *declaration_kind,
+                            name,
+                            alias.as_deref(),
+                            parent,
+                            origin,
+                        );
+                        if let Some(id) = id {
+                            if !is_package {
+                                names.insert(key, id);
                             }
+                            presentation.label(&node.span, name, name, false);
+                            presentation.style(&node.span, declaration_kind.style_role());
+                        } else {
+                            diagnostics.push(located(
+                                origin,
+                                DiagnosticKind::Unsupported,
+                                "Unsupported structural UML containment",
+                            ));
                         }
                     }
                 }
@@ -88,7 +107,7 @@ where
                 bodies.pop();
             }
             Command::Relation { .. } if !matches!(bodies.last(), Some((None, _))) => {
-                relations.push((command, origin));
+                relations.push((command, origin, &node.span));
             }
             Command::Relation { .. } => {}
             Command::Attribute { .. }
@@ -97,6 +116,10 @@ where
             | Command::Field { .. } => {
                 if let Some((Some(owner), _)) = bodies.last() {
                     model.add_member(*owner, command, origin);
+                    if let Command::Field { name, value } = command {
+                        let raw = ast.expanded.text().slice(&node.span).unwrap();
+                        presentation.label(&node.span, raw, &format!("{name} = {value}"), false);
+                    }
                 }
             }
         }
@@ -106,7 +129,7 @@ where
         diagnostics.push(located(origin, DiagnosticKind::Syntax, "Unclosed UML body"));
     }
     // Resolve relations after declarations so an arrow can precede either endpoint.
-    for (command, origin) in relations {
+    for (command, origin, span) in relations {
         let Command::Relation {
             left,
             right,
@@ -144,9 +167,25 @@ where
                 DiagnosticKind::Unsupported,
                 "Unsupported UML relation or endpoint types",
             ));
+        } else {
+            let label = if ast.diagram_kind() == DiagramKind::UseCase
+                && matches!(kind, ArrowKind::DottedDirected)
+            {
+                label
+                    .as_deref()
+                    .and_then(use_case_label)
+                    .and_then(|(_, detail)| detail)
+            } else {
+                label.as_deref()
+            };
+            if let Some(label) = label {
+                presentation.relation_label(span, label);
+            }
+            presentation.style(span, "arrow");
         }
     }
-    Block::new::<F>(ast.expanded.source.clone(), model).with_diagnostics(diagnostics)
+    presentation
+        .attach(Block::new::<F>(ast.expanded.source.clone(), model).with_diagnostics(diagnostics))
 }
 
 fn located(origin: &Origin, kind: DiagnosticKind, message: &str) -> Diagnostic {
@@ -210,28 +249,54 @@ trait UmlModel: Default {
     ) -> bool;
 }
 
+#[derive(Clone, Copy)]
+enum ClassItem {
+    Classifier(class::ClassifierId),
+    Package(class::PackageId),
+}
+
 impl UmlModel for class::Model {
-    type Id = class::ClassifierId;
+    type Id = ClassItem;
 
     fn add_element(
         &mut self,
         kind: DeclarationKind,
         name: &str,
         alias: Option<&str>,
-        _parent: Option<Self::Id>,
+        parent: Option<Self::Id>,
         origin: &Origin,
     ) -> Option<Self::Id> {
+        let package = match parent {
+            Some(ClassItem::Package(id)) => Some(id),
+            None => None,
+            Some(ClassItem::Classifier(_)) => return None,
+        };
+        let alias = alias.map(str::to_owned);
         let kind = match kind {
+            DeclarationKind::Package => {
+                return self
+                    .add_package(name.into(), alias, package, origin.clone())
+                    .map(ClassItem::Package)
+            }
             DeclarationKind::Class => class::ClassifierKind::Class,
             DeclarationKind::AbstractClass => class::ClassifierKind::AbstractClass,
             DeclarationKind::Interface => class::ClassifierKind::Interface,
             DeclarationKind::Enum => class::ClassifierKind::Enum,
             _ => unreachable!("class declaration"),
         };
-        Some(self.add_classifier(kind, name.into(), alias.map(str::to_owned), origin.clone()))
+        let classifier = match package {
+            Some(package) => {
+                self.add_classifier_in(kind, name.into(), alias, package, origin.clone())?
+            }
+            None => self.add_classifier(kind, name.into(), alias, origin.clone()),
+        };
+        Some(ClassItem::Classifier(classifier))
     }
 
     fn add_member(&mut self, owner: Self::Id, command: &Command, origin: &Origin) {
+        let ClassItem::Classifier(owner) = owner else {
+            return;
+        };
         match command {
             Command::Attribute {
                 name,
@@ -284,6 +349,9 @@ impl UmlModel for class::Model {
         origin: &Origin,
     ) -> bool {
         use class::RelationKind::*;
+        let (ClassItem::Classifier(from), ClassItem::Classifier(to)) = (from, to) else {
+            return false;
+        };
         let kind = match kind {
             ArrowKind::Solid => Association,
             ArrowKind::Directed => DirectedAssociation,
@@ -372,7 +440,8 @@ impl UmlModel for use_case::Model {
     ) -> bool {
         use use_case::RelationKind::*;
         let (kind, label) = match kind {
-            ArrowKind::Solid | ArrowKind::Directed => (Association, label),
+            ArrowKind::Solid => (Association, label),
+            ArrowKind::Directed => (DirectedAssociation, label),
             ArrowKind::DottedDirected => {
                 let Some((kind, detail)) = label.and_then(use_case_label) else {
                     return false;

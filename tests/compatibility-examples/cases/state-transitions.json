@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "state-transitions",
+  "title": "Composite State transitions",
+  "description": "Session encloses Idle, Active, and its initial and final symbols. The open transition shows the guard and action.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/state-transitions/input.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Typed family",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.state"
+    },
+    {
+      "label": "Block 1 completeness",
+      "at": "/blocks/1/completeness",
+      "equals": "Complete"
+    },
+    {
+      "label": "Composite membership",
+      "at": "/blocks/1/model/states",
+      "matches": [
+        {
+          "name": "Session",
+          "parent": null
+        },
+        {
+          "name": "Idle",
+          "parent": 0
+        },
+        {
+          "name": "Active",
+          "parent": 0
+        }
+      ]
+    },
+    {
+      "label": "Directed transitions and scoped terminals",
+      "at": "/blocks/1/model/transitions",
+      "matches": [
+        {
+          "from": {
+            "kind": "initial",
+            "scope": 0
+          },
+          "to": {
+            "kind": "state",
+            "id": 1
+          }
+        },
+        {
+          "from": {
+            "kind": "state",
+            "id": 1
+          },
+          "to": {
+            "kind": "state",
+            "id": 2
+          },
+          "event": "open",
+          "guard": "allowed",
+          "action": "audit"
+        },
+        {
+          "from": {
+            "kind": "state",
+            "id": 2
+          },
+          "to": {
+            "kind": "final",
+            "scope": 0
+          },
+          "event": "close"
+        }
+      ]
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/state-transitions/expected.json"
+}

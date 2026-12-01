@@ -91,6 +91,38 @@ pub fn observe(block: &Block, expanded: &ExpandedBlock) -> Value {
             .collect();
         observation["model"] = json!({"actions": actions});
     }
+    if observation["model"].is_null() {
+        use diagrs::{
+            inspection::InspectionVersion,
+            state::StateMachine,
+            structural::uml::{
+                class::Class, deployment::Deployment, object::Object, use_case::UseCase,
+            },
+            timing::Timing,
+            Family,
+        };
+        use diagrs_core::inspection::BlockProjector;
+        fn project<F: Family>(block: &Block) -> Option<Value> {
+            block.model::<F>()?;
+            let mut projected = BlockProjector::model::<F>(F::model_projector()?)
+                .project(block, InspectionVersion::V2)
+                .unwrap()?;
+            if projected["kind"] == "extension" {
+                Some(projected["payload"].take())
+            } else {
+                Some(projected)
+            }
+        }
+        if let Some(model) = project::<Class>(block)
+            .or_else(|| project::<Object>(block))
+            .or_else(|| project::<UseCase>(block))
+            .or_else(|| project::<Deployment>(block))
+            .or_else(|| project::<StateMachine>(block))
+            .or_else(|| project::<Timing>(block))
+        {
+            observation["model"] = model;
+        }
+    }
     observation["expansion"]["includes"] = json!(observe_includes(expanded));
     observation["ast"] = observe_ast(expanded);
     if let Some(request) = block.engine_request() {

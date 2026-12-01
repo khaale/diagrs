@@ -6,6 +6,11 @@ use diagrs_core::{
 };
 use serde_json::json;
 
+#[cfg(feature = "state-presentation")]
+mod presentation;
+#[cfg(feature = "state-presentation")]
+pub use presentation::StateObject;
+
 pub struct StateMachine;
 
 impl Family for StateMachine {
@@ -42,7 +47,7 @@ fn boundary(endpoint: Endpoint) -> serde_json::Value {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StateId(pub usize);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Endpoint {
     State(StateId),
     Initial(Option<StateId>),
@@ -66,6 +71,25 @@ pub struct Transition {
     pub guard: Option<String>,
     pub action: Option<String>,
     pub origin: Origin,
+}
+
+impl Transition {
+    pub fn label(&self) -> String {
+        let mut label = self.event.clone().unwrap_or_default();
+        if let Some(guard) = &self.guard {
+            if !label.is_empty() {
+                label.push(' ');
+            }
+            label.push_str(&format!("[{guard}]"));
+        }
+        if let Some(action) = &self.action {
+            if !label.is_empty() {
+                label.push(' ');
+            }
+            label.push_str(&format!("/ {action}"));
+        }
+        label
+    }
 }
 
 /// State IDs index the inventory. Transitions follow authored order.

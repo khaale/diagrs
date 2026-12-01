@@ -1,0 +1,796 @@
+//! Compound-graph presentation for the typed UML inventories.
+
+mod families;
+
+use std::collections::{BTreeMap, HashMap};
+
+use diagrs_core::{
+    rich_text::{Inline, Located, RichBlock, TextStyle},
+    Block, ElementStyle, Family, Origin, UmlPresentation,
+};
+use diagrs_graphics::{
+    Color, Font, Item, LightTheme as Theme, MeasuredText, OccurrenceId as Id, Paint,
+    PathCommand as Path, Point, Presenter, Rect, Scene, Size,
+};
+
+use super::{
+    symbols, MeasuredEdge, MeasuredGraph, MeasuredNode, PlacedGraph, Style, ViewNode, LABEL_INSET,
+};
+use crate::{Direction, ElementKind, LabelAlignment, Symbol};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Glyph {
+    Classifier,
+    Instance,
+    Package,
+    Boundary,
+    Actor,
+    UseCase,
+    Deployment,
+    Artifact,
+    State,
+    CompositeState,
+    Initial,
+    Final,
+}
+
+impl Glyph {
+    fn symbol(self) -> Option<Symbol> {
+        match self {
+            Self::Actor => Some(Symbol::Actor),
+            Self::UseCase => Some(Symbol::UseCase),
+            Self::Deployment => Some(Symbol::Node),
+            Self::Artifact => Some(Symbol::Artifact),
+            _ => None,
+        }
+    }
+
+    fn is_terminal(self) -> bool {
+        matches!(self, Self::Initial | Self::Final)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Ending {
+    None,
+    Arrow,
+    Triangle,
+}
+
+pub struct Label {
+    pub text: String,
+    pub origin: Origin,
+    pub bold: bool,
+    pub italic: bool,
+    pub divider: bool,
+    pub centered: bool,
+}
+
+impl Label {
+    pub fn new(text: impl Into<String>, origin: &Origin) -> Self {
+        Self {
+            text: text.into(),
+            origin: origin.clone(),
+            bold: false,
+            italic: false,
+            divider: false,
+            centered: false,
+        }
+    }
+}
+
+pub struct Node {
+    pub parent: Option<Id>,
+    pub glyph: Glyph,
+    pub bands: Vec<(Id, Label)>,
+}
+
+pub struct Edge {
+    pub from: Id,
+    pub to: Id,
+    pub label: String,
+    pub ending: Ending,
+    pub dashed: bool,
+    pub stereotype: Option<&'static str>,
+}
+
+pub use families::{ClassObject, GraphObject};
+
+pub struct Diagram<O> {
+    nodes: Vec<(Id, Node)>,
+    edges: Vec<(Id, Edge)>,
+    origins: Vec<Origin>,
+    objects: Vec<O>,
+    source: UmlPresentation,
+    pub direction: Option<Direction>,
+}
+
+impl<O> Default for Diagram<O> {
+    fn default() -> Self {
+        Self {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            origins: Vec::new(),
+            objects: Vec::new(),
+            source: UmlPresentation::default(),
+            direction: None,
+        }
+    }
+}
+
+impl<O> Diagram<O> {
+    pub fn origin(&self, id: Id) -> Option<&Origin> {
+        self.origins.get(id.0)
+    }
+
+    /// The typed model object associated with a view-local scene occurrence.
+    pub fn object(&self, id: Id) -> Option<&O> {
+        self.objects.get(id.0)
+    }
+
+    fn occurrence(&mut self, origin: &Origin, object: O) -> Id {
+        let id = Id(self.origins.len());
+        self.origins.push(origin.clone());
+        self.objects.push(object);
+        id
+    }
+
+    pub fn node(
+        &mut self,
+        parent: Option<Id>,
+        glyph: Glyph,
+        origin: &Origin,
+        object: O,
+        labels: Vec<(Label, O)>,
+    ) -> Id {
+        let id = self.occurrence(origin, object);
+        let bands = labels
+            .into_iter()
+            .map(|(label, object)| (self.occurrence(&label.origin, object), label))
+            .collect();
+        self.nodes.push((
+            id,
+            Node {
+                parent,
+                glyph,
+                bands,
+            },
+        ));
+        id
+    }
+
+    pub fn edge(&mut self, edge: Edge, origin: &Origin, object: O) {
+        let id = self.occurrence(origin, object);
+        self.edges.push((id, edge));
+    }
+}
+
+/// A family maps its typed model to compound occurrences before measurement.
+pub trait CompoundFamily: Family {
+    type Object: 'static;
+
+    fn compound(model: &Self::Model) -> Diagram<Self::Object>;
+}
+
+pub struct CompoundPresenter<F> {
+    font: Font,
+    family: std::marker::PhantomData<fn() -> F>,
+}
+
+impl<F: CompoundFamily> CompoundPresenter<F> {
+    pub fn new(font: Font) -> Self {
+        Self {
+            font,
+            family: std::marker::PhantomData,
+        }
+    }
+
+    fn text(
+        &self,
+        view: &Diagram<F::Object>,
+        label: &Label,
+        size: f64,
+        width: f64,
+    ) -> MeasuredText {
+        view.source.label(&label.origin, &label.text).map_or_else(
+            || {
+                self.font
+                    .measure_styled(&label.text, size, width, label.bold, label.italic)
+            },
+            |rich| {
+                self.font.measure_rich(
+                    rich,
+                    size,
+                    width,
+                    &diagrs_core::rich_text::TextStyle {
+                        bold: Some(label.bold),
+                        italic: Some(label.italic),
+                        ..Default::default()
+                    },
+                    &[],
+                )
+            },
+        )
+    }
+
+    fn paint_graph(
+        &self,
+        view: &Diagram<F::Object>,
+        measured: &MeasuredGraph,
+        placement: &PlacedGraph,
+    ) -> Scene {
+        let mut scene = Scene {
+            size: placement.size,
+            ..Scene::default()
+        };
+        let canvas = view
+            .source
+            .canvas
+            .as_ref()
+            .map_or(Theme::CANVAS, |color| color.value.into());
+        let mut outlines = HashMap::new();
+        for ((id, node), measured) in view.nodes.iter().zip(&measured.nodes) {
+            let Some(placed) = placement.nodes.get(id) else {
+                continue;
+            };
+            let bounds = placed.bounds;
+            let style = view
+                .source
+                .styles
+                .get(&view.origins[id.0])
+                .cloned()
+                .unwrap_or_default();
+            let style_node = symbol_node(*id, node, &style);
+            let ink = style_node.style.text;
+            let stroke_color = style_node.style.stroke;
+            match node.glyph {
+                Glyph::Package => {
+                    let path = symbols::paint_package(
+                        &mut scene,
+                        &style_node,
+                        bounds,
+                        Size {
+                            height: measured.label_size().height + 5.0,
+                            ..measured.label_size()
+                        },
+                    );
+                    outlines.insert(*id, path);
+                }
+                glyph if glyph.is_terminal() => {
+                    if glyph == Glyph::Final {
+                        ellipse(&mut scene, *id, bounds, canvas);
+                    }
+                    let inset = if glyph == Glyph::Final { 4.0 } else { 0.0 };
+                    ellipse(&mut scene, *id, inset_rect(bounds, inset), Theme::INK);
+                }
+                glyph => {
+                    if let Some(symbol) = glyph.symbol() {
+                        let path = symbols::paint(&mut scene, &style_node, symbol, bounds);
+                        outlines.insert(*id, path);
+                    } else {
+                        let radius = style.corner_radius.as_ref().map_or(
+                            if matches!(glyph, Glyph::State | Glyph::CompositeState) {
+                                10.0
+                            } else {
+                                0.0
+                            },
+                            |radius| radius.value,
+                        );
+                        let Paint::Path { commands, .. } =
+                            Paint::frame(bounds, radius, None, stroke_color)
+                        else {
+                            unreachable!("frame path")
+                        };
+                        if radius > 0.0 {
+                            outlines.insert(*id, commands.clone());
+                        }
+                        push(
+                            &mut scene,
+                            *id,
+                            Paint::styled_path(
+                                commands,
+                                Some(style_node.style.fill),
+                                style_node.style.fill_end,
+                                Some(stroke_color),
+                                style.stroke_width.as_ref().map_or(1.0, |width| width.value),
+                            ),
+                        );
+                    }
+                }
+            }
+
+            // The common adapter stacks measured bands at the header origin.
+            // Center headings independently from left-aligned member rows.
+            let symbol_offset = node.glyph.symbol().map_or(Point::default(), |symbol| {
+                symbols::label_offset(symbol, bounds.size)
+            });
+            for (((band, label), position), measured) in
+                node.bands.iter().zip(&placed.labels).zip(&measured.labels)
+            {
+                let super::LabelContent::Text(text, _) = &measured.content else {
+                    continue;
+                };
+                let mut position = position.offset(symbol_offset);
+                let heading = *band == node.bands[0].0;
+                if label.centered
+                    || heading
+                        && matches!(node.glyph, Glyph::Instance | Glyph::State | Glyph::UseCase)
+                {
+                    position.x = bounds.origin.x + (bounds.size.width - text.size.width) / 2.0;
+                }
+                if label.divider || heading && node.glyph == Glyph::CompositeState {
+                    let y = position.y
+                        + if label.divider {
+                            2.0
+                        } else {
+                            text.size.height + 5.0
+                        };
+                    stroke(
+                        &mut scene,
+                        *band,
+                        stroke_color,
+                        vec![
+                            Path::Move(Point {
+                                x: bounds.origin.x,
+                                y,
+                            }),
+                            Path::Line(Point {
+                                x: bounds.origin.x + bounds.size.width,
+                                y,
+                            }),
+                        ],
+                    );
+                }
+                if heading && node.glyph == Glyph::Instance {
+                    let y = position.y + text.size.height - 1.0;
+                    stroke(
+                        &mut scene,
+                        *band,
+                        ink,
+                        vec![
+                            Path::Move(Point { x: position.x, y }),
+                            Path::Line(Point {
+                                x: position.x + text.size.width,
+                                y,
+                            }),
+                        ],
+                    );
+                }
+                if label.divider {
+                    position.y += 6.0;
+                }
+                push(
+                    &mut scene,
+                    *band,
+                    Paint::Text {
+                        origin: position,
+                        text: text.clone(),
+                        fill: ink,
+                    },
+                );
+            }
+        }
+
+        let nodes: HashMap<_, _> = view
+            .nodes
+            .iter()
+            .map(|(id, node)| (*id, node.glyph))
+            .collect();
+        for ((id, edge), measured) in view.edges.iter().zip(&measured.edges) {
+            let Some(placed) = placement.edges.get(id) else {
+                continue;
+            };
+            let style = view
+                .source
+                .styles
+                .get(&view.origins[id.0])
+                .cloned()
+                .unwrap_or_default();
+            let mut route = placed.route.clone();
+            route.dedup();
+            if route.len() >= 2 {
+                let last = route.len() - 1;
+                for (endpoint, tip, next) in [(edge.from, 0, 1), (edge.to, last, last - 1)] {
+                    let (Some(glyph), Some(geometry)) =
+                        (nodes.get(&endpoint), placement.nodes.get(&endpoint))
+                    else {
+                        continue;
+                    };
+                    if let Some(outline) = outlines.get(&endpoint) {
+                        route[tip] = if let Some(symbol) = glyph.symbol() {
+                            symbols::attachment(
+                                symbol,
+                                geometry.bounds,
+                                outline,
+                                route[tip],
+                                route[next],
+                            )
+                        } else {
+                            symbols::outline_intersection(outline, route[tip], route[next])
+                                .unwrap_or(route[tip])
+                        };
+                    } else if glyph.is_terminal() {
+                        let center = geometry.bounds.origin.offset(Point {
+                            x: geometry.bounds.size.width / 2.0,
+                            y: geometry.bounds.size.height / 2.0,
+                        });
+                        let radius = geometry.bounds.size.width / 2.0;
+                        let delta = Point {
+                            x: route[tip].x - center.x,
+                            y: route[tip].y - center.y,
+                        };
+                        let distance = delta.x.hypot(delta.y);
+                        if distance > 0.0 {
+                            route[tip] = center.offset(Point {
+                                x: delta.x * radius / distance,
+                                y: delta.y * radius / distance,
+                            });
+                        }
+                    }
+                }
+                paint_edge(&mut scene, *id, route, edge, &style, canvas);
+            }
+            if let (Some(origin), Some(text)) = (placed.label, &measured.label) {
+                if let Some(fill) = &style.fill {
+                    Theme::label_backing(&mut scene, *id, origin, text, fill.value.into());
+                }
+                push(
+                    &mut scene,
+                    *id,
+                    Paint::Text {
+                        origin,
+                        text: text.clone(),
+                        fill: style
+                            .text
+                            .as_ref()
+                            .map_or(Theme::INK, |text| text.value.into()),
+                    },
+                );
+            }
+        }
+        Theme::canvas(&mut scene, canvas);
+        scene
+    }
+}
+
+impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
+    type Family = F;
+    type View = Diagram<F::Object>;
+    type Measured = MeasuredGraph;
+    type Placement = PlacedGraph;
+
+    fn view(&self, model: &F::Model) -> Diagram<F::Object> {
+        F::compound(model)
+    }
+
+    fn view_with_source(&self, model: &F::Model, block: &Block) -> Diagram<F::Object> {
+        let mut view = self.view(model);
+        if let Some(source) = block.presentation::<UmlPresentation>() {
+            view.source = source.clone();
+        }
+        view
+    }
+
+    fn measure(&self, view: &Diagram<F::Object>) -> MeasuredGraph {
+        self.measure_with_widths(view, &BTreeMap::new())
+    }
+
+    fn measure_with_widths(
+        &self,
+        view: &Diagram<F::Object>,
+        widths: &BTreeMap<Id, f64>,
+    ) -> MeasuredGraph {
+        let nodes = view
+            .nodes
+            .iter()
+            .map(|(id, node)| {
+                let width = widths.get(id).copied().unwrap_or(360.0);
+                let font_size = view
+                    .source
+                    .styles
+                    .get(&view.origins[id.0])
+                    .and_then(|style| style.font_size.as_ref())
+                    .map_or(Theme::LABEL_SIZE, |size| size.value);
+                let labels: Vec<_> = node
+                    .bands
+                    .iter()
+                    .map(|(_, label)| {
+                        let mut band: super::MeasuredLabel =
+                            self.text(view, label, font_size, width).into();
+                        if label.divider {
+                            band.size.height += 6.0;
+                        }
+                        band
+                    })
+                    .collect();
+                let mut size = Size {
+                    width: labels
+                        .iter()
+                        .map(|label| label.size.width)
+                        .fold(20.0, f64::max)
+                        + 2.0 * LABEL_INSET,
+                    height: labels.iter().map(|label| label.size.height).sum::<f64>()
+                        + 2.0 * LABEL_INSET,
+                };
+                let external_glyph = (node.glyph == Glyph::Actor).then_some(Size {
+                    width: 30.0,
+                    height: 45.0,
+                });
+                if let Some(symbol) = node.glyph.symbol() {
+                    symbols::padding(symbol, &mut size);
+                }
+                if node.glyph == Glyph::Package {
+                    size.width += 16.0;
+                }
+                if node.glyph.is_terminal() {
+                    size = Size {
+                        width: 20.0,
+                        height: 20.0,
+                    };
+                }
+                MeasuredNode {
+                    id: *id,
+                    parent: node.parent,
+                    size,
+                    labels,
+                    label_alignment: if node.glyph == Glyph::Actor {
+                        LabelAlignment::Center
+                    } else {
+                        LabelAlignment::Left
+                    },
+                    component_symbol: None,
+                    interface_diameter: None,
+                    external_glyph,
+                }
+            })
+            .collect();
+        let edges = view
+            .edges
+            .iter()
+            .map(|(id, edge)| MeasuredEdge {
+                id: *id,
+                from: edge.from,
+                to: edge.to,
+                hidden: false,
+                direction: None,
+                label: (!edge.label.is_empty() || edge.stereotype.is_some()).then(|| {
+                    let origin = &view.origins[id.0];
+                    let size = view
+                        .source
+                        .styles
+                        .get(origin)
+                        .and_then(|style| style.font_size.as_ref())
+                        .map_or(Theme::EDGE_SIZE, |style| style.value);
+                    let width = widths.get(id).copied().unwrap_or(260.0);
+                    if let Some(stereotype) = edge.stereotype {
+                        if let Some(rich) = view.source.label(origin, &edge.label) {
+                            let mut document = rich.clone();
+                            document.blocks.insert(
+                                0,
+                                Located::generated(RichBlock::Paragraph(vec![Located::generated(
+                                    Inline::Text(stereotype.to_owned()),
+                                )])),
+                            );
+                            return self.font.measure_rich(
+                                &document,
+                                size,
+                                width,
+                                &TextStyle::default(),
+                                &[],
+                            );
+                        }
+                        let raw = if edge.label.is_empty() {
+                            stereotype.to_owned()
+                        } else {
+                            format!("{stereotype}\n{}", edge.label)
+                        };
+                        self.font.measure(&raw, size, width)
+                    } else {
+                        self.text(view, &Label::new(&edge.label, origin), size, width)
+                    }
+                }),
+            })
+            .collect();
+        MeasuredGraph {
+            nodes,
+            edges,
+            default_direction: view
+                .source
+                .sideways
+                .map(|sideways| {
+                    if sideways {
+                        Direction::Right
+                    } else {
+                        Direction::Down
+                    }
+                })
+                .or(view.direction),
+            ..MeasuredGraph::default()
+        }
+    }
+
+    fn paint(&self, view: &Diagram<F::Object>, placement: &PlacedGraph) -> Scene {
+        self.paint_graph(view, &self.measure(view), placement)
+    }
+
+    fn paint_with_measurements(
+        &self,
+        view: &Diagram<F::Object>,
+        measured: &MeasuredGraph,
+        placement: &PlacedGraph,
+    ) -> Scene {
+        self.paint_graph(view, measured, placement)
+    }
+}
+
+fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
+    ViewNode {
+        id,
+        parent: node.parent,
+        kind: node
+            .glyph
+            .symbol()
+            .map_or(ElementKind::Rectangle, ElementKind::Symbol),
+        side: None,
+        labels: Vec::new(),
+        label_bands: None,
+        package_tab: None,
+        rich_label: None,
+        stereotype: None,
+        label_alignment: LabelAlignment::Left,
+        style: Style {
+            fill: authored.fill.as_ref().map_or_else(
+                || match node.glyph {
+                    Glyph::Package | Glyph::Deployment => Theme::GROUP,
+                    Glyph::Boundary => Theme::CANVAS,
+                    _ => Theme::ELEMENT,
+                },
+                |fill| fill.value.into(),
+            ),
+            fill_end: authored.fill_end.map(Color::from),
+            stroke: authored
+                .stroke
+                .as_ref()
+                .map_or(Theme::LINE, |stroke| stroke.value.into()),
+            text: authored
+                .text
+                .as_ref()
+                .map_or(Theme::INK, |text| text.value.into()),
+            font_size: authored
+                .font_size
+                .as_ref()
+                .map_or(Theme::LABEL_SIZE, |font| font.value),
+            wrap_width: 320.0,
+        },
+    }
+}
+
+fn inset_rect(bounds: Rect, inset: f64) -> Rect {
+    Rect {
+        origin: bounds.origin.offset(Point { x: inset, y: inset }),
+        size: Size {
+            width: bounds.size.width - 2.0 * inset,
+            height: bounds.size.height - 2.0 * inset,
+        },
+    }
+}
+
+fn ellipse(scene: &mut Scene, id: Id, bounds: Rect, fill: Color) {
+    // A circular frame uses the same path and stroke in both exporters.
+    push(
+        scene,
+        id,
+        Paint::frame(bounds, bounds.size.width / 2.0, Some(fill), Theme::INK),
+    );
+}
+
+fn push(scene: &mut Scene, id: Id, paint: Paint) {
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint,
+    });
+}
+
+fn stroke(scene: &mut Scene, id: Id, color: Color, commands: Vec<Path>) {
+    push(
+        scene,
+        id,
+        Paint::Path {
+            commands,
+            fill: None,
+            stroke: Some(color),
+        },
+    );
+}
+
+fn paint_edge(
+    scene: &mut Scene,
+    id: Id,
+    mut route: Vec<Point>,
+    edge: &Edge,
+    style: &ElementStyle,
+    canvas: Color,
+) {
+    let ending = edge.ending;
+    let color = style
+        .stroke
+        .as_ref()
+        .map_or(Theme::LINE, |stroke| stroke.value.into());
+    let width = style
+        .stroke_width
+        .as_ref()
+        .map_or(1.0, |stroke| stroke.value);
+    let last = route.len() - 1;
+    let tip = route[last];
+    let adjacent = route[last - 1];
+    let dx = adjacent.x - tip.x;
+    let dy = adjacent.y - tip.y;
+    let length = dx.hypot(dy);
+    if length > 0.0 && !matches!(ending, Ending::None) {
+        let depth = match ending {
+            Ending::Triangle => 12.0_f64,
+            _ => 8.0,
+        }
+        .min(length);
+        let back = tip.offset(Point {
+            x: dx / length * depth,
+            y: dy / length * depth,
+        });
+        let side = Point {
+            x: -dy / length * 4.0,
+            y: dx / length * 4.0,
+        };
+        let mut head = vec![
+            Path::Move(back.offset(side)),
+            Path::Line(tip),
+            Path::Line(back.offset(Point {
+                x: -side.x,
+                y: -side.y,
+            })),
+        ];
+        if matches!(ending, Ending::Triangle) {
+            route[last] = back;
+            head.push(Path::Close);
+            push(
+                scene,
+                id,
+                Paint::styled_path(head, Some(canvas), None, Some(color), width),
+            );
+        } else {
+            push(
+                scene,
+                id,
+                Paint::styled_path(head, None, None, Some(color), width),
+            );
+        }
+    }
+    let commands = if edge.dashed {
+        route
+            .windows(2)
+            .flat_map(|points| {
+                let [a, b] = [points[0], points[1]];
+                let length = (b.x - a.x).hypot(b.y - a.y);
+                let at = move |distance: f64| Point {
+                    x: a.x + (b.x - a.x) * distance / length,
+                    y: a.y + (b.y - a.y) * distance / length,
+                };
+                (0..(length / 8.0).ceil() as usize).flat_map(move |dash| {
+                    let start = dash as f64 * 8.0;
+                    [
+                        Path::Move(at(start)),
+                        Path::Line(at((start + 4.5).min(length))),
+                    ]
+                })
+            })
+            .collect()
+    } else {
+        std::iter::once(Path::Move(route[0]))
+            .chain(route[1..].iter().copied().map(Path::Line))
+            .collect()
+    };
+    push(
+        scene,
+        id,
+        Paint::styled_path(commands, None, None, Some(color), width),
+    );
+}

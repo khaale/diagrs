@@ -20,7 +20,7 @@ while documented input gaps remain.
 
 | Work area | Next coverage | Tracking |
 |---|---|---|
-| Class | Packages, generics, multiplicities and implicit declarations | Input backlog after [classifier and signature coverage](#structural-uml-scope). |
+| Class | Generics, multiplicities, scoped identifier resolution and implicit declarations | Input backlog after [classifier and signature coverage](#structural-uml-scope). |
 | Creole and sprites | General SVG, additional sprite file types, and text positions without family presenters | [Open task 2.1](../../openspec/changes/support-rich-text-and-plantuml-creole/tasks.md) |
 | Sequence and Component | Further fragment operators and lifetimes, decorated arrows and endpoint resolution | Input backlog. The current frame-width and component-routing fixes concern presentation. |
 | Object, Use Case and Deployment | Map objects and decorated links, shorthand actors/use cases and nested boundaries, deployment shapes and implicit endpoints | Input backlog by family; see the structural scope below. |
@@ -49,7 +49,13 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | [State](#behavioral-uml-scope) | Partial | Partial |
 | [Timing](#behavioral-uml-scope) | Partial | Partial |
 
-Component, Sequence and Activity have render pipelines. Rendering is **Planned** for Class (including packages), Object, Use Case (including actors), Deployment, State and Timing. [Rendering scope and acceptance cases](../../openspec/changes/render-remaining-uml-families/proposal.md)
+All nine UML families have SVG and PNG pipelines for the supported subsets.
+Class, Object, Use Case, Deployment and State use ELK Layered. Timing uses
+a shared time axis with separate lifeline bands. The
+[native CLI](../../crates/apps/diagrs-cli/README.md), PlantUML shim and
+[browser package](../../crates/bindings/wasm/README.md) use the same presenters.
+The [remaining UML change](../../openspec/changes/render-remaining-uml-families/proposal.md)
+records the case scope.
 
 ## Structural UML scope
 
@@ -62,10 +68,10 @@ and verify the authored UTF-8 byte ranges of syntax and facts.
 
 | Type | Verified subset | Open input gaps |
 |---|---|---|
-| Class | Explicit classes, interfaces, `abstract class` and `enum` declarations, aliases, one bare enum literal per line, simple attributes with optional type, and member visibility (`+`, `-`, `#`, `~`). Operations accept ordered named parameters in `name : Type` or `Type name` form and an optional `: Result`. The subset includes inheritance, realization and labeled associations. [M7p input](../../tests/plantuml-baseline/cases/m7p-class/input.puml) · [Classifier and signature input](../../tests/plantuml-baseline/cases/class-details/input.puml) | Class packages, decorated enum literals, generic and other complex signature types, parameter defaults, multiplicities and decorated arrows, and implicit classifiers. An interface declaration alone follows component detection. |
-| Object | Explicit objects, aliases, named field values including an empty value, and labeled solid links. [Object fixture](../../tests/plantuml-baseline/cases/m7p-object/input.puml) | Map and JSON objects, implicit objects, class and object declarations in one model, and decorated links. |
-| Use Case | Actors, explicit use cases, brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use case fixture](../../tests/plantuml-baseline/cases/m7p-use-case/input.puml) | Shorthand and implicit declarations, flat rectangles and nested boundaries, actor generalization and styled arrows. Actor-only input is ambiguous with Sequence. |
-| Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment fixture](../../tests/plantuml-baseline/cases/m7p-deployment/input.puml) | Additional deployment shapes, implicit endpoints, styled connectors and mixed inventories with other diagram types. |
+| Class | Explicit classes, interfaces, `abstract class` and `enum` declarations, aliases, one bare enum literal per line, simple attributes with optional type, and member visibility (`+`, `-`, `#`, `~`). Operations accept ordered named parameters in `name : Type` or `Type name` form and an optional `: Result`. The subset includes inheritance, realization and labeled associations. Named brace-delimited packages can nest and reopen within the same scope. [M7p input](../../tests/plantuml-baseline/cases/m7p-class/input.puml) Relations can cross package boundaries when the classifier identifiers are unique in the block. [Class compartments and signatures](examples/class-details.md) · [Nested Class packages](examples/class-packages.md) | Scoped and qualified classifier lookup, decorated enum literals, generic and other complex signature types, parameter defaults, multiplicities and decorated arrows, and implicit classifiers. An interface declaration alone follows component detection. |
+| Object | Explicit objects, aliases, named field values including an empty value, and labeled solid links. [Object instances and fields](examples/m7p-object.md) | Map and JSON objects, implicit objects, class and object declarations in one model, and decorated links. |
+| Use Case | Actors, explicit use cases, brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use Case actors and system boundary](examples/m7p-use-case.md) | Shorthand and implicit declarations, flat rectangles and nested boundaries, actor generalization and styled arrows. Actor-only input is ambiguous with Sequence. |
+| Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment nodes and artifacts](examples/m7p-deployment.md) | Additional deployment shapes, implicit endpoints, styled connectors and mixed inventories with other diagram types. |
 
 In [`expand-plantuml-class-input`](../../openspec/changes/expand-plantuml-class-input/proposal.md),
 Java 1.2026.2 accepts all three [classifier and recovery blocks](../../tests/plantuml-baseline/cases/class-details/expected.json).
@@ -80,7 +86,10 @@ diagnostic and the seven block identities and ranges. The consumer also checks
 include and invocation origins. Portable inspection v2 exposes
 typed syntax and the structural UML model extension. In v1, structural UML
 commands appear as recovery entries with text and origins, and model data is null.
-The four families support analysis and have no renderers.
+The paired cases check class compartments and relationship endings, named
+objects and fields, actor glyphs and system boundaries, and artifact
+connectors across deployment nodes. The gallery gives priority to the Java
+ELK output where the pinned renderer produces a valid alternate.
 
 Run the [pinned Java oracle](../../tests/plantuml-baseline/README.md#structural-uml)
 and `cargo test --locked -p pipeline-consumer --no-default-features --test plantuml_structural_uml`
@@ -97,8 +106,8 @@ compare authored semantic expectations, source origins and independent model pro
 | Type | Verified subset | Open input gaps |
 |---|---|---|
 | Activity | Current `start`, `:action;`, `if/then/else/endif` and `stop`; legacy `(*)` and chained arrows to quoted actions, with labeled branches and a merge. [Equivalent flows](../../tests/plantuml-baseline/cases/activity-flow/expected.json) · [Multiline actions, images, links and rich guards](examples/creole-activity.md) | Fork/join and split, loops and break, switch/elseif, goto and labels, early termination, swimlanes and groups, connectors, styled arrows and actions, and shared annotations. Legacy open gaps include aliases, explicit named sources, synchronization bars, and directional arrows. [Current guide](https://plantuml.com/activity-diagram-beta) · [Legacy guide](https://plantuml.com/activity-diagram-legacy) |
-| State | Composite declarations, same-scope directed transitions, implicit states, and initial/final endpoints. Transitions expose event, guard and action in authored order. [Nested state fixture](../../tests/plantuml-baseline/cases/state-transitions/expected.json) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, state descriptions, rich arrow forms and styling, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
-| Timing | Robust and concise lifelines, explicit nonnegative integer timestamps, named changes and same-time messages. Events sort by timestamp and preserve authored order at a shared time. [Timing fixture](../../tests/plantuml-baseline/cases/timing-events/expected.json) | Relative, negative, decimal and date times, anchors and participant-oriented time, clock/binary/analog lifelines, hidden or compound states, messages with different endpoint times, signal annotations, constraints, highlighted periods, scaling, time axis controls and presentation. [Timing guide](https://plantuml.com/timing-diagram) |
+| State | Composite declarations, same-scope directed transitions, implicit states, and initial/final endpoints. Transitions expose event, guard and action in authored order. [Composite State transitions](examples/state-transitions.md) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, state descriptions, rich arrow forms and styling, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
+| Timing | Robust and concise lifelines, explicit nonnegative integer timestamps, named changes and same-time messages. Events sort by timestamp and preserve authored order at a shared time. [Timing changes and messages](examples/timing-events.md) | Relative, negative, decimal and date times, anchors and participant-oriented time, clock/binary/analog lifelines, hidden or compound states, messages with different endpoint times, signal annotations, constraints, highlighted periods, authored scaling, time axis controls and additional presentation constructs. [Timing guide](https://plantuml.com/timing-diagram) |
 
 Activity exports SVG and PNG through the `activity` layout in the diagrs CLI,
 PlantUML shim and browser. The [styled decision](examples/activity-style.md)
@@ -116,7 +125,7 @@ for diagrs and 133 × 137 px for Java).
 The [Activity renderer tests](../../tests/pipeline-consumer/tests/activity_render.rs)
 also cover equivalent legacy geometry, scene-to-source lookup and recovery
 around an unsupported fork. The browser reports partial status with the
-surviving artifact and its diagnostics. State and Timing support analysis only.
+surviving artifact and its diagnostics. State and Timing use the same SVG and PNG entry points.
 
 The [mixed fixture](../../tests/plantuml-baseline/cases/m8-mixed/expected.json)
 checks recognition of State boundary arrows, Activity, Timing, a sequence with

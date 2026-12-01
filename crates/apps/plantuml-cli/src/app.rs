@@ -58,6 +58,7 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
     app.register_data_pipelines(font.clone()).unwrap();
     app.register_pipeline(activity_pipeline(font.clone()))
         .unwrap();
+    app.register_uml_renderers(font).unwrap();
     app.register_exporter("svg", Svg);
     app.register_exporter("png", Png::default());
     app

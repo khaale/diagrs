@@ -174,7 +174,7 @@ def render_case(java, case, facts, blocks, fixture_path):
             result = {**verdict, "svg_sha256": digest(image.stdout)}
             if verdict["type"] == "JSON" and json_error_card(image.stdout):
                 result["render_diagnostic"] = JSON_ERROR_CARD
-            if verdict["type"] == "DESCRIPTION":
+            if verdict["type"] in ("DESCRIPTION", "CLASS"):
                 elk = invoke(block, "-Playout=elk", "-nometadata", "-tsvg", "-pipe")
                 svg = ElementTree.fromstring(elk.stdout)
                 if (svg.get("data-diagram-type") is None
@@ -243,7 +243,7 @@ def recorded_assets(output, case, facts, record):
                 expected = JSON_ERROR_CARD if json_error_card(data) else None
                 if result.get("render_diagnostic") != expected:
                     raise ValueError(f"block {index}: stale Java JSON error-card verdict")
-            if result["type"] == "DESCRIPTION":
+            if result["type"] in ("DESCRIPTION", "CLASS"):
                 elk = result["elk"]
                 if elk["status"] == "accepted":
                     name = elk_asset_name(case, index)
