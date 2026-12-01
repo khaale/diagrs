@@ -107,6 +107,10 @@ takes analyzed blocks. [Input options and resolver contract](../tests/pipeline-c
 
 The trace for an authored connection is **scene stroke → view edge occurrence → model relation → PlantUML command → file range**. The hidden-edge test stops at the view occurrence because painting omits the stroke. For a catalog query the traversal starts at the model and goes directly to source.
 
+### Formatted labels (planned)
+
+Each frontend maps its text syntax into a shared presentation document with ordered blocks, styled spans, links and resource references. The semantic family keeps its identifiers and readable names. With a font and width constraint, the graphics text service measures line boxes, baselines and embedded assets. Each layout engine places those measured labels by occurrence ID. The presenter reuses the positioned content for SVG and PNG. A width change requires measurement for the new width before export. [Rich text contract](../openspec/changes/support-rich-text-and-plantuml-creole/design.md)
+
 ## Extension walkthroughs
 
 | Extension | Work owned by the extension | Acceptance check |
