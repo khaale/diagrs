@@ -2,6 +2,8 @@
 
 Use two paired examples. A single message creates two implicit participants. A second example declares participants and exercises directed messages inside alternative branches. Extend the supported subset through explicit fixture coverage.
 
+The optional `crates/notations/mermaid/` package depends on the analysis contracts and sequence family. The application registers its frontend alongside or independently of PlantUML. Consumers can inspect the concrete Mermaid AST directly, query the family model through the facade and enable the existing sequence presenter, layout engine and output adapters for drawing.
+
 ## Decisions
 
 **Parse a narrow Mermaid sequence subset with its own AST.** Retain Mermaid tokens, source ranges and diagnostics for the supported inputs.

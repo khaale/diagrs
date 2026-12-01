@@ -12,6 +12,8 @@ An architecture repository needs a reliable inventory from unchanged PlantUML do
 
 ### New Capabilities
 
+- `core/analysis/family-composition` — Register linked notation frontends and semantic families and query typed block results in an analysis-only application.
+
 - `notations/plantuml/source-analysis` — Expose typed PlantUML syntax and navigable source origins to analysis clients.
 - `core/model/structural` — Provide queryable identities, containment and resolved relationships for structural diagrams.
 

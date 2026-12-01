@@ -5,5 +5,5 @@
 
 ## 2. Consumer verification
 
-- [ ] 2.1 Run the same branch and catalog queries on both models and compare semantic results.
+- [ ] 2.1 Register Mermaid in a consumer with presentation disabled. Inspect its concrete AST, run the shared sequence queries and confirm its dependency tree excludes PlantUML and graphics. Then compose both frontends and compare branch and catalog facts through the same family API.
 - [ ] 2.2 Use the same sequence engine and SVG exporter for both views. Verify participant identities and message placement through both paths.

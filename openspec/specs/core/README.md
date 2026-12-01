@@ -1,3 +1,10 @@
 # Core
 
-Put behavior shared by multiple input notations or output formats here. The `model/` branch holds the observable semantics of each diagram family. The `layout/` branch holds engine selection and family-specific placement contracts. For example, both PlantUML and Mermaid sequence inputs use `core/model/sequence`.
+Put behavior shared by multiple input notations or output formats here. These capability paths describe public behavior across Rust packages.
+
+- `analysis/` covers frontend and family composition, including analysis-only consumers.
+- `model/` covers the observable semantics and queries of each family. PlantUML and Mermaid sequence inputs share `core/model/sequence`.
+- `layout/` covers engine selection and family-specific placement contracts.
+- `presentation/` covers measured views, presenters, scenes and interoperability with output adapters.
+
+The [module map](../../../docs/module-architecture.md) assigns implementation ownership.

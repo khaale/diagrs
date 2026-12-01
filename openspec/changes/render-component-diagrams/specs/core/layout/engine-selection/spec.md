@@ -22,6 +22,11 @@ Engines SHALL declare capabilities and report unsupported settings, unavailable 
 - **WHEN** a diagram requests an engine unavailable for its family
 - **THEN** a diagnostic identifies the request and family and identifies any fallback that was used.
 
+#### Scenario: Independent concurrent calls
+
+- **WHEN** callers lay out the same view concurrently with distinct supported spacing values
+- **THEN** each result reflects its call's setting and the application default is preserved.
+
 ### Requirement: Interoperable measured input and placed output
 
 Built-in and caller-supplied engines SHALL receive measured label bounds, view occurrence IDs and the applicable family constraints. Placed output SHALL use logical pixels in the root view's coordinate system, with the origin at the top left, x increasing rightwards and y downwards. Rectangles use a top-left position and extent. All port anchors, route points and label positions SHALL use the same frame at every nesting depth. Output scaling belongs to the exporter.

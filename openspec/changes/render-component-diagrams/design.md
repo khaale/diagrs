@@ -4,7 +4,9 @@ The first test diagram has nested packages, ports, a long Cyrillic label and a h
 
 ## Decisions
 
-**Resolve styles and measure labels before layout.** Compute the implicit view and PlantUML style precedence. Share line breaks and font metrics with scene construction.
+**Resolve styles and measure labels before layout.** PlantUML owns dialect precedence and supplies source-linked presentation data. The structural family's optional presenter applies it to visible occurrences and measures the resulting labels. Share line breaks and font metrics with scene construction.
+
+Put reusable measurement, geometry, scene, pixel buffer and export contracts in `crates/diagrs-graphics/`. The structural presenter lives in `crates/families/structural/` behind its presentation feature. The candidate adapter in `crates/layouts/elk/` consumes the family contract. The facade composes these and the independent `crates/formats/svg/` and `crates/formats/png/` adapters. The default PNG rasterizer can depend on SVG and resvg. Keep core contracts upstream of all concrete adapters.
 
 **Expose configurable family-specific layout engines.** A caller supplies an engine or uses a family default. Try the Rust ELK Layered adapter against the compound-graph fixture. Compare with dot if required behavior fails before choosing the default.
 

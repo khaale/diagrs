@@ -8,6 +8,13 @@ Provide queryable identities, containment and resolved relationships for structu
 
 The model SHALL enumerate each resolved element once per block with its kind, identity, containment, available alias and display name, and source origin.
 
+An element SHALL have at most one containment parent. Consumers SHALL be able to query a qualified domain role on an element while retaining its structural kind and model-local identity.
+
+#### Scenario: Repository-specific role
+
+- **WHEN** a frontend attaches a repository-defined role to a component
+- **THEN** a catalog consumer can filter by that role and follow the same component identity to its containment parent and source.
+
 #### Scenario: Repeated component use
 
 - **WHEN** multiple edges use an alias for a component declared inside two packages

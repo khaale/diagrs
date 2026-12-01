@@ -8,6 +8,11 @@ Analyze Mermaid sequence source through the shared sequence model while preservi
 
 The Mermaid frontend SHALL expose its own AST and lower supported participants, messages and alternative branches into the shared sequence model with source origins.
 
+#### Scenario: Independently selected analysis frontend
+
+- **WHEN** an application selects Mermaid and the sequence model without installing the PlantUML frontend or rendering stages
+- **THEN** direct AST inspection and registered typed sequence analysis both succeed on a supported Mermaid input.
+
 #### Scenario: Equivalent interaction
 
 - **WHEN** a caller analyzes paired Mermaid and PlantUML inputs describing the same alternative paths

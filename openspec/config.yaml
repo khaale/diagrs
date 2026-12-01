@@ -4,6 +4,7 @@ context: |
   Write project documentation and OpenSpec artifacts in English.
   diagrs is a Rust diagram analysis and rendering library. PlantUML is the first frontend.
   Consult docs/architecture.md for representation contracts and docs/roadmap.md for milestones.
+  Use docs/module-architecture.md for package ownership, dependency direction, runtime flows and data ownership.
   Use the same hierarchical capability path in change proposals, delta specs and main specs.
   Use core/ for shared behavior, notations/<language>/ for input dialects, and formats/ for exports.
   docs/reference-audit.md records parser evaluation evidence. Local references/ checkouts are Git-ignored.

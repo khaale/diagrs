@@ -12,6 +12,8 @@ Exercise the semantic comparator independently of frontend selection. For `A -[h
 
 **Record a parser reuse decision.** Compare the candidate APIs on nested groups, hidden edges, error recovery and expansion origins. Record what can be reused and what needs an adapter or project-owned implementation.
 
+Evaluate the analysis-only build as part of that decision. Record whether each candidate pulls in font measurement, layout or rendering and where an adapter would sit inside the PlantUML frontend. Java and candidate probes belong to conformance tooling. Create production packages as their milestones introduce them. [Module map](../../../docs/module-architecture.md)
+
 ## Risks and trade-offs
 
 Several Rust fixtures originated in the Java suite. Record provenance to avoid counting the same example as independent evidence.

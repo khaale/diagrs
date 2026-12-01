@@ -17,3 +17,8 @@ The PlantUML frontend SHALL recognize a supported sequence block from its expand
 
 - **WHEN** a sequence block uses `!pragma teoz true` and prefixes a supported second message with `&`
 - **THEN** the AST retains the directive, marker and their spans, and the model identifies the two parallel events before any engine is selected.
+
+#### Scenario: Mixed-family source via the analysis facade
+
+- **WHEN** a caller analyzes a file with one component block and one sequence block using both analysis families with presentation disabled
+- **THEN** each result identifies its own family, block, typed model, completeness and diagnostics. Reusing an alias in both blocks preserves the two distinct identities.

@@ -13,6 +13,11 @@ The library SHALL provide independent access to the authored document, expanded 
 - **WHEN** a procedure in a locally included file emits two commands from one invocation following a multibyte character
 - **THEN** a caller can read the original directive and invocation, inspect both commands in the expanded text, slice each command at its AST span, and locate the invocation and definition for each through the origin map before building a semantic model.
 
+#### Scenario: Application-provided includes
+
+- **WHEN** an application supplies the main document and a relative include through its own resolver
+- **THEN** preprocessing uses the supplied contents and the origin map identifies the corresponding files and source spans.
+
 ### Requirement: Recovery diagnostics
 
 Recovery SHALL retain the source and diagnostic for an unhandled command and expose successfully analyzed elements as a partial inventory. Strict validation SHALL succeed only for a complete block free of errors. A located syntax error and an incomplete analysis SHALL both prevent strict success. The frontend SHALL distinguish a diagnosed syntax error from an unrecognized construct whose validity it cannot determine.

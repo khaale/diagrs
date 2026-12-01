@@ -11,4 +11,4 @@ For a supported document using `!include <C4/C4_Container>`, `Person`, `Containe
 #### Scenario: Catalog lookup from an unchanged C4 document
 
 - **WHEN** a document declares person `U`, container `Api` and the relation `Rel(U, Api, "calls")`
-- **THEN** a consumer finds one person and one container by alias and title, finds a relationship from U to Api labeled “calls”, and can select the three respective call sites in the user's document.
+- **THEN** a consumer using structural queries with presentation disabled finds one person and one container by alias and title, finds a relationship from U to Api labeled “calls”, and can select the three respective call sites in the user's document.

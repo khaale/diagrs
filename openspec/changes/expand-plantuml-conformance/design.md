@@ -2,6 +2,8 @@
 
 Expand coverage incrementally against the selected Java release. A passing syntax check alone cannot establish that the declared constructs survived analysis.
 
+Standard library resolution, macro expansion and dialect-specific C4 role assignment belong in the PlantUML frontend. Its result uses the existing structural model and origin map. Keep the comparison harness and Java oracle in conformance tooling. Read the public block results to report observed facts even in an analysis-only build.
+
 ## Decisions
 
 **Broaden the corpus by language construct and family.** Start with representative multi-block files, library C4 includes, style rules, failures and real project inputs. Select subsequent families from observed usage.
