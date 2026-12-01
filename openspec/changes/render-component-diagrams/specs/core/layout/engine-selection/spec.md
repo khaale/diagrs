@@ -21,3 +21,12 @@ Engines SHALL declare capabilities and report unsupported settings, unavailable 
 
 - **WHEN** a diagram requests an engine unavailable for its family
 - **THEN** a diagnostic identifies the request and family and identifies any fallback that was used.
+
+### Requirement: Interoperable measured input and placed output
+
+Built-in and caller-supplied engines SHALL receive measured label bounds, view occurrence IDs and the applicable family constraints. Placed output SHALL use logical pixels in the root view's coordinate system, with the origin at the top left, x increasing rightwards and y downwards. Rectangles use a top-left position and extent. All port anchors, route points and label positions SHALL use the same frame at every nesting depth. Output scaling belongs to the exporter.
+
+#### Scenario: An exporter consumes third-party geometry
+
+- **WHEN** a caller supplies an engine that places a child port at root position (140, 80) inside a container whose origin is (100, 50)
+- **THEN** at unit scale the scene places the route endpoint at (140, 80), and the exported geometry incorporates the parent offset exactly once.

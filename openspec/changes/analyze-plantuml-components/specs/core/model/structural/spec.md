@@ -21,3 +21,8 @@ The model SHALL preserve endpoint identity, port kind and owner, and hidden dire
 
 - **WHEN** a component in another package references a port by alias
 - **THEN** the relationship resolves to the port and its owner and both containment paths are available.
+
+#### Scenario: Navigate from a resolved dependency to its source
+
+- **WHEN** a catalog consumer inspects a dependency whose endpoints were declared through aliases
+- **THEN** the relationship identifies both resolved elements and the originating arrow command, and each element retains its own declaration or expansion origin.

@@ -6,6 +6,8 @@ Expand coverage incrementally against the selected Java release. A passing synta
 
 **Broaden the corpus by language construct and family.** Start with representative multi-block files, library C4 includes, style rules, failures and real project inputs. Select subsequent families from observed usage.
 
+Use the C4 container example as the first functional target. The audit found the relationship in both candidates but could not trace expanded elements to their authored calls through the tested APIs. Measure the actual milestone 2–4 implementation before changing it. If all C4 facts already pass, retain that case and choose another Java-valid failure from the scoped corpus. Record the expected facts for that case before fixing it.
+
 **Publish evidence for each release claim.** Report Java version, family, constructs, acceptance, semantic checks and gaps. Separate Java rejection from valid-but-unimplemented behavior.
 
 ## Risks and trade-offs

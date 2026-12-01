@@ -10,6 +10,8 @@ Use the baseline parser decision and selected component cases. The architecture 
 
 **Distinguish partial analysis from full success.** Keep recovery nodes for unhandled commands and return actionable diagnostics alongside the usable inventory.
 
+Compute completeness per diagram block. Recovery may return recognized declarations alongside diagnostics. Strict validation fails on any syntax error, lost construct or unresolved required meaning. Runtime diagnostics distinguish positively identified syntax errors, recognized unsupported constructs and unrecognized input. The test harness owns the independent Java verdict for a fixture.
+
 ## Risks and trade-offs
 
 An adapter can flatten nested group names or drop a hidden arrow before lowering. Use the existing loss cases to exercise both AST and model.

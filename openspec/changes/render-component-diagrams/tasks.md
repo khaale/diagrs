@@ -8,4 +8,4 @@
 
 - [ ] 2.1 Generate the placed scene and SVG. Verify endpoint identity, hidden-edge ordering and absence of its stroke.
 - [ ] 2.2 Add PNG export and compare label line breaks and bounds against SVG using the same fonts.
-- [ ] 2.3 Repeat layout through a caller-supplied graph engine and verify that changing spacing affects geometry while the same SVG exporter accepts both results.
+- [ ] 2.3 Lay out a labeled edge across two containers using a caller-supplied engine. Check an exact root-space port anchor at unit scale in the scene and SVG, a spacing override isolated to one call, and view-to-model-to-source lookups for the visible component and edge with both engines.

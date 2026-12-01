@@ -1,6 +1,6 @@
 ## Context
 
-Limit the initial paired examples to declared participants, directed messages and alternative branches. Extend the supported subset through explicit fixture coverage.
+Use two paired examples. A single message creates two implicit participants. A second example declares participants and exercises directed messages inside alternative branches. Extend the supported subset through explicit fixture coverage.
 
 ## Decisions
 

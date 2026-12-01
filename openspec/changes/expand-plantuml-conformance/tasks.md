@@ -2,6 +2,8 @@
 
 - [ ] 1.1 Add unchanged multi-block, C4 standard-library, styling and invalid fixtures. Verify the pinned Java outcome and reviewed per-block facts.
 - [ ] 1.2 Select representative project documents with known provenance and verify they run unchanged from a clean checkout.
+- [ ] 1.3 Run the unchanged C4 person/container/relation case against the preceding implementation. Record the revision and actual versus expected roles, endpoints, label and authored source spans. If it already passes, select and document a different observed failure on a Java-valid unchanged input.
+- [ ] 1.4 Implement the missing dialect behavior. Verify that the C4 case passes and that at least one previously failing Java-valid case now passes the same reviewed assertions on the same input. Link before/after evidence in the report.
 
 ## 2. Coverage reporting
 

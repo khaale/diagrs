@@ -13,6 +13,11 @@ The library SHALL provide a replaceable sequence engine that places parallel mes
 - **WHEN** a caller replaces the built-in engine for a view containing parallel events and activations
 - **THEN** both engines receive the same semantic relationships, and the shared exporter accepts both sets of placed geometry.
 
+#### Scenario: A call override preserves source-defined parallelism
+
+- **WHEN** the same sequence view with an explicit parallel group is placed once with the built-in engine and once with a caller override
+- **THEN** both requests carry the same parallel group and event identities, the built-in engine aligns its messages, and selecting a different engine leaves the group's meaning intact.
+
 #### Scenario: Built-in placement
 
 - **WHEN** the built-in engine lays out two parallel messages inside an alternative fragment with an active participant

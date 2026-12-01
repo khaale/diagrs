@@ -7,3 +7,4 @@
 
 - [ ] 2.1 Run the oracle on every baseline case and verify per-block outcomes, including the negative case.
 - [ ] 2.2 Publish a reuse decision for the two Rust candidates with evidence for containment, hidden hints and navigation from an expanded declaration.
+- [ ] 2.3 From a clean checkout, run the hidden-edge comparison twice against the same accepted input and reviewed expectation. A matching observed result must pass. Remove only the ordering hint from a copy of that result and verify that the comparison identifies the block, edge and missing hint and exits unsuccessfully while Java acceptance still passes. Document the command.

@@ -13,6 +13,11 @@ The Mermaid frontend SHALL expose its own AST and lower supported participants, 
 - **WHEN** a caller analyzes paired Mermaid and PlantUML inputs describing the same alternative paths
 - **THEN** the same query returns equivalent participant and per-branch message facts and each message navigates to its own source.
 
+#### Scenario: Implicit participants across notations
+
+- **WHEN** the Mermaid input contains only `Client->>Billing: pay` under `sequenceDiagram` and a PlantUML block contains `Client -> Billing : pay`
+- **THEN** each model exposes exactly two participants and one message from Client to Billing labeled “pay”, and the respective AST spans select the original `->>` and `->` tokens.
+
 ### Requirement: Shared downstream behavior
 
 Supported Mermaid sequence views SHALL use the public sequence layout and export pipeline and report incomplete semantics for unsupported source.

@@ -36,6 +36,8 @@ The shared model may express a feature supported by only one frontend. For examp
 
 Each boundary specification records the input and output types, the information preserved by the transformation, and at least one example that a consumer can check. The hidden-edge fixture below illustrates this convention.
 
+Source inspection, expansion and AST traversal are independently accessible. For a supported local macro, each generated command maps to its invocation, definition and include chain. Recovery returns recognized constructs and located diagnostics per block. Strict validation succeeds only for complete, error-free analysis. The runtime can report unclassified input when it cannot establish dialect validity. The compatibility suite records Java's acceptance or rejection independently.
+
 ### Following a reference through the pipeline
 
 Suppose a procedure in an included file declares a component with alias `API` in package `Sales/Internal`. The main file contains `API --> Q`. An editor can select the procedure invocation in the source document. The expanded AST contains the declaration and the alias token in the arrow. The model contains an edge between two resolved elements and the explicit parent chain from the component to `Internal` to `Sales`. A tool can navigate from the edge to its line and from the generated component to its invocation and definition.
@@ -58,6 +60,8 @@ The graph engine takes a containment tree, relations crossing that tree, ports, 
 | Sequence diagrams | Implement a sequence layout module in Rust against the shared sequence model. PlantUML's sequence implementation and its regression cases provide references. | Compute participant columns from measured headers and messages, assign vertical positions from event order and parallelism, then compute activation bars and fragment bounds. Both PlantUML and a future Mermaid frontend use this module. |
 
 **Accepted requirement.** Both graph and sequence layout engines are configurable and replaceable through the public Rust library API. An application can supply its own implementation of either family's layout contract. Built-in and caller-supplied engines receive the same measured input and return placed geometry keyed by view identities. The same view can be laid out again with another engine and passed to the existing exporters.
+
+Public placement uses logical pixels in a single root-view frame. The top-left origin has x increasing to the right and y increasing downwards. Container and node bounds, port anchors, label positions and edge routes all use that frame. Adapters convert backend-local coordinates at the boundary. Exporters apply output scaling. A model-backed occurrence resolves through the view to the element or relationship and its source origin, independently of the chosen engine.
 
 A caller can configure a default per family and override it for one layout call. The proposed selection order is explicit call override, engine requested in the source, application default, then library default. Preserve source directives and their locations for diagnostics. An unavailable or incompatible selection produces a diagnostic identifying the request and family. Any fallback must be visible to the caller. Semantic effects of directives, such as parallel events in Teoz, survive an engine override.
 
@@ -98,5 +102,4 @@ See the [implementation roadmap](roadmap.md) for the milestones that exercise th
 
 1. Choose the supported PlantUML release and define how to report constructs added later. Track coverage by family and construct.
 2. Agree on the first public queries. Candidates are locating an edge in source, enumerating dependencies across a package boundary, and listing messages in a sequence branch.
-3. Define partial parse results for editors and the strict validation outcome when a construct is lost.
-4. Choose reusable frontend components against these queries. The initial evaluation already exposes different gaps in the two Rust candidates. [Reference audit](reference-audit.md)
+3. Choose reusable frontend components against these queries. The initial evaluation already exposes different gaps in the two Rust candidates. [Reference audit](reference-audit.md)

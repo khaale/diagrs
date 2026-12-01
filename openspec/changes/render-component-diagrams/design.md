@@ -8,6 +8,8 @@ The first test diagram has nested packages, ports, a long Cyrillic label and a h
 
 **Expose configurable family-specific layout engines.** A caller supplies an engine or uses a family default. Try the Rust ELK Layered adapter against the compound-graph fixture. Compare with dot if required behavior fails before choosing the default.
 
+Normalize native backend geometry in the adapter. Nodes, port anchors, labels and routed sections can arrive in different local frames. Resolve each frame into root-view logical pixels once and keep view occurrence IDs on the returned geometry. Follow occurrence-to-model links through the original view. The exporter can then consume any placement without knowing its backend.
+
 **Export the same placed scene as SVG and PNG.** Construct paint primitives with view identities. Start with SVG output and PNG rasterization from that SVG.
 
 ## Risks and trade-offs
