@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "component-note",
   "title": "Component note and its target",
-  "description": "A note is a presentation annotation attached to an existing component. The component inventory remains unchanged.",
+  "description": "Analysis attaches the note to First and retains its requested right-hand placement. Java draws a callout pointing at First. The diagrs preview puts the text below both components and omits the pointer, so the picture alone does not identify the target.",
   "input": {
     "name": "input.puml",
     "file": "tests/pipeline-consumer/fixtures/m2/unsupported.puml"

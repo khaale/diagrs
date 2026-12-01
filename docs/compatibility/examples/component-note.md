@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-A note is a presentation annotation attached to an existing component. The component inventory remains unchanged.
+Analysis attaches the note to First and retains its requested right-hand placement. Java draws a callout pointing at First. The diagrs preview puts the text below both components and omits the pointer, so the picture alone does not identify the target.
 
 ## Input
 
