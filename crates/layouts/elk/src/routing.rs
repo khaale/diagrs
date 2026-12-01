@@ -248,6 +248,43 @@ impl Axis {
     }
 }
 
+fn side_span(axis: Axis, card: Rect) -> (f64, f64) {
+    let far = Point {
+        x: right(card),
+        y: bottom(card),
+    };
+    (
+        axis.across(card.origin) + 2.0 * CLEARANCE,
+        axis.across(far) - 2.0 * CLEARANCE,
+    )
+}
+
+fn opposing_faces(cards: [Rect; 2], terminals: [Terminal; 2]) -> bool {
+    let [from, to] = cards;
+    let [start, end] = terminals;
+    let axis = start.axis;
+    let a = axis.along(start.anchor);
+    let b = axis.along(end.anchor);
+    let forward = b > a;
+    let boundary = |card: Rect, far| {
+        let corner = if far {
+            Point {
+                x: right(card),
+                y: bottom(card),
+            }
+        } else {
+            card.origin
+        };
+        axis.along(corner)
+    };
+    axis == end.axis
+        && !close(a, b)
+        && (axis.along(start.stub) > a) == forward
+        && (axis.along(end.stub) < b) == forward
+        && close(a, boundary(from, forward))
+        && close(b, boundary(to, !forward))
+}
+
 /// Try common lanes on the native sides, in order of distance from their anchors.
 fn aligned_routes(
     cards: [Rect; 2],
@@ -260,32 +297,13 @@ fn aligned_routes(
     let [from, to] = cards;
     let [start, end] = terminals;
     let axis = start.axis;
-    if axis != end.axis {
-        return Vec::new();
-    }
     let a = axis.along(start.anchor);
     let b = axis.along(end.anchor);
-    let forward = b > a;
-    if close(a, b)
-        || (axis.along(start.stub) > a) != forward
-        || (axis.along(end.stub) < b) != forward
-    {
-        return Vec::new();
-    }
-    let far = |rect: Rect| Point {
-        x: right(rect),
-        y: bottom(rect),
-    };
-    // Match the native geometric boundary, including the side selected by ELK.
-    let from_side = if forward { far(from) } else { from.origin };
-    let to_side = if forward { to.origin } else { far(to) };
-    if !close(a, axis.along(from_side)) || !close(b, axis.along(to_side)) {
-        return Vec::new();
-    }
-    // Leave room for the arrow marker near the endpoints' corners.
     let separation = 2.0 * CLEARANCE;
-    let low = axis.across(from.origin).max(axis.across(to.origin)) + separation;
-    let high = axis.across(far(from)).min(axis.across(far(to))) - separation;
+    let (from_low, from_high) = side_span(axis, from);
+    let (to_low, to_high) = side_span(axis, to);
+    let low = from_low.max(to_low);
+    let high = from_high.min(to_high);
     if low > high {
         return Vec::new();
     }
@@ -298,8 +316,12 @@ fn aligned_routes(
     };
     for obstacle in obstacles {
         let bounds = obstacle.bounds;
-        if occupies_span(bounds.origin, far(bounds)) {
-            lanes.extend([axis.across(bounds.origin), axis.across(far(bounds))]);
+        let far = Point {
+            x: right(bounds),
+            y: bottom(bounds),
+        };
+        if occupies_span(bounds.origin, far) {
+            lanes.extend([axis.across(bounds.origin), axis.across(far)]);
         }
     }
     let nearby_parallel: Vec<_> = foreign_segments
@@ -338,6 +360,132 @@ fn aligned_routes(
         .collect()
 }
 
+/// Keep one existing crossbar and try extending its legs to the same card faces.
+fn elbow_shortcuts(route: &[Point], cards: [Rect; 2], axis: Axis) -> Vec<[Point; 4]> {
+    if route.len() <= 4 {
+        return Vec::new();
+    }
+    let from = axis.along(route[0]);
+    let to = axis.along(route[route.len() - 1]);
+    let between = from.min(to) + TERMINAL_GAP..=from.max(to) - TERMINAL_GAP;
+    let (from_lo, from_hi) = side_span(axis, cards[0]);
+    let (to_lo, to_hi) = side_span(axis, cards[1]);
+    let mut candidates: Vec<_> = route
+        .windows(2)
+        .filter_map(|pair| {
+            let [a, b] = [pair[0], pair[1]];
+            let (x, y) = (axis.across(a), axis.across(b));
+            (close(axis.along(a), axis.along(b))
+                && between.contains(&axis.along(a))
+                && (from_lo..=from_hi).contains(&x)
+                && (to_lo..=to_hi).contains(&y))
+            .then(|| [axis.at(from, x), a, b, axis.at(to, y)])
+        })
+        .collect();
+    candidates.sort_by(|a, b| path_length(a).total_cmp(&path_length(b)));
+    candidates
+}
+
+fn path_length(route: &[Point]) -> f64 {
+    route
+        .windows(2)
+        .map(|pair| distance(pair[0], pair[1]))
+        .sum()
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct RouteQuality {
+    pub(super) crossings: usize,
+    pub(super) contacts: bool,
+    pub(super) bends: usize,
+    pub(super) length: f64,
+}
+
+impl RouteQuality {
+    pub(super) fn better_than(self, other: Self) -> bool {
+        (self.crossings, self.bends, self.length) < (other.crossings, other.bends, other.length)
+    }
+}
+
+pub(super) fn quality(placed: &PlacedGraph) -> RouteQuality {
+    let mut quality = RouteQuality::default();
+    let mut previous = Vec::new();
+    let mut routes: Vec<_> = placed.edges.iter().collect();
+    routes.sort_by_key(|(id, _)| **id);
+    for (_, edge) in routes {
+        let route = simplify(edge.route.iter().copied());
+        quality.bends += route.len().saturating_sub(2);
+        quality.length += path_length(&route);
+        for pair in route.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            let along = axis(a, b);
+            for &(c, d) in &previous {
+                if !touches(a, b, c, d) {
+                    continue;
+                }
+                let inside = |v: f64, start: f64, end: f64| {
+                    start.min(end) + 1e-5 < v && v < start.max(end) - 1e-5
+                };
+                if along != axis(c, d)
+                    && inside(along.along(c), along.along(a), along.along(b))
+                    && inside(along.across(a), along.across(c), along.across(d))
+                {
+                    quality.crossings += 1;
+                } else {
+                    quality.contacts = true;
+                }
+            }
+        }
+        previous.extend(route.windows(2).map(|p| (p[0], p[1])));
+    }
+    quality
+}
+
+pub(super) fn placement_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
+    let shapes = obstacles(graph, placed);
+    let labels: Vec<_> = graph
+        .edges
+        .iter()
+        .filter_map(|edge| label_obstacle(edge, placed))
+        .collect();
+    let containers: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
+    for edge in &graph.edges {
+        let endpoint_cards = [edge.from, edge.to]
+            .into_iter()
+            .filter(|id| !containers.contains(id))
+            .filter_map(|id| placed.nodes.get(&id))
+            .map(|node| node.bounds);
+        let Some(geometry) = placed.edges.get(&edge.id) else {
+            continue;
+        };
+        if !geometry.route.windows(2).all(|pair| {
+            let [a, b] = [pair[0], pair[1]];
+            (close(a.x, b.x) || close(a.y, b.y))
+                && endpoint_cards.clone().all(|card| !hits(a, b, card))
+                && shapes.iter().chain(&labels).all(|item| {
+                    item.kind == ObstacleKind::Shape(edge.from)
+                        || item.kind == ObstacleKind::Shape(edge.to)
+                        || !hits(a, b, item.bounds)
+                })
+        }) {
+            return false;
+        }
+        if let Some(label) = label_obstacle(edge, placed) {
+            if shapes
+                .iter()
+                .chain(&labels)
+                .any(|item| item.kind != label.kind && overlaps(item.bounds, label.bounds))
+                || containers
+                    .iter()
+                    .any(|id| crosses_border(label.bounds, placed.nodes[id].bounds))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn label_obstacle(graph_edge: &MeasuredEdge, placed: &PlacedGraph) -> Option<Obstacle> {
     let origin = placed.edges.get(&graph_edge.id)?.label?;
     let size = graph_edge.label.as_ref()?.size;
@@ -366,7 +514,7 @@ pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
     );
     refine_fixed(graph, placed, occupied, &borders);
 
-    // Check straight lanes against the finalized fixed-anchor routes. Moving
+    // Check shorter lanes against the finalized fixed-anchor routes. Moving
     // anchors during the grid search could perturb another edge's route.
     let mut occupied = shapes;
     occupied.extend(
@@ -428,7 +576,7 @@ fn align_implicit(
             align_edge(edge, &route, placed, viewport, &obstacles, borders)
         {
             let actual = placed.edges.get_mut(&edge.id).expect("edge was present");
-            actual.route = route.to_vec();
+            actual.route = route;
             actual.label = label;
         }
         obstacles.extend(label_obstacle(edge, placed));
@@ -442,7 +590,7 @@ fn align_edge(
     viewport: Size,
     obstacles: &[Obstacle],
     borders: &[Rect],
-) -> Option<([Point; 2], Option<Point>)> {
+) -> Option<(Vec<Point>, Option<Point>)> {
     let last = route.len() - 1;
     let start = terminal(edge.from, route[0], route[1], &[], placed, obstacles)?;
     let end = terminal(
@@ -463,23 +611,20 @@ fn align_edge(
         placed.nodes[&edge.from].bounds,
         placed.nodes[&edge.to].bounds,
     ];
-    aligned_routes(
-        cards,
-        [start, end],
-        obstacles,
-        &foreign_segments,
-        edge.label.as_ref().map(|label| label.size),
-        viewport,
-    )
-    .into_iter()
-    .filter(|&[a, b]| {
-        obstacles.iter().all(|item| {
-            item.kind == ObstacleKind::Shape(edge.from)
-                || item.kind == ObstacleKind::Shape(edge.to)
-                || !hits(a, b, item.bounds)
-        }) && foreign_segments.iter().all(|&(c, d)| !touches(a, b, c, d))
-    })
-    .find_map(|route| {
+    if !opposing_faces(cards, [start, end]) {
+        return None;
+    }
+    let clear = |route: &[Point]| {
+        route.windows(2).all(|pair| {
+            let [a, b] = [pair[0], pair[1]];
+            obstacles.iter().all(|item| {
+                item.kind == ObstacleKind::Shape(edge.from)
+                    || item.kind == ObstacleKind::Shape(edge.to)
+                    || !hits(a, b, item.bounds)
+            }) && foreign_segments.iter().all(|&(c, d)| !touches(a, b, c, d))
+        })
+    };
+    let with_label = |route: Vec<Point>| {
         let label = if let Some(text) = &edge.label {
             Some(place_label(
                 &route,
@@ -494,6 +639,24 @@ fn align_edge(
             None
         };
         Some((route, label))
+    };
+    aligned_routes(
+        cards,
+        [start, end],
+        obstacles,
+        &foreign_segments,
+        edge.label.as_ref().map(|label| label.size),
+        viewport,
+    )
+    .into_iter()
+    .filter(|candidate| clear(candidate))
+    .find_map(|candidate| with_label(candidate.to_vec()))
+    .or_else(|| {
+        let length = path_length(route);
+        elbow_shortcuts(route, cards, start.axis)
+            .into_iter()
+            .filter(|candidate| path_length(candidate) <= length + 1e-5 && clear(candidate))
+            .find_map(|candidate| with_label(candidate.to_vec()))
     })
 }
 
@@ -528,14 +691,9 @@ fn refine_fixed(
             });
         let revised = candidate
             .filter(|route| {
-                let length = |path: &[Point]| {
-                    path.windows(2)
-                        .map(|pair| distance(pair[0], pair[1]))
-                        .sum::<f64>()
-                };
                 let original = simplify(native.route.iter().copied());
                 route != &original
-                    && length(route) <= length(&original) + 1e-5
+                    && path_length(route) <= path_length(&original) + 1e-5
                     && route.len() <= original.len()
             })
             .and_then(|route| {

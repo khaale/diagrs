@@ -17,6 +17,9 @@ use serde_json::{json, Value};
 
 mod routing;
 
+const CHANNEL_RESTARTS: u64 = 8;
+const MAX_RESTART_GRAPH_ITEMS: usize = 32;
+
 /// Application defaults in logical pixels. A call may override either spacing.
 pub struct Elk {
     pub rank_spacing: f64,
@@ -58,9 +61,82 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             .or(graph.default_direction)
             .map_or(Axis::Horizontal, Axis::of);
         let input = Input::new(graph, axis);
-        let laid_out = elk_layout::layout_value(input.graph(options), "{}")
-            .map_err(|error| LayoutIssue::new(format!("ELK Layered: {error}")))?;
-        Geometry::read(graph, &laid_out, axis)
+        let mut best = place_graph(graph, input.graph(options), axis)?;
+        // Fixed terminals and authored relative ordering stay with their primary
+        // engine result. Only retry compact, unconstrained compound graphs.
+        if !input.simple_placement()
+            || graph.nodes.len() > MAX_RESTART_GRAPH_ITEMS
+            || graph.edges.len() > MAX_RESTART_GRAPH_ITEMS
+            || !graph.annotations.is_empty()
+            || graph.edges.iter().any(|edge| edge.direction.is_some())
+            || graph
+                .nodes
+                .iter()
+                .any(|node| node.interface_diameter.is_some())
+        {
+            return Ok(best);
+        }
+        let baseline = routing::quality(&best.placement);
+        if baseline.crossings == 0 {
+            return Ok(best);
+        }
+        let size = best.placement.size;
+        let mut best_quality = baseline;
+        let request = input.graph(options);
+        // Layer Sweep uses a seed to break ordering ties. Evaluate a bounded,
+        // deterministic set on the final shafts, where frame crossings are free
+        // and headings still occupy space.
+        for seed in 1..=CHANNEL_RESTARTS {
+            let mut candidate = request.clone();
+            configure_channels(&mut candidate, seed);
+            let Ok(candidate) = place_graph(graph, candidate, axis) else {
+                continue;
+            };
+            let candidate_size = candidate.placement.size;
+            if candidate_size.width > size.width * 1.15
+                || candidate_size.height > size.height * 1.15
+                || candidate_size.width * candidate_size.height > size.width * size.height * 1.05
+            {
+                continue;
+            }
+            let quality = routing::quality(&candidate.placement);
+            if quality.crossings < baseline.crossings
+                && quality.bends <= baseline.bends
+                && quality.length <= baseline.length
+                && !quality.contacts
+                && quality.better_than(best_quality)
+                && routing::placement_clear(graph, &candidate.placement)
+            {
+                best = candidate;
+                best_quality = quality;
+            }
+        }
+        Ok(best)
+    }
+}
+
+fn place_graph(
+    graph: &MeasuredGraph,
+    request: Value,
+    axis: Axis,
+) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+    let laid_out = elk_layout::layout_value(request, "{}")
+        .map_err(|error| LayoutIssue::new(format!("ELK Layered: {error}")))?;
+    Geometry::read(graph, &laid_out, axis)
+}
+
+fn configure_channels(node: &mut Value, seed: u64) {
+    let options = &mut node["layoutOptions"];
+    options["elk.randomSeed"] = json!(seed);
+    options["elk.layered.layering.strategy"] = json!("LONGEST_PATH");
+    options["elk.layered.spacing.edgeNodeBetweenLayers"] = json!(5);
+    options["elk.layered.spacing.edgeEdgeBetweenLayers"] = json!(5);
+    options["elk.spacing.edgeNode"] = json!(12);
+    options["elk.spacing.edgeEdge"] = json!(12);
+    if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+        for child in children {
+            configure_channels(child, seed);
+        }
     }
 }
 
@@ -156,11 +232,19 @@ impl<'a> Input<'a> {
         });
         // Simple placement aligns successive compound ranks in the vertical
         // flow. Keep the standard strategy on graphs with fixed-side ports.
-        let simple_placement = self.axis == Axis::Vertical
-            && self.ports.is_empty()
-            && self.nodes.keys().any(Option::is_some);
-        configure_nodes(&mut graph, options, self.port_label_gap, simple_placement);
+        configure_nodes(
+            &mut graph,
+            options,
+            self.port_label_gap,
+            self.simple_placement(),
+        );
         graph
+    }
+
+    fn simple_placement(&self) -> bool {
+        self.axis == Axis::Vertical
+            && self.ports.is_empty()
+            && self.nodes.keys().any(Option::is_some)
     }
 
     fn children(&self, parent: Option<Id>) -> Vec<Value> {

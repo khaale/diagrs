@@ -6,8 +6,8 @@ use diagrs::{
     elk::Elk,
     graphics::{
         Alpha, Artifact, Color, ExportError, ExportOptions, Exporter, Font, LayoutCapabilities,
-        LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Paint, PathCommand, PixelFormat,
-        Pixels, Point, Presenter, Rasterizer, Rect, Scene, Size, Strength,
+        LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, OccurrenceId, Paint, PathCommand,
+        PixelFormat, Pixels, Point, Presenter, Rasterizer, Rect, Scene, Size, Strength,
     },
     png::Png,
     structural::{
@@ -1732,26 +1732,165 @@ fn compound_layers_stay_compact_and_rank_spacing_remains_overridable() {
         .all(|pair| (pair[0].x - pair[1].x).abs() < 1e-5 || (pair[0].y - pair[1].y).abs() < 1e-5));
 }
 
+const ROUTE_EPS: f64 = 1e-5;
+
+fn normalized_shaft(route: &[Point]) -> Vec<Point> {
+    let mut points: Vec<Point> = Vec::new();
+    let near = |a: f64, b: f64| (a - b).abs() <= ROUTE_EPS;
+    let continues = |a: f64, b: f64, c: f64| {
+        (a <= b + ROUTE_EPS && b <= c + ROUTE_EPS) || (a >= b - ROUTE_EPS && b >= c - ROUTE_EPS)
+    };
+    for &point in route {
+        match points.as_slice() {
+            [.., last] if near(last.x, point.x) && near(last.y, point.y) => continue,
+            [.., a, b]
+                if (near(a.x, b.x) && near(a.x, point.x) && continues(a.y, b.y, point.y))
+                    || (near(a.y, b.y) && near(a.y, point.y) && continues(a.x, b.x, point.x)) =>
+            {
+                *points.last_mut().unwrap() = point;
+            }
+            _ => points.push(point),
+        }
+    }
+    points
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ShaftMeeting {
+    Crossing,
+    Contact,
+    SharedTerminal,
+    Overlap,
+}
+
+fn shaft_meetings(graph: &PlacedGraph) -> Vec<([OccurrenceId; 2], Point, ShaftMeeting)> {
+    let mut routes: Vec<_> = graph
+        .edges
+        .iter()
+        .map(|(&id, edge)| (id, normalized_shaft(&edge.route)))
+        .collect();
+    routes.sort_by_key(|(id, _)| *id);
+    let mut meetings: Vec<([OccurrenceId; 2], Point, ShaftMeeting)> = Vec::new();
+    let near =
+        |a: Point, b: Point| (a.x - b.x).abs() <= ROUTE_EPS && (a.y - b.y).abs() <= ROUTE_EPS;
+    let inside = |start: f64, end: f64, at: f64| {
+        start.min(end) + ROUTE_EPS < at && at < start.max(end) - ROUTE_EPS
+    };
+    let is_terminal = |route: &[Point], at| near(route[0], at) || near(route[route.len() - 1], at);
+    let intersection =
+        |a: f64, b: f64, c: f64, d: f64| (a.min(b).max(c.min(d)), a.max(b).min(c.max(d)));
+    let vertical = |p: &[Point]| (p[0].x - p[1].x).abs() <= ROUTE_EPS;
+    let horizontal = |p: &[Point]| (p[0].y - p[1].y).abs() <= ROUTE_EPS;
+    for (index, (id, route)) in routes.iter().enumerate() {
+        for (next, other) in &routes[index + 1..] {
+            for along in route.windows(2) {
+                for across in other.windows(2) {
+                    let [a, b, c, d] = [along[0], along[1], across[0], across[1]];
+                    let (x0, x1) = intersection(a.x, b.x, c.x, d.x);
+                    let (y0, y1) = intersection(a.y, b.y, c.y, d.y);
+                    if x0 > x1 + ROUTE_EPS || y0 > y1 + ROUTE_EPS {
+                        continue;
+                    }
+                    let at = Point {
+                        x: (x0 + x1) / 2.0,
+                        y: (y0 + y1) / 2.0,
+                    };
+                    let is_crossing = |vert: &[Point], horiz: &[Point]| {
+                        vertical(vert)
+                            && horizontal(horiz)
+                            && inside(vert[0].y, vert[1].y, at.y)
+                            && inside(horiz[0].x, horiz[1].x, at.x)
+                    };
+                    let kind = if is_crossing(along, across) || is_crossing(across, along) {
+                        ShaftMeeting::Crossing
+                    } else if (vertical(along) && vertical(across) && y1 - y0 > ROUTE_EPS)
+                        || (horizontal(along) && horizontal(across) && x1 - x0 > ROUTE_EPS)
+                    {
+                        ShaftMeeting::Overlap
+                    } else if is_terminal(route, at) && is_terminal(other, at) {
+                        ShaftMeeting::SharedTerminal
+                    } else {
+                        ShaftMeeting::Contact
+                    };
+                    let ids = [*id, *next];
+                    if !meetings.iter().any(|(pair, point, previous)| {
+                        *pair == ids && *previous == kind && near(*point, at)
+                    }) {
+                        meetings.push((ids, at, kind));
+                    }
+                }
+            }
+        }
+    }
+    meetings
+}
+
+#[test]
+fn shaft_crossings_count_distinct_intersections_and_exclude_contacts() {
+    let mut placed = PlacedGraph::default();
+    for (id, polyline) in [
+        (
+            1,
+            vec![
+                (0.0, 0.0),
+                (3.0, 0.0),
+                (3.0 + ROUTE_EPS / 2.0, 0.0),
+                (10.0, 0.0),
+            ],
+        ),
+        (2, vec![(3.0, -4.0), (3.0, 4.0), (7.0, 4.0), (7.0, -4.0)]),
+        (3, vec![(0.0, 0.0), (0.0, 4.0)]), // Shared terminal.
+        (4, vec![(9.0, -4.0), (9.0, -ROUTE_EPS / 2.0)]), // T contact within EPS.
+        (5, vec![(8.0, 0.0), (10.0, 0.0)]), // Overlap.
+    ] {
+        placed.edges.insert(
+            OccurrenceId(id),
+            PlacedEdge {
+                label: None,
+                route: polyline.into_iter().map(|(x, y)| Point { x, y }).collect(),
+            },
+        );
+    }
+    let meetings = shaft_meetings(&placed);
+    let crossings: Vec<_> = meetings
+        .iter()
+        .filter_map(|&(ids, at, kind)| (kind == ShaftMeeting::Crossing).then_some((ids, at)))
+        .collect();
+    assert_eq!(
+        crossings,
+        [
+            ([OccurrenceId(1), OccurrenceId(2)], Point { x: 3.0, y: 0.0 }),
+            ([OccurrenceId(1), OccurrenceId(2)], Point { x: 7.0, y: 0.0 }),
+        ]
+    );
+    for (edge, expected) in [
+        (3, ShaftMeeting::SharedTerminal),
+        (4, ShaftMeeting::Contact),
+        (5, ShaftMeeting::Overlap),
+    ] {
+        assert!(meetings.iter().any(|&(ids, _, kind)| ids
+            == [OccurrenceId(1), OccurrenceId(edge)]
+            && kind == expected));
+    }
+}
+
 #[test]
 fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
-    // The first ten budgets were measured at aaedb37. The last three
-    // connections exercise alignment on the existing sides. Count only the
-    // shaft and round its length to 0.1 px.
+    // The Java ELK shaft turn counts are the ceilings. Keep the existing
+    // two-turn Diagnostics + Theme route and the established length limits.
     let budgets = [
-        (8, 509.5),
-        (10, 1021.7),
-        (10, 1153.9),
-        (10, 1060.3),
-        (8, 719.2),
-        (8, 754.9),
-        (10, 614.8),
-        (2, 154.7),
-        (10, 754.1),
-        (0, 22.0),
-        // AST → Normalizer and Normalizer → Renderer are short rank gaps.
+        (2, 509.5),
+        (2, 1021.7),
+        (0, 1153.9), // LSP → Language Service
+        (2, 1060.3),
+        (2, 719.2),
+        (2, 754.9), // Preprocessor → Parser
+        (2, 614.8), // Language Service → Parser
+        (0, 154.7),
+        (2, 754.1), // Diagnostics + Theme → Renderer
         (0, 22.0),
         (0, 22.0),
-        // Renderer → Outputs uses a straight lane beside the package heading.
+        (0, 22.0),
         (0, 115.2),
     ];
     let source = SourceFile::new(
@@ -1775,8 +1914,38 @@ fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
         .unwrap()
         .placement;
     assert_eq!(placed.edges.len(), budgets.len());
+    let edge_name = |id| {
+        let edge = structural.edges.iter().find(|edge| edge.id == id).unwrap();
+        let name = |id| {
+            structural
+                .nodes
+                .iter()
+                .find(|node| node.id == id)
+                .unwrap()
+                .labels
+                .join(" ")
+        };
+        format!("{} → {}", name(edge.from), name(edge.to))
+    };
+    let meetings = shaft_meetings(&placed);
+    let report: Vec<_> = meetings
+        .iter()
+        .map(|([a, b], point, kind)| {
+            format!(
+                "{kind:?}: {} × {} at ({:.2}, {:.2})",
+                edge_name(*a),
+                edge_name(*b),
+                point.x,
+                point.y
+            )
+        })
+        .collect();
+    assert!(
+        report.is_empty(),
+        "shaft intersections:\n{}",
+        report.join("\n")
+    );
 
-    let mut segments: Vec<(Point, Point)> = Vec::new();
     let mut total_bends = 0;
     let mut total_length = 0.0;
     for (edge, (bend_budget, length_budget)) in measured.edges.iter().zip(budgets) {
@@ -1787,6 +1956,7 @@ fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
         assert!((route.last().unwrap().y - to.origin.y).abs() < 1e-5);
 
         let mut length = 0.0;
+        let mut segments = Vec::new();
         let mut directions = Vec::new();
         for pair in route.windows(2) {
             let [a, b] = [pair[0], pair[1]];
@@ -1834,6 +2004,20 @@ fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
             }
             segments.push((a, b));
         }
+        let overlap =
+            |a: f64, b: f64, c: f64, d: f64| a.max(b).min(c.max(d)) - a.min(b).max(c.min(d));
+        for (index, &(a, b)) in segments.iter().enumerate() {
+            for &(c, d) in &segments[..index] {
+                if (a.x - b.x).abs() < 1e-5 && (c.x - d.x).abs() < 1e-5 && (a.x - c.x).abs() < 1e-5
+                {
+                    assert!(overlap(a.y, b.y, c.y, d.y) < 1e-5);
+                }
+                if (a.y - b.y).abs() < 1e-5 && (c.y - d.y).abs() < 1e-5 && (a.y - c.y).abs() < 1e-5
+                {
+                    assert!(overlap(a.x, b.x, c.x, d.x) < 1e-5);
+                }
+            }
+        }
         let bends = directions
             .windows(2)
             .filter(|pair| pair[0].0 != pair[1].0)
@@ -1843,25 +2027,14 @@ fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
             .all(|pair| pair[0].0 != pair[1].0 || pair[0].1 == pair[1].1));
         assert!(
             bends <= bend_budget && length <= length_budget + 0.1,
-            "route {:?} regressed to {bends} bends and {length:.1} px",
-            edge.id
+            "{} regressed to {bends} bends and {length:.1} px",
+            edge_name(edge.id)
         );
         total_bends += bends;
         total_length += length;
     }
-    assert!(total_bends <= 22 && total_length < 3500.0);
+    assert!(total_bends <= 8 && total_length < 2400.0);
 
-    let overlap = |a: f64, b: f64, c: f64, d: f64| a.max(b).min(c.max(d)) - a.min(b).max(c.min(d));
-    for (index, &(a, b)) in segments.iter().enumerate() {
-        for &(c, d) in &segments[..index] {
-            if (a.x - b.x).abs() < 1e-5 && (c.x - d.x).abs() < 1e-5 && (a.x - c.x).abs() < 1e-5 {
-                assert!(overlap(a.y, b.y, c.y, d.y) < 1e-5);
-            }
-            if (a.y - b.y).abs() < 1e-5 && (c.y - d.y).abs() < 1e-5 && (a.y - c.y).abs() < 1e-5 {
-                assert!(overlap(a.x, b.x, c.x, d.x) < 1e-5);
-            }
-        }
-    }
     let scene = presenter.paint_measured(&structural, &measured, &placed);
     assert!(
         !scene.items.iter().any(|item| matches!(
