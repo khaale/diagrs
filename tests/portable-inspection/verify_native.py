@@ -24,7 +24,7 @@ def main(binary):
     for version in (1, 2):
         schema = json.loads(SCHEMA.with_name(f"inspection-v{version}.schema.json").read_text())
         Draft202012Validator.check_schema(schema)
-        validators[version] = Draft202012Validator(schema)
+        validators[version] = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
 
     def call(*args, source=None, expect=0):
         result = subprocess.run(
@@ -118,6 +118,7 @@ def main(binary):
     shared_source = {"shared.puml": (FIXTURES / "shared.puml").read_bytes()}
     for old, new in zip(v1["blocks"], v2["blocks"], strict=True):
         assert old["diagnostics"] == new["diagnostics"] == []
+        assert new["projection"] == {"status": "available", "schema_id": "urn:diagrs:plantuml-ast:2"}
         for before, after in zip(old["data"]["nodes"], new["data"]["nodes"], strict=True):
             assert before["origin"] == after["origin"]
             assert before["text"] == after["text"] == authored(after["origin"]["location"], shared_source)
@@ -141,6 +142,10 @@ def main(binary):
     assert next(node for node in syntax[1] if node.get("name") == "Ledger")["color"] is None
     old_model = inspect("model", "shared.puml")
     new_model = inspect("model", "shared.puml", version=2)
+    for block in new_model["blocks"]:
+        assert block.pop("projection") == {
+            "status": "available", "schema_id": f"urn:diagrs:{block['data']['kind']}:1",
+        }
     assert new_model == {**old_model, "schema_version": 2}
     call("inspect", *INPUT, "--view", "ast", "--schema-version", "3", "shared.puml", expect=2)
 
@@ -163,6 +168,23 @@ def main(binary):
         'component "Included" as included'
     )
     assert restored["blocks"][0]["completeness"] == "complete"
+
+    for view, path in (("ast", "mixed.puml"), ("model", "mixed.puml"), ("model", "invalid.puml")):
+        v2 = inspect(view, path, version=2)
+        assert v2["schema_version"] == 2
+        for block in v2["blocks"]:
+            projection = block.pop("projection")
+            if block["data"] is None:
+                assert projection == {"status": "missing_model"}
+            else:
+                assert projection["status"] == "available"
+                assert projection["schema_id"].startswith("urn:diagrs:")
+        v2["schema_version"] = 1
+        legacy = inspect(view, path)
+        if view == "model":
+            assert v2 == legacy
+        else:
+            assert [b["source"] for b in v2["blocks"]] == [b["source"] for b in legacy["blocks"]]
 
     with tempfile.TemporaryDirectory() as output:
         directory = Path(output)

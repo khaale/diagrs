@@ -3,6 +3,7 @@
 mod analysis;
 mod diagnostic;
 mod family;
+pub mod inspection;
 mod presentation;
 mod source;
 

@@ -178,3 +178,14 @@ resolution failure, budget exhaustion, invocation provenance and unchanged text
 placement after an inline fill override. The [compatibility matrix](../../docs/compatibility/plantuml.md#shared-plantuml-language-features)
 links the component and sequence views to the reviewed oracle inputs and
 generated previews.
+
+## Portable inspection registration
+
+Run `cargo test -p pipeline-consumer --no-default-features --test portable_inspection`.
+The fixture links PlantUML and a consumer-owned catalog frontend to the same
+structural family. It checks equivalent facts, notation-specific ASTs and
+authored ranges, then registers an independent inventory projection with its
+own JSON Schema. Recovery cases exercise absent models, absent projectors and
+schema-invalid payloads alongside usable sibling blocks. Use
+`cargo tree -p pipeline-consumer --no-default-features -e normal` to inspect
+the analysis-only dependency graph.

@@ -24,7 +24,9 @@ that render request and takes precedence over a layout directive in the source.
 | `inspect` | One JSON document conforming to the selected portable inspection schema (v1 by default), including document and block diagnostics | Usage and I/O errors |
 | `render` | SVG or PNG bytes, or empty when `-o FILE` is used | Diagnostics, selection failures, layout warnings and errors |
 
-Select v2 with `inspect --schema-version 2` for typed shared PlantUML commands and authored declaration styles. Find both schemas in `crates/diagrs/schemas/` in the
+Select v2 with `inspect --schema-version 2` for per-block projection outcomes, typed shared
+PlantUML commands and authored declaration styles.
+Find both schemas in `crates/diagrs/schemas/` in the
 source checkout and in `share/diagrs` alongside this guide in an extracted
 release.
 

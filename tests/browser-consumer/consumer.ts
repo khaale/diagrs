@@ -114,7 +114,9 @@ async function exercise() {
     "Could not explicitly select v1 with the default view");
 
   const [componentAst, sequenceAst] = snapshots.sharedV2.ast.blocks.map(({ data }) => data);
-  const componentDeclaration = componentAst?.nodes.find(({ syntax }) =>
+  assert(componentAst?.kind === "plantuml_ast" && sequenceAst?.kind === "plantuml_ast",
+    "Expected PlantUML payloads for both shared AST blocks");
+  const componentDeclaration = componentAst.nodes.find(({ syntax }) =>
     syntax.kind === "declaration" && syntax.alias === "api");
   assert(componentDeclaration?.syntax.kind === "declaration"
     && componentDeclaration.syntax.color === "#bada55"
@@ -122,11 +124,11 @@ async function exercise() {
   assert(componentDeclaration.origin
     && authored(shared, componentDeclaration.origin.authored) === componentDeclaration.text,
     "Wrong authored range for the styled component");
-  const participant = sequenceAst?.nodes.find(({ syntax }) =>
+  const participant = sequenceAst.nodes.find(({ syntax }) =>
     syntax.kind === "participant" && syntax.alias === "client");
   assert(participant?.syntax.kind === "participant" && participant.syntax.color === "#aabbcc"
     && participant.syntax.stereotypes[0] === "external", "Missing sequence declaration fields");
-  const note = sequenceAst?.nodes.some(({ syntax }) => syntax.kind === "shared"
+  const note = sequenceAst.nodes.some(({ syntax }) => syntax.kind === "shared"
     && syntax.command.kind === "annotation" && syntax.command.annotation_kind === "note"
     && syntax.command.targets.join(",") === "client,Ledger");
   assert(note, "Missing shared note payload");
@@ -134,6 +136,19 @@ async function exercise() {
     "Missing v1 fallback for shared syntax");
   expectThrow(() => Reflect.apply(app.inspect, app, [shared, undefined, "ast", 2 ** 32 + 2]),
     "Accepted a schema version that truncates at the WASM boundary");
+
+  const v2 = (source: Source, options?: Parameters<typeof app.inspect>[1]) => ({
+    astV2: app.inspect(source, options, "ast", 2),
+    modelV2: app.inspect(source, options, undefined, 2),
+  });
+  const snapshotsV2 = {
+    mixed: v2(mixed),
+    partial: v2(partial, input),
+    invalid: v2(invalid),
+    granted: v2(partial, enabled),
+  };
+  assert(snapshotsV2.mixed.modelV2.blocks[0].projection.status === "available",
+    "Missing v2 projection outcome");
 
   const blocks = snapshots.mixed.model.blocks;
   assert(blocks.length === 2 && blocks[0].id === 1 && blocks[0].family === "diagrs.structural"
@@ -233,7 +248,7 @@ async function exercise() {
     await decodePng(app.render(mixed, blocks[0].id, undefined, { format: "png" })),
     await decodePng(app.render(mixed, blocks[1].id, undefined, { format: "png" })),
   ] : [];
-  return { snapshots, capabilities, svg, png };
+  return { snapshots, snapshotsV2, capabilities, svg, png };
 }
 
 Object.assign(window, { outcome: exercise() });

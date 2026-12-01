@@ -15,3 +15,4 @@ roxmltree = { version = "0.21", optional = true }
 
 [dev-dependencies]
 serde_json = "1"
+jsonschema = { version = "0.33", default-features = false }
