@@ -18,6 +18,7 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 |---|---|
 | Supported | A reproducible diagrs test passes for the stated scope and stage. |
 | Partial | A test demonstrates a working subset and a specific limitation. The row names both. |
+| Planned | Support is intended for the stated scope. Verified behavior is reported as Partial or Supported once a reproducible test passes. |
 | Unsupported | The required frontend or stage is absent in the recorded revision, or a test demonstrates the missing behavior. |
 | Unverified | Evidence for this stage or construct is insufficient. Unlisted constructs also have this status. |
 | N/A | This stage has no meaningful result for the case, for example rendering an invalid input. |

@@ -4,9 +4,7 @@ The proposed first deliverable is a Rust library that reads an existing PlantUML
 
 ## OpenSpec implementation order
 
-Consult the [dialect support matrices](compatibility/README.md) for verified syntax, semantic analysis and shared language features at the recorded revision.
-
-The [PlantUML target through M5](compatibility/plantuml.md#target-through-m5) defines the planned component, sequence, C4 and shared language coverage for this roadmap.
+The [dialect support matrices](compatibility/README.md) record verified and planned input support.
 
 Follow the rows from top to bottom for a single implementation stream. The dependency column identifies work that can start earlier when contributors work in parallel.
 
