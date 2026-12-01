@@ -25,5 +25,5 @@ Use unchanged upstream inputs with pinned revisions and resource grants recorded
 
 - For the Spring Boot fixture verify the PostgreSQL and Redis cylinders, RabbitMQ queue, authored labels and attached notes. Verify bundled Cerulean with explicit permission and test the authored style overrides. Record grant denial separately.
 - For E-commerce and Microservices verify element kinds, package membership and endpoint identities before comparing crossings and bends. Retain the existing architecture fixture with zero proper crossings. Use the 141-edge enterprise graph to check runtime and behavior at scale.
-- For Python ETL require a successful layout of the hierarchical graph. For Client Application verify component-family selection before measuring geometry.
+- For Python ETL require a successful layout of the hierarchical graph. The Client Application replay at `bdf67f2` produced a complete structural model with 18 relations and zero diagnostics. The native SVG shows all six authored socket arcs.
 - Compare native-scale SVG and decoded PNG for label clearance, glyph recognition, stroke styles and legible note placement. Geometry may differ from Java. Record per-example results so improvements on one graph cannot conceal regressions on another.
