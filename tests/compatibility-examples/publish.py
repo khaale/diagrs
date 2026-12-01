@@ -359,7 +359,7 @@ def index_markdown(cases):
     )
 
 
-def gallery_case(case, observed, references, diagrs_version):
+def gallery_case(case, observed, references, reference_assets, diagrs_version):
     title = escape(case["title"])
     case_id = case["id"]
     search = escape(" ".join([case_id, case["title"], case["description"]]).lower())
@@ -371,8 +371,19 @@ def gallery_case(case, observed, references, diagrs_version):
     ]
     for index, (preview, reference) in enumerate(zip(observed["previews"], references, strict=True), 1):
         block = observed["blocks"][str(index)]
-        parts.append(f'<h3>Block {index}</h3><div class="pair">')
-        for renderer, version in (("PlantUML", upstream.VERSION), ("diagrs", diagrs_version)):
+        parts.append(f'<section class="sheet"><h3><span class="print-title">{title} · </span>'
+                     f'Block {index}</h3><div class="pair">')
+        renderers = ["PlantUML"]
+        if "elk" in reference:
+            renderers.append("PlantUML · ELK")
+        images = {name: data for name, data in reference_assets.items()
+                  if name in (upstream.asset_name(case, index), upstream.elk_asset_name(case, index))}
+        if "svg" in preview:
+            images[image_name(case, index)] = preview["svg"]
+        sizes = {name: tuple(map(float, ElementTree.fromstring(data).attrib["viewBox"].split()[2:]))
+                 for name, data in images.items()}
+        for renderer in [*renderers, "diagrs"]:
+            version = diagrs_version if renderer == "diagrs" else upstream.VERSION
             image = None
             status = ""
             if renderer == "PlantUML":
@@ -380,6 +391,13 @@ def gallery_case(case, observed, references, diagrs_version):
                     image = upstream.asset_name(case, index)
                 else:
                     status = f'Oracle line {reference["line"]}. {reference["message"]}'
+            elif renderer == "PlantUML · ELK":
+                if reference["elk"]["status"] == "accepted":
+                    image = upstream.elk_asset_name(case, index)
+                    if reference["elk"]["svg_sha256"] == reference["svg_sha256"]:
+                        status = "Identical to the authored reference"
+                else:
+                    status = f'ELK rendering failed. {reference["elk"]["message"]}'
             elif "svg" in preview:
                 image = image_name(case, index)
                 status = "Partial preview" if block["completeness"] != "Complete" else ""
@@ -388,14 +406,21 @@ def gallery_case(case, observed, references, diagrs_version):
             else:
                 status = "Analysis returned no family model."
             parts.append(f'<figure><figcaption><strong>{renderer}</strong> {escape(version)}')
+            if image:
+                width, height = sizes[image]
+                parts.append(f'<small title="Native SVG dimensions">{width:.0f} × {height:.0f}</small>')
             if image and status:
                 parts.append(f'<small>{escape(status)}</small>')
             if renderer == "diagrs" and "png" in preview:
                 parts.append(f'<a href="{image_name(case, index, "png")}">PNG</a>')
             parts.append('</figcaption>')
             if image:
+                # All images of a block share a scale at any column width, including print.
+                fraction = width / max(w for w, _ in sizes.values())
+                aspect = width / max(h for _, h in sizes.values())
+                style = f"--column:{fraction * 100:.5f}%;--screen:{66 * aspect:.5f}vh;--print:{220 * aspect:.5f}mm"
                 parts.append(f'<a class="preview" href="{image}"><img loading="lazy" src="{image}" '
-                             f'alt="{renderer} · {title} · block {index}"></a>')
+                             f'style="{style}" alt="{renderer} · {title} · block {index}"></a>')
             else:
                 parts.append(f'<p>{escape(status)}</p>')
             if renderer == "diagrs" and block["diagnostics"]:
@@ -404,7 +429,7 @@ def gallery_case(case, observed, references, diagrs_version):
                 parts.append(f'<details><summary>Diagnostics ({len(block["diagnostics"])})</summary>'
                              f'<ul>{messages}</ul></details>')
             parts.append('</figure>')
-        parts.append('</div>')
+        parts.append('</div></section>')
     parts.append(f'<footer><a href="{case_id}.md">Case details and verified observations</a></footer></article>')
     return "\n".join(parts)
 
@@ -496,7 +521,7 @@ def main():
             if with_svg:
                 has_pair = any("svg" in preview and ref["status"] == "accepted"
                                for preview, ref in zip(observed["previews"], references, strict=True))
-                gallery.append((not has_pair, case["title"], gallery_case(case, observed, references, diagrs_version)))
+                gallery.append((not has_pair, case["title"], gallery_case(case, observed, references, assets, diagrs_version)))
                 outputs[f"{case['id']}.md"] = markdown(
                     case, observed, verified, references, diagrs_version, "url_transport" in facts
                 )

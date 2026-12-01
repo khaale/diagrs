@@ -24,6 +24,10 @@ def asset_name(case, index):
     return f"{case['id']}-block-{index}-upstream.svg"
 
 
+def elk_asset_name(case, index):
+    return f"{case['id']}-block-{index}-upstream-elk.svg"
+
+
 def renderer_identity(baseline):
     return {"version": VERSION, "build": BUILD, "jar_sha256": baseline.ORACLE_SHA256}
 
@@ -163,7 +167,20 @@ def render_case(java, case, facts, blocks, fixture_path):
                                  f"{(image.stderr or image.stdout)[:2000]!r}")
             validate_svg(image.stdout, verdict["type"])
             assets[asset_name(case, index)] = image.stdout
-            results.append({**verdict, "svg_sha256": digest(image.stdout)})
+            result = {**verdict, "svg_sha256": digest(image.stdout)}
+            if verdict["type"] == "DESCRIPTION":
+                elk = invoke(block, "-Playout=elk", "-nometadata", "-tsvg", "-pipe")
+                svg = ElementTree.fromstring(elk.stdout)
+                if (svg.get("data-diagram-type") is None
+                        and b"net.sourceforge.plantuml.elk." in elk.stdout):
+                    result["elk"] = {"status": "crashed", "message": next(svg.itertext())}
+                else:
+                    if elk.returncode:
+                        raise ValueError(f"block {index}: ELK export exited {elk.returncode}: {elk.stderr[:1000]!r}")
+                    validate_svg(elk.stdout, verdict["type"])
+                    result["elk"] = {"status": "accepted", "svg_sha256": digest(elk.stdout)}
+                    assets[elk_asset_name(case, index)] = elk.stdout
+            results.append(result)
     return results, assets
 
 
@@ -196,6 +213,16 @@ def recorded_assets(output, case, facts, record):
                 raise ValueError(f"block {index}: missing or stale upstream SVG {name}")
             validate_svg(data, result["type"])
             assets[name] = data
+            if result["type"] == "DESCRIPTION":
+                elk = result["elk"]
+                if elk["status"] == "accepted":
+                    name = elk_asset_name(case, index)
+                    if not (output / name).is_file() or digest(data := (output / name).read_bytes()) != elk["svg_sha256"]:
+                        raise ValueError(f"block {index}: missing or stale upstream ELK SVG {name}")
+                    validate_svg(data, result["type"])
+                    assets[name] = data
+                elif elk["status"] != "crashed" or not elk.get("message"):
+                    raise ValueError(f"block {index}: invalid ELK result")
         elif status == "rejected":
             if not isinstance(result["line"], int) or not result["message"]:
                 raise ValueError(f"block {index}: invalid upstream rejection")

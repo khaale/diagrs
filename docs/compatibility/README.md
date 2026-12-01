@@ -6,6 +6,7 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 |---|---|---|
 | PlantUML | Java PlantUML 1.2026.2, build `bb8550d` | [Diagram types](plantuml.md) · [Shared language features](plantuml.md#shared-plantuml-language-features) · [M5 conformance report](plantuml-m5.md) · [Command-line compatibility](plantuml-cli.md) |
 | Mermaid | Mermaid CLI 11.12.0 with Mermaid 11.12.0 for the listed CLI fixtures | [Mermaid constructs, gaps and evidence](mermaid.md) · [Command-line compatibility](mermaid-cli.md) |
+| BPMN | OMG BPMN 2.0.2 XML and Kroki’s bpmn-js reference viewer | [Planned process and BPMN DI coverage](bpmn.md) |
 
 [Browse the PlantUML compatibility examples](examples/README.md) to see the
 original inputs, per-block Java PlantUML and diagrs SVGs, selected PNG

@@ -36,6 +36,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "575d1d8c5125f51a850789635fb9786a95f82b49d47996f43cf2fb5d81c9d3a0"
+          },
           "status": "accepted",
           "svg_sha256": "236b0e00a0d86cf715cfa95eefbf8dae38059691a82041215cc33b3044181286",
           "type": "DESCRIPTION"
@@ -71,6 +75,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "42fdbf6fc9341bc99ba77a6730ef54fc20c6b16f5a4335f3cdc4c57faa228987"
+          },
           "status": "accepted",
           "svg_sha256": "68b1ebcbc1cf7fd84efe57167cd2b2af7db291c39865bad81322989b308db4ad",
           "type": "DESCRIPTION"
@@ -99,6 +107,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "42fdbf6fc9341bc99ba77a6730ef54fc20c6b16f5a4335f3cdc4c57faa228987"
+          },
           "status": "accepted",
           "svg_sha256": "68b1ebcbc1cf7fd84efe57167cd2b2af7db291c39865bad81322989b308db4ad",
           "type": "DESCRIPTION"
@@ -143,6 +155,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "42fdbf6fc9341bc99ba77a6730ef54fc20c6b16f5a4335f3cdc4c57faa228987"
+          },
           "status": "accepted",
           "svg_sha256": "68b1ebcbc1cf7fd84efe57167cd2b2af7db291c39865bad81322989b308db4ad",
           "type": "DESCRIPTION"
@@ -171,6 +187,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "e2e1b599bb47cc8c894020d8c9f971da81d99f1fe2e2212048960c4e6e4ab649"
+          },
           "status": "accepted",
           "svg_sha256": "e2e1b599bb47cc8c894020d8c9f971da81d99f1fe2e2212048960c4e6e4ab649",
           "type": "DESCRIPTION"
@@ -190,6 +210,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "e859903e79103a83df600c11aab0b70481ad0126a8523ad15b218b78d28d43b8"
+          },
           "status": "accepted",
           "svg_sha256": "cafe9fcba169d73fa0dfa8c8ab2db6e5c627b01a7116ad3a26f001c49d09c601",
           "type": "DESCRIPTION"
@@ -209,6 +233,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "message": "An error has occured : java.lang.NullPointerException: Cannot invoke \"net.sourceforge.plantuml.svek.Cluster.getRectangleArea()\" because \"this.parent\" is null",
+            "status": "crashed"
+          },
           "status": "accepted",
           "svg_sha256": "3cb9b60a991326a5633d401270e4857f376288a33e13dd70b5a1e3a03e81294f",
           "type": "DESCRIPTION"
@@ -228,6 +256,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "message": "An error has occured : java.lang.NullPointerException: Cannot invoke \"net.sourceforge.plantuml.svek.Cluster.getRectangleArea()\" because \"this.parent\" is null",
+            "status": "crashed"
+          },
           "status": "accepted",
           "svg_sha256": "856319b96a08e9ca4bdf057bdc6c401ad68d28995b7fe7ea3c75bd2e2f3c3422",
           "type": "DESCRIPTION"
@@ -247,6 +279,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "4552e5dd23d6abf74d35e41ae01d30dd2481d3ba52586f7b19c0bd8a4a7a2178"
+          },
           "status": "accepted",
           "svg_sha256": "b0e3e5b895839cfc2b78305869432a41dc07df6160a0034a638b5349f667fdde",
           "type": "DESCRIPTION"
@@ -337,6 +373,10 @@
       ],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "d2439e4bfb0c838bcb11543f2d9ac772b20a8dcd399073e1fd13747c3421c7e8"
+          },
           "status": "accepted",
           "svg_sha256": "9b41b93345cabd0db4a8ee95d180e5a97058b8c51f70b615c551c9a6900724ea",
           "type": "DESCRIPTION"
@@ -371,6 +411,10 @@
       ],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "d2439e4bfb0c838bcb11543f2d9ac772b20a8dcd399073e1fd13747c3421c7e8"
+          },
           "status": "accepted",
           "svg_sha256": "9b41b93345cabd0db4a8ee95d180e5a97058b8c51f70b615c551c9a6900724ea",
           "type": "DESCRIPTION"
@@ -405,6 +449,10 @@
       ],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "803ae65550ad60ec01d864c53d0da08e4ce1a33b4b0c1942d7a829c47362c26d"
+          },
           "status": "accepted",
           "svg_sha256": "190a2507be293a3204eb2cd4a65571bfb5cd2556949e3af0dbe995be94261af8",
           "type": "DESCRIPTION"
@@ -433,6 +481,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "23f48eb386a64c4d7175c9d39bd96f1a4c6177816bd097cc287898a756a4a8b4"
+          },
           "status": "accepted",
           "svg_sha256": "a04efe6d8638267b0a38e07a1873da79c3dcd3294eedece4890156ed09dd0f59",
           "type": "DESCRIPTION"
@@ -472,6 +524,10 @@
       ],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "e8c046918401f7d9dfb6ce180f40bc80299fed9caf246d96fbec45a8d3ad3134"
+          },
           "status": "accepted",
           "svg_sha256": "9c22417d7a2c0289de235c41c302096c56fca3f0d9223ec827c024a7f5deb169",
           "type": "DESCRIPTION"
@@ -502,6 +558,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "615d58c36707c5c30d7f27b3c70892277b42cad5aa820c6fae26d0ce6b5b1650"
+          },
           "status": "accepted",
           "svg_sha256": "f72ea9a3560b3e755f96e44f96fd1f2ba7592cb122d348b4ffbbc34a59ded4f9",
           "type": "DESCRIPTION"
@@ -546,6 +606,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "ee778e83384be7fa79866e382a59abfd3a3449fd0606e29fc88c6d445bcfe91e"
+          },
           "status": "accepted",
           "svg_sha256": "2c36b423124329b7cfacfc9eba4978bd2ff78801ba181d0234205b03c384233f",
           "type": "DESCRIPTION"
@@ -608,6 +672,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "593bd1682df2f15504116d4dd29634ca5b1b34988841992b17424b61df21c6d8"
+          },
           "status": "accepted",
           "svg_sha256": "28dbd6058110de04fefa2211dace6a304a510d88b7e17ec8a8a439280b7e0d9f",
           "type": "DESCRIPTION"
@@ -636,6 +704,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "db6c85c46fff24f57ca721c9fe73f7e790485233d594d1fcf037c99b287d8541"
+          },
           "status": "accepted",
           "svg_sha256": "3232f1f3f2da9515f06cd6260bbc20f415da587ec5e770ca3f10f58fe840c158",
           "type": "DESCRIPTION"
@@ -761,6 +833,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "598932402d089fc7658d4b16608e42479fbe5c271a0f2df5f2d74fb0d2ce1110"
+          },
           "status": "accepted",
           "svg_sha256": "12e3bbaaae437a3954e0188ce52aa91c091d390512407cecb355c79b3bbecca9",
           "type": "DESCRIPTION"
@@ -879,6 +955,10 @@
       ],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "5f643862b42b67b00f42603255d7dd5a4ad6ace1f4b5d0c192b5e3681fbc3917"
+          },
           "status": "accepted",
           "svg_sha256": "37c9911b1714ed363aa395f6dfea71059f6f1232a5af5f1b57a0fb3ab4b54a94",
           "type": "DESCRIPTION"
@@ -898,6 +978,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "655424cbbfaba283901cfb7b375e54c931af4fcd5afa7398640cef504e6abf04"
+          },
           "status": "accepted",
           "svg_sha256": "2809bafc52d08fd062bb5fd990160c778d9a7b1f523941e7b07786f5b87e3c48",
           "type": "DESCRIPTION"
@@ -926,6 +1010,10 @@
       "resources": [],
       "results": [
         {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "8ff2b46d8e0f4d2641cd2e99964d35697ac35c033d2c6e4c16f48af1bbf6d035"
+          },
           "status": "accepted",
           "svg_sha256": "14cd546f37364f5f6e1c3a9f75fc03112112923b51545d6a43852e9325e40160",
           "type": "DESCRIPTION"

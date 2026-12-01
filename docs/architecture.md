@@ -73,6 +73,14 @@ The graph engine takes a containment tree, relations crossing that tree, ports, 
 
 Public placement uses logical pixels in a single root-view frame. The top-left origin has x increasing to the right and y increasing downwards. Container and node bounds, port anchors, label positions and edge routes all use that frame. Adapters convert backend-local coordinates at the boundary. Exporters apply output scaling. A model-backed occurrence resolves through the view to the element or relationship and its source origin, independently of the chosen engine.
 
+Default PlantUML placement should approximate the reference diagram's proportions
+and reading density. Compare native SVG width and height at a common scale.
+For sequences also measure participant spacing and vertical distances between
+message arrows, including the space consumed by fragments. For hierarchical
+graphs check orientation, rank gaps and container padding against a working
+PlantUML ELK reference where available. Keep text readable and preserve room for
+ports, labels and activation bars. Document outliers with their layout reason.
+
 A caller can configure a default per family and override it for one layout call. Selection uses an explicit call override, the engine requested in source, the application default and the library default in that order. Preserve source directives and their locations for diagnostics. An unavailable or incompatible selection produces a diagnostic identifying the request and family. Any fallback must be visible to the caller. Semantic effects of directives, such as parallel events in Teoz, survive an engine override.
 
 Expose common settings in family terms, for example preferred rank spacing for graphs or participant spacing for sequences. Accept engine-specific tuning through the chosen adapter's own configuration. Adapters declare their capabilities and diagnose unsupported settings. Configuration belongs to the layout request or application instance so independent callers can render the same view concurrently with different settings.

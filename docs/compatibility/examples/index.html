@@ -15,7 +15,8 @@ header p { margin: .5rem 0 0; }
 a { color: #006755; text-underline-offset: .15em; }
 .toolbar { position: sticky; z-index: 1; top: 0; background: #f3f5f4; border-block: 1px solid #c9d4d0; }
 nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .65rem 0; }
-input, select { font: inherit; max-width: 100%; padding: .45rem .7rem; border: 1px solid #869891; border-radius: .35rem; background: white; color: inherit; }
+input, select, button { font: inherit; max-width: 100%; padding: .45rem .7rem; border: 1px solid #869891; border-radius: .35rem; background: white; color: inherit; }
+button { cursor: pointer; }
 main { padding-bottom: 4rem; }
 article { margin: 1.3rem 0; padding: clamp(.85rem,2vw,1.5rem); border: 1px solid #ccd6d2; border-radius: .65rem; background: #fff; scroll-margin-top: 5rem; }
 h2 { font-size: 1.35rem; margin: 0; }
@@ -26,15 +27,28 @@ details { margin: .85rem 0; }
 summary { color: #006755; cursor: pointer; }
 pre { overflow: auto; padding: .9rem; background: #f3f5f4; }
 h3 { font-size: .95rem; margin: 1.2rem 0 .45rem; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.pair { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .8rem; }
+.print-title { display: none; }
 figure { margin: 0; min-width: 0; border: 1px solid #d6dfdb; border-radius: .35rem; overflow: hidden; }
 figcaption { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem; padding: .55rem .8rem; background: #eff4f1; font-size: .85rem; }
 figcaption small { color: #415750; }
-.preview { display: grid; place-items: center; min-height: 8rem; padding: .75rem; }
-.preview img { display: block; max-width: 100%; max-height: 66vh; width: auto; height: auto; }
+.preview { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: 8rem; padding: .75rem; }
+.preview img { display: block; max-width: min(var(--column), var(--screen)); width: auto; height: auto; }
 figure p { padding: .6rem .8rem; }
 footer { margin-top: .9rem; font-size: .85rem; }
-@media (max-width: 680px) { .pair { grid-template-columns: 1fr; } .toolbar { position: static; } }
+@media screen and (max-width: 680px) { .pair { grid-auto-flow: row; } .toolbar { position: static; } }
+@page { size: A3 landscape; margin: 12mm; }
+@media print {
+  :root { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  header, .toolbar, article > :not(.sheet), figure details, figcaption a { display: none; }
+  main, article { width: auto; margin: 0; padding: 0; border: 0; }
+  .sheet { break-before: page; break-inside: avoid; }
+  .print-title { display: inline; }
+  h3 { margin: 0 0 5mm; font-size: 15pt; }
+  figure { border-radius: 0; }
+  figure p { overflow-wrap: anywhere; }
+  .preview img { max-width: none; width: min(var(--column), var(--print)); }
+}
 </style>
 </head>
 <body>
@@ -43,6 +57,7 @@ footer { margin-top: .9rem; font-size: .85rem; }
 <input type="search" id="search" aria-label="Search examples" placeholder="Search examples">
 <select id="jump" aria-label="Jump to an example"><option value="">Jump to an example…</option><option value="activity-style">Activity analysis with style declarations</option><option value="block-comments">Components around block comments</option><option value="c4-container">C4 container diagram</option><option value="c4-include-denied">C4 include denied by default</option><option value="c4-macros-denied">C4 definitions loaded with macro calls denied</option><option value="component-layout">Authored component layout pragma</option><option value="component-note">Component note and its target</option><option value="component-ports">Port ownership and cross-package relations</option><option value="component-styles">Component style precedence</option><option value="hidden-edge">Hidden and directed component edge</option><option value="invalid-pragma">Incomplete pragma</option><option value="invalid-sequence">Sequence recovery after an invalid command</option><option value="local-include-denied">Local include denied by default</option><option value="local-include">Local include and procedure invocation</option><option value="local-person">Local procedure named Person</option><option value="m6-bounded-tim">Supported TIM loop and unsupported built-in</option><option value="m6-local-theme">Local theme with bounded preprocessing</option><option value="m6-mixed-blocks">Block boundaries, comments and recovery</option><option value="m6-shared-component">Theme and shared directives in a component diagram</option><option value="m6-shared-sequence">Theme and shared directives in a sequence diagram</option><option value="m6-theme-component">Built-in light theme for components</option><option value="m6-theme-override">Override the built-in component fill</option><option value="m6-theme-sequence">Built-in light theme for sequences</option><option value="m6-url-denied">URL include with default permissions</option><option value="m6-url-include">Nested URL include</option><option value="mixed-component-sequence">Mixed component and sequence blocks</option><option value="mixed-sequence-activity">Mixed sequence and activity document</option><option value="multi-block">Three independent sequence blocks</option><option value="nested-includes">Nested includes and literal procedure expansion</option><option value="nested-packages">Nested component packages</option><option value="project-puml-architecture">Project architecture inventory</option><option value="project-puml-pipeline">Project sequence with ordered diagnostic fragments</option><option value="sequence-branches">Sequence alternatives and aliases</option><option value="sequence-external">External arrows and nested lifetimes</option><option value="sequence-message">Message-only sequence</option><option value="sequence-teoz-0006">Teoz parallel messages</option><option value="sequence-teoz-0008">Teoz parallel messages with directed endpoints</option></select>
 <output id="count" aria-live="polite"></output>
+<button id="export" type="button">Print / Save PDF</button>
 </nav></div>
 <main><article id="component-layout" data-search="component-layout authored component layout pragma the component block retains the authored elk request with its source location. the public rendering pipeline resolves the request and exports the analysis block."><h2><a href="#component-layout">Authored component layout pragma</a></h2>
 <p>The component block retains the authored ELK request with its source location. The public rendering pipeline resolves the request and exports the analysis block.</p>
@@ -52,16 +67,24 @@ component Catalog
 Catalog --&gt; Search : indexes
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Authored component layout pragma · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">118 × 165</small>
 </figcaption>
-<a class="preview" href="component-layout-block-1-upstream.svg"><img loading="lazy" src="component-layout-block-1-upstream.svg" alt="PlantUML · Authored component layout pragma · block 1"></a>
+<a class="preview" href="component-layout-block-1-upstream.svg"><img loading="lazy" src="component-layout-block-1-upstream.svg" style="--column:33.93008%;--screen:47.20000vh;--print:157.33333mm" alt="PlantUML · Authored component layout pragma · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">118 × 165</small>
+<small>Identical to the authored reference</small>
+</figcaption>
+<a class="preview" href="component-layout-block-1-upstream-elk.svg"><img loading="lazy" src="component-layout-block-1-upstream-elk.svg" style="--column:33.93008%;--screen:47.20000vh;--print:157.33333mm" alt="PlantUML · ELK · Authored component layout pragma · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">348 × 70</small>
 </figcaption>
-<a class="preview" href="component-layout-block-1.svg"><img loading="lazy" src="component-layout-block-1.svg" alt="diagrs · Authored component layout pragma · block 1"></a>
+<a class="preview" href="component-layout-block-1.svg"><img loading="lazy" src="component-layout-block-1.svg" style="--column:100.00000%;--screen:139.10959vh;--print:463.69865mm" alt="diagrs · Authored component layout pragma · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="component-layout.md">Case details and verified observations</a></footer></article>
 <article id="m6-mixed-blocks" data-search="m6-mixed-blocks block boundaries, comments and recovery an authored comment contains fake markers. a partial sequence sits between independent structural and sequence diagrams."><h2><a href="#m6-mixed-blocks">Block boundaries, comments and recovery</a></h2>
 <p>An authored comment contains fake markers. A partial sequence sits between independent structural and sequence diagrams.</p>
@@ -85,38 +108,48 @@ participant B
 B -&gt; A : stays independent
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Block boundaries, comments and recovery · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">168 × 165</small>
 </figcaption>
-<a class="preview" href="m6-mixed-blocks-block-1-upstream.svg"><img loading="lazy" src="m6-mixed-blocks-block-1-upstream.svg" alt="PlantUML · Block boundaries, comments and recovery · block 1"></a>
+<a class="preview" href="m6-mixed-blocks-block-1-upstream.svg"><img loading="lazy" src="m6-mixed-blocks-block-1-upstream.svg" style="--column:88.67213%;--screen:67.20000vh;--print:224.00000mm" alt="PlantUML · Block boundaries, comments and recovery · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">173 × 150</small>
+</figcaption>
+<a class="preview" href="m6-mixed-blocks-block-1-upstream-elk.svg"><img loading="lazy" src="m6-mixed-blocks-block-1-upstream-elk.svg" style="--column:91.31118%;--screen:69.20000vh;--print:230.66667mm" alt="PlantUML · ELK · Block boundaries, comments and recovery · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">189 × 69</small>
 </figcaption>
-<a class="preview" href="m6-mixed-blocks-block-1.svg"><img loading="lazy" src="m6-mixed-blocks-block-1.svg" alt="diagrs · Block boundaries, comments and recovery · block 1"></a>
+<a class="preview" href="m6-mixed-blocks-block-1.svg"><img loading="lazy" src="m6-mixed-blocks-block-1.svg" style="--column:100.00000%;--screen:75.78480vh;--print:252.61601mm" alt="diagrs · Block boundaries, comments and recovery · block 1"></a>
 </figure>
-</div>
-<h3>Block 2</h3><div class="pair">
+</div></section>
+<section class="sheet"><h3><span class="print-title">Block boundaries, comments and recovery · </span>Block 2</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
 </figcaption>
 <p>Oracle line 2. Syntax Error? (Assumed diagram type: sequence)</p>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">128 × 105</small>
 <small>Partial preview</small>
 </figcaption>
-<a class="preview" href="m6-mixed-blocks-block-2.svg"><img loading="lazy" src="m6-mixed-blocks-block-2.svg" alt="diagrs · Block boundaries, comments and recovery · block 2"></a>
+<a class="preview" href="m6-mixed-blocks-block-2.svg"><img loading="lazy" src="m6-mixed-blocks-block-2.svg" style="--column:100.00000%;--screen:80.50363vh;--print:268.34542mm" alt="diagrs · Block boundaries, comments and recovery · block 2"></a>
 <details><summary>Diagnostics (1)</summary><ul><li>Syntax · Expected a sequence participant</li></ul></details>
 </figure>
-</div>
-<h3>Block 3</h3><div class="pair">
+</div></section>
+<section class="sheet"><h3><span class="print-title">Block boundaries, comments and recovery · </span>Block 3</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">173 × 121</small>
 </figcaption>
-<a class="preview" href="m6-mixed-blocks-block-3-upstream.svg"><img loading="lazy" src="m6-mixed-blocks-block-3-upstream.svg" alt="PlantUML · Block boundaries, comments and recovery · block 3"></a>
+<a class="preview" href="m6-mixed-blocks-block-3-upstream.svg"><img loading="lazy" src="m6-mixed-blocks-block-3-upstream.svg" style="--column:66.60532%;--screen:77.99180vh;--print:259.97268mm" alt="PlantUML · Block boundaries, comments and recovery · block 3"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">260 × 146</small>
 </figcaption>
-<a class="preview" href="m6-mixed-blocks-block-3.svg"><img loading="lazy" src="m6-mixed-blocks-block-3.svg" alt="diagrs · Block boundaries, comments and recovery · block 3"></a>
+<a class="preview" href="m6-mixed-blocks-block-3.svg"><img loading="lazy" src="m6-mixed-blocks-block-3.svg" style="--column:100.00000%;--screen:117.09545vh;--print:390.31817mm" alt="diagrs · Block boundaries, comments and recovery · block 3"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-mixed-blocks.md">Case details and verified observations</a></footer></article>
 <article id="m6-theme-component" data-search="m6-theme-component built-in light theme for components nested packages show hierarchy and edge labels use an opaque backing. the same scene is exported as svg and png."><h2><a href="#m6-theme-component">Built-in light theme for components</a></h2>
 <p>Nested packages show hierarchy and edge labels use an opaque backing. The same scene is exported as SVG and PNG.</p>
@@ -132,17 +165,24 @@ component &quot;Customer portal&quot; as Portal
 Portal --&gt; API : authorize payment
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Built-in light theme for components · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">235 × 411</small>
 </figcaption>
-<a class="preview" href="m6-theme-component-block-1-upstream.svg"><img loading="lazy" src="m6-theme-component-block-1-upstream.svg" alt="PlantUML · Built-in light theme for components · block 1"></a>
+<a class="preview" href="m6-theme-component-block-1-upstream.svg"><img loading="lazy" src="m6-theme-component-block-1-upstream.svg" style="--column:27.20364%;--screen:37.73723vh;--print:125.79075mm" alt="PlantUML · Built-in light theme for components · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">235 × 397</small>
+</figcaption>
+<a class="preview" href="m6-theme-component-block-1-upstream-elk.svg"><img loading="lazy" src="m6-theme-component-block-1-upstream-elk.svg" style="--column:27.20364%;--screen:37.73723vh;--print:125.79075mm" alt="PlantUML · ELK · Built-in light theme for components · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">864 × 188</small>
 <a href="m6-theme-component-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="m6-theme-component-block-1.svg"><img loading="lazy" src="m6-theme-component-block-1.svg" alt="diagrs · Built-in light theme for components · block 1"></a>
+<a class="preview" href="m6-theme-component-block-1.svg"><img loading="lazy" src="m6-theme-component-block-1.svg" style="--column:100.00000%;--screen:138.72124vh;--print:462.40413mm" alt="diagrs · Built-in light theme for components · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-theme-component.md">Case details and verified observations</a></footer></article>
 <article id="m6-theme-sequence" data-search="m6-theme-sequence built-in light theme for sequences an alternative fragment, participant headers, and an activation show the shared visual roles. both export formats use the same scene."><h2><a href="#m6-theme-sequence">Built-in light theme for sequences</a></h2>
 <p>An alternative fragment, participant headers, and an activation show the shared visual roles. Both export formats use the same scene.</p>
@@ -158,17 +198,19 @@ end
 deactivate API
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Built-in light theme for sequences · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">290 × 226</small>
 </figcaption>
-<a class="preview" href="m6-theme-sequence-block-1-upstream.svg"><img loading="lazy" src="m6-theme-sequence-block-1-upstream.svg" alt="PlantUML · Built-in light theme for sequences · block 1"></a>
+<a class="preview" href="m6-theme-sequence-block-1-upstream.svg"><img loading="lazy" src="m6-theme-sequence-block-1-upstream.svg" style="--column:73.39059%;--screen:51.95440vh;--print:173.18132mm" alt="PlantUML · Built-in light theme for sequences · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">395 × 368</small>
 <a href="m6-theme-sequence-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="m6-theme-sequence-block-1.svg"><img loading="lazy" src="m6-theme-sequence-block-1.svg" alt="diagrs · Built-in light theme for sequences · block 1"></a>
+<a class="preview" href="m6-theme-sequence-block-1.svg"><img loading="lazy" src="m6-theme-sequence-block-1.svg" style="--column:100.00000%;--screen:70.79163vh;--print:235.97210mm" alt="diagrs · Built-in light theme for sequences · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-theme-sequence.md">Case details and verified observations</a></footer></article>
 <article id="c4-container" data-search="c4-container c4 container diagram the bundled c4 definitions supply the person pictogram, distinct blue cards, stereotypes and the [rust] technology band. the rendered arrow shows user calling api. the structural query retains the same aliases, titles and relation."><h2><a href="#c4-container">C4 container diagram</a></h2>
 <p>The bundled C4 definitions supply the person pictogram, distinct blue cards, stereotypes and the [Rust] technology band. The rendered arrow shows User calling API. The structural query retains the same aliases, titles and relation.</p>
@@ -179,17 +221,24 @@ Container(Api, &quot;API&quot;, &quot;Rust&quot;)
 Rel(U, Api, &quot;calls&quot;)
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">C4 container diagram · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">102 × 260</small>
 </figcaption>
-<a class="preview" href="c4-container-block-1-upstream.svg"><img loading="lazy" src="c4-container-block-1-upstream.svg" alt="PlantUML · C4 container diagram · block 1"></a>
+<a class="preview" href="c4-container-block-1-upstream.svg"><img loading="lazy" src="c4-container-block-1-upstream.svg" style="--column:31.30794%;--screen:25.89231vh;--print:86.30769mm" alt="PlantUML · C4 container diagram · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">107 × 247</small>
+</figcaption>
+<a class="preview" href="c4-container-block-1-upstream-elk.svg"><img loading="lazy" src="c4-container-block-1-upstream-elk.svg" style="--column:32.84264%;--screen:27.16154vh;--print:90.53846mm" alt="PlantUML · ELK · C4 container diagram · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">326 × 134</small>
 <a href="c4-container-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="c4-container-block-1.svg"><img loading="lazy" src="c4-container-block-1.svg" alt="diagrs · C4 container diagram · block 1"></a>
+<a class="preview" href="c4-container-block-1.svg"><img loading="lazy" src="c4-container-block-1.svg" style="--column:100.00000%;--screen:82.70206vh;--print:275.67353mm" alt="diagrs · C4 container diagram · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="c4-container.md">Case details and verified observations</a></footer></article>
 <article id="component-note" data-search="component-note component note and its target the note is placed to the right of first. the pointer identifies first while both components remain in the model."><h2><a href="#component-note">Component note and its target</a></h2>
 <p>The note is placed to the right of First. The pointer identifies First while both components remain in the model.</p>
@@ -199,17 +248,24 @@ note right of First : Java accepts this note
 component Last
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Component note and its target · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">377 × 59</small>
 </figcaption>
-<a class="preview" href="component-note-block-1-upstream.svg"><img loading="lazy" src="component-note-block-1-upstream.svg" alt="PlantUML · Component note and its target · block 1"></a>
+<a class="preview" href="component-note-block-1-upstream.svg"><img loading="lazy" src="component-note-block-1-upstream.svg" style="--column:100.00000%;--screen:180.82849vh;--print:602.76163mm" alt="PlantUML · Component note and its target · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">220 × 130</small>
+</figcaption>
+<a class="preview" href="component-note-block-1-upstream-elk.svg"><img loading="lazy" src="component-note-block-1-upstream-elk.svg" style="--column:58.35544%;--screen:105.52326vh;--print:351.74419mm" alt="PlantUML · ELK · Component note and its target · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">292 × 138</small>
 <a href="component-note-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="component-note-block-1.svg"><img loading="lazy" src="component-note-block-1.svg" alt="diagrs · Component note and its target · block 1"></a>
+<a class="preview" href="component-note-block-1.svg"><img loading="lazy" src="component-note-block-1.svg" style="--column:77.40690%;--screen:139.97372vh;--print:466.57907mm" alt="diagrs · Component note and its target · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="component-note.md">Case details and verified observations</a></footer></article>
 <article id="component-styles" data-search="component-styles component style precedence two matching component selectors set the background. the later fill wins, and the earlier font size remains in effect. the preview also exercises nested packages, ports, and cyrillic labels."><h2><a href="#component-styles">Component style precedence</a></h2>
 <p>Two matching component selectors set the background. The later fill wins, and the earlier font size remains in effect. The preview also exercises nested packages, ports, and Cyrillic labels.</p>
@@ -242,16 +298,22 @@ package Right {
 send --&gt; receive : отправка
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Component style precedence · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">365 × 557</small>
 </figcaption>
-<a class="preview" href="component-styles-block-1-upstream.svg"><img loading="lazy" src="component-styles-block-1-upstream.svg" alt="PlantUML · Component style precedence · block 1"></a>
+<a class="preview" href="component-styles-block-1-upstream.svg"><img loading="lazy" src="component-styles-block-1-upstream.svg" style="--column:44.42540%;--screen:43.24955vh;--print:144.16517mm" alt="PlantUML · Component style precedence · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+</figcaption>
+<p>ELK rendering failed. An error has occured : java.lang.NullPointerException: Cannot invoke &quot;net.sourceforge.plantuml.svek.Cluster.getRectangleArea()&quot; because &quot;this.parent&quot; is null</p>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">822 × 216</small>
 </figcaption>
-<a class="preview" href="component-styles-block-1.svg"><img loading="lazy" src="component-styles-block-1.svg" alt="diagrs · Component style precedence · block 1"></a>
+<a class="preview" href="component-styles-block-1.svg"><img loading="lazy" src="component-styles-block-1.svg" style="--column:100.00000%;--screen:97.35320vh;--print:324.51066mm" alt="diagrs · Component style precedence · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="component-styles.md">Case details and verified observations</a></footer></article>
 <article id="block-comments" data-search="block-comments components around block comments three component commands survive inline and multiline block comments. their locations point to the authored commands."><h2><a href="#block-comments">Components around block comments</a></h2>
 <p>Three component commands survive inline and multiline block comments. Their locations point to the authored commands.</p>
@@ -263,16 +325,23 @@ component A
 component C /&#x27; trailing &#x27;/
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Components around block comments · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">145 × 165</small>
 </figcaption>
-<a class="preview" href="block-comments-block-1-upstream.svg"><img loading="lazy" src="block-comments-block-1-upstream.svg" alt="PlantUML · Components around block comments · block 1"></a>
+<a class="preview" href="block-comments-block-1-upstream.svg"><img loading="lazy" src="block-comments-block-1-upstream.svg" style="--column:100.00000%;--screen:46.36628vh;--print:154.55426mm" alt="PlantUML · Components around block comments · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">135 × 150</small>
+</figcaption>
+<a class="preview" href="block-comments-block-1-upstream-elk.svg"><img loading="lazy" src="block-comments-block-1-upstream-elk.svg" style="--column:93.10345%;--screen:43.16860vh;--print:143.89535mm" alt="PlantUML · ELK · Components around block comments · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">87 × 206</small>
 </figcaption>
-<a class="preview" href="block-comments-block-1.svg"><img loading="lazy" src="block-comments-block-1.svg" alt="diagrs · Components around block comments · block 1"></a>
+<a class="preview" href="block-comments-block-1.svg"><img loading="lazy" src="block-comments-block-1.svg" style="--column:59.66897%;--screen:27.66628vh;--print:92.22093mm" alt="diagrs · Components around block comments · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="block-comments.md">Case details and verified observations</a></footer></article>
 <article id="sequence-external" data-search="sequence-external external arrows and nested lifetimes four arrows cross the diagram boundary. gateway is the only participant. the nested self-message labels and their backings clear the live activation bars. activation start and end values are zero-based event ids."><h2><a href="#sequence-external">External arrows and nested lifetimes</a></h2>
 <p>Four arrows cross the diagram boundary. Gateway is the only participant. The nested self-message labels and their backings clear the live activation bars. Activation start and end values are zero-based event IDs.</p>
@@ -287,17 +356,19 @@ deactivate Gateway
 Gateway &lt;-] : callback
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">External arrows and nested lifetimes · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">171 × 293</small>
 </figcaption>
-<a class="preview" href="sequence-external-block-1-upstream.svg"><img loading="lazy" src="sequence-external-block-1-upstream.svg" alt="PlantUML · External arrows and nested lifetimes · block 1"></a>
+<a class="preview" href="sequence-external-block-1-upstream.svg"><img loading="lazy" src="sequence-external-block-1-upstream.svg" style="--column:74.44849%;--screen:29.20807vh;--print:97.36025mm" alt="PlantUML · External arrows and nested lifetimes · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">230 × 386</small>
 <a href="sequence-external-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="sequence-external-block-1.svg"><img loading="lazy" src="sequence-external-block-1.svg" alt="diagrs · External arrows and nested lifetimes · block 1"></a>
+<a class="preview" href="sequence-external-block-1.svg"><img loading="lazy" src="sequence-external-block-1.svg" style="--column:100.00000%;--screen:39.23259vh;--print:130.77531mm" alt="diagrs · External arrows and nested lifetimes · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="sequence-external.md">Case details and verified observations</a></footer></article>
 <article id="hidden-edge" data-search="hidden-edge hidden and directed component edge the syntax retains the hidden modifier and rightward direction hint. the hidden relation stays queryable in the structural model."><h2><a href="#hidden-edge">Hidden and directed component edge</a></h2>
 <p>The syntax retains the hidden modifier and rightward direction hint. The hidden relation stays queryable in the structural model.</p>
@@ -314,16 +385,23 @@ component B
 A -[hidden]right-&gt; B
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Hidden and directed component edge · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">145 × 59</small>
 </figcaption>
-<a class="preview" href="hidden-edge-block-1-upstream.svg"><img loading="lazy" src="hidden-edge-block-1-upstream.svg" alt="PlantUML · Hidden and directed component edge · block 1"></a>
+<a class="preview" href="hidden-edge-block-1-upstream.svg"><img loading="lazy" src="hidden-edge-block-1-upstream.svg" style="--column:75.22307%;--screen:63.80000vh;--print:212.66667mm" alt="PlantUML · Hidden and directed component edge · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">67 × 150</small>
+</figcaption>
+<a class="preview" href="hidden-edge-block-1-upstream-elk.svg"><img loading="lazy" src="hidden-edge-block-1-upstream-elk.svg" style="--column:34.75825%;--screen:29.48000vh;--print:98.26667mm" alt="PlantUML · ELK · Hidden and directed component edge · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">193 × 69</small>
 </figcaption>
-<a class="preview" href="hidden-edge-block-1.svg"><img loading="lazy" src="hidden-edge-block-1.svg" alt="diagrs · Hidden and directed component edge · block 1"></a>
+<a class="preview" href="hidden-edge-block-1.svg"><img loading="lazy" src="hidden-edge-block-1.svg" style="--column:100.00000%;--screen:84.81440vh;--print:282.71468mm" alt="diagrs · Hidden and directed component edge · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="hidden-edge.md">Case details and verified observations</a></footer></article>
 <article id="local-include" data-search="local-include local include and procedure invocation a relative include provides a procedure. with both grants enabled the procedure creates the aliased component and records its call site, definition and include chain."><h2><a href="#local-include">Local include and procedure invocation</a></h2>
 <p>A relative include provides a procedure. With both grants enabled the procedure creates the aliased component and records its call site, definition and include chain.</p>
@@ -334,16 +412,23 @@ component &quot;Шлюз&quot; as GW
 GW --&gt; BILL : запрос
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Local include and procedure invocation · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">110 × 182</small>
 </figcaption>
-<a class="preview" href="local-include-block-1-upstream.svg"><img loading="lazy" src="local-include-block-1-upstream.svg" alt="PlantUML · Local include and procedure invocation · block 1"></a>
+<a class="preview" href="local-include-block-1-upstream.svg"><img loading="lazy" src="local-include-block-1-upstream.svg" style="--column:29.84508%;--screen:39.89011vh;--print:132.96703mm" alt="PlantUML · Local include and procedure invocation · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">117 × 170</small>
+</figcaption>
+<a class="preview" href="local-include-block-1-upstream-elk.svg"><img loading="lazy" src="local-include-block-1-upstream-elk.svg" style="--column:31.74431%;--screen:42.42857vh;--print:141.42857mm" alt="PlantUML · ELK · Local include and procedure invocation · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">369 × 70</small>
 </figcaption>
-<a class="preview" href="local-include-block-1.svg"><img loading="lazy" src="local-include-block-1.svg" alt="diagrs · Local include and procedure invocation · block 1"></a>
+<a class="preview" href="local-include-block-1.svg"><img loading="lazy" src="local-include-block-1.svg" style="--column:100.00000%;--screen:133.65726vh;--print:445.52418mm" alt="diagrs · Local include and procedure invocation · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="local-include.md">Case details and verified observations</a></footer></article>
 <article id="local-include-denied" data-search="local-include-denied local include denied by default the same input and side file are available to the consumer. with default permissions, the frontend denies the include before calling the resolver. the resulting component inventory is partial. the authored relation still introduces an implicit bill, without the procedure-defined display name."><h2><a href="#local-include-denied">Local include denied by default</a></h2>
 <p>The same input and side file are available to the consumer. With default permissions, the frontend denies the include before calling the resolver. The resulting component inventory is partial. The authored relation still introduces an implicit BILL, without the procedure-defined display name.</p>
@@ -354,18 +439,25 @@ component &quot;Шлюз&quot; as GW
 GW --&gt; BILL : запрос
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Local include denied by default · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">110 × 182</small>
 </figcaption>
-<a class="preview" href="local-include-denied-block-1-upstream.svg"><img loading="lazy" src="local-include-denied-block-1-upstream.svg" alt="PlantUML · Local include denied by default · block 1"></a>
+<a class="preview" href="local-include-denied-block-1-upstream.svg"><img loading="lazy" src="local-include-denied-block-1-upstream.svg" style="--column:34.85911%;--screen:39.89011vh;--print:132.96703mm" alt="PlantUML · Local include denied by default · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">117 × 170</small>
+</figcaption>
+<a class="preview" href="local-include-denied-block-1-upstream-elk.svg"><img loading="lazy" src="local-include-denied-block-1-upstream-elk.svg" style="--column:37.07741%;--screen:42.42857vh;--print:141.42857mm" alt="PlantUML · ELK · Local include denied by default · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">316 × 70</small>
 <small>Partial preview</small>
 </figcaption>
-<a class="preview" href="local-include-denied-block-1.svg"><img loading="lazy" src="local-include-denied-block-1.svg" alt="diagrs · Local include denied by default · block 1"></a>
+<a class="preview" href="local-include-denied-block-1.svg"><img loading="lazy" src="local-include-denied-block-1.svg" style="--column:100.00000%;--screen:114.43240vh;--print:381.44132mm" alt="diagrs · Local include denied by default · block 1"></a>
 <details><summary>Diagnostics (2)</summary><ul><li>PolicyDenied · PlantUML input permission denied: local_files</li><li>PolicyDenied · PlantUML input permission denied: macros_and_procedures</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="local-include-denied.md">Case details and verified observations</a></footer></article>
 <article id="local-person" data-search="local-person local procedure named person a local definition named person expands to a plain rectangle. the rendered label includes its authored service stereotype."><h2><a href="#local-person">Local procedure named Person</a></h2>
 <p>A local definition named Person expands to a plain rectangle. The rendered label includes its authored service stereotype.</p>
@@ -374,17 +466,24 @@ GW --&gt; BILL : запрос
 Person(Worker, &quot;Batch worker&quot;)
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Local procedure named Person · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">129 × 73</small>
 </figcaption>
-<a class="preview" href="local-person-block-1-upstream.svg"><img loading="lazy" src="local-person-block-1-upstream.svg" alt="PlantUML · Local procedure named Person · block 1"></a>
+<a class="preview" href="local-person-block-1-upstream.svg"><img loading="lazy" src="local-person-block-1-upstream.svg" style="--column:91.64535%;--screen:102.33173vh;--print:341.10577mm" alt="PlantUML · Local procedure named Person · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">126 × 70</small>
+</figcaption>
+<a class="preview" href="local-person-block-1-upstream-elk.svg"><img loading="lazy" src="local-person-block-1-upstream-elk.svg" style="--column:89.51407%;--screen:99.95192vh;--print:333.17308mm" alt="PlantUML · ELK · Local procedure named Person · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">141 × 83</small>
 <a href="local-person-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="local-person-block-1.svg"><img loading="lazy" src="local-person-block-1.svg" alt="diagrs · Local procedure named Person · block 1"></a>
+<a class="preview" href="local-person-block-1.svg"><img loading="lazy" src="local-person-block-1.svg" style="--column:100.00000%;--screen:111.66058vh;--print:372.20193mm" alt="diagrs · Local procedure named Person · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="local-person.md">Case details and verified observations</a></footer></article>
 <article id="m6-local-theme" data-search="m6-local-theme local theme with bounded preprocessing a local theme evaluates a condition and includes styles and a sprite definition. the 3 × 3 pictogram appears inline beside payment api. the analysis retains the sources of the winning properties and sprite."><h2><a href="#m6-local-theme">Local theme with bounded preprocessing</a></h2>
 <p>A local theme evaluates a condition and includes styles and a sprite definition. The 3 × 3 pictogram appears inline beside Payment API. The analysis retains the sources of the winning properties and sprite.</p>
@@ -395,17 +494,24 @@ component Ledger
 API --&gt; Ledger : **record**
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Local theme with bounded preprocessing · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">144 × 182</small>
 </figcaption>
-<a class="preview" href="m6-local-theme-block-1-upstream.svg"><img loading="lazy" src="m6-local-theme-block-1-upstream.svg" alt="PlantUML · Local theme with bounded preprocessing · block 1"></a>
+<a class="preview" href="m6-local-theme-block-1-upstream.svg"><img loading="lazy" src="m6-local-theme-block-1-upstream.svg" style="--column:35.50243%;--screen:52.21978vh;--print:174.06593mm" alt="PlantUML · Local theme with bounded preprocessing · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">149 × 170</small>
+</figcaption>
+<a class="preview" href="m6-local-theme-block-1-upstream-elk.svg"><img loading="lazy" src="m6-local-theme-block-1-upstream-elk.svg" style="--column:36.73516%;--screen:54.03297vh;--print:180.10989mm" alt="PlantUML · ELK · Local theme with bounded preprocessing · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">406 × 70</small>
 <a href="m6-local-theme-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="m6-local-theme-block-1.svg"><img loading="lazy" src="m6-local-theme-block-1.svg" alt="diagrs · Local theme with bounded preprocessing · block 1"></a>
+<a class="preview" href="m6-local-theme-block-1.svg"><img loading="lazy" src="m6-local-theme-block-1.svg" style="--column:100.00000%;--screen:147.08790vh;--print:490.29299mm" alt="diagrs · Local theme with bounded preprocessing · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-local-theme.md">Case details and verified observations</a></footer></article>
 <article id="sequence-message" data-search="sequence-message message-only sequence one message creates two implicit participants. the parsed arrow and its expanded byte range are available alongside the directed model message."><h2><a href="#sequence-message">Message-only sequence</a></h2>
 <p>One message creates two implicit participants. The parsed arrow and its expanded byte range are available alongside the directed model message.</p>
@@ -413,16 +519,18 @@ API --&gt; Ledger : **record**
 Client -&gt; Billing : pay
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Message-only sequence · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">130 × 121</small>
 </figcaption>
-<a class="preview" href="sequence-message-block-1-upstream.svg"><img loading="lazy" src="sequence-message-block-1-upstream.svg" alt="PlantUML · Message-only sequence · block 1"></a>
+<a class="preview" href="sequence-message-block-1-upstream.svg"><img loading="lazy" src="sequence-message-block-1-upstream.svg" style="--column:48.68804%;--screen:58.60656vh;--print:195.35519mm" alt="PlantUML · Message-only sequence · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">267 × 146</small>
 </figcaption>
-<a class="preview" href="sequence-message-block-1.svg"><img loading="lazy" src="sequence-message-block-1.svg" alt="diagrs · Message-only sequence · block 1"></a>
+<a class="preview" href="sequence-message-block-1.svg"><img loading="lazy" src="sequence-message-block-1.svg" style="--column:100.00000%;--screen:120.37156vh;--print:401.23852mm" alt="diagrs · Message-only sequence · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="sequence-message.md">Case details and verified observations</a></footer></article>
 <article id="mixed-component-sequence" data-search="mixed-component-sequence mixed component and sequence blocks each block resolves the alias shared independently. it refers to catalog in the structural block and caller in the sequence block."><h2><a href="#mixed-component-sequence">Mixed component and sequence blocks</a></h2>
 <p>Each block resolves the alias Shared independently. It refers to Catalog in the structural block and Caller in the sequence block.</p>
@@ -436,26 +544,35 @@ participant &quot;Caller&quot; as Shared
 Shared -&gt; Store : reads
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Mixed component and sequence blocks · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">104 × 182</small>
 </figcaption>
-<a class="preview" href="mixed-component-sequence-block-1-upstream.svg"><img loading="lazy" src="mixed-component-sequence-block-1-upstream.svg" alt="PlantUML · Mixed component and sequence blocks · block 1"></a>
+<a class="preview" href="mixed-component-sequence-block-1-upstream.svg"><img loading="lazy" src="mixed-component-sequence-block-1-upstream.svg" style="--column:29.80113%;--screen:37.71429vh;--print:125.71429mm" alt="PlantUML · Mixed component and sequence blocks · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">109 × 170</small>
+</figcaption>
+<a class="preview" href="mixed-component-sequence-block-1-upstream-elk.svg"><img loading="lazy" src="mixed-component-sequence-block-1-upstream-elk.svg" style="--column:31.23388%;--screen:39.52747vh;--print:131.75824mm" alt="PlantUML · ELK · Mixed component and sequence blocks · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">349 × 70</small>
 </figcaption>
-<a class="preview" href="mixed-component-sequence-block-1.svg"><img loading="lazy" src="mixed-component-sequence-block-1.svg" alt="diagrs · Mixed component and sequence blocks · block 1"></a>
+<a class="preview" href="mixed-component-sequence-block-1.svg"><img loading="lazy" src="mixed-component-sequence-block-1.svg" style="--column:100.00000%;--screen:126.55319vh;--print:421.84397mm" alt="diagrs · Mixed component and sequence blocks · block 1"></a>
 </figure>
-</div>
-<h3>Block 2</h3><div class="pair">
+</div></section>
+<section class="sheet"><h3><span class="print-title">Mixed component and sequence blocks · </span>Block 2</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">122 × 121</small>
 </figcaption>
-<a class="preview" href="mixed-component-sequence-block-2-upstream.svg"><img loading="lazy" src="mixed-component-sequence-block-2-upstream.svg" alt="PlantUML · Mixed component and sequence blocks · block 2"></a>
+<a class="preview" href="mixed-component-sequence-block-2-upstream.svg"><img loading="lazy" src="mixed-component-sequence-block-2-upstream.svg" style="--column:46.93210%;--screen:55.00000vh;--print:183.33333mm" alt="PlantUML · Mixed component and sequence blocks · block 2"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">260 × 146</small>
 </figcaption>
-<a class="preview" href="mixed-component-sequence-block-2.svg"><img loading="lazy" src="mixed-component-sequence-block-2.svg" alt="diagrs · Mixed component and sequence blocks · block 2"></a>
+<a class="preview" href="mixed-component-sequence-block-2.svg"><img loading="lazy" src="mixed-component-sequence-block-2.svg" style="--column:100.00000%;--screen:117.19057vh;--print:390.63525mm" alt="diagrs · Mixed component and sequence blocks · block 2"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="mixed-component-sequence.md">Case details and verified observations</a></footer></article>
 <article id="mixed-sequence-activity" data-search="mixed-sequence-activity mixed sequence and activity document both blocks expose complete analysis models. the sequence has a rendering pipeline."><h2><a href="#mixed-sequence-activity">Mixed sequence and activity document</a></h2>
 <p>Both blocks expose complete analysis models. The sequence has a rendering pipeline.</p>
@@ -468,26 +585,29 @@ start
 stop
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Mixed sequence and activity document · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">105 × 121</small>
 </figcaption>
-<a class="preview" href="mixed-sequence-activity-block-1-upstream.svg"><img loading="lazy" src="mixed-sequence-activity-block-1-upstream.svg" alt="PlantUML · Mixed sequence and activity document · block 1"></a>
+<a class="preview" href="mixed-sequence-activity-block-1-upstream.svg"><img loading="lazy" src="mixed-sequence-activity-block-1-upstream.svg" style="--column:42.33871%;--screen:47.33607vh;--print:157.78689mm" alt="PlantUML · Mixed sequence and activity document · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">248 × 146</small>
 </figcaption>
-<a class="preview" href="mixed-sequence-activity-block-1.svg"><img loading="lazy" src="mixed-sequence-activity-block-1.svg" alt="diagrs · Mixed sequence and activity document · block 1"></a>
+<a class="preview" href="mixed-sequence-activity-block-1.svg"><img loading="lazy" src="mixed-sequence-activity-block-1.svg" style="--column:100.00000%;--screen:111.80328vh;--print:372.67760mm" alt="diagrs · Mixed sequence and activity document · block 1"></a>
 </figure>
-</div>
-<h3>Block 2</h3><div class="pair">
+</div></section>
+<section class="sheet"><h3><span class="print-title">Mixed sequence and activity document · </span>Block 2</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">133 × 137</small>
 </figcaption>
-<a class="preview" href="mixed-sequence-activity-block-2-upstream.svg"><img loading="lazy" src="mixed-sequence-activity-block-2-upstream.svg" alt="PlantUML · Mixed sequence and activity document · block 2"></a>
+<a class="preview" href="mixed-sequence-activity-block-2-upstream.svg"><img loading="lazy" src="mixed-sequence-activity-block-2-upstream.svg" style="--column:100.00000%;--screen:64.07299vh;--print:213.57664mm" alt="PlantUML · Mixed sequence and activity document · block 2"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
 </figcaption>
 <p>No rendering pipeline for this family.</p>
 </figure>
-</div>
+</div></section>
 <footer><a href="mixed-sequence-activity.md">Case details and verified observations</a></footer></article>
 <article id="nested-packages" data-search="nested-packages nested component packages the model preserves package nesting, component aliases, a stereotype and a cross-package relation with a cyrillic label. both components display uml symbols and the service stereotype appears above its title."><h2><a href="#nested-packages">Nested component packages</a></h2>
 <p>The model preserves package nesting, component aliases, a stereotype and a cross-package relation with a Cyrillic label. Both components display UML symbols and the service stereotype appears above its title.</p>
@@ -503,17 +623,24 @@ package Billing {
 API --&gt; Q : передаёт заказ
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Nested component packages · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">239 × 340</small>
 </figcaption>
-<a class="preview" href="nested-packages-block-1-upstream.svg"><img loading="lazy" src="nested-packages-block-1-upstream.svg" alt="PlantUML · Nested component packages · block 1"></a>
+<a class="preview" href="nested-packages-block-1-upstream.svg"><img loading="lazy" src="nested-packages-block-1-upstream.svg" style="--column:38.11620%;--screen:42.98093vh;--print:143.26975mm" alt="PlantUML · Nested component packages · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">227 × 367</small>
+</figcaption>
+<a class="preview" href="nested-packages-block-1-upstream-elk.svg"><img loading="lazy" src="nested-packages-block-1-upstream-elk.svg" style="--column:36.20241%;--screen:40.82289vh;--print:136.07629mm" alt="PlantUML · ELK · Nested component packages · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">627 × 202</small>
 <a href="nested-packages-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="nested-packages-block-1.svg"><img loading="lazy" src="nested-packages-block-1.svg" alt="diagrs · Nested component packages · block 1"></a>
+<a class="preview" href="nested-packages-block-1.svg"><img loading="lazy" src="nested-packages-block-1.svg" style="--column:100.00000%;--screen:112.76289vh;--print:375.87631mm" alt="diagrs · Nested component packages · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="nested-packages.md">Case details and verified observations</a></footer></article>
 <article id="nested-includes" data-search="nested-includes nested includes and literal procedure expansion the first include resolves another file relative to its own directory. a literal procedure call expands to a component and link with the two include sites and the authored definition."><h2><a href="#nested-includes">Nested includes and literal procedure expansion</a></h2>
 <p>The first include resolves another file relative to its own directory. A literal procedure call expands to a component and link with the two include sites and the authored definition.</p>
@@ -523,16 +650,23 @@ component &quot;Café&quot; as GW
 $endpoint(BILL)
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Nested includes and literal procedure expansion · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">170 × 199</small>
 </figcaption>
-<a class="preview" href="nested-includes-block-1-upstream.svg"><img loading="lazy" src="nested-includes-block-1-upstream.svg" alt="PlantUML · Nested includes and literal procedure expansion · block 1"></a>
+<a class="preview" href="nested-includes-block-1-upstream.svg"><img loading="lazy" src="nested-includes-block-1-upstream.svg" style="--column:42.17881%;--screen:56.38191vh;--print:187.93970mm" alt="PlantUML · Nested includes and literal procedure expansion · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">175 × 186</small>
+</figcaption>
+<a class="preview" href="nested-includes-block-1-upstream-elk.svg"><img loading="lazy" src="nested-includes-block-1-upstream-elk.svg" style="--column:43.41936%;--screen:58.04020vh;--print:193.46734mm" alt="PlantUML · ELK · Nested includes and literal procedure expansion · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">403 × 83</small>
 </figcaption>
-<a class="preview" href="nested-includes-block-1.svg"><img loading="lazy" src="nested-includes-block-1.svg" alt="diagrs · Nested includes and literal procedure expansion · block 1"></a>
+<a class="preview" href="nested-includes-block-1.svg"><img loading="lazy" src="nested-includes-block-1.svg" style="--column:100.00000%;--screen:133.67354vh;--print:445.57848mm" alt="diagrs · Nested includes and literal procedure expansion · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="nested-includes.md">Case details and verified observations</a></footer></article>
 <article id="m6-theme-override" data-search="m6-theme-override override the built-in component fill an inline color supplies the fill. the default border, label paint, and text metrics used for layout remain in effect."><h2><a href="#m6-theme-override">Override the built-in component fill</a></h2>
 <p>An inline color supplies the fill. The default border, label paint, and text metrics used for layout remain in effect.</p>
@@ -540,17 +674,24 @@ $endpoint(BILL)
 component &quot;Payment API&quot; as API #d6ebfb
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Override the built-in component fill · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">144 × 67</small>
 </figcaption>
-<a class="preview" href="m6-theme-override-block-1-upstream.svg"><img loading="lazy" src="m6-theme-override-block-1-upstream.svg" alt="PlantUML · Override the built-in component fill · block 1"></a>
+<a class="preview" href="m6-theme-override-block-1-upstream.svg"><img loading="lazy" src="m6-theme-override-block-1-upstream.svg" style="--column:88.60121%;--screen:138.13953vh;--print:460.46512mm" alt="PlantUML · Override the built-in component fill · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">141 × 64</small>
+</figcaption>
+<a class="preview" href="m6-theme-override-block-1-upstream-elk.svg"><img loading="lazy" src="m6-theme-override-block-1-upstream-elk.svg" style="--column:86.75535%;--screen:135.26163vh;--print:450.87209mm" alt="PlantUML · ELK · Override the built-in component fill · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">163 × 69</small>
 <a href="m6-theme-override-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="m6-theme-override-block-1.svg"><img loading="lazy" src="m6-theme-override-block-1.svg" alt="diagrs · Override the built-in component fill · block 1"></a>
+<a class="preview" href="m6-theme-override-block-1.svg"><img loading="lazy" src="m6-theme-override-block-1.svg" style="--column:100.00000%;--screen:155.91157vh;--print:519.70524mm" alt="diagrs · Override the built-in component fill · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-theme-override.md">Case details and verified observations</a></footer></article>
 <article id="component-ports" data-search="component-ports port ownership and cross-package relations input, output and bidirectional ports belong to service. the edge from billing service reaches service&#x27;s output port across package boundaries. bracketed references reuse one implicit component. both routes into events retain their endpoint and show where they join."><h2><a href="#component-ports">Port ownership and cross-package relations</a></h2>
 <p>Input, output and bidirectional ports belong to Service. The edge from Billing service reaches Service&#x27;s output port across package boundaries. Bracketed references reuse one implicit component. Both routes into Events retain their endpoint and show where they join.</p>
@@ -574,17 +715,23 @@ package Billing {
 API --&gt; BILL
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Port ownership and cross-package relations · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">524 × 490</small>
 </figcaption>
-<a class="preview" href="component-ports-block-1-upstream.svg"><img loading="lazy" src="component-ports-block-1-upstream.svg" alt="PlantUML · Port ownership and cross-package relations · block 1"></a>
+<a class="preview" href="component-ports-block-1-upstream.svg"><img loading="lazy" src="component-ports-block-1-upstream.svg" style="--column:56.98873%;--screen:70.57959vh;--print:235.26531mm" alt="PlantUML · Port ownership and cross-package relations · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+</figcaption>
+<p>ELK rendering failed. An error has occured : java.lang.NullPointerException: Cannot invoke &quot;net.sourceforge.plantuml.svek.Cluster.getRectangleArea()&quot; because &quot;this.parent&quot; is null</p>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">919 × 257</small>
 <a href="component-ports-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="component-ports-block-1.svg"><img loading="lazy" src="component-ports-block-1.svg" alt="diagrs · Port ownership and cross-package relations · block 1"></a>
+<a class="preview" href="component-ports-block-1.svg"><img loading="lazy" src="component-ports-block-1.svg" style="--column:100.00000%;--screen:123.84832vh;--print:412.82775mm" alt="diagrs · Port ownership and cross-package relations · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="component-ports.md">Case details and verified observations</a></footer></article>
 <article id="project-puml-architecture" data-search="project-puml-architecture project architecture inventory the imported project diagram retains the reviewed component and relation facts. the skinparam directive produces a coverage diagnostic, so the inventory remains partial."><h2><a href="#project-puml-architecture">Project architecture inventory</a></h2>
 <p>The imported project diagram retains the reviewed component and relation facts. The skinparam directive produces a coverage diagnostic, so the inventory remains partial.</p>
@@ -640,18 +787,25 @@ Renderer --&gt; Outputs
 
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Project architecture inventory · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">555 × 794</small>
 </figcaption>
-<a class="preview" href="project-puml-architecture-block-1-upstream.svg"><img loading="lazy" src="project-puml-architecture-block-1-upstream.svg" alt="PlantUML · Project architecture inventory · block 1"></a>
+<a class="preview" href="project-puml-architecture-block-1-upstream.svg"><img loading="lazy" src="project-puml-architecture-block-1-upstream.svg" style="--column:35.39907%;--screen:39.42949vh;--print:131.43165mm" alt="PlantUML · Project architecture inventory · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">544 × 929</small>
+</figcaption>
+<a class="preview" href="project-puml-architecture-block-1-upstream-elk.svg"><img loading="lazy" src="project-puml-architecture-block-1-upstream-elk.svg" style="--column:34.69746%;--screen:38.64801vh;--print:128.82670mm" alt="PlantUML · ELK · Project architecture inventory · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">1568 × 331</small>
 <small>Partial preview</small>
 </figcaption>
-<a class="preview" href="project-puml-architecture-block-1.svg"><img loading="lazy" src="project-puml-architecture-block-1.svg" alt="diagrs · Project architecture inventory · block 1"></a>
+<a class="preview" href="project-puml-architecture-block-1.svg"><img loading="lazy" src="project-puml-architecture-block-1.svg" style="--column:100.00000%;--screen:111.38568vh;--print:371.28561mm" alt="diagrs · Project architecture inventory · block 1"></a>
 <details><summary>Diagnostics (1)</summary><ul><li>Unsupported · Unsupported structural shape skin parameter</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="project-puml-architecture.md">Case details and verified observations</a></footer></article>
 <article id="project-puml-pipeline" data-search="project-puml-pipeline project sequence with ordered diagnostic fragments the imported pipeline exposes its seven participants and four diagnostic fragments in source order. the opt frame encloses the warning message between the parser self-messages and the parse-error alternative."><h2><a href="#project-puml-pipeline">Project sequence with ordered diagnostic fragments</a></h2>
 <p>The imported pipeline exposes its seven participants and four diagnostic fragments in source order. The opt frame encloses the warning message between the parser self-messages and the parse-error alternative.</p>
@@ -731,16 +885,18 @@ Output --&gt; User : hello.svg (exit 0)
 
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Project sequence with ordered diagnostic fragments · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">966 × 1245</small>
 </figcaption>
-<a class="preview" href="project-puml-pipeline-block-1-upstream.svg"><img loading="lazy" src="project-puml-pipeline-block-1-upstream.svg" alt="PlantUML · Project sequence with ordered diagnostic fragments · block 1"></a>
+<a class="preview" href="project-puml-pipeline-block-1-upstream.svg"><img loading="lazy" src="project-puml-pipeline-block-1-upstream.svg" style="--column:85.70744%;--screen:34.27742vh;--print:114.25806mm" alt="PlantUML · Project sequence with ordered diagnostic fragments · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">1127 × 1860</small>
 </figcaption>
-<a class="preview" href="project-puml-pipeline-block-1.svg"><img loading="lazy" src="project-puml-pipeline-block-1.svg" alt="diagrs · Project sequence with ordered diagnostic fragments · block 1"></a>
+<a class="preview" href="project-puml-pipeline-block-1.svg"><img loading="lazy" src="project-puml-pipeline-block-1.svg" style="--column:100.00000%;--screen:39.99352vh;--print:133.31172mm" alt="diagrs · Project sequence with ordered diagnostic fragments · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="project-puml-pipeline.md">Case details and verified observations</a></footer></article>
 <article id="sequence-branches" data-search="sequence-branches sequence alternatives and aliases declared aliases resolve to the same identities across the two branches. the branch messages preserve their cyrillic labels and activation changes."><h2><a href="#sequence-branches">Sequence alternatives and aliases</a></h2>
 <p>Declared aliases resolve to the same identities across the two branches. The branch messages preserve their Cyrillic labels and activation changes.</p>
@@ -755,16 +911,18 @@ else пусто
 end
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Sequence alternatives and aliases · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">177 × 239</small>
 </figcaption>
-<a class="preview" href="sequence-branches-block-1-upstream.svg"><img loading="lazy" src="sequence-branches-block-1-upstream.svg" alt="PlantUML · Sequence alternatives and aliases · block 1"></a>
+<a class="preview" href="sequence-branches-block-1-upstream.svg"><img loading="lazy" src="sequence-branches-block-1-upstream.svg" style="--column:58.87048%;--screen:31.71010vh;--print:105.70033mm" alt="PlantUML · Sequence alternatives and aliases · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">301 × 368</small>
 </figcaption>
-<a class="preview" href="sequence-branches-block-1.svg"><img loading="lazy" src="sequence-branches-block-1.svg" alt="diagrs · Sequence alternatives and aliases · block 1"></a>
+<a class="preview" href="sequence-branches-block-1.svg"><img loading="lazy" src="sequence-branches-block-1.svg" style="--column:100.00000%;--screen:53.86417vh;--print:179.54723mm" alt="diagrs · Sequence alternatives and aliases · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="sequence-branches.md">Case details and verified observations</a></footer></article>
 <article id="m6-bounded-tim" data-search="m6-bounded-tim supported tim loop and unsupported built-in the declared loop creates two components. an unsupported built-in has a located coverage diagnostic while later commands remain queryable."><h2><a href="#m6-bounded-tim">Supported TIM loop and unsupported built-in</a></h2>
 <p>The declared loop creates two components. An unsupported built-in has a located coverage diagnostic while later commands remain queryable.</p>
@@ -779,18 +937,25 @@ component Before
 component After
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Supported TIM loop and unsupported built-in · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">273 × 165</small>
 </figcaption>
-<a class="preview" href="m6-bounded-tim-block-1-upstream.svg"><img loading="lazy" src="m6-bounded-tim-block-1-upstream.svg" alt="PlantUML · Supported TIM loop and unsupported built-in · block 1"></a>
+<a class="preview" href="m6-bounded-tim-block-1-upstream.svg"><img loading="lazy" src="m6-bounded-tim-block-1-upstream.svg" style="--column:96.46643%;--screen:65.47238vh;--print:218.24128mm" alt="PlantUML · Supported TIM loop and unsupported built-in · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">283 × 237</small>
+</figcaption>
+<a class="preview" href="m6-bounded-tim-block-1-upstream-elk.svg"><img loading="lazy" src="m6-bounded-tim-block-1-upstream-elk.svg" style="--column:100.00000%;--screen:67.87064vh;--print:226.23547mm" alt="PlantUML · ELK · Supported TIM loop and unsupported built-in · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">159 × 275</small>
 <small>Partial preview</small>
 </figcaption>
-<a class="preview" href="m6-bounded-tim-block-1.svg"><img loading="lazy" src="m6-bounded-tim-block-1.svg" alt="diagrs · Supported TIM loop and unsupported built-in · block 1"></a>
+<a class="preview" href="m6-bounded-tim-block-1.svg"><img loading="lazy" src="m6-bounded-tim-block-1.svg" style="--column:56.29682%;--screen:38.20901vh;--print:127.36337mm" alt="diagrs · Supported TIM loop and unsupported built-in · block 1"></a>
 <details><summary>Diagnostics (1)</summary><ul><li>Unsupported · Unsupported TIM statement or expression</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-bounded-tim.md">Case details and verified observations</a></footer></article>
 <article id="sequence-teoz-0006" data-search="sequence-teoz-0006 teoz parallel messages two sets of three messages share a row in the default sequence layout. the model groups the authored events and resolves three activation intervals. event ids are zero-based."><h2><a href="#sequence-teoz-0006">Teoz parallel messages</a></h2>
 <p>Two sets of three messages share a row in the default sequence layout. The model groups the authored events and resolves three activation intervals. Event IDs are zero-based.</p>
@@ -805,16 +970,18 @@ B --&gt;&gt; A--: Data
 &amp; D --&gt;&gt; A--:
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Teoz parallel messages · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">184 × 149</small>
 </figcaption>
-<a class="preview" href="sequence-teoz-0006-block-1-upstream.svg"><img loading="lazy" src="sequence-teoz-0006-block-1-upstream.svg" alt="PlantUML · Teoz parallel messages · block 1"></a>
+<a class="preview" href="sequence-teoz-0006-block-1-upstream.svg"><img loading="lazy" src="sequence-teoz-0006-block-1-upstream.svg" style="--column:36.50794%;--screen:64.59574vh;--print:215.31915mm" alt="PlantUML · Teoz parallel messages · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">504 × 188</small>
 </figcaption>
-<a class="preview" href="sequence-teoz-0006-block-1.svg"><img loading="lazy" src="sequence-teoz-0006-block-1.svg" alt="diagrs · Teoz parallel messages · block 1"></a>
+<a class="preview" href="sequence-teoz-0006-block-1.svg"><img loading="lazy" src="sequence-teoz-0006-block-1.svg" style="--column:100.00000%;--screen:176.93617vh;--print:589.78723mm" alt="diagrs · Teoz parallel messages · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="sequence-teoz-0006.md">Case details and verified observations</a></footer></article>
 <article id="sequence-teoz-0008" data-search="sequence-teoz-0008 teoz parallel messages with directed endpoints two sets of three messages share a row in the default sequence layout. the model groups the authored events and resolves three activation intervals. event ids are zero-based."><h2><a href="#sequence-teoz-0008">Teoz parallel messages with directed endpoints</a></h2>
 <p>Two sets of three messages share a row in the default sequence layout. The model groups the authored events and resolves three activation intervals. Event IDs are zero-based.</p>
@@ -829,16 +996,18 @@ B --&gt;&gt; A--: Data
 &amp; D --&gt;&gt; C--:a\n2
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Teoz parallel messages with directed endpoints · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">191 × 180</small>
 </figcaption>
-<a class="preview" href="sequence-teoz-0008-block-1-upstream.svg"><img loading="lazy" src="sequence-teoz-0008-block-1-upstream.svg" alt="PlantUML · Teoz parallel messages with directed endpoints · block 1"></a>
+<a class="preview" href="sequence-teoz-0008-block-1-upstream.svg"><img loading="lazy" src="sequence-teoz-0008-block-1-upstream.svg" style="--column:37.89683%;--screen:48.78483vh;--print:162.61610mm" alt="PlantUML · Teoz parallel messages with directed endpoints · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">504 × 258</small>
 </figcaption>
-<a class="preview" href="sequence-teoz-0008-block-1.svg"><img loading="lazy" src="sequence-teoz-0008-block-1.svg" alt="diagrs · Teoz parallel messages with directed endpoints · block 1"></a>
+<a class="preview" href="sequence-teoz-0008-block-1.svg"><img loading="lazy" src="sequence-teoz-0008-block-1.svg" style="--column:100.00000%;--screen:128.73065vh;--print:429.10217mm" alt="diagrs · Teoz parallel messages with directed endpoints · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="sequence-teoz-0008.md">Case details and verified observations</a></footer></article>
 <article id="m6-shared-component" data-search="m6-shared-component theme and shared directives in a component diagram the bundled toy theme, a local skin parameter and a stereotype override determine the effective styles. the preview shows the critical stereotype above billing service. its right-hand note points to billing and the https links are clickable in svg."><h2><a href="#m6-shared-component">Theme and shared directives in a component diagram</a></h2>
 <p>The bundled Toy theme, a local skin parameter and a stereotype override determine the effective styles. The preview shows the critical stereotype above Billing service. Its right-hand note points to Billing and the HTTPS links are clickable in SVG.</p>
@@ -875,17 +1044,24 @@ note right of Billing
 end note
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Theme and shared directives in a component diagram · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">429 × 297</small>
 </figcaption>
-<a class="preview" href="m6-shared-component-block-1-upstream.svg"><img loading="lazy" src="m6-shared-component-block-1-upstream.svg" alt="PlantUML · Theme and shared directives in a component diagram · block 1"></a>
+<a class="preview" href="m6-shared-component-block-1-upstream.svg"><img loading="lazy" src="m6-shared-component-block-1-upstream.svg" style="--column:98.31309%;--screen:83.71969vh;--print:279.06564mm" alt="PlantUML · Theme and shared directives in a component diagram · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">321 × 309</small>
+</figcaption>
+<a class="preview" href="m6-shared-component-block-1-upstream-elk.svg"><img loading="lazy" src="m6-shared-component-block-1-upstream-elk.svg" style="--column:73.56294%;--screen:62.64341vh;--print:208.81135mm" alt="PlantUML · ELK · Theme and shared directives in a component diagram · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">436 × 338</small>
 <a href="m6-shared-component-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="m6-shared-component-block-1.svg"><img loading="lazy" src="m6-shared-component-block-1.svg" alt="diagrs · Theme and shared directives in a component diagram · block 1"></a>
+<a class="preview" href="m6-shared-component-block-1.svg"><img loading="lazy" src="m6-shared-component-block-1.svg" style="--column:100.00000%;--screen:85.15620vh;--print:283.85401mm" alt="diagrs · Theme and shared directives in a component diagram · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-shared-component.md">Case details and verified observations</a></footer></article>
 <article id="m6-shared-sequence" data-search="m6-shared-sequence theme and shared directives in a sequence diagram the participant header shows «critical» above billing service. its https link uses the link color. the note spans the billing and ledger lifelines and contains a separately clickable link to the operations guide."><h2><a href="#m6-shared-sequence">Theme and shared directives in a sequence diagram</a></h2>
 <p>The participant header shows «critical» above Billing service. Its HTTPS link uses the link color. The note spans the Billing and Ledger lifelines and contains a separately clickable link to the operations guide.</p>
@@ -912,17 +1088,19 @@ Billing -&gt; Ledger : **post**
 note over Billing, Ledger : See [[https://example.invalid/ops operations guide]].
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Theme and shared directives in a sequence diagram · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">205 × 205</small>
 </figcaption>
-<a class="preview" href="m6-shared-sequence-block-1-upstream.svg"><img loading="lazy" src="m6-shared-sequence-block-1-upstream.svg" alt="PlantUML · Theme and shared directives in a sequence diagram · block 1"></a>
+<a class="preview" href="m6-shared-sequence-block-1-upstream.svg"><img loading="lazy" src="m6-shared-sequence-block-1-upstream.svg" style="--column:62.86685%;--screen:50.26003vh;--print:167.53343mm" alt="PlantUML · Theme and shared directives in a sequence diagram · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">326 × 269</small>
 <a href="m6-shared-sequence-block-1.png">PNG</a>
 </figcaption>
-<a class="preview" href="m6-shared-sequence-block-1.svg"><img loading="lazy" src="m6-shared-sequence-block-1.svg" alt="diagrs · Theme and shared directives in a sequence diagram · block 1"></a>
+<a class="preview" href="m6-shared-sequence-block-1.svg"><img loading="lazy" src="m6-shared-sequence-block-1.svg" style="--column:100.00000%;--screen:79.94679vh;--print:266.48930mm" alt="diagrs · Theme and shared directives in a sequence diagram · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-shared-sequence.md">Case details and verified observations</a></footer></article>
 <article id="multi-block" data-search="multi-block three independent sequence blocks one document contains three delimited sequence diagrams. analysis returns three blocks in source order with distinct participant inventories."><h2><a href="#multi-block">Three independent sequence blocks</a></h2>
 <p>One document contains three delimited sequence diagrams. Analysis returns three blocks in source order with distinct participant inventories.</p>
@@ -936,36 +1114,42 @@ B -&gt; C: two
 C -&gt; A: three
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Three independent sequence blocks · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">81 × 121</small>
 </figcaption>
-<a class="preview" href="multi-block-block-1-upstream.svg"><img loading="lazy" src="multi-block-block-1-upstream.svg" alt="PlantUML · Three independent sequence blocks · block 1"></a>
+<a class="preview" href="multi-block-block-1-upstream.svg"><img loading="lazy" src="multi-block-block-1-upstream.svg" style="--column:32.66129%;--screen:36.51639vh;--print:121.72131mm" alt="PlantUML · Three independent sequence blocks · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">248 × 146</small>
 </figcaption>
-<a class="preview" href="multi-block-block-1.svg"><img loading="lazy" src="multi-block-block-1.svg" alt="diagrs · Three independent sequence blocks · block 1"></a>
+<a class="preview" href="multi-block-block-1.svg"><img loading="lazy" src="multi-block-block-1.svg" style="--column:100.00000%;--screen:111.80328vh;--print:372.67760mm" alt="diagrs · Three independent sequence blocks · block 1"></a>
 </figure>
-</div>
-<h3>Block 2</h3><div class="pair">
+</div></section>
+<section class="sheet"><h3><span class="print-title">Three independent sequence blocks · </span>Block 2</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">80 × 121</small>
 </figcaption>
-<a class="preview" href="multi-block-block-2-upstream.svg"><img loading="lazy" src="multi-block-block-2-upstream.svg" alt="PlantUML · Three independent sequence blocks · block 2"></a>
+<a class="preview" href="multi-block-block-2-upstream.svg"><img loading="lazy" src="multi-block-block-2-upstream.svg" style="--column:32.25806%;--screen:36.06557vh;--print:120.21858mm" alt="PlantUML · Three independent sequence blocks · block 2"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">248 × 146</small>
 </figcaption>
-<a class="preview" href="multi-block-block-2.svg"><img loading="lazy" src="multi-block-block-2.svg" alt="diagrs · Three independent sequence blocks · block 2"></a>
+<a class="preview" href="multi-block-block-2.svg"><img loading="lazy" src="multi-block-block-2.svg" style="--column:100.00000%;--screen:111.80328vh;--print:372.67760mm" alt="diagrs · Three independent sequence blocks · block 2"></a>
 </figure>
-</div>
-<h3>Block 3</h3><div class="pair">
+</div></section>
+<section class="sheet"><h3><span class="print-title">Three independent sequence blocks · </span>Block 3</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">91 × 121</small>
 </figcaption>
-<a class="preview" href="multi-block-block-3-upstream.svg"><img loading="lazy" src="multi-block-block-3-upstream.svg" alt="PlantUML · Three independent sequence blocks · block 3"></a>
+<a class="preview" href="multi-block-block-3-upstream.svg"><img loading="lazy" src="multi-block-block-3-upstream.svg" style="--column:36.69355%;--screen:41.02459vh;--print:136.74863mm" alt="PlantUML · Three independent sequence blocks · block 3"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">248 × 146</small>
 </figcaption>
-<a class="preview" href="multi-block-block-3.svg"><img loading="lazy" src="multi-block-block-3.svg" alt="diagrs · Three independent sequence blocks · block 3"></a>
+<a class="preview" href="multi-block-block-3.svg"><img loading="lazy" src="multi-block-block-3.svg" style="--column:100.00000%;--screen:111.80328vh;--print:372.67760mm" alt="diagrs · Three independent sequence blocks · block 3"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="multi-block.md">Case details and verified observations</a></footer></article>
 <article id="activity-style" data-search="activity-style activity analysis with style declarations the ast retains style rules and the activity model exposes control flow. effective action fills and rendering are outside the verified scope."><h2><a href="#activity-style">Activity analysis with style declarations</a></h2>
 <p>The AST retains style rules and the Activity model exposes control flow. Effective action fills and rendering are outside the verified scope.</p>
@@ -997,16 +1181,17 @@ endif
 stop
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Activity analysis with style declarations · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">210 × 255</small>
 </figcaption>
-<a class="preview" href="activity-style-block-1-upstream.svg"><img loading="lazy" src="activity-style-block-1-upstream.svg" alt="PlantUML · Activity analysis with style declarations · block 1"></a>
+<a class="preview" href="activity-style-block-1-upstream.svg"><img loading="lazy" src="activity-style-block-1-upstream.svg" style="--column:100.00000%;--screen:54.35294vh;--print:181.17647mm" alt="PlantUML · Activity analysis with style declarations · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
 </figcaption>
 <p>No rendering pipeline for this family.</p>
 </figure>
-</div>
+</div></section>
 <footer><a href="activity-style.md">Case details and verified observations</a></footer></article>
 <article id="c4-macros-denied" data-search="c4-macros-denied c4 definitions loaded with macro calls denied the bundled-library and evaluation grants load the same c4 definitions. each authored call needs the independent macro grant and reports a policy denial. analysis returns no structural model."><h2><a href="#c4-macros-denied">C4 definitions loaded with macro calls denied</a></h2>
 <p>The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. Analysis returns no structural model.</p>
@@ -1017,17 +1202,23 @@ Container(Api, &quot;API&quot;, &quot;Rust&quot;)
 Rel(U, Api, &quot;calls&quot;)
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">C4 definitions loaded with macro calls denied · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">102 × 260</small>
 </figcaption>
-<a class="preview" href="c4-macros-denied-block-1-upstream.svg"><img loading="lazy" src="c4-macros-denied-block-1-upstream.svg" alt="PlantUML · C4 definitions loaded with macro calls denied · block 1"></a>
+<a class="preview" href="c4-macros-denied-block-1-upstream.svg"><img loading="lazy" src="c4-macros-denied-block-1-upstream.svg" style="--column:95.32710%;--screen:25.89231vh;--print:86.30769mm" alt="PlantUML · C4 definitions loaded with macro calls denied · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">107 × 247</small>
+</figcaption>
+<a class="preview" href="c4-macros-denied-block-1-upstream-elk.svg"><img loading="lazy" src="c4-macros-denied-block-1-upstream-elk.svg" style="--column:100.00000%;--screen:27.16154vh;--print:90.53846mm" alt="PlantUML · ELK · C4 definitions loaded with macro calls denied · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
 </figcaption>
 <p>Analysis returned no family model.</p>
 <details><summary>Diagnostics (7)</summary><ul><li>Unrecognized · Could not identify the diagram family</li><li>PolicyDenied · PlantUML input permission denied: macros_and_procedures</li><li>PolicyDenied · PlantUML input permission denied: macros_and_procedures</li><li>PolicyDenied · PlantUML input permission denied: macros_and_procedures</li><li>PolicyDenied · PlantUML input permission denied: macros_and_procedures</li><li>PolicyDenied · PlantUML input permission denied: macros_and_procedures</li><li>PolicyDenied · PlantUML input permission denied: macros_and_procedures</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="c4-macros-denied.md">Case details and verified observations</a></footer></article>
 <article id="c4-include-denied" data-search="c4-include-denied c4 include denied by default the bundled-library request reaches the policy gate with all grants disabled. the resolver receives no requests. the block has diagnostics and no diagram model."><h2><a href="#c4-include-denied">C4 include denied by default</a></h2>
 <p>The bundled-library request reaches the policy gate with all grants disabled. The resolver receives no requests. The block has diagnostics and no diagram model.</p>
@@ -1038,17 +1229,23 @@ Container(Api, &quot;API&quot;, &quot;Rust&quot;)
 Rel(U, Api, &quot;calls&quot;)
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">C4 include denied by default · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">102 × 260</small>
 </figcaption>
-<a class="preview" href="c4-include-denied-block-1-upstream.svg"><img loading="lazy" src="c4-include-denied-block-1-upstream.svg" alt="PlantUML · C4 include denied by default · block 1"></a>
+<a class="preview" href="c4-include-denied-block-1-upstream.svg"><img loading="lazy" src="c4-include-denied-block-1-upstream.svg" style="--column:95.32710%;--screen:25.89231vh;--print:86.30769mm" alt="PlantUML · C4 include denied by default · block 1"></a>
+</figure>
+<figure><figcaption><strong>PlantUML · ELK</strong> 1.2026.2
+<small title="Native SVG dimensions">107 × 247</small>
+</figcaption>
+<a class="preview" href="c4-include-denied-block-1-upstream-elk.svg"><img loading="lazy" src="c4-include-denied-block-1-upstream-elk.svg" style="--column:100.00000%;--screen:27.16154vh;--print:90.53846mm" alt="PlantUML · ELK · C4 include denied by default · block 1"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
 </figcaption>
 <p>Analysis returned no family model.</p>
 <details><summary>Diagnostics (5)</summary><ul><li>Unrecognized · Could not identify the diagram family</li><li>PolicyDenied · PlantUML input permission denied: bundled_libraries</li><li>Unrecognized · Unrecognized PlantUML command</li><li>Unrecognized · Unrecognized PlantUML command</li><li>Unrecognized · Unrecognized PlantUML command</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="c4-include-denied.md">Case details and verified observations</a></footer></article>
 <article id="invalid-pragma" data-search="invalid-pragma incomplete pragma the incomplete pragma produces a located coverage diagnostic. the following message survives in the partial block."><h2><a href="#invalid-pragma">Incomplete pragma</a></h2>
 <p>The incomplete pragma produces a located coverage diagnostic. The following message survives in the partial block.</p>
@@ -1057,18 +1254,19 @@ Rel(U, Api, &quot;calls&quot;)
 A -&gt; B: hello
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Incomplete pragma · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
 </figcaption>
 <p>Oracle line 1. Syntax Error? (Assumed diagram type: sequence)</p>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">248 × 146</small>
 <small>Partial preview</small>
 </figcaption>
-<a class="preview" href="invalid-pragma-block-1.svg"><img loading="lazy" src="invalid-pragma-block-1.svg" alt="diagrs · Incomplete pragma · block 1"></a>
+<a class="preview" href="invalid-pragma-block-1.svg"><img loading="lazy" src="invalid-pragma-block-1.svg" style="--column:100.00000%;--screen:111.80328vh;--print:372.67760mm" alt="diagrs · Incomplete pragma · block 1"></a>
 <details><summary>Diagnostics (1)</summary><ul><li>Unsupported · Unsupported or unrecognized sequence command</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="invalid-pragma.md">Case details and verified observations</a></footer></article>
 <article id="m6-url-include" data-search="m6-url-include nested url include the application supplies two url snapshots. relative references keep the url class."><h2><a href="#m6-url-include">Nested URL include</a></h2>
 <p>The application supplies two URL snapshots. Relative references keep the URL class.</p>
@@ -1078,16 +1276,17 @@ component Existing
 Existing --&gt; Child
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Nested URL include · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
 </figcaption>
 <p>Oracle line 0. cannot include nested/child.iuml</p>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">263 × 69</small>
 </figcaption>
-<a class="preview" href="m6-url-include-block-1.svg"><img loading="lazy" src="m6-url-include-block-1.svg" alt="diagrs · Nested URL include · block 1"></a>
+<a class="preview" href="m6-url-include-block-1.svg"><img loading="lazy" src="m6-url-include-block-1.svg" style="--column:100.00000%;--screen:252.12001vh;--print:840.40003mm" alt="diagrs · Nested URL include · block 1"></a>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-url-include.md">Case details and verified observations</a></footer></article>
 <article id="invalid-sequence" data-search="invalid-sequence sequence recovery after an invalid command the authored invalid command produces a located diagnostic. the partial model retains alice."><h2><a href="#invalid-sequence">Sequence recovery after an invalid command</a></h2>
 <p>The authored invalid command produces a located diagnostic. The partial model retains Alice.</p>
@@ -1096,18 +1295,19 @@ participant Alice
 this is deliberately invalid plantuml !?!
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">Sequence recovery after an invalid command · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
 </figcaption>
 <p>Oracle line 2. Syntax Error? (Assumed diagram type: sequence)</p>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">121 × 105</small>
 <small>Partial preview</small>
 </figcaption>
-<a class="preview" href="invalid-sequence-block-1.svg"><img loading="lazy" src="invalid-sequence-block-1.svg" alt="diagrs · Sequence recovery after an invalid command · block 1"></a>
+<a class="preview" href="invalid-sequence-block-1.svg"><img loading="lazy" src="invalid-sequence-block-1.svg" style="--column:100.00000%;--screen:76.25393vh;--print:254.17977mm" alt="diagrs · Sequence recovery after an invalid command · block 1"></a>
 <details><summary>Diagnostics (1)</summary><ul><li>Unrecognized · Unsupported or unrecognized sequence command</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="invalid-sequence.md">Case details and verified observations</a></footer></article>
 <article id="m6-url-denied" data-search="m6-url-denied url include with default permissions a disabled grant produces a located denial before any resolver request."><h2><a href="#m6-url-denied">URL include with default permissions</a></h2>
 <p>A disabled grant produces a located denial before any resolver request.</p>
@@ -1117,18 +1317,19 @@ component Existing
 Existing --&gt; Child
 @enduml
 </code></pre></details>
-<h3>Block 1</h3><div class="pair">
+<section class="sheet"><h3><span class="print-title">URL include with default permissions · </span>Block 1</h3><div class="pair">
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
 </figcaption>
 <p>Oracle line 0. cannot include nested/child.iuml</p>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">238 × 69</small>
 <small>Partial preview</small>
 </figcaption>
-<a class="preview" href="m6-url-denied-block-1.svg"><img loading="lazy" src="m6-url-denied-block-1.svg" alt="diagrs · URL include with default permissions · block 1"></a>
+<a class="preview" href="m6-url-denied-block-1.svg"><img loading="lazy" src="m6-url-denied-block-1.svg" style="--column:100.00000%;--screen:228.13745vh;--print:760.45817mm" alt="diagrs · URL include with default permissions · block 1"></a>
 <details><summary>Diagnostics (1)</summary><ul><li>PolicyDenied · PlantUML input permission denied: urls</li></ul></details>
 </figure>
-</div>
+</div></section>
 <footer><a href="m6-url-denied.md">Case details and verified observations</a></footer></article></main>
 <script>
 const cards = Array.from(document.querySelectorAll('article'));
@@ -1144,6 +1345,19 @@ function filter() {
   document.getElementById('count').textContent = visible + ' of ' + cards.length + ' examples';
 }
 search.addEventListener('input', filter);
+document.getElementById('export').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const images = cards.filter(card => !card.hidden).flatMap(card => Array.from(card.querySelectorAll('img')));
+    await Promise.all(images.map(image => { image.loading = 'eager'; return image.decode(); }));
+    window.print();
+  } catch {
+    document.getElementById('count').textContent = 'A preview could not be loaded. Reload the gallery before exporting.';
+  } finally {
+    button.disabled = false;
+  }
+});
 jump.addEventListener('change', () => {
   if (!jump.value) return;
   search.value = '';

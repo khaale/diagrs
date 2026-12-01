@@ -180,6 +180,8 @@ The published catalogue gives availability. An independent study of around 13,00
 1. Extend **Mermaid** alongside PlantUML. Sequence, class and state can share typed family facts. Flowcharts add a general graph use case. Paired inputs should prove equivalent facts for equivalent constructs.
 2. Prioritize **Structurizr DSL** when reconciling architecture repositories. A small workspace with two views can prove that a service has the same identity and source across both. [Structurizr DSL](https://docs.structurizr.com/dsl)
 3. Evaluate **Graphviz DOT** and **D2** for general graphs. DOT offers a published grammar and tests for directed graphs, subgraphs, scoped attributes and ports. Nested D2 containers and cross-container references exercise containment, labels and layout. Preserve generic nodes as graph entities until the source provides a domain role. [DOT language](https://graphviz.org/doc/info/lang.html) · [D2 containers](https://d2lang.com/tour/containers/)
-4. Consider **DBML** for schema inventory when there is demand for tables, columns, keys and references. BPMN, Vega-Lite and free-form drawings each require a different domain model or an explicit rendering-only contract. [Kroki format catalog](https://kroki.io/examples.html)
+4. Consider **DBML** for schema inventory when there is demand for tables, columns, keys and references. Vega-Lite and free-form drawings each require a different domain model or an explicit rendering-only contract. [Kroki format catalog](https://kroki.io/examples.html)
 
 The HTTP adapter and candidate dialects in this review are research proposals. Their delivery status belongs in the roadmap and matrices once a scope is accepted.
+
+BPMN XML was selected for the [planned process frontend and authored DI views](compatibility/bpmn.md). The sparse checkout also includes the Kroki BPMN companion.

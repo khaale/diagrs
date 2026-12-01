@@ -7,6 +7,17 @@ original input, verified observations and a per-block comparison with pinned
 Java PlantUML. Each SVG opens at full size from the page. Selected diagrs
 cases also publish PNG from the same scene. Open the [HTML gallery](../../docs/compatibility/examples/index.html)
 in a browser to compare all blocks offline, search cases, inspect their source and open full-size previews.
+Choose **Print / Save PDF** and save from the browser print dialog. Clear the search to
+export every case, or filter first to export just the visible cases. The print layout
+uses one diagram block per A3 landscape page. Enable background graphics when offered.
+
+The gallery preserves the reference rendered with the source's own settings. For each
+accepted Java `DESCRIPTION` block it also runs the pinned JAR with `-Playout=elk`
+on the same bytes. Each successful alternate has its own SVG digest in the manifest.
+An ELK crash produces a diagnostic even when Java returns zero. The ports and styles
+fixtures expose this issue in 1.2026.2. The shared component fixture also shows
+`Unused` in the ELK rendering despite its authored hide directive. The sequence
+and modern activity cases in this corpus use their respective PlantUML layout paths.
 
 Run these commands from the repository root with Rust, Cargo and uv. The script
 pins the same Python schema validator as the PlantUML baseline.

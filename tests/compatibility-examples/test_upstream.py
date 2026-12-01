@@ -33,10 +33,13 @@ class ReferenceEvidenceTest(unittest.TestCase):
         self.svg = self.root / upstream.asset_name(self.case, 1)
         self.svg.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg" '
                              b'data-diagram-type="DESCRIPTION"><g/></svg>')
+        self.elk = self.root / upstream.elk_asset_name(self.case, 1)
+        self.elk.write_bytes(self.svg.read_bytes())
         self.record = {
             **self.facts,
             "results": [
                 {"status": "accepted", "type": "DESCRIPTION",
+                 "elk": {"status": "accepted", "svg_sha256": upstream.digest(self.elk.read_bytes())},
                  "svg_sha256": upstream.digest(self.svg.read_bytes())}
             ],
         }
@@ -51,7 +54,12 @@ class ReferenceEvidenceTest(unittest.TestCase):
     def test_reads_matching_evidence(self):
         results, assets = self.check_evidence(self.record)
         self.assertEqual(results, self.record["results"])
-        self.assertEqual(assets, {self.svg.name: self.svg.read_bytes()})
+        self.assertEqual(assets, {p.name: p.read_bytes() for p in (self.svg, self.elk)})
+
+    def test_rejects_missing_elk_evidence(self):
+        self.elk.unlink()
+        with self.assertRaisesRegex(ValueError, "missing or stale upstream ELK"):
+            self.check_evidence(self.record)
 
     def test_rejects_source_or_resource_drift(self):
         for entry in [self.case["input"], *self.case["resources"]]:
