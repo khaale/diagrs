@@ -14,6 +14,7 @@ pub enum Command {
         name: String,
         format: String,
         inline_data: Option<String>,
+        multiline: bool,
     },
     TextLine(String),
     EndText,
@@ -63,8 +64,17 @@ impl Parser {
     fn parse(&mut self, line: &str) -> Option<Result<Command, Failure>> {
         use Command::*;
         if let Some(block) = &self.text {
+            if block.ending == "</svg>" {
+                if line.ends_with("</svg>") {
+                    self.text = None;
+                }
+                return Some(Ok(TextLine(line.to_owned())));
+            }
             return Some(Ok(
                 if line.eq_ignore_ascii_case(block.ending)
+                    || block.ending == "}"
+                        && (line.eq_ignore_ascii_case("end sprite")
+                            || line.eq_ignore_ascii_case("endsprite"))
                     || line
                         .get(..3)
                         .is_some_and(|prefix| prefix.eq_ignore_ascii_case("end"))
@@ -215,25 +225,37 @@ impl Parser {
             return Err((Syntax, "Invalid sprite name"));
         }
         let tail = tail.trim_start();
-        let (format, payload) = if let Some(tail) = tail.strip_prefix('[') {
+        let (format, payload) = if tail.starts_with("<svg") {
+            ("svg", tail)
+        } else if let Some(tail) = tail.strip_prefix('[') {
             tail.split_once(']')
                 .ok_or((Syntax, "Unclosed sprite format"))?
         } else {
             ("", tail)
         };
         let payload = payload.trim();
-        let inline_data = if payload == "{" {
-            self.text = Some(TextBlock { ending: "}" });
+        let ending = if payload == "{" {
+            Some("}")
+        } else if format == "svg" && !crate::sprites::closes_svg(payload) {
+            Some("</svg>")
+        } else {
             None
-        } else if format.ends_with('z') && !payload.is_empty() {
+        };
+        let inline_data = if payload == "{" {
+            None
+        } else if (format.ends_with('z') || format.ends_with("/color") || format == "svg")
+            && !payload.is_empty()
+        {
             Some(payload.to_owned())
         } else {
             return Err((Unsupported, "Expected a sprite block or compressed payload"));
         };
+        self.text = ending.map(|ending| TextBlock { ending });
         Ok(Command::Sprite {
             name: name.to_owned(),
             format: format.to_owned(),
             inline_data,
+            multiline: ending.is_some(),
         })
     }
 }

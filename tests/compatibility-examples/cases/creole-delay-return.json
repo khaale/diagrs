@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-delay-return",
+  "title": "Creole sequence delays and returns",
+  "description": "Styled captions within lifeline pauses and rich dashed returns preserve nested activation unwinding and safe inline HTTPS links.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/delay-return.puml"
+  },
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true,
+      "svg_facts": {
+        "links": [
+          "https://example.test/guide"
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.sequence",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

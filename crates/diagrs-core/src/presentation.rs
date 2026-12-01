@@ -78,6 +78,8 @@ pub struct Sprite {
     pub format: String,
     pub data: String,
     pub origin: Origin,
+    /// Validated authored artwork for sprites with intrinsic colors.
+    pub image: Option<crate::rich_text::ImageSnapshot>,
 }
 
 /// A validated, uncompressed monochrome sprite in row-major order.

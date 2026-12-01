@@ -1,12 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use diagrs_core::{
     AnnotationKind, Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup,
 };
 use diagrs_sequence::{
-    Activation, ActivationChange, ActivationId, ActivationKind, Branch, BranchId, Endpoint, Event,
-    EventId, EventKind, Fragment, Message, Model, NotePosition, ParallelGroup, ParallelId,
-    Participant, ParticipantId, ParticipantKind, Presentation, Sequence, SequenceDensity,
+    Activation, ActivationChange, ActivationId, ActivationKind, Branch, BranchId, Delay, Endpoint,
+    Event, EventId, EventKind, Fragment, LineStyle, Message, Model, NotePosition, ParallelGroup,
+    ParallelId, Participant, ParticipantId, ParticipantKind, Presentation, Sequence,
+    SequenceDensity,
 };
 
 use crate::ast::{sequence as syntax, shared::Command, Ast, NodeKind};
@@ -28,7 +29,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     };
     let mut group = None::<VisualGroup<ParticipantId>>;
     let mut annotation_index = 0;
-    for node in ast.nodes() {
+    for (order, node) in ast.nodes().iter().enumerate() {
         let origin = ast.expanded.origin(&node.span).unwrap();
         match &node.kind {
             NodeKind::Sequence(command) => {
@@ -58,6 +59,23 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                                 lowerer.presentation.rich_events.insert(event, rich);
                             }
                         }
+                    }
+                    syntax::Command::Return(Some(text)) if lowerer.model.events.len() > event.0 => {
+                        let rich = label(text, true, false);
+                        if crate::creole::styled(&rich, text) {
+                            lowerer.presentation.rich_events.insert(event, rich);
+                        }
+                    }
+                    syntax::Command::Delay { label, label_span } => {
+                        let label = label.as_ref().zip(label_span.as_ref()).map(|(text, span)| {
+                            crate::creole::label(ast.expanded, span, text, false, false)
+                        });
+                        let position = lowerer.presentation_position(order);
+                        lowerer.presentation.delays.push(Delay {
+                            position,
+                            label,
+                            origin: origin.clone(),
+                        });
                     }
                     syntax::Command::Alt(Some(text))
                     | syntax::Command::Opt(Some(text))
@@ -94,14 +112,11 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                     && !targets.is_empty()
                     && matches!(placement.as_str(), "left" | "right" | "over")
                 {
-                    let branch = lowerer.branch();
-                    lowerer.presentation.note_positions.insert(
-                        annotation_index,
-                        NotePosition {
-                            branch,
-                            before_event: lowerer.model.branches[branch.0].events.len(),
-                        },
-                    );
+                    let position = lowerer.presentation_position(order);
+                    lowerer
+                        .presentation
+                        .note_positions
+                        .insert(annotation_index, position);
                 }
                 annotation_index += 1;
             }
@@ -279,6 +294,9 @@ struct Lowerer {
     fragments: Vec<(EventId, BranchId)>,
     active: HashMap<ParticipantId, Vec<ActivationId>>,
     last_message: Option<EventId>,
+    return_message: Option<EventId>,
+    return_activations: BTreeMap<ActivationId, EventId>,
+    delayed: bool,
     lifetime_anchor: Option<LifetimeAnchor>,
     deactivated_on_anchor: HashSet<ParticipantId>,
     diagnostics: Vec<Diagnostic>,
@@ -297,6 +315,11 @@ impl Lowerer {
         match command {
             Command::Participant(declaration) => self.declare(declaration, origin),
             Command::Message(message) => self.message(message, origin),
+            Command::Return(label) => self.return_message(label, origin),
+            Command::Delay { .. } => {
+                self.last_message = None;
+                self.delayed = true;
+            }
             Command::Activation { participant, kind } => {
                 self.standalone_activation(participant, *kind, origin);
             }
@@ -321,6 +344,7 @@ impl Lowerer {
                     self.fragment(event).branches.push(branch);
                     self.fragments.last_mut().unwrap().1 = branch;
                     self.last_message = None;
+                    self.return_message = None;
                 } else {
                     self.problem(
                         DiagnosticKind::Syntax,
@@ -335,6 +359,7 @@ impl Lowerer {
                     self.lifetime_anchor = Some(LifetimeAnchor::FragmentEnd);
                     self.deactivated_on_anchor.clear();
                     self.last_message = None;
+                    self.return_message = None;
                 } else {
                     self.problem(DiagnosticKind::Syntax, "Unexpected end in sequence", origin);
                 }
@@ -344,6 +369,14 @@ impl Lowerer {
     }
 
     fn standalone_activation(&mut self, name: &str, kind: ActivationKind, origin: &Origin) {
+        if self.delayed {
+            self.problem(
+                DiagnosticKind::Syntax,
+                "Cannot change activations just after a delay",
+                origin,
+            );
+            return;
+        }
         let participant = self.participant(name, origin);
         let on_message = matches!(
             self.lifetime_anchor,
@@ -466,20 +499,66 @@ impl Lowerer {
             })
             .collect();
 
-        let previous_message = self.last_message;
-        let id = self.event(
-            EventKind::Message(Message {
+        self.add_message(
+            Message {
                 source,
                 target,
                 label: message.label.clone(),
                 head: message.head,
                 line: message.line,
-                changes: changes.clone(),
+                changes,
                 parallel: None,
-            }),
+            },
+            message.parallel_marker.is_some(),
             origin,
         );
-        if message.parallel_marker.is_some() {
+    }
+
+    fn return_message(&mut self, label: &Option<String>, origin: &Origin) {
+        let activated = self
+            .return_activations
+            .last_key_value()
+            .map(|(_, &call)| call);
+        let Some(call) = activated.or(self.return_message) else {
+            self.problem(DiagnosticKind::Resolution, "Nowhere to return to", origin);
+            return;
+        };
+        let message = self.message_event(call);
+        let (source, target, head) = (message.target, message.source, message.head);
+        if activated.is_none() && (source.participant().is_none() || target.participant().is_none())
+        {
+            self.problem(DiagnosticKind::Resolution, "Nowhere to return to", origin);
+            return;
+        }
+        let changes = activated
+            .and_then(|_| source.participant())
+            .map(|participant| ActivationChange {
+                participant,
+                kind: ActivationKind::End,
+            })
+            .into_iter()
+            .collect();
+        self.add_message(
+            Message {
+                source,
+                target,
+                label: label.as_ref().map(|text| text.replace(r"\n", "\n")),
+                head,
+                line: LineStyle::Dashed,
+                changes,
+                parallel: None,
+            },
+            false,
+            origin,
+        );
+    }
+
+    fn add_message(&mut self, message: Message, parallel: bool, origin: &Origin) {
+        let endpoints = [message.source, message.target];
+        let changes = message.changes.clone();
+        let previous_message = self.last_message;
+        let id = self.event(EventKind::Message(message), origin);
+        if parallel {
             if let (true, Some(previous)) = (self.teoz, previous_message) {
                 self.join_parallel(previous, id);
             } else {
@@ -491,13 +570,24 @@ impl Lowerer {
             }
         }
         self.last_message = Some(id);
-        self.lifetime_anchor = Some(LifetimeAnchor::Message([source, target]));
+        self.return_message = Some(id);
+        self.delayed = false;
+        self.lifetime_anchor = Some(LifetimeAnchor::Message(endpoints));
         self.deactivated_on_anchor.clear();
         for change in changes {
             if change.kind == ActivationKind::End {
                 self.deactivated_on_anchor.insert(change.participant);
             }
             self.apply_activation(change, id);
+        }
+    }
+
+    fn presentation_position(&self, order: usize) -> NotePosition {
+        let branch = self.branch();
+        NotePosition {
+            branch,
+            before_event: self.model.branches[branch.0].events.len(),
+            order,
         }
     }
 
@@ -571,10 +661,18 @@ impl Lowerer {
                     depth: stack.len(),
                 });
                 stack.push(id);
+                if let Some(call) = self.return_message {
+                    if matches!(&self.model.events[call.0].kind, EventKind::Message(message)
+                        if message.target == Endpoint::Participant(change.participant))
+                    {
+                        self.return_activations.insert(id, call);
+                    }
+                }
             }
             ActivationKind::End => {
                 if let Some(id) = stack.pop() {
                     self.model.activations[id.0].end = Some(event);
+                    self.return_activations.remove(&id);
                 }
             }
         }

@@ -77,15 +77,15 @@ pub(crate) fn collect<Id>(
                     name,
                     format,
                     inline_data,
+                    multiline,
                 } => {
-                    payload = inline_data
-                        .is_none()
-                        .then_some(Payload::Sprite(presentation.sprites.len()));
+                    payload = multiline.then_some(Payload::Sprite(presentation.sprites.len()));
                     presentation.sprites.push(Sprite {
                         name: name.clone(),
                         format: format.clone(),
                         data: inline_data.clone().unwrap_or_default(),
                         origin: origin.clone(),
+                        image: None,
                     });
                 }
                 Command::EndText => payload = None,
@@ -156,18 +156,6 @@ pub(crate) fn collect<Id>(
                 origin: origin.clone(),
                 owner: association.map(str::to_owned),
             });
-        }
-    }
-    for sprite in &presentation.sprites {
-        if !sprite.format.ends_with('z') && sprite.pixels().is_none() {
-            diagnostics.push(Diagnostic::located(
-                DiagnosticKind::Unsupported,
-                format!(
-                    "Unsupported sprite format or invalid pixel data for '{}'",
-                    sprite.name
-                ),
-                sprite.origin.location().clone(),
-            ));
         }
     }
     for (annotation, source) in presentation.annotations.iter_mut().zip(sources) {

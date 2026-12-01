@@ -1,0 +1,25 @@
+@startuml
+sprite $packed4 [4x5/4] {
+6Rin
+m4Oi
+}
+sprite $packed8 [4x3/8] {
+1AJS
+GOWe
+}
+sprite $palette [3x2/color] {
+w.%k.^
+$G!#zz
+}
+sprite orbit <svg viewBox="0 0 12 10">
+<ellipse cx="6" cy="5" rx="4" ry="2" fill="#1390a0" transform="rotate(30 6 5)"/>
+<circle cx="6" cy="5" r="1" fill="#ffb000"/>
+</svg>
+participant "Publisher <$packed4*3>" as A
+participant Reader as B
+A -> B : Snapshot <img:chip-vector.svg{scale=2}> Palette <$palette*6>
+note over A, B
+|= Packed grayscale |= Inline shapes |
+| <$packed8{scale=3}> | <$orbit*2> [[https://example.test/guide Guide]] |
+end note
+@enduml

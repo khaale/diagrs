@@ -248,7 +248,19 @@ impl Columns {
                 .max(right_bars[index] + metrics.inset)
                 .max(external_right + right_bars[index])
         });
-        let width = (right_rail + rail_margin).max(2.0 * rail_margin + metrics.min_card_width);
+        let delay_width = input
+            .events
+            .values()
+            .filter_map(|event| match event {
+                MeasuredEvent::Delay {
+                    label: Some(label), ..
+                } => Some(label.size.width + 2.0 * rail_margin),
+                _ => None,
+            })
+            .fold(0.0, f64::max);
+        let width = (right_rail + rail_margin)
+            .max(2.0 * rail_margin + metrics.min_card_width)
+            .max(delay_width);
         let (mut extra_left, mut extra_right, mut header_top) = (0.0_f64, 0.0_f64, metrics.margin);
         for group in &input.boxes {
             let first = participant_index(&indices, group.first)?;
@@ -517,6 +529,25 @@ impl Layout<'_> {
                     let row = y + self.metrics.inset;
                     self.placed.event_rows.insert(event_id, row);
                     y = row + height + self.metrics.row_gap;
+                }
+                MeasuredEvent::Delay { label, height } => {
+                    let row = y + self.metrics.inset;
+                    let width = label.as_ref().map_or(0.0, |label| label.size.width);
+                    let left = (self.columns.width - width) / 2.0;
+                    self.placed.event_rows.insert(event_id, row);
+                    self.placed.delays.insert(
+                        event_id,
+                        Rect {
+                            origin: Point { x: left, y: row },
+                            size: Size {
+                                width,
+                                height: *height,
+                            },
+                        },
+                    );
+                    y = row + height + self.metrics.row_gap;
+                    preceding = None;
+                    standalone_row = None;
                 }
                 MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } => {
                     y = self.fragment(event_id, branches, y)?;
@@ -823,6 +854,13 @@ impl Layout<'_> {
                     MeasuredEvent::Annotation { .. } => {
                         notes.get(&id).map(|&(left, right)| Span { left, right })
                     }
+                    MeasuredEvent::Delay { label, .. } => label.as_ref().map(|_| {
+                        let bounds = self.placed.delays[&id];
+                        Span {
+                            left: bounds.origin.x,
+                            right: bounds.origin.x + bounds.size.width,
+                        }
+                    }),
                     MeasuredEvent::Alternative { branches }
                     | MeasuredEvent::Optional { branches } => {
                         let nested = branches.iter().fold(None, |span, &branch| {
@@ -1020,6 +1058,7 @@ impl Layout<'_> {
             .fragments
             .values_mut()
             .chain(self.placed.activations.values_mut())
+            .chain(self.placed.delays.values_mut())
         {
             bounds.origin.x += dx;
         }

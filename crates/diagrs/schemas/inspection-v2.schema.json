@@ -576,6 +576,12 @@
         },
         {
           "type": "object",
+          "required": ["kind", "label"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["delay", "return"]}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
           "required": ["kind"],
           "additionalProperties": false,
           "properties": {"kind": {"const": "end"}}

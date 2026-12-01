@@ -313,7 +313,7 @@ fn rich(svg: &mut String, fragment: &RichFragment, inherited: Color, ids: &mut u
                     format!(r#" filter="url(#tint{id})""#)
                 }
             };
-            write!(svg, r#"<image width="{width}" height="{height}"{filter} xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,{}"/>"#, STANDARD.encode(image.bytes())).unwrap();
+            write!(svg, r#"<image width="{width}" height="{height}"{filter} xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{};base64,{}"/>"#, image.mime_type(), STANDARD.encode(image.bytes())).unwrap();
         }
     }
     svg.push_str("</g>");

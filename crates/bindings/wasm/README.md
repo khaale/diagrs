@@ -77,7 +77,7 @@ const model = app.inspect(source, input);
 Bundled C4 resources additionally require `permissions.bundledLibraries`.
 Macro, expression, conditional and loop grants follow the ordinary PlantUML
 frontend policy and supported syntax. Resource maps, grants and expansion
-limits are scoped to one call. Pass PNG, JPEG or GIF byte arrays under `images` and grant
+limits are scoped to one call. Pass PNG, JPEG, GIF, or supported self-contained SVG byte arrays under `images` and grant
 `permissions.localFiles` to embed them. Inline hyperlinks are navigation data
 and only permitted HTTPS targets become SVG anchors. The browser resolver refuses URL destinations
 even when their grant is enabled. Diagram text never triggers a network or

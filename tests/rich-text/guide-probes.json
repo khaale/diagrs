@@ -199,7 +199,12 @@
         "text-decoration": "wavy underline"
       },
       "ok": {}
-    }
+    },
+    "diagrs_text": [
+      "there",
+      "long delay",
+      "ok"
+    ]
   },
   "sequence-return-emoji": {
     "source": "@startuml\nAlice -> Bob : Hello <:1f600:>\nreturn <:innocent:>\nAlice -> Bob : Without color: <#0:sunglasses:>\nAlice -> Bob : Change color: <#green:sunny:>\n@enduml\n",
@@ -219,7 +224,12 @@
       "msg4": [
         "#007F00"
       ]
-    }
+    },
+    "diagrs_text": [
+      "Hello",
+      "Without color:",
+      "Change color:"
+    ]
   },
   "sequence-note-url-image": {
     "source": "@startuml\nAlice -> Bob : Read\nnote over Bob\nLink [[https://example.test/guide Guide]] <img:https://example.test/chip.png{scale=2}>\nend note\n@enduml\n",

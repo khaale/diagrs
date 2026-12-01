@@ -777,7 +777,14 @@ impl Presenter for StructuralPresenter {
                     matches!(&block.value, RichBlock::Paragraph(content)
                         if content.iter().all(|node| matches!(node.value, Inline::Text(_) | Inline::Break))))
                     && document.plain_text() == *label);
-                !plain && (node.label_bands.is_none() || !legacy_bands(document))
+                let is_artwork = |name| view.document.sprites.iter().rev()
+                    .find(|sprite| sprite.name == name)
+                    .is_some_and(|sprite| sprite.image.is_some());
+                let artwork = node.label_bands.iter().flatten().any(|band| match band {
+                    LabelBand::Text { sprites, .. } => sprites.iter().any(|sprite| is_artwork(sprite.name.as_str())),
+                    LabelBand::Sprite(name) => is_artwork(name.as_str()),
+                });
+                !plain && (artwork || node.label_bands.is_none() || !legacy_bands(document))
             });
             let mut labels: Vec<MeasuredLabel> = if let Some(document) = rich {
                 vec![self

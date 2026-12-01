@@ -335,12 +335,13 @@ async function exercise() {
 
   const binaryFixture = async (file: string) =>
     [...new Uint8Array(await (await fetchFile(`/fixtures/${file}`)).arrayBuffer())];
-  const [resourcesSource, attributesSource, jpeg, gif] = await Promise.all([
-    source("resources.puml"), source("image-attributes.puml"), binaryFixture("chip.jpg"), binaryFixture("chip.gif"),
+  const [resourcesSource, attributesSource, artworkSource, jpeg, gif, vector] = await Promise.all([
+    source("resources.puml"), source("image-attributes.puml"), source("artwork.puml"),
+    binaryFixture("chip.jpg"), binaryFixture("chip.gif"), binaryFixture("chip-vector.svg"),
   ]);
   const resourceAst = app.inspect(resourcesSource, undefined, "ast", 2);
   assert(resourceAst.blocks[0].projection.status === "available", "Compressed sprite v2 AST was rejected");
-  const imageSnapshots = { images: { "chip.jpg": jpeg, "chip.gif": gif } };
+  const imageSnapshots = { images: { "chip.jpg": jpeg, "chip.gif": gif, "chip-vector.svg": vector } };
   const deniedResources = rendered(app.render(resourcesSource, 1, imageSnapshots));
   assert(deniedResources.diagnostics.filter(({ kind }) => kind === "policy_denied").length === 4,
     "Unpermitted JPEG/GIF did not report all four uses");
@@ -359,6 +360,21 @@ async function exercise() {
     "Missing authorized raster or passive link");
   const imageAttributes = await resourceSignature(attributesSource);
   assert(imageAttributes.images.length === 3, "Missing aligned images");
+  const artwork = await resourceSignature(artworkSource);
+  assert(artwork.images.filter(({data}) => data?.startsWith("data:image/svg+xml;base64,")).length === 2,
+    "Missing validated SVG artwork snapshots");
+  const delaySource = await source("delay-return.puml");
+  const delayAst = app.inspect(delaySource, undefined, "ast", 2);
+  assert(delayAst.blocks[0].projection.status === "available", "Delay and return v2 AST was rejected");
+  const delayRendered = rendered(app.render(delaySource, 1));
+  assert(delayRendered.diagnostics.length === 0 && delayRendered.artifact.format === "svg",
+    "Delay and return rendering failed");
+  const delayReturn = richSignature(delayRendered.artifact.text);
+  assert(delayReturn.runs.some(({text}) => text === "long delay") && delayReturn.images.length === 1,
+    "Missing styled delay or return emoji");
+  const delayPng = await decodePng(app.render(delaySource, 1, undefined, { format: "png" }));
+  assert(delayPng.width === Math.ceil(delayReturn.bounds[2]) && delayPng.height === Math.ceil(delayReturn.bounds[3]),
+    "Delay and return PNG and SVG bounds differ");
   const remoteJpeg = "https://example.test/chip.jpg";
   const splitSource = { ...resourcesSource, text: resourcesSource.text.replaceAll("chip.jpg", remoteJpeg) };
   for (const localFiles of [false, true]) {
@@ -379,7 +395,8 @@ async function exercise() {
   const inline = links.find((link) => link.getAttribute("href") === "https://example.test/inline");
   assert(frame?.querySelector('rect[fill="#add8e6"]'), "Object link must wrap the normal card");
   assert(inline?.querySelector('rect[pointer-events="all"]') && !inline.closest('a a'), "Inline link must remain independently clickable");
-  return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, resourceAst };
+  return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, artwork, resourceAst,
+    delayReturn, delayAst };
 }
 
 Object.assign(window, { outcome: exercise() });
