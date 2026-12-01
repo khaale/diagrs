@@ -204,6 +204,21 @@ class AcceptanceEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(acceptance.routing_counts(svg, "diagrs"), {
             "shafts": 3, "proper_crossings": 1, "bends": 0,
+            "shared_shaft_length_px": 0.0, "near_parallel_length_px": 0.0,
+        })
+
+    def test_routing_counts_shared_and_close_perpendicular_offsets(self):
+        svg = publish.ElementTree.fromstring(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<path stroke="#465b73" d="M0 10 L20 10 M18 8 L20 10"/>'
+            '<path stroke="#465b73" d="M5 10 L20 10 M18 8 L20 10"/>'
+            '<path stroke="#465b73" d="M10 14 L20 14 M18 12 L20 14"/>'
+            '<path stroke="#465b73" d="M5 20 L20 20 M18 18 L20 20"/>'
+            '</svg>'
+        )
+        self.assertEqual(acceptance.routing_counts(svg, "diagrs"), {
+            "shafts": 4, "proper_crossings": 0, "bends": 0,
+            "shared_shaft_length_px": 15.0, "near_parallel_length_px": 35.0,
         })
 
     def test_java_glyphs_keep_qualified_names_and_use_source_clusters(self):

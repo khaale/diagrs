@@ -135,8 +135,10 @@
             ],
             "routing": {
               "bends": 608,
+              "near_parallel_length_px": 31090.5,
               "proper_crossings": 1155,
-              "shafts": 141
+              "shafts": 141,
+              "shared_shaft_length_px": 444.3
             },
             "view_box_size": [
               3660.198,
@@ -166,8 +168,10 @@
         ],
         "routing": {
           "bends": 500,
+          "near_parallel_length_px": 0.0,
           "proper_crossings": 657,
-          "shafts": 141
+          "shafts": 141,
+          "shared_shaft_length_px": 0.0
         },
         "source_settings_structure": {
           "cluster": 23,
@@ -481,8 +485,10 @@
             ],
             "routing": {
               "bends": 56,
+              "near_parallel_length_px": 1430.8,
               "proper_crossings": 37,
-              "shafts": 21
+              "shafts": 21,
+              "shared_shaft_length_px": 0.5
             },
             "view_box_size": [
               602.8000000000001,
@@ -553,8 +559,10 @@
         ],
         "routing": {
           "bends": 62,
+          "near_parallel_length_px": 0.0,
           "proper_crossings": 2,
-          "shafts": 21
+          "shafts": 21,
+          "shared_shaft_length_px": 0.0
         },
         "source_settings_structure": {
           "cluster": 5,
@@ -4851,8 +4859,10 @@
             ],
             "routing": {
               "bends": 18,
+              "near_parallel_length_px": 67.6,
               "proper_crossings": 6,
-              "shafts": 10
+              "shafts": 10,
+              "shared_shaft_length_px": 0.0
             },
             "view_box_size": [
               540.906,
@@ -4913,8 +4923,10 @@
         ],
         "routing": {
           "bends": 14,
+          "near_parallel_length_px": 0.0,
           "proper_crossings": 0,
-          "shafts": 10
+          "shafts": 10,
+          "shared_shaft_length_px": 0.0
         },
         "source_settings_structure": {
           "cluster": 3,
@@ -5160,7 +5172,7 @@
       "stress": false
     }
   },
-  "diagrs_revision": "2fdffdc7c1b20b0859a0cf63e943c39a869e5609",
+  "diagrs_revision": "75f963a822c99973a25b8540dbd069c750f617fb",
   "renderer": {
     "build": "bb8550d",
     "jar_sha256": "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f",

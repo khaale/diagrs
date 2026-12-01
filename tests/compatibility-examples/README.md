@@ -219,7 +219,10 @@ or styles remain detectable. Java glyph evidence retains qualified names and
 identifies source-settings evidence when ELK leaves cluster metadata out.
 E-commerce, Microservices and enterprise
 use a routing probe for default-stroke orthogonal shafts. Crossings count
-proper intersections, excluding contacts and shared endpoints. Endpoint
+proper intersections, excluding contacts and shared endpoints. Shared length
+sums the overlap of distinct collinear shafts. Near-parallel length also
+includes overlapping projections of parallel segments less than 6 px apart.
+Both lengths exclude arrowheads and frame borders. Endpoint
 coverage counts the supported bracketed or bare endpoint
 pairs explicitly authored with `-->` or `..>`. Counts describe observed SVGs
 and partial model coverage, so compare semantic coverage before interpreting

@@ -206,7 +206,24 @@ def routing_counts(svg, engine):
         return {"unavailable": "no default-stroke orthogonal shafts found"}
     crossings = sum(i != j and x1 + epsilon < x < x2 - epsilon and y1 + epsilon < y < y2 - epsilon
                     for i, y, x1, x2 in horizontal for j, x, y1, y2 in vertical)
-    return {"shafts": len(chains), "proper_crossings": crossings, "bends": bends}
+    shared = near_parallel = 0.0
+    for direction in (horizontal, vertical):
+        tracks = sorted(direction, key=lambda section: section[1])
+        for index, (edge, lane, start, end) in enumerate(tracks):
+            for other, next_lane, next_start, next_end in tracks[index + 1:]:
+                gap = next_lane - lane
+                if gap >= 6.0 - epsilon:
+                    break
+                if edge == other:
+                    continue
+                overlap = min(end, next_end) - max(start, next_start)
+                if overlap > epsilon:
+                    near_parallel += overlap
+                    if gap < epsilon:
+                        shared += overlap
+    return {"shafts": len(chains), "proper_crossings": crossings, "bends": bends,
+            "shared_shaft_length_px": round(shared, 1),
+            "near_parallel_length_px": round(near_parallel, 1)}
 
 
 def rendered(svg, file, engine, routing):

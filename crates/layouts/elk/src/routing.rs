@@ -12,6 +12,8 @@ use diagrs_structural::presentation::{
 
 use super::{close, Axis};
 
+mod lanes;
+
 const CLEARANCE: f64 = 3.0;
 const TERMINAL_GAP: f64 = 8.0;
 const EDGE_LABEL_GAP: f64 = 5.0;
@@ -520,6 +522,7 @@ pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
             .filter_map(|edge| label_obstacle(edge, placed)),
     );
     align_implicit(graph, placed, viewport, &containers, occupied, &borders);
+    lanes::spread(graph, placed);
 
     let labeled = graph
         .edges

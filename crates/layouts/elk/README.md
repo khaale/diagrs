@@ -288,6 +288,73 @@ adapter routing and SVG export, was 425 ms for `SIMPLE` and 368 ms for
 default placement. The raw bendpoint drop is much larger than the final
 crossing improvement. The current placement rule remains in use.
 
+## Dense parallel shafts
+
+After fixed-anchor routing, the adapter can move an internal run sideways
+to separate parallel strokes. It adjusts the two adjacent legs in the
+same direction they already travel. The first and last legs keep their
+existing length up to the 8 px clearance needed for an arrow marker.
+Both terminal points, node positions and edge labels stay fixed. Shifted
+shafts avoid foreign terminal approaches. The pass skips labeled shafts and avoids card
+bounds, headings, port glyphs and all measured labels. A move cannot pass
+a previously ordered neighboring run, introduce a contact or increase
+crossings with a foreign segment. It can add up to 12 px of shaft length
+per edge without adding bends.
+
+The pass evaluates up to 256 qualifying runs on layouts with 32–256
+visible edges and at most 4,096 route points. It checks up to three
+6-pixel offsets on each side. Runs shorter than 30 px stay in place.
+The algorithm keeps the existing drawing when the corridor has no
+available lane under these limits.
+
+The pinned Enterprise source has 141 authored relation pairs. All match
+both renderers. The actual PlantUML layout call includes four additional
+note nodes and their association edges. Diagrams in diagrs paint those
+notes as annotations. The input also produces one unsupported diagnostic
+for `skinparam componentStyle rectangle`, which affects the glyph
+comparison. On the byte-identical measured diagrs JSON, Java ELK 0.10.0
+and Rust `elk-layout` 0.12.3 had identical viewport dimensions and 1,204
+raw bendpoints each. Six nodes differed in position after conversion to
+root coordinates. Pricing and Review exchanged order. Before adapting the
+routes, Rust and Java already had 16,307.5 and 16,317.5 px of shared
+orthogonal shaft on that measured input. Each had 148 diagonal segments.
+After the adapter joins sections and orthogonalizes those segments,
+the unrefined Rust result has 2,319 crossings and 344,948 px of shared shaft. The fixed-anchor search
+removes most shared geometry. It can still leave unrelated lines close
+together along its obstacle cuts.
+
+| Enterprise native SVG | Shafts | Crossings | Bends | Shared shaft px | Parallel pair length below 6 px | Viewport |
+|---|---:|---:|---:|---:|---:|---:|
+| Integrated diagrs before | 141 | 1,155 | 608 | 550.9 | 46,012.7 | 3,660.2 × 4,539.0 |
+| Diagrs with lane separation | 141 | 1,155 | 608 | 444.3 | 31,090.5 | 3,660.2 × 4,539.0 |
+| Pinned PlantUML + ELK | 141 | 657 | 500 | 0.0 | 0.0 | 8,055 × 3,319 |
+
+Enterprise has no changes to terminal points or measured labels and no
+order swaps among parallel runs that share a longitudinal span before
+and after. API Gateway → Service Mesh and Secret Manager → Auth Service
+separate from 4.86 to 10.86 px across a 2,536.8 px common span. Daily Reports
+Job's two branches separate from 3.95 to 9.95 px. The 42.8 px shared run
+between Image Recognition → S3 - Images and Logging Aggregator → S3 - Logs
+splits into distinct tracks 6 px apart. The fixed viewport still leaves
+tight corridors and existing crossings, including the User Service
+database and Kafka tracks. Reordering the initial queue by route length
+and raising crossing penalties reduced some total crossing counts but
+introduced new shared pairs and moved terminal attachments on this input.
+
+The separate 36-edge Spring fixture reduces near-parallel length from
+3,143.2 to 3,059.1 px with unchanged crossings, bends and viewport. ETL
+remains unchanged. The checked acceptance snapshot records both shared
+length and near-parallel length for comparable fixtures. These metrics
+sum the longitudinal overlap of distinct shaft segments. Near-parallel
+length includes coincident segments. Neither metric counts arrowheads
+or frame edges.
+
+Five alternating native timing pairs measured the Enterprise wall median
+at 2.002 → 2.043 s in debug and 205 → 209 ms in release. ELK changed
+from 103 → 102 ms in debug and 17 → 16 ms in release. Adapter medians
+were 1.489 → 1.522 s and 136 → 139 ms, respectively. The bounds above
+apply independently of wall time.
+
 ## Native footprint
 
 The viewport and the sides and bottom of a compound container have a
