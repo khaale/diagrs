@@ -13,7 +13,13 @@ PlantUML is the first input language. The compatibility target is to accept exis
 | View | Instances of model elements, visible labels, presentation groups, computed styles and layout constraints. A typical PlantUML diagram produces one implicit view. | Text measurement, layout preparation |
 | Placed view and scene | The placed view owns bounds, port and label positions and edge routes. The scene adds draw order, paths, shapes, text and references back to view objects. | SVG export, PNG rasterization, hit testing |
 
-Each notation exposes its own AST. Notations that express the same diagram family can share a semantic model. Each stage is independently callable so an application can inspect a document or query its model without loading fonts or running layout.
+Each notation exposes its own AST. The public semantic model is defined per diagram family and shared by frontends for that family. Each stage is independently callable so an application can inspect a document or query its model without loading fonts or running layout.
+
+### One sequence model across notations
+
+PlantUML's `Client -> Billing : pay` and Mermaid's `Client->>Billing: pay` express the same interaction for a participant or message query. If Mermaid support is added, both frontends will produce two participants and one message whose sender is Client, receiver is Billing and label is pay. A catalog validator can enumerate participants through the same API. The ASTs retain their original arrow tokens, and each message points back to its own source. A paired fixture can share expected semantic facts while checking source spans separately. [PlantUML sequence syntax](https://plantuml.com/sequence-diagram) · [Mermaid sequence syntax](https://mermaid.js.org/syntax/sequenceDiagram.html)
+
+The shared model may express a feature supported by only one frontend. For example, a message arriving from outside the depicted interaction needs an external endpoint so that a participant query does not invent a service. Presentation features belong to the view. When a frontend recognizes a construct whose meaning it cannot yet represent, it retains the AST node and reports the semantic result as partial.
 
 ## What specifies each representation?
 
