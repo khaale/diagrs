@@ -11,7 +11,7 @@ use diagrs_sequence::{
         MeasuredEndpoint, MeasuredEvent, MeasuredMessage, MeasuredSequence, PlacedBranch,
         PlacedMessage, PlacedParticipant, PlacedSequence,
     },
-    ParallelId, SequenceDensity, Side,
+    ParallelId, ParticipantKind, SequenceDensity, Side,
 };
 
 const BAR_WIDTH: f64 = 10.0;
@@ -76,10 +76,6 @@ impl Metrics {
             },
         }
     }
-
-    fn card_width(self, label_width: f64) -> f64 {
-        (label_width + 2.0 * self.card_padding_x).max(self.min_card_width)
-    }
 }
 
 #[derive(Default)]
@@ -130,7 +126,9 @@ struct Columns {
     right_bars: Vec<f64>,
     left_rail: f64,
     right_rail: f64,
+    head_sizes: Vec<Size>,
     header_top: f64,
+    header_height: f64,
     header_bottom: f64,
     width: f64,
 }
@@ -146,11 +144,28 @@ impl Columns {
             .enumerate()
             .map(|(index, participant)| (participant.id, index))
             .collect();
-        let half_widths: Vec<_> = input
+        let padding = Size {
+            width: metrics.card_padding_x,
+            height: metrics.card_padding_y,
+        };
+        let mut head_sizes: Vec<_> = input
             .participants
             .iter()
-            .map(|participant| metrics.card_width(participant.label.size.width) / 2.0)
+            .map(|participant| participant.head_size(padding, metrics.min_card_width))
             .collect();
+        let card_height = input
+            .participants
+            .iter()
+            .zip(&head_sizes)
+            .filter(|(participant, _)| participant.kind == ParticipantKind::Participant)
+            .map(|(_, size)| size.height)
+            .fold(0.0, f64::max);
+        for (participant, size) in input.participants.iter().zip(&mut head_sizes) {
+            if participant.kind == ParticipantKind::Participant {
+                size.height = card_height;
+            }
+        }
+        let half_widths: Vec<_> = head_sizes.iter().map(|size| size.width / 2.0).collect();
         let mut right_bars: Vec<f64> = vec![0.0; count];
         for activation in &input.activations {
             let index = participant_index(&indices, activation.participant)?;
@@ -273,12 +288,10 @@ impl Columns {
             extra_right = extra_right.max(right + 1.0 - width);
             header_top = header_top.max(group.heading_clearance() + 1.0);
         }
-        let header_height = input
-            .participants
+        let header_height = head_sizes
             .iter()
-            .map(|participant| participant.label.size.height)
-            .fold(0.0, f64::max)
-            + 2.0 * metrics.card_padding_y;
+            .map(|size| size.height)
+            .fold(2.0 * metrics.card_padding_y, f64::max);
         Ok(Self {
             indices,
             positions: positions.into_iter().map(|x| x + extra_left).collect(),
@@ -286,7 +299,9 @@ impl Columns {
             left_rail: rail_margin + extra_left,
             right_rail: width - rail_margin + extra_left,
             width: width + extra_left + extra_right,
+            head_sizes,
             header_top,
+            header_height,
             header_bottom: header_top + header_height,
         })
     }
@@ -698,29 +713,37 @@ impl Layout<'_> {
                 "Sequence layout exceeded finite coordinate range",
             ));
         }
-        let header_height = self.columns.header_bottom - self.columns.header_top;
+        let head_top = |height| self.columns.header_top + (self.columns.header_height - height);
         let footbox_top = bottom + self.metrics.inset;
-        let footbox_bottom = footbox_top + header_height;
-        let has_footboxes = self
+        let footbox_height = self
             .measured
             .participants
             .iter()
-            .any(|participant| participant.repeat_header);
+            .zip(&self.columns.head_sizes)
+            .filter(|(participant, _)| participant.repeat_header)
+            .map(|(_, size)| self.columns.header_bottom - head_top(size.height))
+            .reduce(f64::max);
         self.placed.size = Size {
             width: self.columns.width,
-            height: if has_footboxes {
-                footbox_bottom
-            } else {
-                bottom
-            } + self.metrics.margin,
+            height: footbox_height.map_or(bottom, |height| footbox_top + height)
+                + self.metrics.margin,
         };
-        for participant in &self.measured.participants {
+        for (participant, &size) in self
+            .measured
+            .participants
+            .iter()
+            .zip(&self.columns.head_sizes)
+        {
             let id = participant.id;
             let x = self.columns.center(id)?;
-            let width = self.metrics.card_width(participant.label.size.width);
-            let header_top = self.columns.header_top;
             let header_bottom = self.columns.header_bottom;
-            let header = rect(x - width / 2.0, header_top, x + width / 2.0, header_bottom);
+            let top = head_top(size.height);
+            let header = rect(
+                x - size.width / 2.0,
+                top,
+                x + size.width / 2.0,
+                header_bottom,
+            );
             let footbox = participant.repeat_header.then(|| Rect {
                 origin: Point {
                     x: header.origin.x,
@@ -733,11 +756,7 @@ impl Layout<'_> {
                 PlacedParticipant {
                     header,
                     footbox,
-                    label: Point {
-                        x: x - participant.label.size.width / 2.0,
-                        y: header_top
-                            + (header_bottom - header_top - participant.label.size.height) / 2.0,
-                    },
+                    label: participant.label_origin(header, x),
                     lifeline: [
                         Point {
                             x,

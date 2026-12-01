@@ -17,7 +17,7 @@ Dedicated Deployment and Use Case models have their own acceptance fixtures. The
 
 ## Sequence glyphs
 
-With the same participant name, alias and message, all eight declaration keywords yield complete sequence blocks. At this baseline the SVGs for participant, actor, boundary, control, entity, database, collections and queue are byte-identical. The seven specialized glyphs therefore remain visual gaps. Acceptance should cover both the participant head and the repeated footbox.
+The baseline produced one byte-identical SVG for all eight declarations with the same participant name, alias and message. Since `ec9779b`, participant, actor, boundary, control, entity, database, collections and queue each produce a distinct glyph in SVG and PNG. Visible footboxes repeat the matching glyph. All eight were compared at native size with PlantUML 1.2026.2. [Glyph layout and verification](../../crates/layouts/sequence/README.md#participant-heads-and-footboxes)
 
 ## External diagram acceptance
 
