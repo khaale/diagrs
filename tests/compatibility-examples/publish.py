@@ -17,6 +17,9 @@ from xml.etree import ElementTree
 
 from jsonschema import Draft202012Validator, ValidationError
 
+sys.dont_write_bytecode = True
+import upstream
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DOCS = ROOT / "docs/compatibility"
@@ -24,18 +27,17 @@ OUTPUT = DOCS / "examples"
 EXAMPLE = "compatibility_observe"
 
 
-def load_comparator():
+def load_baseline():
     spec = importlib.util.spec_from_file_location(
         "plantuml_baseline", HERE.parent / "plantuml-baseline/check.py"
     )
     module = importlib.util.module_from_spec(spec)
-    # Loading a comparison helper must leave a clean checkout clean.
-    sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
-    return module.fact_differences
+    return module
 
 
-fact_differences = load_comparator()
+BASELINE = load_baseline()
+fact_differences = BASELINE.fact_differences
 
 
 def read_json(path):
@@ -247,7 +249,7 @@ def describe_diagnostic(diagnostic):
     return f"- `{diagnostic['kind']}`{where}. {message}{excerpt}"
 
 
-def markdown(case, observed, verified):
+def markdown(case, observed, verified, references, diagrs_version, references_use_snapshots):
     parts = [
         f"# {case['title']}",
         "[PlantUML support matrix](../plantuml.md) · [Example index](README.md)",
@@ -264,15 +266,36 @@ def markdown(case, observed, verified):
     if bundled := case.get("bundled_sources"):
         links = ", ".join(f"[`{entry['name']}`]({link(entry['file'])})" for entry in bundled)
         parts.append(f"Bundled input files are {links}.")
-    parts.append("## Diagrs output")
+    parts.extend([
+        "## Rendered comparison",
+        f"See [reference provenance]({upstream.MANIFEST}) for fixture digests, "
+        "the pinned JAR and rendering environment. The two renderers can use "
+        "different orientations and geometry.",
+    ])
     for index, preview in enumerate(observed["previews"], 1):
         block = observed["blocks"][str(index)]
         partial = block["completeness"] != "Complete"
+        reference = references[index - 1]
+        parts += [
+            f"### Block {index}",
+            f"**Java PlantUML {upstream.VERSION} ({upstream.BUILD})**",
+        ]
+        if references_use_snapshots:
+            parts.append("Offline reference using the declared URL snapshots.")
+        if reference["status"] == "accepted":
+            name = upstream.asset_name(case, index)
+            parts.append(f"[![Java PlantUML, {case['title']}, block {index}]({name})]({name})")
+        else:
+            parts.append(f"No image. Java PlantUML rejected the input at oracle line "
+                         f"{reference['line']}. {reference['message']}")
+
+        parts.append(f"**diagrs {diagrs_version}**")
         if "svg" in preview:
+            name = image_name(case, index)
             caption = "Partial preview" if partial else "Preview"
             parts += [
-                f"**Block {index} · {caption}** (`{preview['engine']}` layout)",
-                f"![{case['title']}, block {index}]({image_name(case, index)})",
+                f"{caption} (`{preview['engine']}` layout)",
+                f"[![diagrs, {case['title']}, block {index}]({name})]({name})",
             ]
             if "png" in preview:
                 parts.append(f"[PNG export]({image_name(case, index, 'png')})")
@@ -283,7 +306,7 @@ def markdown(case, observed, verified):
             if partial:
                 parts.append("The SVG shows the surviving model. See diagnostics below.")
         else:
-            parts.append(f"**Block {index} · No preview.** Analysis returned no family model.")
+            parts.append("No image. Analysis returned no family model.")
         if block["diagnostics"]:
             parts.append("\n".join(map(describe_diagnostic, block["diagnostics"])))
     parts.append("<details>\n<summary>Verified analysis observations</summary>")
@@ -301,14 +324,14 @@ def markdown(case, observed, verified):
 
     parts.append("</details>")
     if "upstream" in case:
-        upstream = read_json(fixture_path(case["upstream"]))
+        syntax_oracle = read_json(fixture_path(case["upstream"]))
         parts += [
-            "## Upstream comparison",
-            f"The [recorded Java PlantUML {upstream['java_version']} syntax oracle]"
+            "## Reviewed upstream syntax",
+            f"The [recorded Java PlantUML {syntax_oracle['java_version']} syntax oracle]"
             f"({link(case['upstream'])}) checked the upstream fixture. "
             "The diagrs observations above were generated independently.",
             "\n".join(java_outcome(index, block["java"])
-                      for index, block in enumerate(upstream["blocks"], 1)),
+                      for index, block in enumerate(syntax_oracle["blocks"], 1)),
         ]
     return "\n\n".join(parts) + "\n"
 
@@ -323,11 +346,25 @@ def index_markdown(cases):
     entries = "\n".join(f"- [{case['title']}]({case['id']}.md)" for case in cases)
     return (
         "# PlantUML compatibility examples\n\n"
-        "Each example uses the public diagrs API. See the [support matrix](../plantuml.md) "
+        "Each example pairs the public diagrs API with pinned Java PlantUML per block. "
+        f"See the [reference provenance]({upstream.MANIFEST}) and the [support matrix](../plantuml.md) "
         "for the scope of each claim and the [case format and commands]"
         "(../../../tests/compatibility-examples/README.md) to reproduce the pages.\n\n"
         f"{entries}\n"
     )
+
+
+def load_manifest(path):
+    manifest = read_json(path)
+    if manifest["schema_version"] != 1 or manifest["renderer"] != upstream.renderer_identity(BASELINE):
+        raise ValueError(f"{path}: evidence does not use the pinned baseline")
+    toolchain = manifest.get("toolchain")
+    if not isinstance(toolchain, dict) or any(
+        not isinstance(toolchain.get(key), str) or not toolchain[key].strip()
+        for key in ("platform", "java", "graphviz")
+    ):
+        raise ValueError(f"{path}: missing upstream toolchain provenance")
+    return manifest
 
 
 def main():
@@ -335,40 +372,94 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="verify observations, committed output and links")
     mode.add_argument("--analysis-only", action="store_true", help="verify observations without rendering or writing")
+    mode.add_argument("--refresh-upstream", type=Path, metavar="JAR", help="render and record pinned Java SVGs")
+    mode.add_argument("--verify-upstream", type=Path, metavar="JAR", help="replay and compare pinned Java evidence")
+    parser.add_argument("--case", help="refresh a single case and its page")
     args = parser.parse_args()
-    cases = []
+    if args.case and args.refresh_upstream is None:
+        parser.error("--case requires --refresh-upstream")
+
+    cases = {}
     for path in sorted((HERE / "cases").glob("*.json")):
         try:
-            cases.append(load_case(path))
+            cases[path.stem] = load_case(path)
         except (ValueError, OSError, ValidationError) as error:
             raise ValueError(f"{path.name}: {error}") from error
     if not cases:
         raise ValueError("no compatibility cases found")
+    if args.case and args.case not in cases:
+        parser.error(f"unknown case {args.case!r}")
+    selected = [cases[args.case]] if args.case else list(cases.values())
 
-    with_svg = not args.analysis_only
-    executable = build(with_svg)
+    manifest_path = OUTPUT / upstream.MANIFEST
+    jar = args.refresh_upstream or args.verify_upstream
+    java = BASELINE.java_command(jar.resolve()) if jar is not None else None
+    if args.refresh_upstream:
+        manifest = {
+            "schema_version": 1,
+            "renderer": upstream.renderer_identity(BASELINE),
+            "toolchain": upstream.toolchain(java),
+            "cases": {},
+        }
+        if args.case and manifest_path.exists():
+            previous = load_manifest(manifest_path)
+            if previous["toolchain"] != manifest["toolchain"]:
+                raise ValueError("the renderer environment changed; refresh the entire gallery")
+            manifest = previous
+    elif not args.analysis_only:
+        manifest = load_manifest(manifest_path)
+        if manifest["cases"].keys() != cases.keys():
+            raise ValueError("missing or surplus upstream cases; refresh the Java PlantUML previews")
+
+    with_svg = not args.analysis_only and not args.verify_upstream
+    executable = None if args.verify_upstream else build(with_svg)
+    if with_svg:
+        cargo = (ROOT / "crates/diagrs/Cargo.toml").read_text(encoding="utf-8")
+        diagrs_version = re.search(r'^version = "([^"]+)"$', cargo, re.MULTILINE)[1]
+
     outputs = {}
-    for case in cases:
+    for case in selected:
         try:
+            if not args.analysis_only:
+                facts, blocks = upstream.prepare_case(case, BASELINE, fixture_path)
+                case_id = case["id"]
+                if args.refresh_upstream:
+                    references, assets = upstream.render_case(java, case, facts, blocks, fixture_path)
+                    manifest["cases"][case_id] = {**facts, "results": references}
+                else:
+                    references, assets = upstream.recorded_assets(
+                        OUTPUT, case, facts, manifest["cases"][case_id]
+                    )
+                    if args.verify_upstream:
+                        replayed = upstream.render_case(java, case, facts, blocks, fixture_path)
+                        if replayed != (references, assets):
+                            raise ValueError("Java replay differs from the recorded results")
+                        continue
+                outputs.update(assets)
             observed, verified = run_case(executable, case, with_svg)
             if with_svg:
-                outputs[f"{case['id']}.md"] = markdown(case, observed, verified)
+                outputs[f"{case['id']}.md"] = markdown(
+                    case, observed, verified, references, diagrs_version, "url_transport" in facts
+                )
                 for index, preview in enumerate(observed["previews"], 1):
                     if "svg" in preview:
                         outputs[image_name(case, index)] = preview["svg"]
                     if "png" in preview:
                         outputs[image_name(case, index, "png")] = bytes(preview["png"])
-        except (ValueError, KeyError, TypeError, OSError, ElementTree.ParseError) as error:
+        except (ValueError, KeyError, TypeError, OSError, ElementTree.ParseError,
+                subprocess.TimeoutExpired) as error:
             raise ValueError(f"{case['id']}: {error}") from error
     if with_svg:
-        outputs["README.md"] = index_markdown(cases)
+        outputs[upstream.MANIFEST] = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        if not args.case:
+            outputs["README.md"] = index_markdown(selected)
         if args.check:
             check_outputs(outputs)
         else:
             OUTPUT.mkdir(parents=True, exist_ok=True)
             for name, value in outputs.items():
                 (OUTPUT / name).write_bytes(output_bytes(value))
-    print(f"Verified {len(cases)} cases" + (f" and {len(outputs)} generated files." if with_svg else "."))
+    print(f"Verified {len(selected)} cases" + (f" and {len(outputs)} generated files." if with_svg else "."))
 
 
 def output_bytes(value):
@@ -425,5 +516,5 @@ def check_links(outputs):
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
         sys.exit(str(error))

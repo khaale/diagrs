@@ -17,11 +17,21 @@ this is deliberately invalid plantuml !?!
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Partial preview** (`sequence` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Sequence recovery after an invalid command, block 1](invalid-sequence-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+No image. Java PlantUML rejected the input at oracle line 2. Syntax Error? (Assumed diagram type: sequence)
+
+**diagrs 0.1.0**
+
+Partial preview (`sequence` layout)
+
+[![diagrs, Sequence recovery after an invalid command, block 1](invalid-sequence-block-1.svg)](invalid-sequence-block-1.svg)
 
 The SVG shows the surviving model. See diagnostics below.
 
@@ -76,7 +86,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/invalid-sequence/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

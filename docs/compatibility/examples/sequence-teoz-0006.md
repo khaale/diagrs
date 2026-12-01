@@ -23,11 +23,21 @@ B -->> A--: Data
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`sequence` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Teoz parallel messages, block 1](sequence-teoz-0006-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Teoz parallel messages, block 1](sequence-teoz-0006-block-1-upstream.svg)](sequence-teoz-0006-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Teoz parallel messages, block 1](sequence-teoz-0006-block-1.svg)](sequence-teoz-0006-block-1.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -150,7 +160,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/sequence-teoz-0006/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

@@ -22,19 +22,45 @@ C -> A: three
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`sequence` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Three independent sequence blocks, block 1](multi-block-block-1.svg)
+### Block 1
 
-**Block 2 · Preview** (`sequence` layout)
+**Java PlantUML 1.2026.2 (bb8550d)**
 
-![Three independent sequence blocks, block 2](multi-block-block-2.svg)
+[![Java PlantUML, Three independent sequence blocks, block 1](multi-block-block-1-upstream.svg)](multi-block-block-1-upstream.svg)
 
-**Block 3 · Preview** (`sequence` layout)
+**diagrs 0.1.0**
 
-![Three independent sequence blocks, block 3](multi-block-block-3.svg)
+Preview (`sequence` layout)
+
+[![diagrs, Three independent sequence blocks, block 1](multi-block-block-1.svg)](multi-block-block-1.svg)
+
+### Block 2
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Three independent sequence blocks, block 2](multi-block-block-2-upstream.svg)](multi-block-block-2-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Three independent sequence blocks, block 2](multi-block-block-2.svg)](multi-block-block-2.svg)
+
+### Block 3
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Three independent sequence blocks, block 3](multi-block-block-3-upstream.svg)](multi-block-block-3-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Three independent sequence blocks, block 3](multi-block-block-3.svg)](multi-block-block-3.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -165,7 +191,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/multi-block/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

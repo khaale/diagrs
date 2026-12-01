@@ -8,7 +8,8 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 | Mermaid | Version selection pending for the optional sequence frontend | [Mermaid constructs, gaps and evidence](mermaid.md) |
 
 [Browse the PlantUML compatibility examples](examples/README.md) to see the
-original inputs, SVGs, selected PNG exports and verified public API observations.
+original inputs, per-block Java PlantUML and diagrs SVGs, selected PNG
+exports, diagnostics and verified public API observations.
 
 ## Portable PlantUML inspection
 

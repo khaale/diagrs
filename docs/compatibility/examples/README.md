@@ -1,6 +1,6 @@
 # PlantUML compatibility examples
 
-Each example uses the public diagrs API. See the [support matrix](../plantuml.md) for the scope of each claim and the [case format and commands](../../../tests/compatibility-examples/README.md) to reproduce the pages.
+Each example pairs the public diagrs API with pinned Java PlantUML per block. See the [reference provenance](upstream-previews.json) and the [support matrix](../plantuml.md) for the scope of each claim and the [case format and commands](../../../tests/compatibility-examples/README.md) to reproduce the pages.
 
 - [Style declarations in an unsupported activity diagram](activity-style.md)
 - [Components around block comments](block-comments.md)

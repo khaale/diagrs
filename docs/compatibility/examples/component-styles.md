@@ -41,11 +41,21 @@ send --> receive : отправка
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`elk` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Component style precedence, block 1](component-styles-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Component style precedence, block 1](component-styles-block-1-upstream.svg)](component-styles-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`elk` layout)
+
+[![diagrs, Component style precedence, block 1](component-styles-block-1.svg)](component-styles-block-1.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

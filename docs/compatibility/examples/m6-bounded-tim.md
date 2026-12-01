@@ -23,11 +23,21 @@ component After
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Partial preview** (`elk` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Supported TIM loop and unsupported built-in, block 1](m6-bounded-tim-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Supported TIM loop and unsupported built-in, block 1](m6-bounded-tim-block-1-upstream.svg)](m6-bounded-tim-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Partial preview (`elk` layout)
+
+[![diagrs, Supported TIM loop and unsupported built-in, block 1](m6-bounded-tim-block-1.svg)](m6-bounded-tim-block-1.svg)
 
 The SVG shows the surviving model. See diagnostics below.
 
@@ -90,7 +100,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/m6-bounded-tim/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

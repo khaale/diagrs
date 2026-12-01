@@ -4,6 +4,10 @@
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
+The [compatibility gallery](examples/README.md) pairs Java PlantUML and diagrs
+SVGs for the same source blocks. Each page records missing or partial results
+and links the [reference provenance](examples/upstream-previews.json).
+
 ## UML diagrams
 
 All nine types are targeted for syntax and semantic analysis. A partial cell records the verified subset; the remaining documented input coverage for that type is planned.

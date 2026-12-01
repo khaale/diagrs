@@ -32,23 +32,49 @@ B -> A : stays independent
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`elk` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Block boundaries, comments and recovery, block 1](m6-mixed-blocks-block-1.svg)
+### Block 1
 
-**Block 2 · Partial preview** (`sequence` layout)
+**Java PlantUML 1.2026.2 (bb8550d)**
 
-![Block boundaries, comments and recovery, block 2](m6-mixed-blocks-block-2.svg)
+[![Java PlantUML, Block boundaries, comments and recovery, block 1](m6-mixed-blocks-block-1-upstream.svg)](m6-mixed-blocks-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`elk` layout)
+
+[![diagrs, Block boundaries, comments and recovery, block 1](m6-mixed-blocks-block-1.svg)](m6-mixed-blocks-block-1.svg)
+
+### Block 2
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+No image. Java PlantUML rejected the input at oracle line 2. Syntax Error? (Assumed diagram type: sequence)
+
+**diagrs 0.1.0**
+
+Partial preview (`sequence` layout)
+
+[![diagrs, Block boundaries, comments and recovery, block 2](m6-mixed-blocks-block-2.svg)](m6-mixed-blocks-block-2.svg)
 
 The SVG shows the surviving model. See diagnostics below.
 
 - `Syntax` at `input.puml:236..244`. Expected a sequence participant. Authored command `activate`.
 
-**Block 3 · Preview** (`sequence` layout)
+### Block 3
 
-![Block boundaries, comments and recovery, block 3](m6-mixed-blocks-block-3.svg)
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Block boundaries, comments and recovery, block 3](m6-mixed-blocks-block-3-upstream.svg)](m6-mixed-blocks-block-3-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Block boundaries, comments and recovery, block 3](m6-mixed-blocks-block-3.svg)](m6-mixed-blocks-block-3.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -151,7 +177,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/m6-mixed-blocks/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

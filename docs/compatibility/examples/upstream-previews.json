@@ -1,0 +1,1129 @@
+{
+  "cases": {
+    "activity-style": {
+      "block_sha256": [
+        "8696c86a037f8001b140fdea38556b848a07cae7652554b36091a50da360f1b3"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "91282227c6da61422009c080d9e2ebf30d7771afa9a210b6d7d030dbeb5ac968",
+          "type": "ACTIVITY"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/activity-style/input.puml",
+        "name": "input.puml",
+        "sha256": "8696c86a037f8001b140fdea38556b848a07cae7652554b36091a50da360f1b3"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/activity-style/expected.json",
+        "origin": {
+          "origin": "puml (MIT)",
+          "review": "Read the activityDiagram selector and its nested selectors. The activity declaration applies to action nodes in both branches, while diamond and bar have their own rules.",
+          "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/docs/examples/activity_new/08_style_block.puml"
+        },
+        "sha256": "0caf692409cf12346480446cf6802500e726514dfc2930c8d77e7050cd283a50"
+      }
+    },
+    "block-comments": {
+      "block_sha256": [
+        "673412aaaace08ee1944d42560936c3f5e20975e5e4a264e8b56877e75bbcd75"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "236b0e00a0d86cf715cfa95eefbf8dae38059691a82041215cc33b3044181286",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/m2/comments.puml",
+        "name": "input.puml",
+        "sha256": "673412aaaace08ee1944d42560936c3f5e20975e5e4a264e8b56877e75bbcd75"
+      }
+    },
+    "c4-container": {
+      "block_sha256": [
+        "e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a"
+      ],
+      "diagrs_bundled_sources": [
+        {
+          "file": "crates/notations/plantuml/stdlib/c4/C4_Container.puml",
+          "name": "<stdlib>/C4/C4_Container.puml",
+          "sha256": "a8709bb91e214b2b1209671e670ab78e0a5b3266f03a9001c902589f8ddbeb35"
+        },
+        {
+          "file": "crates/notations/plantuml/stdlib/c4/C4_Context.puml",
+          "name": "<stdlib>/C4/C4_Context.puml",
+          "sha256": "fa00b2cccb7d2e49bf012a67310fee1d9e5d81fcdc431d48bcacdd594edafcda"
+        },
+        {
+          "file": "crates/notations/plantuml/stdlib/c4/C4.puml",
+          "name": "<stdlib>/C4/C4.puml",
+          "sha256": "32e50bbdb9074b9740242525ea86de12e8c13c890f8a7bf733015a16c6c15aca"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "68b1ebcbc1cf7fd84efe57167cd2b2af7db291c39865bad81322989b308db4ad",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/c4-container/input.puml",
+        "name": "input.puml",
+        "sha256": "e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/c4-container/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Read the bundled C4 include and the three macro invocations. Resolve the relation arguments against the declared aliases and select the complete authored command on each line, excluding its line ending.",
+          "source": "references/check/cases/c4.puml (SHA-256 e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a)"
+        },
+        "sha256": "5d2e3c1198d2cb42d1971edab6343503f6587b4e86ad23dd32605748a6f23008"
+      }
+    },
+    "c4-include-denied": {
+      "block_sha256": [
+        "e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "68b1ebcbc1cf7fd84efe57167cd2b2af7db291c39865bad81322989b308db4ad",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/c4-container/input.puml",
+        "name": "input.puml",
+        "sha256": "e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/c4-container/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Read the bundled C4 include and the three macro invocations. Resolve the relation arguments against the declared aliases and select the complete authored command on each line, excluding its line ending.",
+          "source": "references/check/cases/c4.puml (SHA-256 e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a)"
+        },
+        "sha256": "5d2e3c1198d2cb42d1971edab6343503f6587b4e86ad23dd32605748a6f23008"
+      }
+    },
+    "c4-macros-denied": {
+      "block_sha256": [
+        "e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a"
+      ],
+      "diagrs_bundled_sources": [
+        {
+          "file": "crates/notations/plantuml/stdlib/c4/C4_Container.puml",
+          "name": "<stdlib>/C4/C4_Container.puml",
+          "sha256": "a8709bb91e214b2b1209671e670ab78e0a5b3266f03a9001c902589f8ddbeb35"
+        },
+        {
+          "file": "crates/notations/plantuml/stdlib/c4/C4_Context.puml",
+          "name": "<stdlib>/C4/C4_Context.puml",
+          "sha256": "fa00b2cccb7d2e49bf012a67310fee1d9e5d81fcdc431d48bcacdd594edafcda"
+        },
+        {
+          "file": "crates/notations/plantuml/stdlib/c4/C4.puml",
+          "name": "<stdlib>/C4/C4.puml",
+          "sha256": "32e50bbdb9074b9740242525ea86de12e8c13c890f8a7bf733015a16c6c15aca"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "68b1ebcbc1cf7fd84efe57167cd2b2af7db291c39865bad81322989b308db4ad",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/c4-container/input.puml",
+        "name": "input.puml",
+        "sha256": "e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/c4-container/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Read the bundled C4 include and the three macro invocations. Resolve the relation arguments against the declared aliases and select the complete authored command on each line, excluding its line ending.",
+          "source": "references/check/cases/c4.puml (SHA-256 e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a)"
+        },
+        "sha256": "5d2e3c1198d2cb42d1971edab6343503f6587b4e86ad23dd32605748a6f23008"
+      }
+    },
+    "component-layout": {
+      "block_sha256": [
+        "4aecc3aa1992c8f922a4b97ab8789569be5c9d8ab6c8c8b56503cc56e08bf19e"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "e2e1b599bb47cc8c894020d8c9f971da81d99f1fe2e2212048960c4e6e4ab649",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/compatibility/component-layout.puml",
+        "name": "input.puml",
+        "sha256": "4aecc3aa1992c8f922a4b97ab8789569be5c9d8ab6c8c8b56503cc56e08bf19e"
+      }
+    },
+    "component-note": {
+      "block_sha256": [
+        "0cd1094aaaf24461e0d57d27fdacf3cab8b1b424423aebc2de6c78a5f5a2f6c5"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "cafe9fcba169d73fa0dfa8c8ab2db6e5c627b01a7116ad3a26f001c49d09c601",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/m2/unsupported.puml",
+        "name": "input.puml",
+        "sha256": "0cd1094aaaf24461e0d57d27fdacf3cab8b1b424423aebc2de6c78a5f5a2f6c5"
+      }
+    },
+    "component-ports": {
+      "block_sha256": [
+        "2d97760fc157843d5c626a1023f045384e1664cfd51574f84e8ca60241937ba4"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "3cb9b60a991326a5633d401270e4857f376288a33e13dd70b5a1e3a03e81294f",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/m2/ports.puml",
+        "name": "input.puml",
+        "sha256": "2d97760fc157843d5c626a1023f045384e1664cfd51574f84e8ca60241937ba4"
+      }
+    },
+    "component-styles": {
+      "block_sha256": [
+        "7a87f66a9809c6747fa4d0d5a4cc9f5feb932722b9d2057d447980aedaf3e527"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "856319b96a08e9ca4bdf057bdc6c401ad68d28995b7fe7ea3c75bd2e2f3c3422",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/m3/compound.puml",
+        "name": "input.puml",
+        "sha256": "7a87f66a9809c6747fa4d0d5a4cc9f5feb932722b9d2057d447980aedaf3e527"
+      }
+    },
+    "hidden-edge": {
+      "block_sha256": [
+        "34bcbb812cbeed1a9e64525b8a109ea51dccb0b0e4d819d1ddc259da5a5efbae"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "b0e3e5b895839cfc2b78305869432a41dc07df6160a0034a638b5349f667fdde",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/hidden-edge/input.puml",
+        "name": "input.puml",
+        "sha256": "34bcbb812cbeed1a9e64525b8a109ea51dccb0b0e4d819d1ddc259da5a5efbae"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/hidden-edge/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Read the hidden and right modifiers and apply the hidden-edge representation contracts in docs/architecture.md.",
+          "source": "references/check/cases/style.puml"
+        },
+        "sha256": "843036ade590b3f9710441b650971a7f387ad4fc4d10f1730abf33d24e1eb971"
+      }
+    },
+    "invalid-pragma": {
+      "block_sha256": [
+        "a4eecd16204bf6b3c9cb70b2cc71976226adc5f3ea61fcb6245072d7cbd76c01"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "line": 1,
+          "message": "Syntax Error? (Assumed diagram type: sequence)",
+          "status": "rejected"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/invalid-pragma/input.puml",
+        "name": "input.puml",
+        "sha256": "a4eecd16204bf6b3c9cb70b2cc71976226adc5f3ea61fcb6245072d7cbd76c01"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/invalid-pragma/expected.json",
+        "origin": {
+          "origin": "puml (MIT)",
+          "review": "The bare pragma on the second authored line is incomplete. Java reports line 1 and identifies sequence as the assumed family.",
+          "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/tests/fixtures/errors/invalid_pragma_missing_body.puml"
+        },
+        "sha256": "391796fd65d213a2fe1a22f5f1d425f1986b93560bdcb7c2819d7761306348f3"
+      }
+    },
+    "invalid-sequence": {
+      "block_sha256": [
+        "974d1efa0eb4c511dc87bac113fccd1599c01c00122ef63f82962febfc9458ea"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "line": 2,
+          "message": "Syntax Error? (Assumed diagram type: sequence)",
+          "status": "rejected"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/invalid-sequence/input.puml",
+        "name": "input.puml",
+        "sha256": "974d1efa0eb4c511dc87bac113fccd1599c01c00122ef63f82962febfc9458ea"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/invalid-sequence/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "The third source line is an invalid sequence command. The Java CLI reports line 2.",
+          "source": "references/check/cases/invalid.puml"
+        },
+        "sha256": "835f8375888b92eb735f1d7a79e99ed5f4b9ff97cbaae84f73353018b8c92e18"
+      }
+    },
+    "local-include": {
+      "block_sha256": [
+        "2ac44724c8182a0dc7370a871ea18a3c35a53b32cf042974ef0b308a0f1d53ac"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/plantuml-baseline/cases/local-include/defs.iuml",
+          "name": "defs.iuml",
+          "sha256": "05edcad97a7db4618f731b1b4cec5a5c2e64ecfca951cd3206eea8309f363de8"
+        }
+      ],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "9b41b93345cabd0db4a8ee95d180e5a97058b8c51f70b615c551c9a6900724ea",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/local-include/input.puml",
+        "name": "input.puml",
+        "sha256": "2ac44724c8182a0dc7370a871ea18a3c35a53b32cf042974ef0b308a0f1d53ac"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/local-include/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Substitute BILL for the procedure parameter in defs.iuml and follow the include, invocation and declaration in the authored files.",
+          "source": "references/check/cases/include.puml and defs.iuml"
+        },
+        "sha256": "29b297091b16e1a01d17825df6b6440cde0c9cc8e69d9ebc427d5e9d4be91c9d"
+      }
+    },
+    "local-include-denied": {
+      "block_sha256": [
+        "2ac44724c8182a0dc7370a871ea18a3c35a53b32cf042974ef0b308a0f1d53ac"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/plantuml-baseline/cases/local-include/defs.iuml",
+          "name": "defs.iuml",
+          "sha256": "05edcad97a7db4618f731b1b4cec5a5c2e64ecfca951cd3206eea8309f363de8"
+        }
+      ],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "9b41b93345cabd0db4a8ee95d180e5a97058b8c51f70b615c551c9a6900724ea",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/local-include/input.puml",
+        "name": "input.puml",
+        "sha256": "2ac44724c8182a0dc7370a871ea18a3c35a53b32cf042974ef0b308a0f1d53ac"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/local-include/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Substitute BILL for the procedure parameter in defs.iuml and follow the include, invocation and declaration in the authored files.",
+          "source": "references/check/cases/include.puml and defs.iuml"
+        },
+        "sha256": "29b297091b16e1a01d17825df6b6440cde0c9cc8e69d9ebc427d5e9d4be91c9d"
+      }
+    },
+    "local-person": {
+      "block_sha256": [
+        "31ec1a55cddb359338f431c3b0a07d56e2dc7295ce0e726b510eeb13f4f2631d"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/plantuml-baseline/cases/local-person/defs.iuml",
+          "name": "defs.iuml",
+          "sha256": "6aa469e6c0d45e21633dfe08f81ca9aa6846b5b83d0ef1be8e8319d62aa5b9c5"
+        }
+      ],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "190a2507be293a3204eb2cd4a65571bfb5cd2556949e3af0dbe995be94261af8",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/local-person/input.puml",
+        "name": "input.puml",
+        "sha256": "31ec1a55cddb359338f431c3b0a07d56e2dc7295ce0e726b510eeb13f4f2631d"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/local-person/expected.json",
+        "origin": {
+          "origin": "Locally authored for diagrs M5",
+          "review": "The local procedure emits a rectangle with the service stereotype. Select the full invocation excluding its line ending.",
+          "source": "input.puml"
+        },
+        "sha256": "097322db37075a76ab5173bdb3d1ca2d8948b16ba3c9580c5625cfed7d3f67f8"
+      }
+    },
+    "m6-bounded-tim": {
+      "block_sha256": [
+        "34d958bdc4a9e75d264207cb176eff87a49c01779bbd61fa16d87d29c4d5b1d0"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "a04efe6d8638267b0a38e07a1873da79c3dcd3294eedece4890156ed09dd0f59",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-bounded-tim/input.puml",
+        "name": "input.puml",
+        "sha256": "34d958bdc4a9e75d264207cb176eff87a49c01779bbd61fa16d87d29c4d5b1d0"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-bounded-tim/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "Java accepts the scalar loop and omitted-result uppercase call. The SVG contains the two generated labels and the two surrounding components.",
+          "source": "M6 bounded-tim scenario"
+        },
+        "sha256": "2d515dfdcad1e9137938b3b70c50ec579d4831097cb7db2ad8435e0a192d5e4a"
+      }
+    },
+    "m6-local-theme": {
+      "block_sha256": [
+        "20cbdfccd7379eb7859f5f1088fadb024a02e8c2655efc917ad14c7457ab8381"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/plantuml-baseline/cases/m6-local-theme/puml-theme-billing.puml",
+          "name": "puml-theme-billing.puml",
+          "sha256": "4aa95becd0fbd305f441a983d63dd9e47627e92758786385c8c7ecbf6588d078"
+        },
+        {
+          "file": "tests/plantuml-baseline/cases/m6-local-theme/themes/detail.iuml",
+          "name": "themes/detail.iuml",
+          "sha256": "e3eda9892233fb5326f4ba8776761e5d0ef77679f7f314f034ecb9e32fcb2d77"
+        }
+      ],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "9c22417d7a2c0289de235c41c302096c56fca3f0d9223ec827c024a7f5deb169",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-local-theme/input.puml",
+        "name": "input.puml",
+        "sha256": "20cbdfccd7379eb7859f5f1088fadb024a02e8c2655efc917ad14c7457ab8381"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-local-theme/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "The Java SVG confirms that both components use #D6EBFB and the title label includes a rendered sprite.",
+          "source": "M6 local-theme scenario"
+        },
+        "sha256": "d150ed57da9f87f8efdee4023417ce069819e947bba3e060b63a572f8f75e60e"
+      }
+    },
+    "m6-mixed-blocks": {
+      "block_sha256": [
+        "143463cb1a411b7901f5aab93dcebe38b865cf49c6557d6f7c7ae66607de96e6",
+        "374b925acff873e9a1fa1fcf641def56e22dcc6821c40ad4d7dd3818bdfe6b20",
+        "77b3b44e3ed07f279dff2fafa5b1160d02df2b911cc12dc65dfe17a3809f4980"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "f72ea9a3560b3e755f96e44f96fd1f2ba7592cb122d348b4ffbbc34a59ded4f9",
+          "type": "DESCRIPTION"
+        },
+        {
+          "line": 2,
+          "message": "Syntax Error? (Assumed diagram type: sequence)",
+          "status": "rejected"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "e0c128635f838ee9b9e18cc3a3d4f25153cc5e3e1b11761a83ee1abd4e04248a",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-mixed-blocks/input.puml",
+        "name": "input.puml",
+        "sha256": "4d7308c2c484b63eb215e0f3ba36305cde5d05dda232e8339457c124846d0b99"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-mixed-blocks/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "A leading block comment contains fake boundaries. The middle sequence block has an incomplete activation. The last sequence block uses aliases independently of the first structural block.",
+          "source": "M6 mixed-blocks scenario"
+        },
+        "sha256": "3ca1b2e32fb6c1c76fa0cf4d1c79700f96e17f15bb4650e604306b71873c9f27"
+      }
+    },
+    "m6-shared-component": {
+      "block_sha256": [
+        "9f1bc05892763d38d0e3d8544482d629a15c880e10aceec7fbfe0955de093ddc"
+      ],
+      "diagrs_bundled_sources": [
+        {
+          "file": "crates/notations/plantuml/stdlib/themes/puml-theme-toy.puml",
+          "name": "<stdlib>/themes/puml-theme-toy.puml",
+          "sha256": "8a728358d1570d608a027ad5ea45a9d11c0a5d7bf6179fcbc9b6fe697645500a"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "2c36b423124329b7cfacfc9eba4978bd2ff78801ba181d0234205b03c384233f",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-shared-component/input.puml",
+        "name": "input.puml",
+        "sha256": "9f1bc05892763d38d0e3d8544482d629a15c880e10aceec7fbfe0955de093ddc"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-shared-component/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "The Java SVG shows a #DDDDDD canvas, a #D6EBFB billing element, a #F8FAFC ledger element, an association to each hyperlink, and a document title and note.",
+          "source": "M6 shared-component scenario"
+        },
+        "sha256": "494d66774688fa6ce3cfffcb6e664b0e4ef5e3e1667cca517f633d9efcac21d8"
+      }
+    },
+    "m6-shared-sequence": {
+      "block_sha256": [
+        "e2d703311cfcfb39c556c2518943663ad52b9af1e38f278b1dbc4e3574553ec5"
+      ],
+      "diagrs_bundled_sources": [
+        {
+          "file": "crates/notations/plantuml/stdlib/themes/puml-theme-toy.puml",
+          "name": "<stdlib>/themes/puml-theme-toy.puml",
+          "sha256": "8a728358d1570d608a027ad5ea45a9d11c0a5d7bf6179fcbc9b6fe697645500a"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "84a5220b5b506037cb262efdb4d09c39e5f2456237d8793c6c377de2a810b652",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-shared-sequence/input.puml",
+        "name": "input.puml",
+        "sha256": "e2d703311cfcfb39c556c2518943663ad52b9af1e38f278b1dbc4e3574553ec5"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-shared-sequence/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "The Java SVG shows a #DDDDDD canvas, a #D6EBFB billing element, a #F8FAFC ledger element, an association to each hyperlink, and a document title and note.",
+          "source": "M6 shared-sequence scenario"
+        },
+        "sha256": "52b218c8114d312045f813541a2452b61d3ad063cd3593ffe8fe2063453020f5"
+      }
+    },
+    "m6-theme-component": {
+      "block_sha256": [
+        "394dec79261eb91199d4ca3540b8451a08006a74c9a21d0ee6ccbd83daad7385"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "28dbd6058110de04fefa2211dace6a304a510d88b7e17ec8a8a439280b7e0d9f",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-component/input.puml",
+        "name": "input.puml",
+        "sha256": "394dec79261eb91199d4ca3540b8451a08006a74c9a21d0ee6ccbd83daad7385"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-component/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "The model inventory is reviewed from the authored input. Diagrs theme geometry and palette are verified separately.",
+          "source": "M6 theme-component scenario"
+        },
+        "sha256": "6662fc2a2bca849452fe4dfdb0564c3811074b5e3da3f4399b2e28b95b265901"
+      }
+    },
+    "m6-theme-override": {
+      "block_sha256": [
+        "488fcb8ba253312e1f52463051e24098501ebaad950d5a661a681c69800efea1"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "3232f1f3f2da9515f06cd6260bbc20f415da587ec5e770ca3f10f58fe840c158",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-override/input.puml",
+        "name": "input.puml",
+        "sha256": "488fcb8ba253312e1f52463051e24098501ebaad950d5a661a681c69800efea1"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-override/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "The model inventory is reviewed from the authored input. Diagrs theme geometry and palette are verified separately.",
+          "source": "M6 theme-override scenario"
+        },
+        "sha256": "e4803dfb8764358b624e4a661cabbccaf52b6d1b25240c6b2e2fd01c7a73caab"
+      }
+    },
+    "m6-theme-sequence": {
+      "block_sha256": [
+        "2777edd3d7c7016bc81bd4a325c554da6af7e9946d6165d3d5de09b0c66bf148"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "d24650e0f4139b8d7e45340c96d189bc54685207a5f401276e90dc4930825202",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-sequence/input.puml",
+        "name": "input.puml",
+        "sha256": "2777edd3d7c7016bc81bd4a325c554da6af7e9946d6165d3d5de09b0c66bf148"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-sequence/expected.json",
+        "origin": {
+          "origin": "diagrs M6, locally authored",
+          "review": "The model inventory is reviewed from the authored input. Diagrs theme geometry and palette are verified separately.",
+          "source": "M6 theme-sequence scenario"
+        },
+        "sha256": "41fd0a090498130c6635b04e38227eca08209dbadb3310030e5395dbcbafe6e4"
+      }
+    },
+    "m6-url-denied": {
+      "block_sha256": [
+        "0a5fc6c3fea8061d5aabdd81d35f1d207e4d58740ffbb3bc474f816648405fd7"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/pipeline-consumer/fixtures/m6/url/outer.iuml",
+          "name": "https://compatibility.example.invalid/fixtures/outer.iuml",
+          "sha256": "74fe064a3f776110e549a3f832b2bc72b4740082bda5d049ed18a9f3d394c793"
+        },
+        {
+          "file": "tests/pipeline-consumer/fixtures/m6/url/child.iuml",
+          "name": "https://compatibility.example.invalid/fixtures/nested/child.iuml",
+          "sha256": "fc05cea054cba903e7f3d6a5095d854904a64b5c59f1a6241edb2f51a64f3fd1"
+        }
+      ],
+      "results": [
+        {
+          "line": 0,
+          "message": "cannot include nested/child.iuml",
+          "status": "rejected"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/m6/url/input.puml",
+        "name": "input.puml",
+        "sha256": "0a5fc6c3fea8061d5aabdd81d35f1d207e4d58740ffbb3bc474f816648405fd7"
+      },
+      "url_transport": {
+        "launcher_sha256": "6da0266b4da8554c7f7417267049fec7cb931c459c848820d1e95e8731015986",
+        "mode": "offline-exact-snapshots"
+      }
+    },
+    "m6-url-include": {
+      "block_sha256": [
+        "0a5fc6c3fea8061d5aabdd81d35f1d207e4d58740ffbb3bc474f816648405fd7"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/pipeline-consumer/fixtures/m6/url/outer.iuml",
+          "name": "https://compatibility.example.invalid/fixtures/outer.iuml",
+          "sha256": "74fe064a3f776110e549a3f832b2bc72b4740082bda5d049ed18a9f3d394c793"
+        },
+        {
+          "file": "tests/pipeline-consumer/fixtures/m6/url/child.iuml",
+          "name": "https://compatibility.example.invalid/fixtures/nested/child.iuml",
+          "sha256": "fc05cea054cba903e7f3d6a5095d854904a64b5c59f1a6241edb2f51a64f3fd1"
+        }
+      ],
+      "results": [
+        {
+          "line": 0,
+          "message": "cannot include nested/child.iuml",
+          "status": "rejected"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/m6/url/input.puml",
+        "name": "input.puml",
+        "sha256": "0a5fc6c3fea8061d5aabdd81d35f1d207e4d58740ffbb3bc474f816648405fd7"
+      },
+      "url_transport": {
+        "launcher_sha256": "6da0266b4da8554c7f7417267049fec7cb931c459c848820d1e95e8731015986",
+        "mode": "offline-exact-snapshots"
+      }
+    },
+    "mixed-component-sequence": {
+      "block_sha256": [
+        "593ef1adcfe94490ee0deafd6bdd01534e3acd0919dab0dfc4ec7c5b90d45dd1",
+        "b5cd29a68d74cf1e9fcf8b64a09f6fe5ffa65aef5488d51353b55a64569b37b4"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "12e3bbaaae437a3954e0188ce52aa91c091d390512407cecb355c79b3bbecca9",
+          "type": "DESCRIPTION"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "64c12f3921695b677039188b8f3a0435146450ab78bd40d4c009375be870ea2f",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/mixed-component-sequence/input.puml",
+        "name": "input.puml",
+        "sha256": "a30bc13d7e6117370e76304ed4147b4ee111046752146f2bd7df8c5d11033773"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/mixed-component-sequence/expected.json",
+        "origin": {
+          "origin": "diagrs M4, locally authored",
+          "review": "Shared is declared independently in each block. Each first relation resolves to its own declaration.",
+          "source": "M4 mixed-family analysis scenario"
+        },
+        "sha256": "e343f33e2b5007e23ebdbacfd5147b75820be19222486f732b0dd5e7507a4eed"
+      }
+    },
+    "mixed-sequence-activity": {
+      "block_sha256": [
+        "020576da3318e17a4e1b81c0575db5eb29f569669724da5bb56f448061f0de3a",
+        "51a64eaddaf28120850a42fbaa829e101d05230ac46d1b9ff2a1b0fc9df9c5df"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "1662d03c139bd03885d5dec63ad8bb702c4a470b8cf488bd7247a8b367db6ec3",
+          "type": "SEQUENCE"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "20eccc78fbc36c441ad12f209442ba29cb7af58b611c8eb99ba89f99bdbc8fe4",
+          "type": "ACTIVITY"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/mixed-sequence-activity/input.puml",
+        "name": "input.puml",
+        "sha256": "9a5a4e2b6e4c5d4ccaa64ce5cde3c0bbed1c649282c85c8b74c9b9ae71d882c5"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/mixed-sequence-activity/expected.json",
+        "origin": {
+          "origin": "Locally authored for diagrs M5",
+          "review": "The first block sends a message from A to B. The second runs the Process request action.",
+          "source": "input.puml"
+        },
+        "sha256": "0ecc10312baad04b5929cd18014a853733755ae8075f9c0f8f1decd1d45c9f0e"
+      }
+    },
+    "multi-block": {
+      "block_sha256": [
+        "707b3d172e4d2fca775e039a5c169d86fd25bc5039bb95f774b6d283f09760f0",
+        "36671991c8f8bda95ccd5086141b255bd9115a368e8117af7ed2e94f637f5c33",
+        "7474ccf6c47bad38950466ccbfc10d8e521bc260fee1b1ecca5f186475047ebc"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "341c7caa2eb0d881f5690567a62b56c0eedb16956a0a9b7ba73082783e976ea5",
+          "type": "SEQUENCE"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "92ffc16458398b5ec0f20238812bc1da5c96b09e40ffef131439586762231cad",
+          "type": "SEQUENCE"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "4e53d03596ad9e365e25eb3e8387c21b909c4f0dcdfe13ff38ef66a47bf18be2",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/multi-block/input.puml",
+        "name": "input.puml",
+        "sha256": "48f7f6d7eb4851dd77b26f2f71f9479de513aa22dfed7b618a64b5998e8277c1"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/multi-block/expected.json",
+        "origin": {
+          "origin": "puml (MIT)",
+          "review": "Read the frames in file order. Each frame has exactly the two implicit participants in its sole message, with aliases resolved within that frame.",
+          "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/tests/fixtures/structure/multi_three.puml"
+        },
+        "sha256": "2edfefc0da82886b0ee8705749bc02b8d509d6052fa8a6a64dce2e54170b217b"
+      }
+    },
+    "nested-includes": {
+      "block_sha256": [
+        "97dd62ce31c423a5836a79a993a753242675f60cdd8b768c966db9f3c900dc00"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [
+        {
+          "file": "tests/pipeline-consumer/fixtures/m2/defs/outer.iuml",
+          "name": "defs/outer.iuml",
+          "sha256": "4eb618295789cd9e3bec3b8a0d28a67d6a1e879fa397a30cf355e178c470ffe0"
+        },
+        {
+          "file": "tests/pipeline-consumer/fixtures/m2/defs/commands.iuml",
+          "name": "defs/commands.iuml",
+          "sha256": "7dca7aaa1c6c9e389db566786c2c1e031e7bbf598a78eae477cd43e80bfd0624"
+        }
+      ],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "37c9911b1714ed363aa395f6dfea71059f6f1232a5af5f1b57a0fb3ab4b54a94",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/m2/expansion.puml",
+        "name": "input.puml",
+        "sha256": "97dd62ce31c423a5836a79a993a753242675f60cdd8b768c966db9f3c900dc00"
+      }
+    },
+    "nested-packages": {
+      "block_sha256": [
+        "f3ed428c6a779bc940d3671de5f8b04738650947d04edc25d915bbd06c215aa6"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "2809bafc52d08fd062bb5fd990160c778d9a7b1f523941e7b07786f5b87e3c48",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/nested-packages/input.puml",
+        "name": "input.puml",
+        "sha256": "f3ed428c6a779bc940d3671de5f8b04738650947d04edc25d915bbd06c215aa6"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/nested-packages/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Read the authored braces, component aliases, stereotype and dependency label.",
+          "source": "references/check/cases/component.puml"
+        },
+        "sha256": "5d14f855a64f302857060ed8fa828709292873d2b6b9f93c09757e44b30d94ab"
+      }
+    },
+    "project-puml-architecture": {
+      "block_sha256": [
+        "ff71aa57e93726e01e5ae4288cf7a049882f00eea6c2bfc9db915a4c47607630"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "14cd546f37364f5f6e1c3a9f75fc03112112923b51545d6a43852e9325e40160",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/project-puml-architecture/input.puml",
+        "name": "input.puml",
+        "sha256": "ff71aa57e93726e01e5ae4288cf7a049882f00eea6c2bfc9db915a4c47607630"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/project-puml-architecture/expected.json",
+        "origin": {
+          "origin": "puml (MIT)",
+          "review": "Read the twelve component declarations in their five packages. Resolve selected dependency endpoints by alias, including the cross-package links.",
+          "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/docs/diagrams/architecture-overview.puml"
+        },
+        "sha256": "e849ceaa7069c4454c56232efb5ae9f94cc5ac0352fa240d64b07ebfd8b1ff1f"
+      }
+    },
+    "project-puml-pipeline": {
+      "block_sha256": [
+        "18ccdff4d95ce41d934001442dc2ae9104dd87247e113149fcc91cd2744c9d9d"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "086052cccec8e93d2e9d9b5f32e88c8a7b5b471bf9b5f926f0aea0fa4a851a87",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/project-puml-pipeline/input.puml",
+        "name": "input.puml",
+        "sha256": "18ccdff4d95ce41d934001442dc2ae9104dd87247e113149fcc91cd2744c9d9d"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/project-puml-pipeline/expected.json",
+        "origin": {
+          "origin": "puml (MIT)",
+          "review": "Read the seven explicit participants and the opt and alt fragments in source order. Check that the selected diagnostics and CLI response belong to their authored branches.",
+          "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/docs/diagrams/pipeline-sequence.puml"
+        },
+        "sha256": "bc8668f9875cda9cb84241d4fa3b953a40595206254f0eccd311ad8b9ce98c80"
+      }
+    },
+    "sequence-branches": {
+      "block_sha256": [
+        "6069726e895adf06c692234149aef82874830f66ddc0bc6b104ed71e5e67242b"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "ebfe59dfc460688606b9112f2f932ae7623e8641254f53172426972d2d4bcad8",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/sequence-branches/input.puml",
+        "name": "input.puml",
+        "sha256": "6069726e895adf06c692234149aef82874830f66ddc0bc6b104ed71e5e67242b"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/sequence-branches/expected.json",
+        "origin": {
+          "origin": "diagrs reference audit, locally authored",
+          "review": "Read participants and messages in authored order within alt and else, including the activation and deactivation on the first branch.",
+          "source": "references/check/cases/sequence.puml"
+        },
+        "sha256": "37ba48c977ffc84eff1e462fa890805092a1ffddbe45b5f071a829e04ccca00e"
+      }
+    },
+    "sequence-external": {
+      "block_sha256": [
+        "9e68eb8c137a6ba765bb9b918984e6aa2f60c304e2d170d2c89cab6f4f3bc7d9"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "eacca190b769c8f5214662dae01438d2d6b98716b842a54ccf669221c4fc2433",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/sequence-external/input.puml",
+        "name": "input.puml",
+        "sha256": "9e68eb8c137a6ba765bb9b918984e6aa2f60c304e2d170d2c89cab6f4f3bc7d9"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/sequence-external/expected.json",
+        "origin": {
+          "origin": "diagrs M4, locally authored",
+          "review": "Read the four external arrows in both directions and the two nested activation intervals in authored order. Event offsets in the intervals are zero-based.",
+          "source": "M4 incoming call and standalone activation scenarios"
+        },
+        "sha256": "9f6af14f38384bd3f2d29096fbb43d77e5d0caca325327a029269e2178699829"
+      }
+    },
+    "sequence-message": {
+      "block_sha256": [
+        "fa06bf676f76723d30ff01642a39454190d30fb04ee4e986855a2a6fcd837f87"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "b98ba40f3a239a997ba8bd8e092df39fb4fd13295719ff3dc7f1740389b95391",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/sequence-message/input.puml",
+        "name": "input.puml",
+        "sha256": "fa06bf676f76723d30ff01642a39454190d30fb04ee4e986855a2a6fcd837f87"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/sequence-message/expected.json",
+        "origin": {
+          "origin": "diagrs M4, locally authored",
+          "review": "The authored arrow introduces two implicit participants and one labeled message.",
+          "source": "M4 source-only OpenSpec scenario"
+        },
+        "sha256": "4f39dd4fc506276b735556ca438edb6fe888e36c806ed203e27e210ae406a490"
+      }
+    },
+    "sequence-teoz-0006": {
+      "block_sha256": [
+        "b1d3ddca3d7df2fbd100410baf320868c137e1571419bac8a0abcb1dcebf35cf"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "8b9c810d8752c1e3e8fbc3fb6ec496ea172bcb3fb71e84699812c5703f9db0b4",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/sequence-teoz-0006/input.puml",
+        "name": "input.puml",
+        "sha256": "b1d3ddca3d7df2fbd100410baf320868c137e1571419bac8a0abcb1dcebf35cf"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/sequence-teoz-0006/expected.json",
+        "origin": {
+          "origin": "PlantUML d987390101d97e7fd9d3ee5ce5de8c6af0ffe69d, extracted by the reference audit",
+          "review": "Read both groups of three parallel messages, including each directed endpoint, label and inline activation change. Group and interval event offsets are zero-based.",
+          "source": "src/test/java/nonreg/simple/TeozTimelineIssues_0006_Test.java"
+        },
+        "sha256": "9a2773259633d44581d0a82f8cd2e89cb09665c48605f5306ca5a099bdec29d6"
+      }
+    },
+    "sequence-teoz-0008": {
+      "block_sha256": [
+        "6aea4c1f061f10fbdf21d77055c92d16a44c7bab134d3acdf755b9aa90b4d0de"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "cad88a7a521aecc35b9de712ac23cac59a0ea30bb7b908de6964721092e14167",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/sequence-teoz-0008/input.puml",
+        "name": "input.puml",
+        "sha256": "6aea4c1f061f10fbdf21d77055c92d16a44c7bab134d3acdf755b9aa90b4d0de"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/sequence-teoz-0008/expected.json",
+        "origin": {
+          "origin": "PlantUML d987390101d97e7fd9d3ee5ce5de8c6af0ffe69d, extracted by the reference audit",
+          "review": "Read both groups of three parallel messages, including each directed endpoint, label and inline activation change. Group and interval event offsets are zero-based.",
+          "source": "src/test/java/nonreg/simple/TeozTimelineIssues_0008_Test.java"
+        },
+        "sha256": "f82f87cacf889de615a85143845a7a85f3e9afdd6c0f23a1edced06403649322"
+      }
+    }
+  },
+  "renderer": {
+    "build": "bb8550d",
+    "jar_sha256": "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f",
+    "version": "1.2026.2"
+  },
+  "schema_version": 1,
+  "toolchain": {
+    "graphviz": "dot - graphviz version 14.1.5 (20260411.2331)",
+    "java": "openjdk version \"17.0.15\" 2025-04-15\nOpenJDK Runtime Environment Homebrew (build 17.0.15+0)\nOpenJDK 64-Bit Server VM Homebrew (build 17.0.15+0, mixed mode, sharing)",
+    "platform": "Darwin arm64"
+  }
+}
