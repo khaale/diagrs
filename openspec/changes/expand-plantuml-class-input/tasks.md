@@ -1,0 +1,4 @@
+- [ ] 1. Capture the old enum diagnostic. Pin Java 1.2026.2 verdicts and independent expected facts for enum literals, abstract classes, all four visibility markers and ordinary typed parameters.
+- [ ] 2. Extend the family, AST, lowering and typed inspection with source origins. Keep earlier Class and sibling-family consumers working.
+- [ ] 3. Verify direct and registered graphics-free queries, v2 payload validation, source spans and recovery. Update reviewed mixed-fixture expectations only for the newly supported facts.
+- [ ] 4. Update the Class matrix row with executable evidence and remaining limits. Validate OpenSpec, run affected consumer suites, and review against the architecture.

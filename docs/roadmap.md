@@ -28,6 +28,7 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | M7i | [generalize-diagram-inspection](../openspec/changes/generalize-diagram-inspection/proposal.md) | Extend M5c portable inspection and the M1a consumer fixture. Shared by current and future families, including M8. |
 | M7m | [model-structural-uml](../openspec/changes/model-structural-uml/proposal.md) | Class, Object, Use Case and Deployment model contracts build on M2 and can start alongside M7i. Portable acceptance uses M7i. |
 | M7p | [lower-plantuml-structural-uml](../openspec/changes/lower-plantuml-structural-uml/proposal.md) | PlantUML AST and lowering into M7m, verified through M7i and the M5 oracle. |
+| Class input follow-up | [expand-plantuml-class-input](../openspec/changes/expand-plantuml-class-input/proposal.md) | After M7p. Start with the known enum diagnostic and verify detailed classifier/member facts. |
 | M8 | [support-plantuml-behavioral-uml](../openspec/changes/support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Family inspection uses M7i. Independent of M7m and M7p. |
 | Activity rendering | [render-activity-diagrams](../openspec/changes/render-activity-diagrams/proposal.md) | After M8. Publish Activity SVG/PNG for styled branching and mixed sequence/activity files. |
 | Optional | [add-mermaid-sequence-frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |

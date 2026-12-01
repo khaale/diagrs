@@ -8,6 +8,27 @@ The [HTML gallery](examples/index.html) pairs Java PlantUML and diagrs SVGs for
 the same source blocks. The [case pages](examples/README.md) record missing or
 partial results and link to the [reference provenance](examples/upstream-previews.json).
 
+## Closing input gaps
+
+The nine UML families and shared language features are the input compatibility target.
+Promote an individual construct after checking the unchanged source against pinned Java,
+the resulting typed facts and source spans, and recovery of valid siblings. Include a
+paired preview when the claim concerns visible presentation. A family stays Partial
+while documented input gaps remain.
+
+| Work area | Next coverage | Tracking |
+|---|---|---|
+| Class | Enum literals, abstract classifiers, visibility and typed operation parameters | [Implementation change](../../openspec/changes/expand-plantuml-class-input/proposal.md). Packages, generics, multiplicities and implicit declarations follow. |
+| Creole and sprites | Legacy image attributes, permitted image formats, compressed sprites and remaining guide examples | [Open tasks 1.1 and 2.1](../../openspec/changes/support-rich-text-and-plantuml-creole/tasks.md) |
+| Sequence and Component | Further fragment operators and lifetimes, decorated arrows and endpoint resolution | Input backlog. The current frame-width and component-routing fixes concern presentation. |
+| Object, Use Case and Deployment | Map objects and decorated links, shorthand actors/use cases and nested boundaries, deployment shapes and implicit endpoints | Input backlog by family; see the structural scope below. |
+| Activity, State and Timing | Fork/join and loops, cross-scope state transitions and pseudostates, relative times and messages between different timestamps | Input backlog by family. [Activity rendering](../../openspec/changes/render-activity-diagrams/proposal.md) covers the already analyzed control flow. |
+| Shared language | Inline comments, include selectors/subparts, additional bundled resources, style and skin parameters, pragmas, themes, notes and visibility selectors | Shared input backlog; start with an existing Java-accepted fixture that produces a located diagnostic, such as `packageStyle frame`. Respect the per-request grants for resource access. |
+| C4 library usage | Additional library calls, tags and legends through ordinary includes and bounded expansion | Extend the C4 fixture corpus and verify authored call origins. |
+
+General TIM execution and the other non-UML notations listed below are outside
+the agreed target. Bounded preprocessing needed by supported libraries remains in scope.
+
 ## UML diagrams
 
 All nine types are targeted for syntax and semantic analysis. A partial cell records the verified subset; the remaining documented input coverage for that type is planned.
@@ -211,8 +232,8 @@ bounds, directed endpoints, decoded PNG pixels and identical SVG from
 equivalent handwritten declarations. The local procedure named `Person`
 renders its own rectangle. [Consumer tests](../../tests/pipeline-consumer/tests/c4_presentation.rs)
 
-Diagrs uses horizontal ELK placement, an open arrowhead and Golos Text in
-the gallery. Java places the cards vertically and uses a filled arrowhead.
+Diagrs and the pinned Java references place the two cards vertically. Diagrs
+uses Golos Text and an open arrowhead; the default Java reference uses a filled arrowhead.
 Font metrics, padding, stroke widths and sprite rasterization can differ.
 Alternate C4 shapes, extended arguments, tags, legends and other macros
 remain outside this verified scope.
