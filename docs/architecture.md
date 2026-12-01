@@ -42,6 +42,8 @@ Source inspection, expansion and AST traversal are independently accessible. For
 
 ### Following a reference through the pipeline
 
+The C4 Container fixture exercises standard-library includes, PlantUML preprocessing and structural analysis together. In PlantUML 1.2026.2 the fixture expands to rectangles with `<<person>>` and `<<container>>` stereotypes and an ordinary labeled arrow. The frontend reads the library definitions, parses their expanded commands through the same structural parser as handwritten input, and retains the invocation chain. A rectangle's structural kind and its stereotype are independently queryable. [C4 acceptance case](../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md)
+
 Suppose a procedure in an included file declares a component with alias `API` in package `Sales/Internal`. The main file contains `API --> Q`. An editor can select the procedure invocation in the source document. The expanded AST contains the declaration and the alias token in the arrow. The model contains an edge between two resolved elements and the explicit parent chain from the component to `Internal` to `Sales`. A tool can navigate from the edge to its line and from the generated component to its invocation and definition.
 
 A model element and its occurrence in a view have separate identities. The same component can appear in several views with different positions. A hidden directional edge remains available to a dialect-aware validator and contributes an ordering hint in the view. Its stroke can be omitted from the scene. The LikeC4 model and view implementation is a reference for this boundary.

@@ -2,7 +2,7 @@
 
 Expand coverage incrementally against the selected Java release. A passing syntax check alone cannot establish that the declared constructs survived analysis.
 
-Standard library resolution, macro expansion and dialect-specific C4 role assignment belong in the PlantUML frontend. Its result uses the existing structural model and origin map. Keep the comparison harness and Java oracle in conformance tooling. Read the public block results to report observed facts even in an analysis-only build.
+Resolve the versioned standard-library include and its transitive includes through the PlantUML frontend. Evaluate the library's own definitions through the preprocessor and pass the expanded declarations, stereotypes, labels and relations to the ordinary structural parser. Derive role information from the emitted stereotypes. Preserve the authored call, definition and include chain in the origin map. Macro names are resolved through the active definitions. The same mechanism must work for user libraries. Keep the comparison harness and Java oracle in conformance tooling. Read the public block results to report observed facts even in an analysis-only build.
 
 ## Decisions
 
