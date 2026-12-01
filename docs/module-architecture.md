@@ -16,6 +16,8 @@ The paths below are relative to the future workspace root. Each row represents o
 | structural | `crates/families/structural/` | `model`, `query`; optional `presentation` with structural view, measured graph, placed graph and default component renderer. | core; graphics for presentation |
 | sequence | `crates/families/sequence/` | `model`, `query`; optional `presentation` with interaction view, measured events, placed events and default sequence renderer. | core; graphics for presentation |
 | behavioral | `crates/families/behavioral/` | `activity`, `state`, `timing`. Typed model queries and portable projections for the three behavioral families. | core |
+| process | `crates/families/process/` | Process identities, typed flow queries and source-linked authored geometry. | core |
+| bpmn | `crates/notations/bpmn/` | Namespace-aware XML AST, lowering and BPMN DI extraction. | core, process |
 | plantuml | `crates/notations/plantuml/` | `document`, `preprocess`, `ast`, `lower`, `styles`. Owns PlantUML syntax, expansion, family dispatch and style precedence. | core, structural, sequence, behavioral |
 | graphics | `crates/diagrs-graphics/` | `view`, `text`, `theme`, `layout`, `scene`, `raster`, `export`. Shared presentation contracts, default visual roles, geometry, paint primitives, raster buffer and artifact types. | core |
 | elk | `crates/layouts/elk/` | Default structural layout adapter. Translates measured graphs and constraints to backend requests and returns root-space geometry. [ELK evaluation](../crates/layouts/elk/README.md) | structural with presentation, graphics |
@@ -50,6 +52,13 @@ flowchart LR
     png -. default rasterizer .-> svg
     graphics --> core
 ```
+
+BPMN analysis composes the optional BPMN frontend and process family by public
+registration. The process model contains semantic facts, with authored planes
+attached to the block as separate presentation data. For a facade with no
+PlantUML dependency, use `diagrs` with `default-features = false`. PlantUML
+remains enabled by default. Existing applications using that setting with
+the `diagrs::plantuml` re-export can add `features = ["plantuml"]`.
 
 ### Distribution interfaces
 

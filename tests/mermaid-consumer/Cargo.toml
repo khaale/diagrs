@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 
 [features]
-compose = ["dep:diagrs"]
+compose = ["dep:diagrs", "diagrs/plantuml"]
 render = ["compose", "diagrs/sequence-render", "diagrs/svg", "dep:roxmltree"]
 
 [dev-dependencies]
