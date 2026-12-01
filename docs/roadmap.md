@@ -4,6 +4,8 @@ The proposed first deliverable is a Rust library that reads an existing PlantUML
 
 ## OpenSpec implementation order
 
+Consult the [dialect support matrices](compatibility/README.md) for verified syntax, analysis, layout and export support at the recorded revision.
+
 Follow the rows from top to bottom for a single implementation stream. The dependency column identifies work that can start earlier when contributors work in parallel.
 
 | Milestone | Change | Implementation dependency |
