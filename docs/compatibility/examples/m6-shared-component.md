@@ -10,7 +10,7 @@ Enabled input grants are `bundled_libraries`.
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/m6-shared-component/input.puml)
 
-```plantuml
+```text
 @startuml shared-components
 !theme toy
 title **Billing** components

@@ -4,7 +4,7 @@ Each example uses the public diagrs API. See the [support matrix](../plantuml.md
 
 - [Style declarations in an unsupported activity diagram](activity-style.md)
 - [Components around block comments](block-comments.md)
-- [C4 container inventory](c4-container.md)
+- [C4 container diagram](c4-container.md)
 - [C4 include denied by default](c4-include-denied.md)
 - [C4 definitions loaded with macro calls denied](c4-macros-denied.md)
 - [Authored component layout pragma](component-layout.md)

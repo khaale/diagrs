@@ -10,7 +10,7 @@ Enabled input grants are `functions_and_expressions`, `loops`.
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/m6-bounded-tim/input.puml)
 
-```plantuml
+```text
 @startuml
 component Before
 !$index = 0

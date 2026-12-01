@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/pipeline-consumer/fixtures/m6/url/input.puml)
 
-```plantuml
+```text
 @startuml
 component Existing
 !include https://compatibility.example.invalid/fixtures/outer.iuml
@@ -20,13 +20,13 @@ Existing --> Child
 
 [`https://compatibility.example.invalid/fixtures/outer.iuml`](../../../tests/pipeline-consumer/fixtures/m6/url/outer.iuml)
 
-```plantuml
+```text
 !include nested/child.iuml
 ```
 
 [`https://compatibility.example.invalid/fixtures/nested/child.iuml`](../../../tests/pipeline-consumer/fixtures/m6/url/child.iuml)
 
-```plantuml
+```text
 component Child
 ```
 

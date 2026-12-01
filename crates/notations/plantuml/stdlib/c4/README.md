@@ -2,15 +2,16 @@
 
 These MIT-licensed snapshots contain selected source lines from the
 [C4-PlantUML 2.13.0 release](https://github.com/plantuml-stdlib/C4-PlantUML/tree/release/v2.13.0)
-bundled by Java PlantUML 1.2026.2. The retained lines are copied byte for byte
+bundled by Java PlantUML 1.2026.2. The retained upstream lines are copied byte for byte
 from `Stdlib.getPumlResource("c4/<name>")` in the pinned JAR. Omitted lines
 are blank through the last retained line, preserving upstream line numbers.
+The bounded presentation projections are appended after those lines.
 
 | Resource | Retained upstream lines | Scope |
 |---|---|---|
-| `C4/C4_Container` | 1, 71–73 | Transitive include and `Container` procedure |
-| `C4/C4_Context` | 1, 108, 114, 163–181 | Transitive include, default person settings, `$getPerson` and `Person` |
-| `C4/C4` | 124, 146–147, 310–432, 687–696, 1137–1243, 1249–1255, 1276–1312, 1380–1389, 1727–1770, 1779–1781 | Scalar defaults and the original element, stereotype, label and relationship helpers, including the `Rel` procedure |
+| `C4/C4_Container` | 1, 11–13, 71–73 | Transitive include, default container colors and `Container` procedure |
+| `C4/C4_Context` | 1, 11–13, 108, 114, 163–181 | Transitive include, default person colors and settings, `$getPerson` and `Person` |
+| `C4/C4` | 58, 60–61, 122, 124, 126, 146–147, 171, 185–187, 201–205, 310–432, 687–696, 1137–1243, 1249–1255, 1276–1312, 1380–1389, 1727–1770, 1779–1781 | Scalar defaults, rectangle and arrow appearance, and the original element, stereotype, label and relationship helpers including `Rel` |
 
 The frontend evaluates the retained procedure and function bodies, including
 the default person shape branch. Java and diagrs expansion produce these
@@ -27,7 +28,19 @@ heading as its title and the arrow's bold text as the relationship label.
 Definition navigation uses these snapshots. Call navigation uses the
 original user's file.
 
-Library styling and legend initialization, sprite rendering, other library
-entry points, and TIM constructs beyond the verified execution path remain
-outside the supported scope. See the [MIT license](LICENSE) and
-[M5 conformance evidence](../../../../../docs/compatibility/plantuml-m5.md).
+The appended rectangle `skinparam` blocks retain the visible color properties
+emitted by `UpdateElementStyle` at line 52 of `C4_Context` and line 33 of
+`C4_Container`. They use the original color variables. The upstream function
+creates additional shape, corner and legend settings outside this snapshot.
+
+Line 84 of `C4_Context` registers `sprite $person #c4#c4_context:person`.
+The appended sprite is the same 48 × 48 16-level mask as a brace-delimited
+sprite. To obtain it from the pinned JAR, read
+`Stdlib.retrieve("c4").readSprite("c4_context:person")` and unpack the
+`StdlibSprite` data. Each byte packs two vertically adjacent pixels, with the
+high nibble for the even row. The same [MIT license](LICENSE) covers the mask.
+
+The verified scope covers the default person and container rectangles and the
+labeled arrow in the unchanged example. See the [rendering evidence and
+limits](../../../../../docs/compatibility/plantuml.md#c4-container-scope) and
+the [M5 conformance evidence](../../../../../docs/compatibility/plantuml-m5.md).

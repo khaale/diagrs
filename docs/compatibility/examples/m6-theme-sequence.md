@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/m6-theme-sequence/input.puml)
 
-```plantuml
+```text
 @startuml
 participant "Customer portal" as Portal
 participant "Payment API" as API

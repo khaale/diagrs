@@ -10,7 +10,7 @@ pub use analysis::{Block, Completeness, EngineRequest, Frontend};
 pub use diagnostic::{Diagnostic, DiagnosticKind};
 pub use family::Family;
 pub use presentation::{
-    Annotation, AnnotationKind, DocumentPresentation, ElementStyle, Sprite, StyleProperty, Styled,
-    TextReference, TextReferenceKind, VisualGroup,
+    Annotation, AnnotationKind, DocumentPresentation, ElementStyle, Sprite, SpritePixels,
+    StyleProperty, Styled, TextReference, TextReferenceKind, VisualGroup,
 };
 pub use source::{ExpandedText, ExpansionSpan, Invocation, Origin, SourceFile, SourceSpan};

@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/m6-theme-override/input.puml)
 
-```plantuml
+```text
 @startuml
 component "Payment API" as API #d6ebfb
 @enduml

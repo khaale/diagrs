@@ -8,9 +8,9 @@
 
 
 
-
-
-
+!$CONTAINER_FONT_COLOR ?= $ELEMENT_FONT_COLOR
+!$CONTAINER_BG_COLOR ?= "#438DD5"
+!$CONTAINER_BORDER_COLOR ?= "#3C7FC0"
 
 
 
@@ -71,3 +71,11 @@
 !unquoted procedure Container($alias, $label, $techn="", $descr="", $sprite="", $tags="", $link="", $baseShape="rectangle")
   $getElementLine($baseShape , "container", $alias, $label, $techn, $descr, $sprite, $tags, $link)
 !endprocedure
+
+' Rectangle projection of the upstream UpdateElementStyle call for container.
+skinparam rectangle<<container>> {
+    StereotypeFontColor $CONTAINER_FONT_COLOR
+    FontColor $CONTAINER_FONT_COLOR
+    BackgroundColor $CONTAINER_BG_COLOR
+    BorderColor $CONTAINER_BORDER_COLOR
+}

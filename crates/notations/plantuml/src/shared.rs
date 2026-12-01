@@ -119,7 +119,7 @@ pub(crate) fn collect<Id>(
         }
     }
     for sprite in &presentation.sprites {
-        if !is_uncompressed_sprite(sprite) {
+        if sprite.pixels().is_none() {
             diagnostics.push(Diagnostic::located(
                 DiagnosticKind::Unsupported,
                 format!(
@@ -133,40 +133,6 @@ pub(crate) fn collect<Id>(
     for annotation in &mut presentation.annotations {
         annotation.display = display_text(&annotation.text);
     }
-}
-
-fn is_uncompressed_sprite(sprite: &Sprite) -> bool {
-    let (width, height, levels) = if sprite.format.is_empty() {
-        (
-            sprite.data.lines().next().map_or(0, str::len),
-            sprite.data.lines().count(),
-            16,
-        )
-    } else {
-        let Some((dimensions, levels)) = sprite.format.split_once('/') else {
-            return false;
-        };
-        let Some((width, height)) = dimensions.split_once('x') else {
-            return false;
-        };
-        let (Ok(width), Ok(height), Ok(levels @ (4 | 8 | 16))) = (
-            width.parse::<usize>(),
-            height.parse::<usize>(),
-            levels.parse::<u32>(),
-        ) else {
-            return false;
-        };
-        (width, height, levels)
-    };
-    width > 0
-        && height > 0
-        && sprite.data.lines().count() == height
-        && sprite.data.lines().all(|row| {
-            row.len() == width
-                && row
-                    .chars()
-                    .all(|ch| ch.to_digit(16).is_some_and(|digit| digit < levels))
-        })
 }
 
 fn references(line: &str) -> impl Iterator<Item = (usize, usize, TextReferenceKind)> + '_ {
@@ -278,4 +244,53 @@ pub(crate) fn display_text(label: &str) -> String {
 pub(crate) fn label_override(label: &str) -> Option<String> {
     let display = display_text(label);
     (label != display).then_some(display)
+}
+
+/// Convert expanded standalone sprites and Creole heading/size bands to
+/// structural presentation content. Ordinary labels retain their existing path.
+pub(crate) fn label_bands(label: &str) -> Option<Vec<diagrs_structural::LabelBand>> {
+    use diagrs_structural::LabelBand;
+
+    let mut formatted = false;
+    let bands = label
+        .split(r"\n")
+        .filter_map(|line| {
+            if let Some(name) = line
+                .strip_prefix("<$")
+                .and_then(|line| line.strip_suffix('>'))
+            {
+                if !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
+                {
+                    formatted = true;
+                    return Some(LabelBand::Sprite(name.to_owned()));
+                }
+            }
+            let heading = line.strip_prefix("== ");
+            let line = heading.unwrap_or(line);
+            let italic = line
+                .strip_prefix("//")
+                .and_then(|text| text.strip_suffix("//"));
+            let line = italic.unwrap_or(line);
+            let sized = line
+                .strip_prefix("<size:")
+                .and_then(|text| text.strip_suffix("</size>"))
+                .and_then(|text| text.split_once('>'))
+                .and_then(|(size, text)| Some((size.parse::<u16>().ok()?, text)));
+            let (size, line) = sized.map_or((None, line), |(size, text)| (Some(size), text));
+            formatted |= heading.is_some() || sized.is_some();
+            if size == Some(0) {
+                return None;
+            }
+            Some(LabelBand::Text {
+                text: display_text(line),
+                size: size.map(f64::from).or(heading.map(|_| 16.0)),
+                bold: heading.is_some(),
+                italic: italic.is_some(),
+            })
+        })
+        .collect();
+    formatted.then_some(bands)
 }

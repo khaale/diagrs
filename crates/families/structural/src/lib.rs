@@ -194,12 +194,39 @@ impl Model {
 
 pub use diagrs_core::{ElementStyle, StyleProperty, Styled};
 
+/// A visible line in a structural label, separate from the element name.
+#[derive(Clone, Debug)]
+pub enum LabelBand {
+    Text {
+        text: String,
+        size: Option<f64>,
+        bold: bool,
+        italic: bool,
+    },
+    Sprite(String),
+}
+
+#[cfg(feature = "presentation")]
+impl LabelBand {
+    fn label(&self) -> &str {
+        match self {
+            Self::Text { text, .. } => text,
+            Self::Sprite(name) => name,
+        }
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Presentation {
     pub styles: Vec<StyleProperty>,
     pub elements: std::collections::HashMap<ElementId, ElementStyle>,
     pub document: diagrs_core::DocumentPresentation<ElementId>,
     pub element_labels: std::collections::HashMap<ElementId, String>,
+    pub label_bands: std::collections::HashMap<ElementId, Vec<LabelBand>>,
+    pub relation_style: ElementStyle,
+    pub bold_relations: std::collections::HashSet<RelationId>,
+    pub center_labels: bool,
+    pub show_stereotypes: Option<bool>,
     pub relation_labels: std::collections::HashMap<RelationId, String>,
     pub hidden: std::collections::HashSet<ElementId>,
     pub sideways: Option<Styled<bool>>,

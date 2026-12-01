@@ -133,6 +133,26 @@ def build(with_svg):
     return executable
 
 
+def svg_facts(svg):
+    namespace = {"svg": "http://www.w3.org/2000/svg"}
+    return {
+        "labels": [
+            {"text": title.text, "fill": group.get("fill")}
+            for group in svg.findall(".//svg:g[@fill]", namespace)
+            for title in group.findall("svg:g/svg:title", namespace)
+        ],
+        "box_fills": [box.get("fill") for box in svg.findall(".//svg:rect[@fill]", namespace)],
+        "path_fills": sorted({
+            path.get("fill") for path in svg.findall(".//svg:path[@fill]", namespace)
+            if path.get("fill") != "none"
+        }),
+        "path_strokes": sorted({
+            path.get("stroke") for path in svg.findall(".//svg:path[@stroke]", namespace)
+            if path.get("stroke") != "none"
+        }),
+    }
+
+
 def run_case(executable, case, with_svg):
     def contents(entry):
         return source_file(entry["name"], entry["file"])
@@ -179,7 +199,7 @@ def run_case(executable, case, with_svg):
         if len(observed["previews"]) != len(case["previews"]):
             raise ValueError("consumer did not report a preview result for every block")
         for index, (expected, actual) in enumerate(zip(case["previews"], observed["previews"]), 1):
-            expectations = {key: value for key, value in expected.items() if key != "png"}
+            expectations = {key: value for key, value in expected.items() if key not in {"png", "svg_facts"}}
             differences = list(fact_differences(expectations, actual, f"Block {index} preview"))
             if expected.get("png") != (True if "png" in actual else None):
                 differences.append(f"PNG block {index}: preview did not match the output plan")
@@ -191,6 +211,12 @@ def run_case(executable, case, with_svg):
                 svg = ElementTree.fromstring(actual["svg"])
                 if svg.tag != "{http://www.w3.org/2000/svg}svg" or not len(svg):
                     raise ValueError(f"SVG block {index}: export did not return a populated SVG")
+                if "svg_facts" in expected:
+                    facts = svg_facts(svg)
+                    differences = list(fact_differences(expected["svg_facts"], facts, f"SVG block {index}"))
+                    if differences:
+                        raise ValueError("\n".join(differences))
+                    actual["verified_svg_facts"] = project(expected["svg_facts"], facts)
     return observed, verified
 
 
@@ -250,6 +276,10 @@ def markdown(case, observed, verified):
             ]
             if "png" in preview:
                 parts.append(f"[PNG export]({image_name(case, index, 'png')})")
+            if "verified_svg_facts" in preview:
+                parts.append("<details>\n<summary>Verified SVG observations</summary>")
+                parts.append(fence(json.dumps(preview["verified_svg_facts"], ensure_ascii=False, indent=2), "json"))
+                parts.append("</details>")
             if partial:
                 parts.append("The SVG shows the surviving model. See diagnostics below.")
         else:

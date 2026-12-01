@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder};
+use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder, Tag};
 
 use crate::{PathCommand, Point, Size};
 
@@ -22,7 +22,25 @@ impl Font {
     /// Measures with the same shaped glyph outlines that the exporters paint.
     /// Wraps at whitespace and preserves explicit newlines.
     pub fn measure(&self, text: &str, size: f64, wrap_width: f64) -> MeasuredText {
-        let face = rustybuzz::Face::from_slice(&self.0, 0).expect("validated font");
+        self.measure_styled(text, size, wrap_width, false, false)
+    }
+
+    /// Measures styled outlines with the supplied font's weight axis, when present.
+    pub fn measure_styled(
+        &self,
+        text: &str,
+        size: f64,
+        wrap_width: f64,
+        bold: bool,
+        italic: bool,
+    ) -> MeasuredText {
+        let mut face = rustybuzz::Face::from_slice(&self.0, 0).expect("validated font");
+        if bold {
+            face.set_variations(&[rustybuzz::Variation {
+                tag: Tag::from_bytes(b"wght"),
+                value: 700.0,
+            }]);
+        }
         let scale = size / f64::from(face.units_per_em());
         let advance = f64::from(
             i32::from(face.ascender()) - i32::from(face.descender()) + i32::from(face.line_gap()),
@@ -58,6 +76,7 @@ impl Font {
                 commands: Vec::new(),
                 scale,
                 origin: pen,
+                slant: if italic { 0.18 } else { 0.0 },
             };
             for (info, position) in glyphs.glyph_infos().iter().zip(glyphs.glyph_positions()) {
                 outline.origin = Point {
@@ -115,12 +134,13 @@ struct Outline {
     commands: Vec<PathCommand>,
     scale: f64,
     origin: Point,
+    slant: f64,
 }
 
 impl Outline {
     fn point(&self, x: f32, y: f32) -> Point {
         self.origin.offset(Point {
-            x: f64::from(x) * self.scale,
+            x: (f64::from(x) + f64::from(y) * self.slant) * self.scale,
             y: -f64::from(y) * self.scale,
         })
     }

@@ -8,9 +8,9 @@
 
 
 
-
-
-
+!$PERSON_FONT_COLOR ?= $ELEMENT_FONT_COLOR
+!$PERSON_BG_COLOR ?= "#08427B"
+!$PERSON_BORDER_COLOR ?= "#073B6F"
 
 
 
@@ -179,3 +179,63 @@ person "$getPerson($label, $type, $descr, $sprite)$getProps()" $toStereos("perso
 rectangle "$getPerson($label, $type, $descr, $sprite)$getProps()" $toStereos("person", $tags) as $alias $getLink($link)
 !endif
 !endprocedure
+
+' Rectangle projection of the upstream UpdateElementStyle call for person.
+skinparam rectangle<<person>> {
+    StereotypeFontColor $PERSON_FONT_COLOR
+    FontColor $PERSON_FONT_COLOR
+    BackgroundColor $PERSON_BG_COLOR
+    BorderColor $PERSON_BORDER_COLOR
+}
+
+' Unpacked 16-level sprite from the pinned standard library's c4_context:person resource.
+sprite $person [48x48/16] {
+000000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000000
+0000000000000000000049bcca7200000000000000000000
+0000000000000000006effffffffb3000000000000000000
+00000000000000001cffffffffffff700000000000000000
+0000000000000001effffffffffffff80000000000000000
+000000000000000cffffffffffffffff6000000000000000
+000000000000007ffffffffffffffffff100000000000000
+00000000000001fffffffffffffffffff900000000000000
+00000000000006ffffffffffffffffffff00000000000000
+0000000000000bffffffffffffffffffff40000000000000
+0000000000000effffffffffffffffffff70000000000000
+0000000000000fffffffffffffffffffff80000000000000
+0000000000000fffffffffffffffffffff80000000000000
+0000000000000dffffffffffffffffffff60000000000000
+0000000000000affffffffffffffffffff40000000000000
+00000000000006fffffffffffffffffffe00000000000000
+00000000000000effffffffffffffffff800000000000000
+000000000000007ffffffffffffffffff100000000000000
+000000000000000bffffffffffffffff5000000000000000
+0000000000000001dffffffffffffff70000000000000000
+00000000000000000bffffffffffff500000000000000000
+0000000000000000005dffffffffa1000000000000000000
+0000000000000000000037abb96100000000000000000000
+000000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000000
+000000000000025788300000000005886410000000000000
+000000000007dffffffd9643347bfffffffb400000000000
+0000000004effffffffffffffffffffffffffb1000000000
+000000007fffffffffffffffffffffffffffffd200000000
+00000006fffffffffffffffffffffffffffffffe10000000
+0000003fffffffffffffffffffffffffffffffffb0000000
+000000bffffffffffffffffffffffffffffffffff5000000
+000003fffffffffffffffffffffffffffffffffffd000000
+000009ffffffffffffffffffffffffffffffffffff200000
+00000dffffffffffffffffffffffffffffffffffff600000
+00000fffffffffffffffffffffffffffffffffffff800000
+00001fffffffffffffffffffffffffffffffffffffa00000
+00001fffffffffffffffffffffffffffffffffffffb00000
+00001fffffffffffffffffffffffffffffffffffffb00000
+00001fffffffffffffffffffffffffffffffffffffb00000
+00001fffffffffffffffffffffffffffffffffffffa00000
+00000effffffffffffffffffffffffffffffffffff700000
+000006fffffffffffffffffffffffffffffffffffe100000
+0000008fffffffffffffffffffffffffffffffffd3000000
+000000014555555555555555555555555555555300000000
+000000000000000000000000000000000000000000000000
+000000000000000000000000000000000000000000000000
+}

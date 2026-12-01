@@ -12,8 +12,8 @@ use diagrs::{
     png::Png,
     structural::{
         presentation::{
-            MeasuredGraph, ModelObject, PlacedEdge, PlacedGraph, PlacedNode, PlacedPort, Side,
-            StructuralPresenter, View, LABEL_INSET,
+            LabelContent, MeasuredGraph, ModelObject, PlacedEdge, PlacedGraph, PlacedNode,
+            PlacedPort, Side, StructuralPresenter, View, LABEL_INSET,
         },
         Model, Presentation, Structural,
     },
@@ -183,12 +183,15 @@ fn elk_places_nested_ports_and_shared_text_exports() {
     );
 
     let node = &placed.nodes[&component.id];
-    let text = &measured
+    let label = &measured
         .nodes
         .iter()
         .find(|node| node.id == component.id)
         .unwrap()
         .labels[0];
+    let LabelContent::Text(text, _) = &label.content else {
+        panic!("expected a measured text label");
+    };
     assert_eq!(
         text.lines
             .iter()
@@ -425,6 +428,28 @@ impl Presenter for ExtraBand {
     ) -> Scene {
         self.inner.paint_measured(view, measured, placement)
     }
+}
+
+#[test]
+fn external_presenter_can_edit_formatted_rectangle_labels() {
+    let (_, block) = analyze("@startuml\nrectangle \"== A\" as A\n@enduml");
+    let presenter = ExtraBand {
+        inner: StructuralPresenter::new(font()),
+    };
+    let mut view = presenter.view_with_source(block.model::<Structural>().unwrap(), &block);
+    let measured_labels = |view: &View| {
+        presenter.measure(view).nodes[0]
+            .labels
+            .iter()
+            .map(|label| match &label.content {
+                LabelContent::Text(text, _) => text.lines[0].text.clone(),
+                LabelContent::Sprite(_) => panic!("expected a measured text label"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(measured_labels(&view), ["A", "ID"]);
+    view.nodes[0].labels[0] = "Renamed".to_owned();
+    assert_eq!(measured_labels(&view), ["Renamed", "ID"]);
 }
 
 /// A fixture engine with predetermined origins in root space.

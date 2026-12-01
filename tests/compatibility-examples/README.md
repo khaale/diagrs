@@ -40,7 +40,7 @@ dispatches `plantuml` cases.
 | `bundled_sources` | Resolved bundled source identities and repository files. The page links to the original files. The check compares their contents with the snapshots returned by the public bundled resolver. |
 | `permissions` | Explicitly enabled grants. Omitted grants remain off. |
 | `upstream` | Optional corpus expectation file providing recorded Java syntax results. |
-| `previews` | One entry per block in input order. Use `{"engine":"elk"}` or `{"engine":"sequence"}` for renderable models, including partial ones, and `{"unavailable":"no-family-model"}` for blocks with no model. Add `"png":true` to an engine entry to publish PNG alongside SVG. An unexpected export error fails the case. |
+| `previews` | One entry per block in input order. Use `{"engine":"elk"}` or `{"engine":"sequence"}` for renderable models, including partial ones, and `{"unavailable":"no-family-model"}` for blocks with no model. Add `"png":true` to an engine entry to publish PNG alongside SVG. Add `svg_facts` to check ordered labels and box fills or sorted path colors in the exported SVG. An unexpected export error fails the case. |
 | `assertions` | Reviewed observations, in display order. Each has a heading `label`, an observation JSON pointer `at` and one expectation source. |
 
 An assertion uses `equals` for an exact value, `matches` for a recursive object

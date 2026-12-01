@@ -10,7 +10,7 @@ Enabled input grants are `local_files`, `functions_and_expressions`, `conditiona
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/m6-local-theme/input.puml)
 
-```plantuml
+```text
 @startuml
 !theme billing from ./
 component "Payment API <$mark>" as API
@@ -21,7 +21,7 @@ API --> Ledger : **record**
 
 [`puml-theme-billing.puml`](../../../tests/plantuml-baseline/cases/m6-local-theme/puml-theme-billing.puml)
 
-```plantuml
+```text
 !$enabled = %not(%variable_exists("$billingDisabled"))
 !if $enabled
   !include themes/detail.iuml
@@ -32,7 +32,7 @@ API --> Ledger : **record**
 
 [`themes/detail.iuml`](../../../tests/plantuml-baseline/cases/m6-local-theme/themes/detail.iuml)
 
-```plantuml
+```text
 !$fill = "#d6ebfb"
 skinparam componentBackgroundColor $fill
 sprite $mark {
