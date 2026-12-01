@@ -1,0 +1,16 @@
+[package]
+name = "diagrs-mermaid-cli"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Mermaid sequence file-to-SVG compatibility command"
+
+[[bin]]
+name = "mmdc"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+diagrs = { path = "../../diagrs", default-features = false, features = ["sequence-render", "svg"] }
+diagrs-mermaid = { path = "../../notations/mermaid" }
+tempfile = "3"
