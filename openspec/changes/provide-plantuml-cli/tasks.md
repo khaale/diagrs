@@ -14,3 +14,4 @@
 
 - [ ] 3.1 Run an unchanged caller script with each executable on PATH. Cover legacy and modern flags, output files with spaces and multiple blocks, successful and failing cases, default PNG and SVG pipes, mode-specific errors, missing operands and diagram-free input files.
 - [ ] 3.2 Verify the installed Rust binary on a JVM-free path and keep the library's analysis-only build usable. Publish commands and results, link passing cases from the CLI matrix and record outstanding incompatibilities.
+- [ ] 3.3 Verify independent installation, package a native executable archive per declared release target and test PATH resolution with both commands installed once the native CLI is available.

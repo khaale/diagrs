@@ -19,10 +19,13 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | M5 | [expand-plantuml-conformance](../openspec/changes/expand-plantuml-conformance/proposal.md) | Corpus work can start after M1. Library evaluation uses M4a permissions. Release claims use evidence from the implemented families. |
 | M5a | [publish-compatibility-examples](../openspec/changes/publish-compatibility-examples/proposal.md) | Uses the consumer fixtures and M5 conformance evidence. Later dialect and shared-feature changes can publish new cases through the same format. |
 | M5b | [provide-plantuml-cli](../openspec/changes/provide-plantuml-cli/proposal.md) | Uses M1 oracle fixtures, M3/M4 renderers and M4a permissions. Can proceed alongside M5a and later UML coverage. |
+| M5c | [provide-native-cli](../openspec/changes/provide-native-cli/proposal.md) | Uses M2–M4a public analysis, rendering and permissions. Owns the initial portable analysis result shared with M5d. Independent of PlantUML CLI parity. |
+| M5d | [provide-browser-wasm](../openspec/changes/provide-browser-wasm/proposal.md) | Target and packaging probes can start alongside M5c. Browser acceptance uses the same analysis result contract and fixtures. |
 | M6 | [complete-plantuml-shared-features](../openspec/changes/complete-plantuml-shared-features/proposal.md) | M4a policy and M5 comparison cases. Shared-language work can overlap with M7 and M8. |
 | M7 | [support-plantuml-structural-uml](../openspec/changes/support-plantuml-structural-uml/proposal.md) | M2 model and source contracts, M5 harness. Class, Object, Use Case and Deployment. |
 | M8 | [support-plantuml-behavioral-uml](../openspec/changes/support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Independent of M7. |
 | Optional | [add-mermaid-sequence-frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |
+| Optional | [provide-mermaid-cli](../openspec/changes/provide-mermaid-cli/proposal.md) | After the optional Mermaid sequence frontend. A second independently installable compatibility command. |
 
 ## Milestones
 
@@ -44,6 +47,10 @@ Milestone 1 also exercises the semantic comparison from a clean checkout with a 
 **Graph engine selection in milestone 3.** Test the Rust ELK Layered adapter on nested packages with a labeled cross-boundary edge, explicit port sides and the hidden directional link. Check endpoint identity, port boundaries, label clearance and the requested relative order on a satisfiable example. Use Graphviz `dot` for comparison if a case fails, then decide whether to fix the adapter or support a second backend. Milestone 4 delivers a dedicated sequence engine. Its acceptance cases exercise event order, same-row parallel messages and enclosing fragments. [Layout responsibilities](architecture.md#layout-and-output)
 
 **Engine replacement in milestones 3 and 4.** For each family, lay out the same view through the public API with a built-in engine and with a small caller-supplied test engine. Verify that changing a supported spacing option changes the corresponding geometry, that a per-call override takes precedence for that call only, and that both layouts retain view identities and can use the same SVG exporter.
+
+## Distribution
+
+The native `diagrs` command, independently installable compatibility commands and a browser JS/WASM package use the same Rust facade. Native releases provide installable Cargo packages and executable archives for their documented targets. Browser releases provide an npm-compatible package with ES modules, TypeScript declarations and the matching WASM asset. Each distribution change tests its packed artifact in a clean consumer. See the [product interfaces and target package layout](module-architecture.md#distribution-interfaces).
 
 ## PlantUML command-line compatibility
 

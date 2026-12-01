@@ -73,7 +73,7 @@ Expose common settings in family terms, for example preferred rank spacing for g
 
 A constraint carries its scope, strength and origin. An unsatisfied requirement produces a diagnostic. The engine can return a placed view with a warning for an unmet preference. The PlantUML adapter assigns strength according to the particular construct. Font changes require remeasurement and layout. A fill color change only affects painting.
 
-The default PNG path rasterizes the SVG representation of the shared scene. [Output contracts and tests](../crates/diagrs-graphics/README.md) Rust modules provide the initial extension points for frontends, layout engines and exporters. The public serialization format and external plugin protocol can be decided once two diagram families exercise the contracts.
+The default PNG path rasterizes the SVG representation of the shared scene. [Output contracts and tests](../crates/diagrs-graphics/README.md) Rust modules provide the initial extension points for frontends, layout engines and exporters. The native CLI and browser binding introduce a versioned public projection for inspection results. The schema covers only the exchanged facts, diagnostics and syntax. Full internal model serialization and a dynamic plugin protocol remain separate design questions. [Distribution interfaces](module-architecture.md#distribution-interfaces)
 
 ## Compatibility fixtures
 
