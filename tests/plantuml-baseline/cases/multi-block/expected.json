@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "puml (MIT)",
+    "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/tests/fixtures/structure/multi_three.puml",
+    "review": "Read the frames in file order. Each frame has exactly the two implicit participants in its sole message, with aliases resolved within that frame."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "A": {
+              "name": "A"
+            },
+            "B": {
+              "name": "B"
+            }
+          },
+          "participant_count": 2,
+          "messages": [
+            {
+              "source": "A",
+              "target": "B",
+              "label": "one"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "B": {
+              "name": "B"
+            },
+            "C": {
+              "name": "C"
+            }
+          },
+          "participant_count": 2,
+          "messages": [
+            {
+              "source": "B",
+              "target": "C",
+              "label": "two"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "C": {
+              "name": "C"
+            },
+            "A": {
+              "name": "A"
+            }
+          },
+          "participant_count": 2,
+          "messages": [
+            {
+              "source": "C",
+              "target": "A",
+              "label": "three"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

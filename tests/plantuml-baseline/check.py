@@ -31,25 +31,28 @@ def java_command(jar):
 
 
 def diagram_blocks(source):
-    """Split the baseline's plain @startuml/@enduml frames, preserving bytes."""
+    """Split plain frames, allowing leading single-line PlantUML comments."""
     blocks = []
+    preamble = []
     current = None
     for number, line in enumerate(source.splitlines(keepends=True), 1):
         marker = line.rstrip(b"\r\n")
         if marker == b"@startuml":
             if current is not None:
                 raise ValueError(f"line {number}: nested @startuml")
-            current = []
+            current = preamble if not blocks else []
         if current is not None:
             current.append(line)
             if marker == b"@enduml":
                 blocks.append(b"".join(current))
                 current = None
+        elif not blocks and (not marker.strip() or marker.lstrip().startswith(b"'")):
+            preamble.append(line)
         elif marker.strip():
             raise ValueError(f"line {number}: text outside a diagram block")
     if current is not None or not blocks:
         raise ValueError("expected at least one complete diagram block")
-    return blocks
+    return [source] if len(blocks) == 1 else blocks
 
 
 def check_oracle(java, case, expected_blocks):

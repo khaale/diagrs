@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs reference audit, locally authored",
+    "source": "references/check/cases/c4.puml (SHA-256 e2ce57228efcdf8d00b7e1e1ad14a3c1dcc8a99704c590439bedbef23a60180a)",
+    "review": "Read the bundled C4 include and the three macro invocations. Resolve the relation arguments against the declared aliases and select the complete authored command on each line, excluding its line ending."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "expansion": {
+          "includes": {
+            "C4/C4_Container": {
+              "kind": "standard_library",
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 10,
+                "end_byte": 36
+              }
+            }
+          }
+        },
+        "model": {
+          "elements": {
+            "U": {
+              "alias": "U",
+              "name": "User",
+              "role": "person",
+              "count": 1,
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 37,
+                "end_byte": 54
+              }
+            },
+            "Api": {
+              "alias": "Api",
+              "name": "API",
+              "role": "container",
+              "count": 1,
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 55,
+                "end_byte": 84
+              }
+            }
+          },
+          "edges": {
+            "U -> Api": {
+              "source": "U",
+              "target": "Api",
+              "label": "calls",
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 85,
+                "end_byte": 105
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
