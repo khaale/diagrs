@@ -1,0 +1,6 @@
+node CLOUD "Cloud"
+node WORKER "Worker node" within CLOUD
+artifact APP "checkout.wasm" within WORKER
+node STORE "Data center"
+artifact DB "orders.db" within STORE
+APP connects to DB "TLS"

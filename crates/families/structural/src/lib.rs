@@ -6,6 +6,8 @@ pub struct Structural;
 
 mod inspection;
 
+pub mod uml;
+
 impl Family for Structural {
     const KEY: &'static str = "diagrs.structural";
     type Model = Model;

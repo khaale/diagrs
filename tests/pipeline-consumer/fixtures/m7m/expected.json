@@ -1,0 +1,57 @@
+{
+  "class": {
+    "elements": {
+      "ACCOUNT": {"kind": "class", "name": "Account", "parent": null},
+      "AUDIT": {"kind": "interface", "name": "Auditable", "parent": null},
+      "SAVINGS": {"kind": "class", "name": "Savings account", "parent": null}
+    },
+    "members": [
+      {"kind": "attribute", "owner": "ACCOUNT", "name": "currency", "type_name": "Currency"},
+      {"kind": "operation", "owner": "AUDIT", "name": "audit", "type_name": null}
+    ],
+    "relations": [
+      {"kind": "association", "from": "ACCOUNT", "to": "AUDIT", "label": "records"},
+      {"kind": "inheritance", "from": "SAVINGS", "to": "ACCOUNT", "label": null},
+      {"kind": "realization", "from": "ACCOUNT", "to": "AUDIT", "label": null}
+    ]
+  },
+  "object": {
+    "elements": {
+      "CART": {"kind": "instance", "name": "Café cart", "parent": null},
+      "ORDER": {"kind": "instance", "name": "Order #1", "parent": null}
+    },
+    "fields": [
+      {"name": "coupon", "owner": "CART", "value": ""},
+      {"name": "total", "owner": "CART", "value": "19.50"}
+    ],
+    "relations": [
+      {"kind": "link", "from": "CART", "to": "ORDER", "label": "checks out"}
+    ]
+  },
+  "use_case": {
+    "elements": {
+      "CHECKOUT": {"kind": "boundary", "name": "Checkout system", "parent": null},
+      "CUSTOMER": {"kind": "actor", "name": "Customer", "parent": null},
+      "PAY": {"kind": "use_case", "name": "Pay", "parent": "CHECKOUT"},
+      "RECEIPT": {"kind": "use_case", "name": "Send receipt", "parent": "CHECKOUT"},
+      "VERIFY": {"kind": "use_case", "name": "Verify card", "parent": "CHECKOUT"}
+    },
+    "relations": [
+      {"kind": "association", "from": "CUSTOMER", "to": "PAY", "label": null},
+      {"kind": "extend", "from": "RECEIPT", "to": "PAY", "label": null},
+      {"kind": "include", "from": "PAY", "to": "VERIFY", "label": null}
+    ]
+  },
+  "deployment": {
+    "elements": {
+      "APP": {"kind": "artifact", "name": "checkout.wasm", "parent": "WORKER"},
+      "CLOUD": {"kind": "node", "name": "Cloud", "parent": null},
+      "DB": {"kind": "artifact", "name": "orders.db", "parent": "STORE"},
+      "STORE": {"kind": "node", "name": "Data center", "parent": null},
+      "WORKER": {"kind": "node", "name": "Worker node", "parent": "CLOUD"}
+    },
+    "relations": [
+      {"kind": "directed_connection", "from": "APP", "to": "DB", "label": "TLS"}
+    ]
+  }
+}

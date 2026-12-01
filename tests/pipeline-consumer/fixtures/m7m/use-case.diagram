@@ -1,0 +1,8 @@
+actor CUSTOMER "Customer"
+boundary CHECKOUT "Checkout system"
+use case PAY "Pay" within CHECKOUT
+use case VERIFY "Verify card" within CHECKOUT
+use case RECEIPT "Send receipt" within CHECKOUT
+CUSTOMER participates in PAY
+PAY includes VERIFY
+RECEIPT extends PAY
