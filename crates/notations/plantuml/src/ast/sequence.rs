@@ -15,6 +15,7 @@ pub enum Command {
         kind: ActivationKind,
     },
     Alt(Option<String>),
+    Opt(Option<String>),
     Else(Option<String>),
     End,
     Teoz(bool),
@@ -95,7 +96,7 @@ pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
                 unsupported_groups += 1;
                 Err((Unsupported, "Unsupported sequence fragment"))
             } else if unsupported_groups > 0 {
-                if keyword == "alt" && !message_like {
+                if matches!(keyword.as_str(), "alt" | "opt") && !message_like {
                     unsupported_groups += 1;
                 } else if keyword == "end" && !message_like {
                     unsupported_groups -= 1;
@@ -128,10 +129,7 @@ fn keyword(line: &str) -> String {
 }
 
 fn unsupported_group(keyword: &str) -> bool {
-    matches!(
-        keyword,
-        "opt" | "loop" | "par" | "break" | "critical" | "group"
-    )
+    matches!(keyword, "loop" | "par" | "break" | "critical" | "group")
 }
 
 fn command(
@@ -163,6 +161,7 @@ fn command(
             Ok(Command::Activation { participant, kind })
         }
         "alt" => Ok(Command::Alt(nonempty(rest))),
+        "opt" => Ok(Command::Opt(nonempty(rest))),
         "else" => Ok(Command::Else(nonempty(rest))),
         "end" if rest.is_empty() => Ok(Command::End),
         "!pragma" if is_teoz(line) => {

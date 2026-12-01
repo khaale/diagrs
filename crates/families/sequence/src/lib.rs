@@ -44,5 +44,6 @@ pub struct Presentation {
     pub branch_labels: std::collections::HashMap<BranchId, String>,
     pub hidden: std::collections::HashSet<ParticipantId>,
     pub note_positions: std::collections::BTreeMap<usize, NotePosition>,
+    pub hide_stereotypes: bool,
     pub stereotypes: std::collections::HashMap<ParticipantId, Vec<String>>,
 }

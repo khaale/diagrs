@@ -104,9 +104,18 @@ pub struct Activation {
 }
 
 #[derive(Clone, Debug)]
-pub struct Alternative {
+pub struct Fragment {
     pub branches: Vec<BranchId>,
     pub end: Option<Origin>,
+}
+
+/// The contents of an alternative fragment.
+pub type Alternative = Fragment;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FragmentKind {
+    Alternative,
+    Optional,
 }
 
 #[derive(Clone, Debug)]
@@ -114,6 +123,17 @@ pub enum EventKind {
     Message(Message),
     Activation(ActivationChange),
     Alternative(Alternative),
+    Optional(Fragment),
+}
+
+impl EventKind {
+    pub fn fragment(&self) -> Option<(FragmentKind, &Fragment)> {
+        match self {
+            Self::Alternative(fragment) => Some((FragmentKind::Alternative, fragment)),
+            Self::Optional(fragment) => Some((FragmentKind::Optional, fragment)),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -126,9 +146,9 @@ pub struct Event {
 #[derive(Clone, Debug, Default)]
 pub struct Branch {
     pub label: Option<String>,
-    /// Introduced by an alternative or separator. The root has no introducer.
+    /// Introduced by a fragment or separator. The root has no introducer.
     pub origin: Option<Origin>,
-    /// Direct children in authored order. Nested branches belong to their alternative event.
+    /// Direct children in authored order. Nested branches belong to their fragment event.
     pub events: Vec<EventId>,
 }
 

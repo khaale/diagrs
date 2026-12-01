@@ -336,3 +336,75 @@ fn built_in_schema_ids_require_the_official_payload_and_view() {
         assert!(legacy.blocks[0].data.is_none());
     }
 }
+
+#[test]
+fn pipeline_optional_fragment_has_ordered_identity_in_both_inspection_versions() {
+    use diagrs::{inspection::InspectionVersion::V1, sequence::Sequence};
+
+    let mut app = Application::new();
+    app.register_frontend(PLANTUML, PlantUml::default());
+    app.register_family::<Sequence>().unwrap();
+    let source = SourceFile::new(
+        "pipeline.puml",
+        include_str!("../../plantuml-baseline/cases/project-puml-pipeline/input.puml"),
+    );
+    for (version, schema) in [(V1, SCHEMA), (V2, SCHEMA_V2)] {
+        let schema = jsonschema::draft202012::new(&serde_json::from_str(schema).unwrap()).unwrap();
+        let inspect = |view| {
+            let inspection = app
+                .inspect_versioned(PLANTUML, &source, view, version)
+                .unwrap();
+            let value = serde_json::to_value(inspection).unwrap();
+            schema.validate(&value).unwrap();
+            assert_eq!(value["blocks"][0]["completeness"], "complete");
+            value["blocks"][0]["data"].clone()
+        };
+
+        let ast = inspect(InspectionView::Ast);
+        let optional = ast["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["syntax"]["kind"] == "opt")
+            .unwrap();
+        assert_eq!(optional["syntax"]["label"], "parse warnings present");
+        assert_eq!(
+            text(&source, &optional["origin"]["authored"]),
+            "opt parse warnings present"
+        );
+
+        let model = inspect(InspectionView::Model);
+        let events = model["events"].as_array().unwrap();
+        let root = model["branches"][0]["events"].as_array().unwrap();
+        let root_events: Vec<_> = root
+            .iter()
+            .map(|id| &events[id.as_u64().unwrap() as usize])
+            .collect();
+        let index = root_events
+            .iter()
+            .position(|event| event["fact"]["kind"] == "optional")
+            .unwrap();
+        assert_eq!(root_events[index - 1]["fact"]["label"], "build AST nodes");
+        let opt = root_events[index];
+        assert_eq!(root_events[index + 1]["fact"]["kind"], "alternative");
+        assert_eq!(
+            text(&source, &opt["origin"]["authored"]),
+            "opt parse warnings present"
+        );
+        assert_eq!(text(&source, &opt["fact"]["end"]["authored"]), "end");
+        let branch_id = opt["fact"]["branches"][0].as_u64().unwrap() as usize;
+        let branch = &model["branches"][branch_id];
+        assert_eq!(branch["label"], "parse warnings present");
+        let [warning] = branch["events"].as_array().unwrap().as_slice() else {
+            panic!("expected only the warning")
+        };
+        assert!(!root.contains(warning));
+        let warning = &events[warning.as_u64().unwrap() as usize];
+        assert_eq!(warning["branch"], branch_id);
+        assert_eq!(warning["fact"]["label"], "Diagnostic(Warning)");
+        assert_eq!(
+            text(&source, &warning["origin"]["authored"]),
+            "Parser --> CLI : Diagnostic(Warning)"
+        );
+    }
+}

@@ -179,6 +179,7 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
             "kind": "activation", "participant": participant, "activation_kind": model::activation_kind(*kind),
         }),
         seq::Command::Alt(label) => json!({"kind": "alt", "label": label}),
+        seq::Command::Opt(label) => json!({"kind": "opt", "label": label}),
         seq::Command::Else(label) => json!({"kind": "else", "label": label}),
         seq::Command::End => json!({"kind": "end"}),
         seq::Command::Teoz(enabled) => json!({"kind": "teoz", "enabled": enabled}),

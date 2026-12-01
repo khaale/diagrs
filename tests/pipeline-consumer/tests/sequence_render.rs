@@ -423,3 +423,240 @@ fn an_unrelated_activation_row_does_not_move_a_later_event_backwards() {
     assert_eq!(rows[1], rows[2]);
     assert!(rows[2] < rows[3]);
 }
+
+#[test]
+fn pipeline_opt_frame_encloses_only_its_warning() {
+    let app = app(None);
+    let (_, block) = block(
+        &app,
+        include_str!("../../plantuml-baseline/cases/project-puml-pipeline/input.puml"),
+    );
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let model = block.model::<Sequence>().unwrap();
+    let root: Vec<_> = model.events_in(Model::ROOT).collect();
+    let index = root
+        .iter()
+        .position(|(_, event)| matches!(event.kind, EventKind::Optional(_)))
+        .unwrap();
+    let (opt, event) = root[index];
+    let EventKind::Optional(fragment) = &event.kind else {
+        unreachable!()
+    };
+    let [branch] = fragment.branches.as_slice() else {
+        panic!("expected one opt branch")
+    };
+    let (warning, message, _) = model.messages_in(*branch).next().unwrap();
+    assert_eq!(message.label.as_deref(), Some("Diagnostic(Warning)"));
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let id = view.event_id(opt);
+    let bounds = layout.fragments[&id];
+    for point in &layout.messages[&view.event_id(warning)].route {
+        assert!(contains(bounds, *point));
+    }
+    assert!(bounds.origin.y > layout.event_rows[&view.event_id(root[index - 1].0)]);
+    assert!(
+        bounds.origin.y + bounds.size.height < layout.event_rows[&view.event_id(root[index + 1].0)]
+    );
+    assert!(prepared
+        .scene
+        .items
+        .iter()
+        .any(|item| item.occurrence == Some(id)
+            && matches!(item.paint, Paint::Box { bounds: painted, .. } if painted == bounds)));
+    let svg = app
+        .export(&prepared.scene, "svg", &ExportOptions::default())
+        .unwrap();
+    let svg = std::str::from_utf8(&svg.bytes).unwrap();
+    assert!(svg.contains("<title>opt [parse warnings present]</title>"));
+    assert!(svg.contains("<title>Diagnostic(Warning)</title>"));
+}
+
+#[test]
+fn visible_stereotypes_are_measured_inside_participant_headers() {
+    let app = app(None);
+    for (visibility, expected) in [
+        ("", vec!["«critical»", "Billing service"]),
+        ("hide stereotype", vec!["Billing service"]),
+        (
+            "hide stereotype\nshow stereotype",
+            vec!["«critical»", "Billing service"],
+        ),
+    ] {
+        let (_, block) = block(&app, &format!("@startuml\nparticipant \"Billing service\" as Billing <<critical>>\n{visibility}\nBilling -> Ledger : post\n@enduml\n"));
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let model = block.model::<Sequence>().unwrap();
+        let (id, participant) = model.participants().next().unwrap();
+        assert_eq!(participant.name, "Billing service");
+        let id = view(&prepared).participant_id(id);
+        let header = placement(&prepared).participants[&id].header;
+        let (at, label) = prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| {
+                if item.occurrence == Some(id) {
+                    if let Paint::Text { origin, text, .. } = &item.paint {
+                        return Some((*origin, text));
+                    }
+                }
+                None
+            })
+            .unwrap();
+        assert_eq!(
+            label
+                .lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert!(contains(header, at));
+        assert!(contains(
+            header,
+            at.offset(Point {
+                x: label.size.width,
+                y: label.size.height
+            })
+        ));
+    }
+}
+
+#[test]
+fn quoted_stereotype_selector_preserves_named_participant_visibility() {
+    let app = app(None);
+    let (_, block) = block(&app, "@startuml\nparticipant stereotype\nparticipant Billing <<critical>>\nBilling -> stereotype\nhide \"stereotype\"\n@enduml\n");
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let svg = app
+        .export(&prepared.scene, "svg", &ExportOptions::default())
+        .unwrap();
+    let svg = std::str::from_utf8(&svg.bytes).unwrap();
+    assert!(svg.contains("<title>«critical»</title>"));
+    assert!(!svg.contains("<title>stereotype</title>"));
+}
+
+fn check_self_label(
+    prepared: &Prepared,
+    event: diagrs::sequence::EventId,
+    expected_lines: usize,
+    expected_live_bars: usize,
+) {
+    let id = view(prepared).event_id(event);
+    let bounds = |item: &diagrs::graphics::Item| match item.paint {
+        Paint::Box { bounds, .. } if item.occurrence == Some(id) => Some(bounds),
+        _ => None,
+    };
+    let backing = prepared.scene.items.iter().find_map(bounds).unwrap();
+    let (origin, label) = prepared
+        .scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Text { origin, text, .. } if item.occurrence == Some(id) => {
+                Some((*origin, text))
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(label.lines.len(), expected_lines);
+    assert!(contains(backing, origin));
+    assert!(contains(
+        backing,
+        origin.offset(Point {
+            x: label.size.width,
+            y: label.size.height,
+        })
+    ));
+
+    let layout = placement(prepared);
+    let overlapping = layout.activations.values().filter(|bar| {
+        let bottom = bar.origin.y + bar.size.height;
+        bar.origin.y <= backing.origin.y + backing.size.height && bottom >= backing.origin.y
+    });
+    let mut count = 0;
+    for bar in overlapping {
+        let clearance = backing.origin.x - (bar.origin.x + bar.size.width);
+        assert!(
+            clearance >= 6.0 - 1e-9,
+            "backing clearance {clearance} for {event:?}"
+        );
+        count += 1;
+    }
+    assert_eq!(count, expected_live_bars);
+    let route = &layout.messages[&id].route;
+    assert!(backing.origin.x + backing.size.width < route[1].x);
+}
+
+#[test]
+fn unchanged_external_self_labels_clear_live_bars_and_preserve_attachments() {
+    let app = app(None);
+    let (_, block) = block(&app, EXTERNAL);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let model = block.model::<Sequence>().unwrap();
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    for (index, activation) in model.activations.iter().enumerate() {
+        let bounds = layout.activations[&view.activation_id(ActivationId(index))];
+        assert_eq!(
+            bounds.origin.y,
+            layout.event_rows[&view.event_id(activation.start)]
+        );
+        let end = activation.end.unwrap();
+        assert!(
+            (bounds.origin.y + bounds.size.height - layout.event_rows[&view.event_id(end)]).abs()
+                < 1e-9
+        );
+    }
+    let right = |index| {
+        let bounds = layout.activations[&view.activation_id(ActivationId(index))];
+        bounds.origin.x + bounds.size.width
+    };
+    for (index, send, receive, live_bars) in
+        [(1, right(0), right(1), 1), (2, right(1), right(0), 2)]
+    {
+        let (id, _, _) = model.messages_in(Model::ROOT).nth(index).unwrap();
+        check_self_label(&prepared, id, 1, live_bars);
+        let route = &layout.messages[&view.event_id(id)].route;
+        assert_eq!(route[0].x, send);
+        assert_eq!(route[3].x, receive);
+        assert_eq!(route[0].y, layout.event_rows[&view.event_id(id)]);
+    }
+}
+
+#[test]
+fn wrapped_self_label_clears_three_live_activation_levels_without_reaching_the_next_lifeline() {
+    let source = "@startuml
+participant Gateway
+participant Ledger
+[-> Gateway : request
+activate Gateway
+Gateway -> Gateway ++ : second level
+Gateway -> Gateway ++ : third level
+Gateway --> Gateway -- : a longer label with several words that spans more than one line
+Gateway --> Gateway -- : done
+Gateway -> Ledger : reply
+@enduml
+";
+    let app = app(None);
+    let (_, block) = block(&app, source);
+    let prepared = app
+        .prepare(
+            &block,
+            RenderOptions {
+                layout: LayoutOptions {
+                    node_spacing: Some(0.0),
+                    ..LayoutOptions::default()
+                },
+                ..RenderOptions::default()
+            },
+        )
+        .unwrap();
+    let model = block.model::<Sequence>().unwrap();
+    let (event, _, _) = model.messages_in(Model::ROOT).nth(3).unwrap();
+    check_self_label(&prepared, event, 2, 3);
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let route = &layout.messages[&view.event_id(event)].route;
+    let (ledger, _) = model.participants().nth(1).unwrap();
+    assert!(route[1].x < layout.participants[&view.participant_id(ledger)].lifeline[0].x);
+}

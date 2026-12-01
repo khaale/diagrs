@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The bundled Toy theme, a local skin parameter and a stereotype override determine the effective styles. The note spans the Billing and Ledger lifelines. Its HTTPS link is styled in both formats.
+The participant header shows «critical» above Billing service. Its HTTPS link uses the link color. The note spans the Billing and Ledger lifelines and contains a separately clickable link to the operations guide.
 
 ## Input
 
@@ -54,6 +54,54 @@ Preview (`sequence` layout)
 [![diagrs, Theme and shared directives in a sequence diagram, block 1](m6-shared-sequence-block-1.svg)](m6-shared-sequence-block-1.svg)
 
 [PNG export](m6-shared-sequence-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Billing boundary",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "«critical»",
+      "fill": "#004c9e"
+    },
+    {
+      "text": "Billing service",
+      "fill": "#004c9e"
+    },
+    {
+      "text": "Ledger",
+      "fill": "#ffffff"
+    },
+    {
+      "text": "post",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "See ",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "operations guide",
+      "fill": "#004c9e"
+    },
+    {
+      "text": ".",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Billing sequence",
+      "fill": "#1e2a39"
+    }
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

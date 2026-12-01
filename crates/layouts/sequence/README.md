@@ -13,10 +13,15 @@ The engine uses logical pixels. `LayoutOptions::node_spacing` sets the
 preferred participant gap and `rank_spacing` sets the row gap. Header widths,
 message labels and self-message loops can widen the participant gaps.
 Parallel groups share a row with separate label bands. External arrows use
-rails at the two margins. Alternative frames contain their branches and
-nested frames. Activation bars follow the start and end event rows, with
+rails at the two margins. Alternative and optional frames contain their branch events and nested
+frames. The project pipeline test checks that the optional frame encloses
+the warning and lies between the adjacent parser events. Activation bars follow the start and end event rows, with
 open intervals extending to the lifeline bottom and nested levels offset
-horizontally.
+horizontally. Self-message labels and their backings clear every bar on the
+participant that overlaps the full label height. The loop connects to the
+active stack on each leg while activation boundaries retain their event rows.
+The external sequence fixture verifies the gap at two activation depths in the
+shared scene, SVG and PNG.
 
 The M4 layout uses rectilinear routes, boxes for participant headers and
 horizontal branch bands. Parallel arrows with overlapping endpoint ranges

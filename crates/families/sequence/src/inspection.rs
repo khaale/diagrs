@@ -19,9 +19,10 @@ pub(crate) fn project(model: &seq::Model, _: diagrs_core::inspection::Inspection
             seq::EventKind::Activation(activation) => json!({
                 "kind": "activation", "change": change(activation),
             }),
-            seq::EventKind::Alternative(alternative) => json!({
-                "kind": "alternative", "branches": alternative.branches.iter().map(|id| id.0).collect::<Vec<_>>(),
-                "end": alternative.end.as_ref().map(origin),
+            seq::EventKind::Alternative(fragment) | seq::EventKind::Optional(fragment) => json!({
+                "kind": if matches!(item.kind, seq::EventKind::Alternative(_)) { "alternative" } else { "optional" },
+                "branches": fragment.branches.iter().map(|id| id.0).collect::<Vec<_>>(),
+                "end": fragment.end.as_ref().map(origin),
             }),
         };
         json!({"id": id, "branch": item.branch.0, "origin": origin(&item.origin), "fact": fact})

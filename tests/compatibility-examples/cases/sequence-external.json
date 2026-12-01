@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "sequence-external",
   "title": "External arrows and nested lifetimes",
-  "description": "Four arrows cross the diagram boundary. The only participant is Gateway. Activation start and end values are zero-based event IDs.",
+  "description": "Four arrows cross the diagram boundary. Gateway is the only participant. The nested self-message labels and their backings clear the live activation bars. Activation start and end values are zero-based event IDs.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/sequence-external/input.puml"
@@ -39,7 +39,8 @@
   ],
   "previews": [
     {
-      "engine": "sequence"
+      "engine": "sequence",
+      "png": true
     }
   ]
 }

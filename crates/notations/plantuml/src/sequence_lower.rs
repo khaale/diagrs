@@ -4,8 +4,8 @@ use diagrs_core::{
     AnnotationKind, Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup,
 };
 use diagrs_sequence::{
-    Activation, ActivationChange, ActivationId, ActivationKind, Alternative, Branch, BranchId,
-    Endpoint, Event, EventId, EventKind, Message, Model, NotePosition, ParallelGroup, ParallelId,
+    Activation, ActivationChange, ActivationId, ActivationKind, Branch, BranchId, Endpoint, Event,
+    EventId, EventKind, Fragment, Message, Model, NotePosition, ParallelGroup, ParallelId,
     Participant, ParticipantId, ParticipantKind, Presentation, Sequence,
 };
 
@@ -101,7 +101,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     for (event, _) in &lowerer.fragments {
         lowerer.diagnostics.push(Diagnostic::located(
             DiagnosticKind::Syntax,
-            "Missing end for sequence alternative",
+            "Missing end for sequence fragment",
             lowerer.model.events[event.0].origin.location().clone(),
         ));
     }
@@ -167,14 +167,17 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     for node in ast.nodes() {
         if let NodeKind::Shared(Command::Visibility { show, selector }) = &node.kind {
             let origin = ast.expanded.origin(&node.span).unwrap();
+            let stereotype_selector = selector.eq_ignore_ascii_case("stereotype");
             let selector = selector.trim_matches('"');
-            if let Some(&id) = lowerer.names.get(selector) {
+            if stereotype_selector {
+                lowerer.presentation.hide_stereotypes = !show;
+            } else if let Some(&id) = lowerer.names.get(selector) {
                 if *show {
                     lowerer.presentation.hidden.remove(&id);
                 } else {
                     lowerer.presentation.hidden.insert(id);
                 }
-            } else if !matches!(selector, "footbox" | "stereotype") {
+            } else if selector != "footbox" {
                 lowerer.problem(
                     DiagnosticKind::Unsupported,
                     "Unsupported sequence visibility selector",
@@ -201,7 +204,7 @@ struct Lowerer {
     presentation: Presentation,
     inline: HashMap<ParticipantId, Styled<[u8; 3]>>,
     names: HashMap<String, ParticipantId>,
-    // The alternative and its current branch, from outermost to innermost.
+    // The fragment and its current branch, from outermost to innermost.
     fragments: Vec<(EventId, BranchId)>,
     active: HashMap<ParticipantId, Vec<ActivationId>>,
     last_message: Option<EventId>,
@@ -226,22 +229,25 @@ impl Lowerer {
             Command::Activation { participant, kind } => {
                 self.standalone_activation(participant, *kind, origin);
             }
-            Command::Alt(label) => {
+            Command::Alt(label) | Command::Opt(label) => {
                 let branch = self.new_branch(label, origin);
-                let event = self.event(
-                    EventKind::Alternative(Alternative {
-                        branches: vec![branch],
-                        end: None,
-                    }),
-                    origin,
-                );
+                let fragment = Fragment {
+                    branches: vec![branch],
+                    end: None,
+                };
+                let kind = if matches!(command, Command::Alt(_)) {
+                    EventKind::Alternative(fragment)
+                } else {
+                    EventKind::Optional(fragment)
+                };
+                let event = self.event(kind, origin);
                 self.fragments.push((event, branch));
                 self.last_message = None;
             }
             Command::Else(label) => {
                 if let Some((event, _)) = self.fragments.last().copied() {
                     let branch = self.new_branch(label, origin);
-                    self.alternative(event).branches.push(branch);
+                    self.fragment(event).branches.push(branch);
                     self.fragments.last_mut().unwrap().1 = branch;
                     self.last_message = None;
                 } else {
@@ -254,7 +260,7 @@ impl Lowerer {
             }
             Command::End => {
                 if let Some((event, _)) = self.fragments.pop() {
-                    self.alternative(event).end = Some(origin.clone());
+                    self.fragment(event).end = Some(origin.clone());
                     self.lifetime_anchor = Some(LifetimeAnchor::FragmentEnd);
                     self.deactivated_on_anchor.clear();
                     self.last_message = None;
@@ -452,11 +458,11 @@ impl Lowerer {
         id
     }
 
-    fn alternative(&mut self, id: EventId) -> &mut Alternative {
-        let EventKind::Alternative(alternative) = &mut self.model.events[id.0].kind else {
-            unreachable!("fragment stack contains only alternatives")
-        };
-        alternative
+    fn fragment(&mut self, id: EventId) -> &mut Fragment {
+        match &mut self.model.events[id.0].kind {
+            EventKind::Alternative(fragment) | EventKind::Optional(fragment) => fragment,
+            _ => unreachable!("fragment stack contains only fragments"),
+        }
     }
 
     fn message_event(&mut self, id: EventId) -> &mut Message {

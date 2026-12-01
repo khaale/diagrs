@@ -21,6 +21,10 @@ const ARROW_CLEARANCE: f64 = 24.0;
 const LOOP_HEIGHT: f64 = 16.0;
 const BAR_WIDTH: f64 = 10.0;
 const BAR_OFFSET: f64 = 5.0;
+const LABEL_BAR_GAP: f64 = 6.0;
+const LABEL_LOOP_GAP: f64 = 3.0;
+const MIN_LOOP_LEG: f64 = 12.0;
+const STROKE_ALLOWANCE: f64 = 1.0;
 
 #[derive(Default)]
 pub struct SequenceLayout;
@@ -85,6 +89,12 @@ impl Columns {
             .iter()
             .map(|participant| (participant.label.size.width + 2.0 * INSET).max(56.0) / 2.0)
             .collect();
+        let mut right_bars: Vec<f64> = vec![0.0; count];
+        for activation in &input.activations {
+            let index = participant_index(&indices, activation.participant)?;
+            let clearance = BAR_WIDTH / 2.0 + BAR_OFFSET * activation.depth as f64;
+            right_bars[index] = right_bars[index].max(clearance);
+        }
         let mut right_clearance: Vec<f64> = vec![0.0; count];
         let mut constraints = vec![Vec::new(); count];
         let mut external_left: f64 = 0.0;
@@ -99,7 +109,8 @@ impl Columns {
                     let a = participant_index(&indices, a)?;
                     let b = participant_index(&indices, b)?;
                     if a == b {
-                        right_clearance[a] = right_clearance[a].max(loop_width(message) + INSET);
+                        right_clearance[a] = right_clearance[a]
+                            .max(self_message_extent(message, right_bars[a]) + INSET);
                     } else {
                         constraints[a.max(b)].push((a.min(b), width + ARROW_CLEARANCE));
                     }
@@ -119,12 +130,6 @@ impl Columns {
                     ))
                 }
             }
-        }
-        let mut right_bars: Vec<f64> = vec![0.0; count];
-        for activation in &input.activations {
-            let index = participant_index(&indices, activation.participant)?;
-            let clearance = BAR_WIDTH / 2.0 + BAR_OFFSET * activation.depth as f64;
-            right_bars[index] = right_bars[index].max(clearance);
         }
         let mut positions = Vec::<f64>::with_capacity(count);
         for (index, half) in half_widths.iter().copied().enumerate() {
@@ -225,7 +230,9 @@ fn max_frame_depth(input: &MeasuredSequence) -> Result<usize, LayoutIssue> {
             .ok_or_else(|| LayoutIssue::new("Unknown sequence branch"))?;
         max_depth = max_depth.max(depth);
         for &id in &branch.events {
-            if let MeasuredEvent::Alternative { branches } = event(input, id)? {
+            if let MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } =
+                event(input, id)?
+            {
                 pending.extend(branches.iter().map(|&id| (id, depth + 1)));
             }
         }
@@ -309,7 +316,7 @@ impl Layout<'_> {
                     self.placed.event_rows.insert(event_id, row);
                     y = row + height + self.row_gap;
                 }
-                MeasuredEvent::Alternative { branches } => {
+                MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } => {
                     let depth = frame.map_or(0, |(depth, _)| depth + 1);
                     y = self.fragment(event_id, branches, depth, y)?;
                     preceding = None;
@@ -444,6 +451,7 @@ impl Layout<'_> {
                 },
             );
         }
+        let mut bars_by_participant: HashMap<_, Vec<_>> = HashMap::new();
         for activation in &self.measured.activations {
             let row = |id| {
                 self.placed
@@ -457,20 +465,86 @@ impl Layout<'_> {
             let x = self.columns.center(activation.participant)?
                 + BAR_OFFSET * activation.depth as f64
                 - BAR_WIDTH / 2.0;
-            self.placed.activations.insert(
-                activation.id,
-                rect(x, top, x + BAR_WIDTH, end.max(top + 1.0)),
-            );
+            let bounds = rect(x, top, x + BAR_WIDTH, end.max(top + 1.0));
+            self.placed.activations.insert(activation.id, bounds);
+            bars_by_participant
+                .entry(activation.participant)
+                .or_default()
+                .push(bounds);
         }
+        self.clear_self_messages(&bars_by_participant);
         Ok(())
+    }
+
+    fn clear_self_messages(&mut self, bars_by_participant: &HashMap<OccurrenceId, Vec<Rect>>) {
+        for (&id, placed) in &mut self.placed.messages {
+            let MeasuredEvent::Message(message) = &self.measured.events[&id] else {
+                continue;
+            };
+            let MeasuredEndpoint::Participant(participant) = message.source else {
+                continue;
+            };
+            if message.source != message.target {
+                continue;
+            }
+            let Some(bars) = bars_by_participant.get(&participant) else {
+                continue;
+            };
+            let [start, turn_out, turn_back, end] = placed.route.as_mut_slice() else {
+                continue;
+            };
+
+            // A self-call leaves the stack before its changes and returns to the stack after them.
+            for bar in bars {
+                let top = bar.origin.y;
+                let bottom = top + bar.size.height;
+                let right = bar.origin.x + bar.size.width;
+                if top < start.y && start.y <= bottom {
+                    start.x = start.x.max(right);
+                }
+                if top <= end.y && end.y < bottom {
+                    end.x = end.x.max(right);
+                }
+            }
+
+            let mut bend = turn_out.x.max(start.x.max(end.x) + MIN_LOOP_LEG);
+            if let (Some(at), Some(label)) = (&mut placed.label, &message.label) {
+                let padding = message.label_padding;
+                let top = at.y - padding.height;
+                let bottom = at.y + label.size.height + padding.height;
+                for bar in bars {
+                    if bar.origin.y <= bottom + STROKE_ALLOWANCE
+                        && bar.origin.y + bar.size.height >= top - STROKE_ALLOWANCE
+                    {
+                        let right = bar.origin.x + bar.size.width;
+                        at.x = at.x.max(right + LABEL_BAR_GAP + padding.width);
+                    }
+                }
+                bend = bend.max(at.x + label.size.width + padding.width + LABEL_LOOP_GAP);
+            }
+            turn_out.x = bend;
+            turn_back.x = bend;
+        }
     }
 }
 
 fn loop_width(message: &MeasuredMessage) -> f64 {
-    message
-        .label
-        .as_ref()
-        .map_or(32.0, |label| (label.size.width + INSET).max(32.0))
+    message.label.as_ref().map_or(32.0, |label| {
+        let inset = message.label_padding.width + LABEL_LOOP_GAP;
+        (label.size.width + 2.0 * inset).max(32.0)
+    })
+}
+
+// Reserve room for the widest possible stack. The actual row geometry decides
+// which bars the label and the two ends of the loop have to clear.
+fn self_message_extent(message: &MeasuredMessage, right_bar: f64) -> f64 {
+    if right_bar == 0.0 {
+        return loop_width(message);
+    }
+    let label_extent = message.label.as_ref().map_or(0.0, |label| {
+        LABEL_BAR_GAP + 2.0 * message.label_padding.width + label.size.width + LABEL_LOOP_GAP
+    });
+    loop_width(message).max(right_bar + label_extent.max(MIN_LOOP_LEG))
 }
 
 fn rect(left: f64, top: f64, right: f64, bottom: f64) -> Rect {

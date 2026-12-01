@@ -14,8 +14,12 @@ Structural and sequence declarations expose the authored `color` token
 (`null` when absent). Sequence declarations also expose `stereotypes`.
 The model projection has the same fields in both versions.
 
-The CLI and browser continue to default to v1. Its closed schema stays
-compatible with existing validators. A shared node in a v1 AST appears as a
+The CLI and browser continue to default to v1. Both published schemas now
+accept the `opt` AST tag and the `optional` sequence event tag. Validate
+payloads containing these tags with the updated schema for the selected
+version. Earlier schema revisions reject the new tags.
+
+A shared node in a v1 AST appears as a
 `recovery` node with its expanded text, source origin and a projection
 diagnostic. This diagnostic is local to the node. The block's completeness and
 diagnostics still describe analysis. Consumers can discover the two supported
@@ -34,9 +38,9 @@ Blocks are ordered as authored and have one-based IDs scoped to the inspected
 document. Within one block, each semantic inventory uses its own zero-based ID
 space. Structural `parent`, `from` and `to` refer to element IDs. Sequence
 participant endpoints refer to participant IDs. Each branch lists its direct
-event IDs in authored order. Alternatives reference their branches in order,
-with nested events reachable through those branches. IDs describe a particular
-analysis snapshot.
+event IDs in authored order. Alternative and optional fragments reference
+their branches in order, with nested events reachable through those branches.
+IDs describe a particular analysis snapshot.
 
 An AST contains PlantUML commands after input expansion, including recovery
 nodes. The corresponding source range might describe a definition or an
