@@ -47,7 +47,7 @@ flowchart LR
 
 | Role | Receives → returns | Selection and ownership |
 |---|---|---|
-| Notation frontend | Files and include resolver → notation-specific AST and per-block analysis results | The application selects a frontend. Each frontend recognizes its own block forms and lowers into one or more families. Direct callers retain the concrete AST type. |
+| Notation frontend | Files, input options and resource resolver → notation-specific AST and per-block analysis results | The application selects a frontend. Each frontend recognizes its own block forms and lowers into one or more families. Direct callers retain the concrete AST type. |
 | Semantic family | Typed model → family-specific queries | A family crate defines the model types and query semantics. A frontend can produce those types even if no presentation implementation is installed. |
 | Family presenter / renderer | Model and presentation data → view; styled view and text metrics → measured input; view and compatible placement → scene | Selected for the family before measurement. The default ships in the family crate's presentation module. Another crate can supply a renderer with different glyphs, decorations or label policies. |
 | Layout engine | Family's measured input and constraints → family's placed geometry and diagnostics | Select by family, source hint, application configuration and per-call override as defined in the [layout contract](architecture.md#layout-and-output). The presenter owns painting. |
@@ -66,6 +66,13 @@ flowchart LR
 | Render a nested component diagram | structural presenter builds the implicit view and resolves presentation data → shared text service measures labels → selected structural engine places the graph → structural presenter builds the scene → svg or png | A hidden directional edge affects placement and contributes zero painted strokes. Ports, labels and routes use one root frame. Both exports consume the same label breaks. |
 | Override a sequence engine for one call | plantuml lowers Teoz events → sequence presenter measures the view → diagrs selects the override → engine returns placed events → sequence presenter builds the scene → selected output | Both engines receive the same parallel group. The next call can use the application's sequence default. A future Mermaid frontend enters the same flow at the sequence model. |
 | Select a component in an interactive drawing | Application obtains the source association of a scene item → view occurrence → structural element or relation → source map | The editor can select the authored command. For a generated component it can also navigate to the macro definition. Decorative primitives may share an occurrence or carry no source association. |
+
+The PlantUML frontend owns permission checks and the expansion budget. Each
+application supplies its own grants and resolver. Expansion checks the grant
+before asking for a resource, and the resolver validates the destination before
+reading it. Nested expansions share the active budget and retain the authored
+request span. The facade dispatches to the registered frontend. Its renderer
+takes analyzed blocks. [Input options and resolver contract](../tests/pipeline-consumer/README.md#plantuml-input-permissions-m4a)
 
 ## Passive structure — data, ownership and identity
 

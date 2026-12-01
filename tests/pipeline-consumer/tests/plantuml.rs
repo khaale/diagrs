@@ -3,7 +3,7 @@ use std::path::Path;
 use diagrs::{
     plantuml::{
         ast::{DeclarationKind, DirectionHint, NodeKind, Visibility},
-        Document, PlantUml, NOTATION,
+        Document, InputOptions, InputPermissions, PlantUml, NOTATION,
     },
     structural::{Direction, Element, ElementKind, Model, PortKind, Presentation, Structural},
     Application, Block, Completeness, Diagnostic, DiagnosticKind, Family, Frontend, SourceFile,
@@ -27,9 +27,24 @@ fn resolver(including: &Path, relative: &Path) -> Option<SourceFile> {
     Some(SourceFile::new(path, text))
 }
 
+fn expansion_options() -> InputOptions {
+    InputOptions {
+        permissions: InputPermissions {
+            local_files: true,
+            macros_and_procedures: true,
+            ..InputPermissions::default()
+        },
+        ..InputOptions::default()
+    }
+}
+
 fn application() -> Application {
+    application_with_options(expansion_options())
+}
+
+fn application_with_options(options: InputOptions) -> Application {
     let mut app = inventory_application();
-    app.register_frontend(NOTATION, PlantUml::new(resolver));
+    app.register_frontend(NOTATION, PlantUml::with_options(resolver, options));
     app.register_family::<Structural>().unwrap();
     app
 }
@@ -167,7 +182,9 @@ fn retains_m1_include_origins_and_resolves_generated_alias() {
         "m1/input.puml",
         include_str!("../../plantuml-baseline/cases/local-include/input.puml"),
     );
-    let expanded = Document::scan(&source).expand(0, &resolver).unwrap();
+    let expanded = Document::scan(&source)
+        .expand_with_options(0, &resolver, expansion_options())
+        .unwrap();
     let block = expanded.analyze();
     assert!(block.validate_strict().is_ok());
     let model = block.model::<Structural>().unwrap();
@@ -191,7 +208,9 @@ fn retains_m1_include_origins_and_resolves_generated_alias() {
 fn slices_two_commands_and_all_authored_locations_before_lowering() {
     let source = SourceFile::new("m2/expansion.puml", EXPANSION);
     let document = Document::scan(&source);
-    let expanded = document.expand(0, &resolver).unwrap();
+    let expanded = document
+        .expand_with_options(0, &resolver, expansion_options())
+        .unwrap();
     assert_eq!(expanded.files().len(), 3);
     let ast = expanded.parse();
     let [first, declaration, relation] = ast.nodes() else {
@@ -244,7 +263,9 @@ fn slices_two_commands_and_all_authored_locations_before_lowering() {
         );
         assert_eq!(inner.path(), Path::new("m2/defs/outer.iuml"));
     }
-    let second_expansion = document.expand(0, &resolver).unwrap();
+    let second_expansion = document
+        .expand_with_options(0, &resolver, expansion_options())
+        .unwrap();
     assert!(second_expansion.origin(&declaration.span).is_none());
     assert!(second_expansion.text().slice(&declaration.span).is_none());
 
@@ -591,7 +612,11 @@ fn treats_unevaluated_expressions_and_double_quoted_aliases_as_coverage_loss() {
         include_str!("../fixtures/m2/expressions.puml"),
     );
     let unsupported = ["$p(3-2)", "component \"Version %version()\" as API"];
-    let blocks = application().analyze(NOTATION, &source).unwrap();
+    let mut options = expansion_options();
+    options.permissions.functions_and_expressions = true;
+    let blocks = application_with_options(options)
+        .analyze(NOTATION, &source)
+        .unwrap();
     let block = &blocks[0];
     let diagnostics = block.validate_strict().unwrap_err();
     assert_eq!(diagnostics.len(), unsupported.len());
@@ -686,8 +711,10 @@ fn rejects_an_unevaluated_layout_pragma_expression() {
         "m3/pragma.puml",
         "@startuml\n!pragma layout %lower(\"ELK\")\ncomponent A\n@enduml\n",
     );
+    let mut options = InputOptions::default();
+    options.permissions.functions_and_expressions = true;
     let block = Document::scan(&source)
-        .expand(0, &resolver)
+        .expand_with_options(0, &resolver, options)
         .unwrap()
         .analyze();
     assert!(block.engine_request().is_none());

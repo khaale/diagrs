@@ -1,0 +1,15 @@
+!procedure $entry()
+component Generated
+!include https://invalid.example/input.iuml
+component "%version()" as Version
+!if (1)
+!include forbidden.iuml
+!endif
+!foreach $item in [1]
+!include forbidden.iuml
+!endfor
+!function $compute()
+!include forbidden.iuml
+!return 1
+!endfunction
+!endprocedure

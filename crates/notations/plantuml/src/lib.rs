@@ -2,6 +2,7 @@
 
 pub mod ast;
 mod document;
+mod input;
 mod lower;
 mod preprocess;
 mod sequence_lower;
@@ -10,18 +11,28 @@ mod styles;
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};
 
 pub use document::{AuthoredBlock, Document};
-pub use preprocess::{ExpandedBlock, IncludeResolver, OriginEntry};
+pub use input::{
+    ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, ResourceError,
+    ResourceRequest, ResourceTarget,
+};
+pub use preprocess::{ExpandedBlock, OriginEntry};
 
 pub const NOTATION: &str = "plantuml";
 
 pub struct PlantUml {
     resolver: Box<dyn IncludeResolver>,
+    options: InputOptions,
 }
 
 impl PlantUml {
     pub fn new(resolver: impl IncludeResolver + 'static) -> Self {
+        Self::with_options(resolver, InputOptions::default())
+    }
+
+    pub fn with_options(resolver: impl IncludeResolver + 'static, options: InputOptions) -> Self {
         Self {
             resolver: Box::new(resolver),
+            options,
         }
     }
 }
@@ -45,8 +56,9 @@ impl Frontend for PlantUml {
                 source.full_span(),
             ));
         }
-        Ok((0..document.blocks.len())
-            .map(|index| document.expand(index, &*self.resolver).unwrap().analyze())
+        Ok(document
+            .expand_all(&*self.resolver, self.options)
+            .map(|expanded| expanded.analyze())
             .collect())
     }
 }

@@ -47,8 +47,10 @@ unrecognized command fixture. The Rust frontend reports that command as
 unrecognized, based on its own grammar coverage, and returns both recognized
 components.
 
-The public path for source inspection is `Document::scan`, `Document::expand`
-with an application-provided `IncludeResolver`, and `ExpandedBlock::parse`.
+The public path for source inspection is `Document::scan`,
+`Document::expand_with_options` with an application-provided `IncludeResolver`,
+and `ExpandedBlock::parse`. See [the input permissions example](#plantuml-input-permissions-m4a)
+for the grants used by this consumer.
 A concrete AST can be lowered with `Ast::analyze`. Expanded command spans are
 half-open byte ranges scoped to an expansion snapshot. Their origins point
 back to the authored command, the ordered include sites, and the invocation
@@ -96,3 +98,69 @@ The analysis tree includes only the facade, core, PlantUML, structural and
 sequence packages. The [sequence layout module](../../crates/layouts/sequence/README.md)
 and [shared output contracts](../../crates/diagrs-graphics/README.md) record
 the placement and export evidence.
+
+
+## PlantUML input permissions (M4a)
+
+Applications that expand includes and procedures can grant both explicitly.
+
+```rust
+use diagrs::plantuml::{Document, InputOptions, InputPermissions, PlantUml, NOTATION};
+
+let options = InputOptions {
+    permissions: InputPermissions {
+        local_files: true,
+        macros_and_procedures: true,
+        ..InputPermissions::default()
+    },
+    ..InputOptions::default()
+};
+
+let doc = Document::scan(&source);
+let expanded = doc.expand_with_options(0, &resolver, options).unwrap();
+app.register_frontend(NOTATION, PlantUml::with_options(resolver, options));
+```
+
+`Document::expand`, `PlantUml::new` and `PlantUml::default` use restrictive
+defaults. Passing a resolver alone grants no permission. Each registered
+frontend owns its options. The facade uses those options when analyzing source
+for a render. Rendering an analyzed block consumes the existing model.
+
+| `InputPermissions` field | Recognized input in M4a |
+|---|---|
+| `local_files` | Expands literal relative `!include` outside procedure bodies via the caller's resolver. |
+| `bundled_libraries` | Covers bundled include targets and bundled theme requests. Loading these resources is planned. |
+| `urls` | Covers URL include and theme requests. Fetching these resources is planned. |
+| `macros_and_procedures` | Expands `!procedure` calls with positional literal arguments. Legacy macro expansion is planned. |
+| `functions_and_expressions` | Covers recognized function and expression sites. Evaluation is planned. |
+| `conditionals` | Covers recognized conditional blocks. Execution is planned. |
+| `loops` | Covers recognized loop blocks. Execution is planned. |
+
+All seven fields default to `false`. A `PolicyDenied` diagnostic names the
+permission and points at the authored request, including requests reached inside
+an include or a procedure. Denied commands remain inspectable as recovery
+nodes. `Unsupported` is used when the permission is granted and coverage is
+missing. Recovery can still return the unaffected inventory. Call
+`Block::validate_strict` when completeness is required.
+
+Implement `IncludeResolver::resolve_resource` to receive the typed target and
+authored request span and report a rejected destination with
+`ResourceError::Denied`. The resolver owns allowed roots and identities. It
+must check canonical paths and any redirect before reading the destination,
+and return the resolved identity for nested requests. The existing path-based
+resolver and closure forms adapt to relative file requests. Callers remain
+responsible for enforcing their resource restrictions with those forms as well.
+A hyperlink is source data and never triggers a resolver call.
+
+`ExpansionLimits` defaults to 32 simultaneous include and procedure frames,
+10,000 resolver attempts and procedure expansions, and 8 MiB of included and
+substituted command bytes. The byte budget counts a newline per command and
+includes intermediate generated input. The depth cap can be lowered. The
+facade shares the budget across all blocks in the current document. Direct
+expansion has a fresh budget for the selected block. A limit hit reports a
+located `ExpansionLimit` diagnostic and leaves analysis incomplete.
+
+```sh
+cargo test --locked -p pipeline-consumer --no-default-features --test input_permissions
+cargo test --locked -p pipeline-consumer --features render --test input_permissions
+```

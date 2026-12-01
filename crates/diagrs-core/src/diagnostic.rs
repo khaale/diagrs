@@ -7,6 +7,8 @@ pub enum DiagnosticKind {
     Unsupported,
     Unrecognized,
     Include,
+    PolicyDenied,
+    ExpansionLimit,
     Resolution,
     MissingFamily,
 }
