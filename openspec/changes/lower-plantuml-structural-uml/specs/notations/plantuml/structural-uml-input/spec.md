@@ -57,3 +57,14 @@ SHALL pass the visible shape and its authored style through to SVG and PNG expor
 
 - **WHEN** a Sequence block declares a database or queue participant, or a Deployment block declares nodes and artifacts
 - **THEN** analysis retains the respective Sequence or Deployment family.
+
+#### Scenario: Focused component glyph and socket compatibility
+
+- **WHEN** a component fixture uses external-label glyphs, an aliased package, collections, stacks, or a socket link
+- **THEN** the presenter places external labels centered below their glyphs in either flow direction and paints the package tab, sheet silhouettes and socket arcs
+- **AND** analysis connects each socket link's original resolved endpoints and retains its authored location.
+
+#### Scenario: Shape contours in a compound diagram
+
+- **WHEN** a component diagram contains elongated cloud containers or a Person glyph
+- **THEN** cloud lobes remain bounded by the placed container, and the Person head and body share a continuous contour.

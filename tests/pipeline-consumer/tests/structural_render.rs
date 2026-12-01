@@ -1338,9 +1338,9 @@ fn explicit_components_and_implicit_interfaces_keep_distinct_shapes() {
             assert!(
                 node.size.width >= label.1.width && node.size.height > diameter + label.1.height
             );
-            assert!(label.0.x > geom.origin.x + diameter);
+            assert!(label.0.y > geom.origin.y + diameter);
             assert!(
-                (label.0.y + label.1.height / 2.0 - geom.origin.y - diameter / 2.0).abs() < 0.0001
+                (label.0.x + label.1.width / 2.0 - geom.origin.x - diameter / 2.0).abs() < 0.0001
             );
             assert!(items.iter().any(|item| matches!(&item.paint,
                 Paint::Path { commands, fill: Some(_), stroke: Some(_) }
@@ -2159,6 +2159,202 @@ F --> P
                     || (pair[0].y - pair[1].y).abs() <= ROUTE_EPS,
                 "{:?}",
                 edge.id
+            );
+        }
+    }
+}
+
+#[test]
+fn structural_glyph_sizes_and_centered_bottom_labels_hold_in_both_flows() {
+    for orientation in ["", "left to right direction\n"] {
+        for (kind, width, height) in [
+            ("actor", 26.0, 58.0),
+            ("interface", 16.0, 16.0),
+            ("circle", 16.0, 16.0),
+            ("boundary", 41.0, 24.0),
+            ("entity", 24.0, 24.0),
+            ("control", 24.0, 24.0),
+        ] {
+            let input = format!("@startuml\n{orientation}component \"Anchor\" as A\n{kind} \"Inventory item\" as X\nA --> X\n@enduml");
+            let (_, block) = analyze(&input);
+            let mut app = Application::new();
+            app.register_pipeline(structural_pipeline(font())).unwrap();
+            let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+            let node = view(&prepared)
+                .nodes
+                .iter()
+                .find(|node| node.labels == ["Inventory item"])
+                .unwrap();
+            let geometry = &placement(&prepared).nodes[&node.id];
+            assert_eq!(geometry.bounds.size, Size { width, height }, "{kind}");
+            let label_width = font()
+                .measure(
+                    "Inventory item",
+                    node.style.font_size,
+                    node.style.wrap_width,
+                )
+                .size
+                .width;
+            let center = geometry.bounds.origin.x + width / 2.0;
+            assert!(
+                (geometry.labels[0].x + label_width / 2.0 - center).abs() < 0.0001,
+                "{kind}"
+            );
+            assert!(
+                geometry.labels[0].y > geometry.bounds.origin.y + height,
+                "{kind}"
+            );
+        }
+    }
+}
+
+#[test]
+fn package_tab_and_sheet_contours_are_distinct_in_the_export() {
+    for kind in ["package", "collections", "stack"] {
+        let (_, block) = analyze(&format!(
+            "@startuml\ncomponent \"Anchor\" as A\n{kind} \"Inventory item\" as X #a12966\nA --> X\n@enduml"
+        ));
+        let mut app = Application::new();
+        app.register_pipeline(structural_pipeline(font())).unwrap();
+        let result = app.render(&block, None, &Svg).unwrap();
+        let svg = std::str::from_utf8(&result.artifact.bytes).unwrap();
+        let doc = roxmltree::Document::parse(svg).unwrap();
+        let fills: Vec<_> = doc
+            .descendants()
+            .filter(|node| node.attribute("fill") == Some("#a12966"))
+            .collect();
+        match kind {
+            "package" => {
+                assert!(
+                    svg.contains("<title>X</title>")
+                        && svg.contains("<title>Inventory item</title>")
+                );
+                assert_eq!(fills[0].attribute("d").unwrap().matches('L').count(), 5);
+            }
+            "collections" => {
+                assert_eq!(fills.len(), 2);
+                assert_ne!(fills[0].attribute("d"), fills[1].attribute("d"));
+            }
+            "stack" => {
+                assert_eq!(fills.len(), 1);
+                assert!(fills[0]
+                    .attribute("stroke")
+                    .is_none_or(|value| value == "none"));
+                assert!(doc.descendants().any(|node| {
+                    let path = node.attribute("d").unwrap_or_default();
+                    node.attribute("stroke").is_some()
+                        && path.matches('Q').count() == 4
+                        && !path.ends_with('Z')
+                }));
+            }
+            _ => unreachable!(),
+        }
+    }
+}
+
+#[test]
+fn socket_links_preserve_the_interface_endpoint_and_render_open_arcs() {
+    let (source, block) = analyze(
+        "@startuml\ncomponent Service\ninterface Work\nService --( Work\nWork )-- Service\n@enduml",
+    );
+    let model = block.model::<Structural>().unwrap();
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let output = app.render(&block, None, &Svg).unwrap();
+    for (index, edge) in view(&output).edges.iter().enumerate() {
+        let relation = &model.relations()[index];
+        assert_eq!(relation.kind, diagrs::structural::RelationKind::Link);
+        assert_eq!(edge.sockets.from, index == 1);
+        assert_eq!(edge.sockets.to, index == 0);
+        assert!(source
+            .slice(relation.origin.location())
+            .unwrap()
+            .contains(if index == 0 { "--(" } else { ")--" }));
+        let path = output
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Path {
+                    commands,
+                    fill: None,
+                    ..
+                } if item.occurrence == Some(edge.id) => Some(commands),
+                _ => None,
+            })
+            .unwrap();
+        let split = path.len() - 3;
+        let stem = if edge.sockets.from {
+            path[0]
+        } else {
+            path[split - 1]
+        };
+        let (PathCommand::Move(_) | PathCommand::Line(_)) = stem else {
+            panic!("no stem")
+        };
+        let stem = match stem {
+            PathCommand::Move(point) | PathCommand::Line(point) => point,
+            _ => unreachable!(),
+        };
+        assert!(matches!(path[split], PathCommand::Move(_)));
+        assert!(matches!(path[split + 1], PathCommand::Cubic(_, _, end) if end == stem));
+        assert!(matches!(path[split + 2], PathCommand::Cubic(..)));
+    }
+}
+
+#[test]
+fn bottom_exiting_glyph_stems_clear_their_external_labels() {
+    for kind in ["interface", "actor"] {
+        let (_, block) = analyze(&format!(
+            "@startuml\ncomponent Sink\n{kind} \"External operator\" as X\nX -- Sink\n@enduml"
+        ));
+        let mut app = Application::new();
+        app.register_pipeline(structural_pipeline(font())).unwrap();
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let edge = &view(&prepared).edges[0];
+        let geometry = placement(&prepared);
+        let node = &geometry.nodes[&edge.from];
+        let label = node.labels[0];
+        let measured = font().measure("External operator", 14.0, 220.0).size;
+        let rendered = prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Path {
+                    commands,
+                    fill: None,
+                    ..
+                } if item.occurrence == Some(edge.id) => Some(
+                    commands
+                        .iter()
+                        .filter_map(|command| match command {
+                            PathCommand::Move(point) | PathCommand::Line(point) => Some(*point),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            rendered[0].y,
+            node.bounds.origin.y + node.bounds.size.height
+        );
+        assert!(
+            rendered[0].x >= node.bounds.origin.x
+                && rendered[0].x <= node.bounds.origin.x + node.bounds.size.width
+        );
+        let right = label.x + measured.width;
+        let bottom = label.y + measured.height;
+        for pair in rendered.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            let above = a.y.max(b.y) <= label.y;
+            let below = a.y.min(b.y) >= bottom;
+            let aside = a.x.max(b.x) <= label.x || a.x.min(b.x) >= right;
+            assert!(
+                above || below || aside,
+                "{kind}: {a:?} to {b:?} crosses the label"
             );
         }
     }

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Family, Origin};
 use diagrs_structural::{
     Declaration as ElementDeclaration, Direction, ElementId, ElementKind, LabelAlignment, Model,
-    PortKind, Presentation, Relation, RelationId, RelationKind, Structural, Symbol,
+    PortKind, Presentation, Relation, RelationId, RelationKind, Sockets, Structural, Symbol,
 };
 
 use diagrs_core::{Styled, VisualGroup};
@@ -495,9 +495,19 @@ impl<'a> Lowerer<'a> {
             hidden: arrow.visibility == Visibility::Hidden,
             direction,
             origin: origin.clone(),
-        }) && bold.is_some()
-        {
-            self.presentation.bold_relations.insert(id);
+        }) {
+            if bold.is_some() {
+                self.presentation.bold_relations.insert(id);
+            }
+            if arrow.left_socket || arrow.right_socket {
+                self.presentation.sockets.insert(
+                    id,
+                    Sockets {
+                        from: arrow.left_socket,
+                        to: arrow.right_socket,
+                    },
+                );
+            }
         }
     }
 

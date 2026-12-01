@@ -193,6 +193,13 @@ pub struct Relation {
     pub origin: Origin,
 }
 
+/// Socket decorations at the two ends of an undirected structural link.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sockets {
+    pub from: bool,
+    pub to: bool,
+}
+
 #[derive(Default, Debug)]
 pub struct Model {
     elements: Vec<Element>,
@@ -393,6 +400,7 @@ pub struct Presentation {
     pub label_bands: std::collections::HashMap<ElementId, Vec<LabelBand>>,
     pub relation_style: ElementStyle,
     pub bold_relations: std::collections::HashSet<RelationId>,
+    pub sockets: std::collections::HashMap<RelationId, Sockets>,
     pub label_alignments: std::collections::HashMap<ElementId, LabelAlignment>,
     pub show_stereotypes: Option<bool>,
     pub relation_labels: std::collections::HashMap<RelationId, String>,

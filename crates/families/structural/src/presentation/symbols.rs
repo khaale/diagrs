@@ -2,7 +2,7 @@ use diagrs_graphics::{Item, Paint, PathCommand as Path, Point, Rect, Scene, Size
 
 use crate::Symbol;
 
-use super::ViewNode;
+use super::{ViewNode, LABEL_INSET};
 
 const CAP: f64 = 7.0;
 const FOLDER_TAB: f64 = 8.0;
@@ -13,11 +13,19 @@ pub(super) fn padding(symbol: Symbol, size: &mut Size) {
     match symbol {
         Database => size.height += 2.0 * CAP,
         Queue => size.width += 2.0 * CAP,
-        Folder | Node | Collections => size.height += FOLDER_TAB,
-        Action | Process | File | Stack => size.width += 20.0,
+        Folder | Node => size.height += FOLDER_TAB,
+        Collections => {
+            size.width += 4.0;
+            size.height += 4.0;
+        }
+        Action | Process | File => size.width += 20.0,
+        Stack => size.width += 30.0,
         Artifact => size.height += 16.0,
         Frame => size.height += 12.0,
-        Person => size.height += 26.0,
+        Person => {
+            size.width = size.width.max(48.0);
+            size.height += 28.0;
+        }
         Cloud | Hexagon | Storage | UseCase | UseCaseBusiness => {
             size.width *= 1.35;
             size.height *= 1.25;
@@ -31,10 +39,10 @@ pub(super) fn label_offset(symbol: Symbol, size: Size) -> Point {
         x: 0.0,
         y: match symbol {
             Symbol::Database => CAP,
-            Symbol::Folder | Symbol::Node | Symbol::Collections => FOLDER_TAB,
+            Symbol::Folder | Symbol::Node => FOLDER_TAB,
             Symbol::Artifact => 14.0,
             Symbol::Frame => 12.0,
-            Symbol::Person => 24.0,
+            Symbol::Person => 26.0,
             Symbol::Cloud
             | Symbol::Hexagon
             | Symbol::Storage
@@ -46,6 +54,41 @@ pub(super) fn label_offset(symbol: Symbol, size: Size) -> Point {
 }
 
 pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: Rect) -> Vec<Path> {
+    if symbol == Symbol::Collections {
+        let inset = 4.0;
+        let width = bounds.size.width - inset;
+        let height = bounds.size.height - inset;
+        let size = Size { width, height };
+        for origin in [
+            bounds.origin.offset(Point { x: inset, y: inset }),
+            bounds.origin,
+        ] {
+            scene.items.push(Item {
+                occurrence: Some(node.id),
+                paint: Paint::frame(
+                    Rect { origin, size },
+                    2.5,
+                    Some(node.style.fill),
+                    node.style.stroke,
+                ),
+            });
+        }
+        // The contour is the union of the two sheets rather than the
+        // internal line where they overlap.
+        return polygon(
+            bounds,
+            &[
+                (0.0, 0.0),
+                (width, 0.0),
+                (width, inset),
+                (width + inset, inset),
+                (width + inset, height + inset),
+                (inset, height + inset),
+                (inset, height),
+                (0.0, height),
+            ],
+        );
+    }
     let (outline, details) = geometry(symbol, bounds);
     if !outline.is_empty() {
         scene.items.push(Item {
@@ -53,7 +96,7 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
             paint: Paint::Path {
                 commands: outline.clone(),
                 fill: Some(node.style.fill),
-                stroke: Some(node.style.stroke),
+                stroke: (symbol != Symbol::Stack).then_some(node.style.stroke),
             },
         });
     }
@@ -67,6 +110,51 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
             },
         });
     }
+    outline
+}
+
+pub(super) fn paint_package(
+    scene: &mut Scene,
+    node: &ViewNode,
+    bounds: Rect,
+    label: Size,
+) -> Vec<Path> {
+    let point = |x, y| bounds.origin.offset(Point { x, y });
+    let Size { width, height } = bounds.size;
+    let tab_height = (label.height + LABEL_INSET - 2.0).min(height);
+    let tab_width = (label.width + 2.0 * LABEL_INSET).min(width - 8.0);
+    let outline = polygon(
+        bounds,
+        &[
+            (0.0, 0.0),
+            (tab_width, 0.0),
+            (tab_width + 7.0, tab_height),
+            (width, tab_height),
+            (width, height),
+            (0.0, height),
+        ],
+    );
+    scene.items.push(Item {
+        occurrence: Some(node.id),
+        paint: Paint::styled_path(
+            outline.clone(),
+            Some(node.style.fill),
+            node.style.fill_end,
+            Some(node.style.stroke),
+            1.0,
+        ),
+    });
+    scene.items.push(Item {
+        occurrence: Some(node.id),
+        paint: Paint::Path {
+            commands: vec![
+                Path::Move(point(0.0, tab_height)),
+                Path::Line(point(tab_width + 7.0, tab_height)),
+            ],
+            fill: None,
+            stroke: Some(node.style.stroke),
+        },
+    });
     outline
 }
 
@@ -144,26 +232,28 @@ fn geometry(symbol: Symbol, bounds: Rect) -> (Vec<Path>, Vec<Path>) {
         }
         Actor | ActorBusiness => {
             let x = width / 2.0;
+            let unit = height / 58.0;
+            let radius = 8.0 * unit;
             let head = Rect {
-                origin: point(x - 6.0, 0.0),
+                origin: point(x - radius, 0.0),
                 size: Size {
-                    width: 12.0,
-                    height: 12.0,
+                    width: 2.0 * radius,
+                    height: 2.0 * radius,
                 },
             };
             let mut details = vec![
-                Path::Move(point(x, 12.0)),
-                Path::Line(point(x, height * 0.65)),
-                Path::Move(point(0.0, height / 2.0)),
-                Path::Line(point(width, height / 2.0)),
-                Path::Move(point(x - 12.0, height)),
-                Path::Line(point(x, height * 0.65)),
-                Path::Line(point(x + 12.0, height)),
+                Path::Move(point(x, 16.0 * unit)),
+                Path::Line(point(x, 43.0 * unit)),
+                Path::Move(point(0.0, 24.0 * unit)),
+                Path::Line(point(width, 24.0 * unit)),
+                Path::Move(point(0.0, height)),
+                Path::Line(point(x, 43.0 * unit)),
+                Path::Line(point(width, height)),
             ];
             if symbol == ActorBusiness {
                 details.extend([
-                    Path::Move(point(x + 2.0, 0.0)),
-                    Path::Line(point(x + 6.0, 10.0)),
+                    Path::Move(point(x + 2.0 * unit, 0.0)),
+                    Path::Line(point(x + 7.0 * unit, 13.0 * unit)),
                 ]);
             }
             (ellipse(head), details)
@@ -172,11 +262,9 @@ fn geometry(symbol: Symbol, bounds: Rect) -> (Vec<Path>, Vec<Path>) {
             let mut shape = bounds;
             let details = match symbol {
                 Boundary => {
-                    let inset = width / 4.0;
+                    let inset = width - height;
                     shape.origin.x += inset;
                     shape.size.width -= inset;
-                    shape.origin.y += inset / 2.0;
-                    shape.size.height -= inset;
                     vec![
                         Path::Move(point(0.0, 0.0)),
                         Path::Line(point(0.0, height)),
@@ -256,7 +344,7 @@ fn geometry(symbol: Symbol, bounds: Rect) -> (Vec<Path>, Vec<Path>) {
                 Path::Line(point(width - 8.0, height)),
             ],
         ),
-        Artifact | Frame | Stack | Collections => {
+        Artifact | Frame => {
             let details = match symbol {
                 Artifact => {
                     let x = width - 18.0;
@@ -278,41 +366,79 @@ fn geometry(symbol: Symbol, bounds: Rect) -> (Vec<Path>, Vec<Path>) {
                     Path::Line(point(width * 0.37, 12.0)),
                     Path::Line(point(0.0, 12.0)),
                 ],
-                Stack => vec![
-                    Path::Move(point(width - 12.0, 0.0)),
-                    Path::Line(point(width - 12.0, height)),
-                    Path::Move(point(width - 8.0, 5.0)),
-                    Path::Line(point(width, 5.0)),
-                    Path::Move(point(width - 8.0, height - 5.0)),
-                    Path::Line(point(width, height - 5.0)),
-                ],
-                _ => vec![
-                    Path::Move(point(8.0, height)),
-                    Path::Line(point(8.0, 8.0)),
-                    Path::Line(point(width, 8.0)),
-                ],
+                _ => unreachable!("artifact or frame"),
             };
             (rounded_box(bounds, 2.5), details)
         }
+        Stack => {
+            let inset = 15.0;
+            let body = Rect {
+                origin: point(inset, 0.0),
+                size: Size {
+                    width: width - 2.0 * inset,
+                    height,
+                },
+            };
+            (
+                rounded_box(body, 2.5),
+                vec![
+                    Path::Move(point(0.0, 0.0)),
+                    Path::Line(point(inset - 2.5, 0.0)),
+                    Path::Quad(point(inset, 0.0), point(inset, 2.5)),
+                    Path::Line(point(inset, height - 2.5)),
+                    Path::Quad(point(inset, height), point(inset + 2.5, height)),
+                    Path::Line(point(width - inset - 2.5, height)),
+                    Path::Quad(
+                        point(width - inset, height),
+                        point(width - inset, height - 2.5),
+                    ),
+                    Path::Line(point(width - inset, 2.5)),
+                    Path::Quad(point(width - inset, 0.0), point(width - inset + 2.5, 0.0)),
+                    Path::Line(point(width, 0.0)),
+                ],
+            )
+        }
+        Collections => unreachable!("collections paint two offset sheets"),
         Cloud => (cloud(bounds), Vec::new()),
         Storage => (rounded_box(bounds, height / 2.0), Vec::new()),
         Person => {
-            let head = Rect {
-                origin: point(width / 2.0 - 10.0, 0.0),
-                size: Size {
-                    width: 20.0,
-                    height: 20.0,
-                },
-            };
-            let body = Rect {
-                origin: point(0.0, 20.0),
-                size: Size {
-                    width,
-                    height: height - 20.0,
-                },
-            };
-            let mut outline = ellipse(head);
-            outline.extend(rounded_box(body, 10.0));
+            let mid = width / 2.0;
+            let shoulder = 24.0;
+            let radius = 13.5_f64.min((height - shoulder) / 2.0);
+            // Join the head directly to the shoulders. Both use the same fill
+            // and expose one continuous contour for relation attachments.
+            let outline = vec![
+                Path::Move(point(mid - 8.0, shoulder)),
+                Path::Cubic(
+                    point(mid - 12.0, 21.0),
+                    point(mid - 14.0, 17.0),
+                    point(mid - 14.0, 13.5),
+                ),
+                Path::Cubic(
+                    point(mid - 14.0, 6.0),
+                    point(mid - 8.0, 0.0),
+                    point(mid, 0.0),
+                ),
+                Path::Cubic(
+                    point(mid + 8.0, 0.0),
+                    point(mid + 14.0, 6.0),
+                    point(mid + 14.0, 13.5),
+                ),
+                Path::Cubic(
+                    point(mid + 14.0, 17.0),
+                    point(mid + 12.0, 21.0),
+                    point(mid + 8.0, shoulder),
+                ),
+                Path::Line(point(width - radius, shoulder)),
+                Path::Quad(point(width, shoulder), point(width, shoulder + radius)),
+                Path::Line(point(width, height - radius)),
+                Path::Quad(point(width, height), point(width - radius, height)),
+                Path::Line(point(radius, height)),
+                Path::Quad(point(0.0, height), point(0.0, height - radius)),
+                Path::Line(point(0.0, shoulder + radius)),
+                Path::Quad(point(0.0, shoulder), point(radius, shoulder)),
+                Path::Close,
+            ];
             (outline, Vec::new())
         }
         Agent | Card => (rounded_box(bounds, 2.5), Vec::new()),
@@ -354,20 +480,40 @@ fn cloud(bounds: Rect) -> Vec<Path> {
         width: w,
         height: h,
     } = bounds.size;
-    let p = |x, y| bounds.origin.offset(Point { x: x * w, y: y * h });
-    let mut outline = vec![Path::Move(p(0.10, 0.20))];
-    for index in 0..5 {
-        let start = 0.10 + 0.16 * f64::from(index);
-        outline.push(Path::Quad(p(start + 0.08, -0.22), p(start + 0.16, 0.20)));
+    let r = 9.0_f64.min(w.min(h) / 6.0);
+    let p = |x, y| bounds.origin.offset(Point { x, y });
+    let mut outline = vec![Path::Move(p(2.0 * r, r))];
+    for (span, coordinates) in [
+        (w, (2.0 * r, r, 1.0, 0.0, 0.0, -r)),
+        (h, (w - r, 2.0 * r, 0.0, 1.0, r, 0.0)),
+        (w, (w - 2.0 * r, h - r, -1.0, 0.0, 0.0, r)),
+        (h, (r, h - 2.0 * r, 0.0, -1.0, -r, 0.0)),
+    ] {
+        let (x, y, dx, dy, nx, ny) = coordinates;
+        let length = span - 4.0 * r;
+        // Scale the count along each edge but bound every lobe's depth in
+        // physical units, even for long, narrow layout containers.
+        let count = (length / 26.0).round().clamp(2.0, 20.0) as u32;
+        let step = length / f64::from(count);
+        for index in 0..count {
+            let middle = (f64::from(index) + 0.5) * step;
+            let end = (f64::from(index) + 1.0) * step;
+            outline.push(Path::Quad(
+                p(x + dx * middle + nx, y + dy * middle + ny),
+                p(x + dx * end, y + dy * end),
+            ));
+        }
+        let end = p(x + dx * length, y + dy * length);
+        let turn = Point {
+            x: dx * r,
+            y: dy * r,
+        };
+        let next = Point {
+            x: -dy * r,
+            y: dx * r,
+        };
+        outline.push(Path::Quad(end.offset(turn), end.offset(turn).offset(next)));
     }
-    outline.push(Path::Quad(p(1.09, 0.23), p(0.94, 0.52)));
-    outline.push(Path::Quad(p(1.09, 0.84), p(0.90, 0.80)));
-    for index in 0..5 {
-        let start = 0.90 - 0.16 * f64::from(index);
-        outline.push(Path::Quad(p(start - 0.08, 1.22), p(start - 0.16, 0.80)));
-    }
-    outline.push(Path::Quad(p(-0.09, 0.84), p(0.06, 0.52)));
-    outline.push(Path::Quad(p(-0.09, 0.23), p(0.10, 0.20)));
     outline.push(Path::Close);
     outline
 }
@@ -449,13 +595,13 @@ pub(super) fn attachment(
             (width * (0.55 + 0.10 * y / FOLDER_TAB), y)
         }
         Symbol::Actor | Symbol::ActorBusiness if horizontal => {
-            (if before { 0.0 } else { width }, height / 2.0)
+            (if before { 0.0 } else { width }, height * 24.0 / 58.0)
         }
         Symbol::Actor | Symbol::ActorBusiness if before => (width / 2.0, 0.0),
-        Symbol::Actor | Symbol::ActorBusiness => (
-            width / 2.0 + if x < width / 2.0 { -12.0 } else { 12.0 },
-            height,
-        ),
+        Symbol::Actor | Symbol::ActorBusiness => {
+            (if x < width / 2.0 { 0.0 } else { width }, height)
+        }
+        Symbol::Boundary if horizontal && before => (0.0, y),
         Symbol::Circle => return tip,
         _ => return outline_intersection(outline, tip, adjacent).unwrap_or(tip),
     };
@@ -490,7 +636,7 @@ pub(super) fn note_anchor(symbol: Symbol, bounds: Rect, outline: &[Path], side: 
 
 // Rectangular placement can meet a clipped corner or an inset cap. Sample
 // curved segments in local scene coordinates for a sub-pixel intersection.
-fn outline_intersection(outline: &[Path], tip: Point, adjacent: Point) -> Option<Point> {
+pub(super) fn outline_intersection(outline: &[Path], tip: Point, adjacent: Point) -> Option<Point> {
     let ray = Point {
         x: tip.x - adjacent.x,
         y: tip.y - adjacent.y,
@@ -612,6 +758,59 @@ mod tests {
             // The authored notes attach on each cap's midpoint, which touches
             // the corresponding edge of the layout's bounding rectangle.
             assert_eq!(note_anchor(symbol, bounds, &outline, placement), bounds);
+        }
+    }
+}
+
+#[cfg(test)]
+mod contour_tests {
+    use super::*;
+
+    #[test]
+    fn cloud_control_points_remain_in_bounds_for_long_and_tall_containers() {
+        for size in [
+            Size {
+                width: 218.0,
+                height: 605.0,
+            },
+            Size {
+                width: 640.0,
+                height: 105.0,
+            },
+            Size {
+                width: 20.0,
+                height: 20.0,
+            },
+        ] {
+            let bounds = Rect {
+                origin: Point { x: 23.0, y: 29.0 },
+                size,
+            };
+            let outline = cloud(bounds);
+            let mut radius = 0.0_f64;
+            for command in outline {
+                let check = |point: Point| {
+                    let x = point.x - bounds.origin.x;
+                    let y = point.y - bounds.origin.y;
+                    assert!((-1e-8..=size.width + 1e-8).contains(&x), "{point:?}");
+                    assert!((-1e-8..=size.height + 1e-8).contains(&y), "{point:?}");
+                };
+                match command {
+                    Path::Move(point) => check(point),
+                    Path::Quad(control, point) => {
+                        check(control);
+                        check(point);
+                        let depth = (control.x - bounds.origin.x)
+                            .min(bounds.origin.x + size.width - control.x)
+                            .min(control.y - bounds.origin.y)
+                            .min(bounds.origin.y + size.height - control.y);
+                        radius = radius.max(depth);
+                    }
+                    Path::Close => {}
+                    _ => unreachable!("quadratic contour"),
+                }
+            }
+            assert!(radius <= 9.0 + 1e-8);
         }
     }
 }

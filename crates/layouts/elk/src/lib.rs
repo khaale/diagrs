@@ -85,10 +85,7 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             && graph.edges.len() <= MAX_RESTART_GRAPH_ITEMS
             && graph.annotations.is_empty()
             && graph.edges.iter().all(|edge| edge.direction.is_none())
-            && graph
-                .nodes
-                .iter()
-                .all(|node| node.interface_diameter.is_none())
+            && graph.nodes.iter().all(|node| node.glyph_size().is_none())
         {
             retry_compound_placement(graph, &input, options, best)
         } else {
@@ -152,10 +149,7 @@ fn try_dense_placement(
         || graph.nodes.len() > MAX_DENSE_GRAPH_ITEMS
         || !(MAX_RESTART_GRAPH_ITEMS + 1..=MAX_DENSE_GRAPH_ITEMS).contains(&graph.edges.len())
         || !dense_route_budget(&baseline.placement)
-        || graph
-            .nodes
-            .iter()
-            .any(|node| node.interface_diameter.is_some())
+        || graph.nodes.iter().any(|node| node.glyph_size().is_some())
         || graph.edges.iter().any(|edge| {
             edge.hidden || edge.from == edge.to || edge.direction.is_some() || edge.label.is_some()
         })
@@ -375,17 +369,14 @@ impl<'a> Input<'a> {
     }
 
     fn node(&self, node: &MeasuredNode, profile: PlacementProfile) -> Value {
-        if let Some(diameter) = node.interface_diameter {
+        if let Some(glyph) = node.glyph_size() {
             let label = node.label_size();
-            let placement = match self.axis {
-                Axis::Horizontal => "[OUTSIDE, V_BOTTOM, H_CENTER]",
-                Axis::Vertical => "[OUTSIDE, V_CENTER, H_RIGHT]",
-            };
-            // ELK positions one measured envelope. The scene paints its original label bands.
+            // The glyph and its external label have the same arrangement in
+            // both flow directions. Reserve the label envelope in ELK itself.
             return json!({
-                "id": name(node.id), "width": diameter, "height": diameter,
-                "labels": [{ "text": "interface label", "width": label.width, "height": label.height }],
-                "layoutOptions": { "elk.nodeLabels.placement": placement },
+                "id": name(node.id), "width": glyph.width, "height": glyph.height,
+                "labels": [{ "text": "glyph label", "width": label.width, "height": label.height }],
+                "layoutOptions": { "elk.nodeLabels.placement": "[OUTSIDE, V_BOTTOM, H_CENTER]" },
             });
         }
         let children = self.children(Some(node.id), profile);
@@ -519,6 +510,8 @@ impl<'a> Geometry<'a> {
             let mut label_width = bounds.size.width - LABEL_INSET - node.label_right_inset();
             if node.interface_diameter.is_some() {
                 interfaces.insert(node.id, bounds);
+            }
+            if node.glyph_size().is_some() {
                 cursor = point(&native["labels"][0])?;
                 label_width = node.label_size().width;
             }
