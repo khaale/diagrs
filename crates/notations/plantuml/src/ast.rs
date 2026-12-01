@@ -147,6 +147,7 @@ impl ExpandedBlock {
         let mut opaque_depth = 0;
         let mut opaque_rectangle = false;
         let mut uml = None;
+        let mut class_body_depth = 0;
         let mut component_anchor = false;
         let mut nodes = Vec::new();
         let mut evidence = FamilyEvidence::default();
@@ -161,6 +162,7 @@ impl ExpandedBlock {
             if entry.diagnostic.is_none()
                 && style.is_none()
                 && opaque_depth == 0
+                && class_body_depth == 0
                 && uml.is_none()
                 && !shared.unfinished()
             {
@@ -191,6 +193,12 @@ impl ExpandedBlock {
                 Ok(NodeKind::Recovery {
                     diagnostic: diagnostic.clone(),
                 })
+            } else if class_body_depth > 0 {
+                // Member text belongs to the classifier, even when it resembles
+                // a shared directive or another family's command.
+                family_commands.push(nodes.len());
+                class_body_depth += structural_uml::class_body_delta(line);
+                Err((Unsupported, "Content of an unsupported command block"))
             } else if opaque_depth > 0 {
                 family_commands.push(nodes.len());
                 opaque_depth += brace_delta(line);
@@ -238,6 +246,14 @@ impl ExpandedBlock {
                             }))
                         );
                     }
+                    // An interface body can precede the first Class anchor.
+                    // Keep it opaque until family dispatch has enough evidence.
+                    if !component_anchor
+                        && matches!(uml, None | Some(DiagramKind::Class))
+                        && structural_uml::opens_class_body(line)
+                    {
+                        class_body_depth = 1;
+                    }
                 }
                 if (item.is_err() || line.starts_with('['))
                     && sequence::is_supported_message(self, &entry.expanded, line)
@@ -250,6 +266,7 @@ impl ExpandedBlock {
                     // Once structural UML is identified, an unsupported body
                     // can contain tokens that resemble another family's commands.
                     if (kind != DiagnosticKind::Unrecognized || uml.is_some())
+                        && class_body_depth == 0
                         && line.ends_with('{')
                         && !matches!(
                             state::parse(line),
@@ -338,8 +355,7 @@ impl ExpandedBlock {
             family_commands.sort_unstable();
             for index in family_commands {
                 let node = &mut nodes[index];
-                let line = self.text.slice(&node.span).unwrap();
-                node.kind = parser.parse(family, line, self.origin(&node.span).unwrap());
+                node.kind = parser.parse(family, self, &node.span);
             }
         } else if family == DiagramKind::Sequence {
             nodes = sequence::parse(self, nodes);

@@ -26,6 +26,14 @@ with ID `urn:diagrs-structural:uml:1`. V1 uses the existing `other_structural`
 diagram kind and recovery nodes for the new syntax. Model data is null, with
 family identity, analysis diagnostics and completeness still available.
 
+Class payloads include `abstract_class` and `enum` classifier kinds and
+`enum_literal` members. Members with authored visibility expose
+`visibility`. Operations with parameters expose an ordered `parameters`
+array with `name`, `type_name` and `origin` for each parameter. An operation's
+`type_name` gives its optional result type. Parameters in an unchanged expanded
+command point to their authored text. Transformed commands retain the full
+authored command range and its include and invocation chain.
+
 BPMN syntax and the process family use the v2 extension envelope. The
 [BPMN XML AST schema](../../notations/bpmn/src/bpmn-xml-v1.schema.json)
 uses expanded names, element indices and byte ranges for elements, attribute

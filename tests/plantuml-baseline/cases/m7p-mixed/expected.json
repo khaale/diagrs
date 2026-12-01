@@ -11,7 +11,7 @@
       "java": {"status": "accepted", "type": "CLASS"},
       "facts": {"model": {
         "inheritance": ["Child", "Base"],
-        "unsupported_declaration": "enum Options {",
+        "enum": {"name": "Options", "kind": "enum", "literals": ["One", "Two"]},
         "implicit_endpoint": "Missing"
       }}
     },

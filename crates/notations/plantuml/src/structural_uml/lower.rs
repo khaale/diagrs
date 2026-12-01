@@ -91,7 +91,10 @@ where
                 relations.push((command, origin));
             }
             Command::Relation { .. } => {}
-            Command::Attribute { .. } | Command::Operation { .. } | Command::Field { .. } => {
+            Command::Attribute { .. }
+            | Command::Operation { .. }
+            | Command::EnumLiteral { .. }
+            | Command::Field { .. } => {
                 if let Some((Some(owner), _)) = bodies.last() {
                     model.add_member(*owner, command, origin);
                 }
@@ -220,23 +223,56 @@ impl UmlModel for class::Model {
     ) -> Option<Self::Id> {
         let kind = match kind {
             DeclarationKind::Class => class::ClassifierKind::Class,
+            DeclarationKind::AbstractClass => class::ClassifierKind::AbstractClass,
             DeclarationKind::Interface => class::ClassifierKind::Interface,
+            DeclarationKind::Enum => class::ClassifierKind::Enum,
             _ => unreachable!("class declaration"),
         };
         Some(self.add_classifier(kind, name.into(), alias.map(str::to_owned), origin.clone()))
     }
 
     fn add_member(&mut self, owner: Self::Id, command: &Command, origin: &Origin) {
-        let (kind, name, type_name) = match command {
-            Command::Attribute { name, type_name } => {
-                (class::MemberKind::Attribute, name, type_name)
-            }
-            Command::Operation { name, type_name } => {
-                (class::MemberKind::Operation, name, type_name)
-            }
+        match command {
+            Command::Attribute {
+                name,
+                type_name,
+                visibility,
+            } => self.add_attribute(
+                owner,
+                name.clone(),
+                type_name.clone(),
+                *visibility,
+                origin.clone(),
+            ),
+            Command::Operation {
+                name,
+                type_name,
+                visibility,
+                parameters,
+            } => self.add_operation(
+                owner,
+                name.clone(),
+                type_name.clone(),
+                *visibility,
+                parameters
+                    .iter()
+                    .map(|parameter| class::Parameter {
+                        name: parameter.name.clone(),
+                        type_name: parameter.type_name.clone(),
+                        origin: parameter.origin.clone(),
+                    })
+                    .collect(),
+                origin.clone(),
+            ),
+            Command::EnumLiteral { name } => self.add_member(
+                owner,
+                class::MemberKind::EnumLiteral,
+                name.clone(),
+                None,
+                origin.clone(),
+            ),
             _ => unreachable!("class member"),
         };
-        self.add_member(owner, kind, name.clone(), type_name.clone(), origin.clone());
     }
 
     fn add_relation(
