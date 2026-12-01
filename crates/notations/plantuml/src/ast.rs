@@ -21,6 +21,13 @@ impl Ast<'_> {
     }
 }
 
+/// Owned syntax and its origin map for hosts that request inspection.
+pub struct OwnedSyntax {
+    pub expanded: ExpandedBlock,
+    pub nodes: Vec<Node>,
+    pub diagram_kind: DiagramKind,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiagramKind {
     Component,

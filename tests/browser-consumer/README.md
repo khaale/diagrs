@@ -1,0 +1,22 @@
+# Packed browser consumer acceptance
+
+Build the tarball from the repository root using the
+[browser package instructions](../../crates/bindings/wasm/README.md). Provide a
+compatible Chrome or Chromium executable with `BROWSER_EXECUTABLE`, or install
+the Chromium version pinned by this fixture through Playwright.
+
+```sh
+npx --yes playwright@1.65.1 install chromium
+node tests/browser-consumer/run.mjs target/browser-dist/diagrs-wasm-0.1.0.tgz
+```
+
+The runner uses a clean temporary npm project, installs the tarball, compiles
+the TypeScript consumer and serves the installed ESM and WASM over loopback
+HTTP. Chromium checks default, explicit URL and explicit bytes initialization.
+Set `BROWSER_CONSUMER_KEEP=1` to retain the temporary project for debugging.
+
+The fixture compares AST and model results against the native facade and the
+packaged v1 JSON Schema. It checks ordered component and sequence facts,
+multibyte authored ranges, recoverable document errors, per-call permissions
+and limits, nested virtual includes, bundled C4, and zero implicit fetches.
+Both SVGs must display with shaped text. Both PNGs must decode in the browser.

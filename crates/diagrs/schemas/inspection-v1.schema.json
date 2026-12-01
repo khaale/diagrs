@@ -1,0 +1,525 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "diagrs portable inspection v1",
+  "type": "object",
+  "required": ["schema_version", "notation", "view", "source_id", "diagnostics", "blocks"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "notation": {"type": "string"},
+    "view": {"enum": ["ast", "model"]},
+    "source_id": {"type": "string"},
+    "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}},
+    "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}}
+  },
+  "if": {"properties": {"view": {"const": "ast"}}},
+  "then": {
+    "properties": {"blocks": {"items": {"properties": {"data": {"oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"type": "null"}]}}}}}
+  },
+  "else": {
+    "properties": {
+      "blocks": {
+        "items": {
+          "properties": {
+            "data": {
+              "oneOf": [{"oneOf": [{"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}]}, {"type": "null"}]
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sourceRange": {
+      "type": "object",
+      "required": ["source_id", "start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {"type": "string"},
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 0}
+      }
+    },
+    "origin": {
+      "type": "object",
+      "required": ["authored", "location", "includes", "invocations"],
+      "additionalProperties": false,
+      "properties": {
+        "authored": {"$ref": "#/$defs/sourceRange"},
+        "location": {"$ref": "#/$defs/sourceRange"},
+        "includes": {"type": "array", "items": {"$ref": "#/$defs/sourceRange"}},
+        "invocations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["site", "definition", "includes"],
+            "additionalProperties": false,
+            "properties": {
+              "site": {"$ref": "#/$defs/sourceRange"},
+              "definition": {"$ref": "#/$defs/sourceRange"},
+              "includes": {"type": "array", "items": {"$ref": "#/$defs/sourceRange"}}
+            }
+          }
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["kind", "message", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "analysis",
+            "syntax",
+            "unsupported",
+            "unrecognized",
+            "include",
+            "policy_denied",
+            "expansion_limit",
+            "resolution",
+            "missing_family"
+          ]
+        },
+        "message": {"type": "string"},
+        "source": {"oneOf": [{"$ref": "#/$defs/sourceRange"}, {"type": "null"}]}
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": ["id", "family", "completeness", "source", "diagnostics", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "integer", "minimum": 1},
+        "family": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "completeness": {"enum": ["complete", "partial"]},
+        "source": {"$ref": "#/$defs/sourceRange"},
+        "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}},
+        "data": {
+          "oneOf": [
+            {
+              "oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}]
+            },
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "plantumlAst": {
+      "type": "object",
+      "required": ["kind", "diagram_kind", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "plantuml_ast"},
+        "diagram_kind": {"enum": ["component", "sequence", "other_structural", "unknown"]},
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "origin", "syntax"],
+            "additionalProperties": false,
+            "properties": {
+              "text": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+              "origin": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]},
+              "syntax": {"$ref": "#/$defs/plantumlNode"}
+            }
+          }
+        }
+      }
+    },
+    "plantumlNode": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "declaration_kind", "name", "alias", "stereotypes", "opens_container"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "declaration"},
+            "declaration_kind": {"enum": ["package", "component", "rectangle", "interface", "port", "port_in", "port_out"]},
+            "name": {"type": "string"},
+            "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+            "stereotypes": {"type": "array", "items": {"type": "string"}},
+            "opens_container": {"type": "boolean"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "close_container"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "left", "right", "token", "heads", "hidden", "direction", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "relation"},
+            "left": {
+              "type": "object",
+              "required": ["name", "bracketed"],
+              "additionalProperties": false,
+              "properties": {"name": {"type": "string"}, "bracketed": {"type": "boolean"}}
+            },
+            "right": {
+              "type": "object",
+              "required": ["name", "bracketed"],
+              "additionalProperties": false,
+              "properties": {"name": {"type": "string"}, "bracketed": {"type": "boolean"}}
+            },
+            "token": {"type": "string"},
+            "heads": {"enum": ["none", "left", "right", "both"]},
+            "hidden": {"type": "boolean"},
+            "direction": {"oneOf": [{"enum": ["left", "right", "up", "down"]}, {"type": "null"}]},
+            "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "layout_request"}, "name": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "style_start"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "style_end"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "selector"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "style_selector_start"}, "selector": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "style_selector_end"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "selectors", "name", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "style_property"},
+            "selectors": {"type": "array", "items": {"type": "string"}},
+            "name": {"type": "string"},
+            "value": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "diagnostic"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "recovery"}, "diagnostic": {"$ref": "#/$defs/diagnostic"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "participant_kind", "name", "alias"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "participant"},
+            "participant_kind": {"enum": ["participant", "actor", "boundary", "control", "entity", "database", "collections", "queue"]},
+            "name": {"type": "string"},
+            "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "left", "right", "arrow", "points_left", "line", "head", "parallel", "changes", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "message"},
+            "left": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["kind", "name"],
+                  "additionalProperties": false,
+                  "properties": {"kind": {"const": "named"}, "name": {"type": "string"}}
+                },
+                {
+                  "type": "object",
+                  "required": ["kind", "side"],
+                  "additionalProperties": false,
+                  "properties": {"kind": {"const": "external"}, "side": {"enum": ["left", "right"]}}
+                }
+              ]
+            },
+            "right": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["kind", "name"],
+                  "additionalProperties": false,
+                  "properties": {"kind": {"const": "named"}, "name": {"type": "string"}}
+                },
+                {
+                  "type": "object",
+                  "required": ["kind", "side"],
+                  "additionalProperties": false,
+                  "properties": {"kind": {"const": "external"}, "side": {"enum": ["left", "right"]}}
+                }
+              ]
+            },
+            "arrow": {"type": "string"},
+            "points_left": {"type": "boolean"},
+            "line": {"enum": ["solid", "dashed"]},
+            "head": {"enum": ["filled", "open"]},
+            "parallel": {"type": "boolean"},
+            "changes": {"type": "array", "items": {"enum": ["start", "end"]}},
+            "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "participant", "activation_kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "activation"},
+            "participant": {"type": "string"},
+            "activation_kind": {"enum": ["start", "end"]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "label"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "alt"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "label"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "else"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "end"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "enabled"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "teoz"}, "enabled": {"type": "boolean"}}
+        }
+      ]
+    },
+    "structural": {
+      "type": "object",
+      "required": ["kind", "elements", "relations"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "structural"},
+        "elements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "kind", "parent", "name", "alias", "roles", "implicit", "origin"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "kind": {"enum": ["package", "component", "rectangle", "interface", "port", "port_in", "port_out"]},
+              "parent": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+              "name": {"type": "string"},
+              "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+              "roles": {"type": "array", "items": {"type": "string"}},
+              "implicit": {"type": "boolean"},
+              "origin": {"$ref": "#/$defs/origin"}
+            }
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "kind", "from", "to", "label", "hidden", "direction", "origin"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "kind": {"enum": ["link", "dependency", "bidirectional"]},
+              "from": {"type": "integer", "minimum": 0},
+              "to": {"type": "integer", "minimum": 0},
+              "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+              "hidden": {"type": "boolean"},
+              "direction": {"oneOf": [{"enum": ["left", "right", "up", "down"]}, {"type": "null"}]},
+              "origin": {"$ref": "#/$defs/origin"}
+            }
+          }
+        }
+      }
+    },
+    "sequence": {
+      "type": "object",
+      "required": ["kind", "root_branch", "participants", "events", "branches", "activations", "parallel_groups"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "sequence"},
+        "root_branch": {"const": 0},
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "alias", "kind", "implicit", "origin"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "name": {"type": "string"},
+              "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+              "kind": {
+                "enum": ["participant", "actor", "boundary", "control", "entity", "database", "collections", "queue"]
+              },
+              "implicit": {"type": "boolean"},
+              "origin": {"$ref": "#/$defs/origin"}
+            }
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "branch", "origin", "fact"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "branch": {"type": "integer", "minimum": 0},
+              "origin": {"$ref": "#/$defs/origin"},
+              "fact": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": ["kind", "source", "target", "label", "line", "head", "parallel", "changes"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {"const": "message"},
+                      "source": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "required": ["kind", "id"],
+                            "additionalProperties": false,
+                            "properties": {"kind": {"const": "participant"}, "id": {"type": "integer", "minimum": 0}}
+                          },
+                          {
+                            "type": "object",
+                            "required": ["kind", "side"],
+                            "additionalProperties": false,
+                            "properties": {"kind": {"const": "external"}, "side": {"enum": ["left", "right"]}}
+                          }
+                        ]
+                      },
+                      "target": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "required": ["kind", "id"],
+                            "additionalProperties": false,
+                            "properties": {"kind": {"const": "participant"}, "id": {"type": "integer", "minimum": 0}}
+                          },
+                          {
+                            "type": "object",
+                            "required": ["kind", "side"],
+                            "additionalProperties": false,
+                            "properties": {"kind": {"const": "external"}, "side": {"enum": ["left", "right"]}}
+                          }
+                        ]
+                      },
+                      "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+                      "line": {"enum": ["solid", "dashed"]},
+                      "head": {"enum": ["filled", "open"]},
+                      "parallel": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+                      "changes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["participant", "kind"],
+                          "additionalProperties": false,
+                          "properties": {"participant": {"type": "integer", "minimum": 0}, "kind": {"enum": ["start", "end"]}}
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": ["kind", "change"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {"const": "activation"},
+                      "change": {
+                        "type": "object",
+                        "required": ["participant", "kind"],
+                        "additionalProperties": false,
+                        "properties": {"participant": {"type": "integer", "minimum": 0}, "kind": {"enum": ["start", "end"]}}
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": ["kind", "branches", "end"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {"const": "alternative"},
+                      "branches": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+                      "end": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]}
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "origin", "events"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+              "origin": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]},
+              "events": {"type": "array", "items": {"type": "integer", "minimum": 0}}
+            }
+          }
+        },
+        "activations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "participant", "start", "end", "depth"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "participant": {"type": "integer", "minimum": 0},
+              "start": {"type": "integer", "minimum": 0},
+              "end": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+              "depth": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "parallel_groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "branch", "events"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "branch": {"type": "integer", "minimum": 0},
+              "events": {"type": "array", "items": {"type": "integer", "minimum": 0}}
+            }
+          }
+        }
+      }
+    }
+  }
+}

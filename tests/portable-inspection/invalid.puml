@@ -1,0 +1,8 @@
+@enduml
+@startuml
+component "Café API" as api
+@enduml
+
+@startuml
+actor "Élodie" as client
+client -> service : submit

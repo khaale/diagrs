@@ -1,0 +1,13 @@
+{
+  "name": "diagrs-browser-consumer",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "playwright": "1.65.1",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json"
+  }
+}

@@ -3,6 +3,7 @@ members = [
     "crates/diagrs-core",
     "crates/diagrs-graphics",
     "crates/diagrs",
+    "crates/apps/diagrs-cli",
     "crates/apps/plantuml-cli",
     "crates/families/structural",
     "crates/families/sequence",
@@ -11,6 +12,7 @@ members = [
     "crates/layouts/sequence",
     "crates/formats/svg",
     "crates/formats/png",
+    "crates/bindings/wasm",
     "tests/pipeline-consumer",
 ]
 resolver = "2"

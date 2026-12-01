@@ -1,0 +1,54 @@
+// Project the JSON Schema subset used by portable inspection v1 into TS types.
+export function inspectionTypes(schema) {
+  const name = (key) => key[0].toUpperCase() + key.slice(1);
+  function type(node) {
+    if (node.$ref) {
+      const prefix = "#/$defs/";
+      if (!node.$ref.startsWith(prefix) || !schema.$defs[node.$ref.slice(prefix.length)]) {
+        throw new Error(`Unknown inspection schema reference: ${node.$ref}`);
+      }
+      return name(node.$ref.slice(prefix.length));
+    }
+    if (Object.hasOwn(node, "const")) return JSON.stringify(node.const);
+    if (node.enum) return node.enum.map((value) => JSON.stringify(value)).join(" | ");
+    if (node.oneOf) return node.oneOf.map(type).join(" | ");
+    switch (node.type) {
+      case "integer":
+      case "number":
+        return "number";
+      case "string":
+      case "boolean":
+      case "null":
+        return node.type;
+      case "array":
+        return `Array<${type(node.items)}>`;
+      case "object":
+        return "{ " + Object.entries(node.properties).map(([field, value]) => {
+          const optional = node.required?.includes(field) ? "" : "?";
+          const comment = node === schema.$defs.sourceRange && field !== "source_id"
+            ? "/** Half-open UTF-8 byte range endpoint. */ "
+            : "";
+          return `${comment}${field}${optional}: ${type(value)};`;
+        }).join(" ") + " }";
+      default:
+        throw new Error(`Unsupported inspection schema node: ${JSON.stringify(node)}`);
+    }
+  }
+
+  return [
+    "// Generated from inspection-v1.schema.json.",
+    ...Object.entries(schema.$defs).map(([key, value]) => `export type ${name(key)} = ${type(value)};`),
+    `type InspectionDocument = ${type(schema)};`,
+    'export type InspectionView = InspectionDocument["view"];',
+    'export type Inspection<V extends InspectionView = InspectionView> = V extends InspectionView',
+    '  ? Omit<InspectionDocument, "view" | "blocks"> & {',
+    '      view: V;',
+    '      blocks: Array<Omit<Block, "data"> & {',
+    `        data: V extends "ast" ? ${type(schema.then.properties.blocks.items.properties.data)}`,
+    `          : ${type(schema.else.properties.blocks.items.properties.data)};`,
+    '      }>;',
+    '    }',
+    '  : never;',
+    '',
+  ].join("\n");
+}

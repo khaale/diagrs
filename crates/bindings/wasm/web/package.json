@@ -1,0 +1,24 @@
+{
+  "name": "diagrs-wasm",
+  "description": "Browser WebAssembly bindings for diagrs diagram inspection and rendering",
+  "type": "module",
+  "license": "UNLICENSED",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./diagrs_bg.wasm": "./diagrs_bg.wasm",
+    "./inspection-v1.schema.json": "./inspection-v1.schema.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "inspection.d.ts",
+    "inspection-v1.schema.json",
+    "diagrs.js",
+    "diagrs_bg.wasm",
+    "licenses"
+  ]
+}

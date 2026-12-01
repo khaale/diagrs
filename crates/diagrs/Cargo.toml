@@ -20,3 +20,5 @@ diagrs-svg = { path = "../formats/svg", optional = true }
 diagrs-png = { path = "../formats/png", optional = true }
 diagrs-sequence = { path = "../families/sequence" }
 diagrs-sequence-layout = { path = "../layouts/sequence", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
