@@ -21,11 +21,21 @@ Rel(U, Api, "calls")
 
 Bundled input files are [`<stdlib>/C4/C4_Container.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Container.puml), [`<stdlib>/C4/C4_Context.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Context.puml), [`<stdlib>/C4/C4.puml`](../../../crates/notations/plantuml/stdlib/c4/C4.puml).
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`elk` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![C4 container inventory, block 1](c4-container-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, C4 container inventory, block 1](c4-container-block-1-upstream.svg)](c4-container-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`elk` layout)
+
+[![diagrs, C4 container inventory, block 1](c4-container-block-1.svg)](c4-container-block-1.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -128,7 +138,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/c4-container/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

@@ -22,15 +22,33 @@ Shared -> Store : reads
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`elk` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Mixed component and sequence blocks, block 1](mixed-component-sequence-block-1.svg)
+### Block 1
 
-**Block 2 · Preview** (`sequence` layout)
+**Java PlantUML 1.2026.2 (bb8550d)**
 
-![Mixed component and sequence blocks, block 2](mixed-component-sequence-block-2.svg)
+[![Java PlantUML, Mixed component and sequence blocks, block 1](mixed-component-sequence-block-1-upstream.svg)](mixed-component-sequence-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`elk` layout)
+
+[![diagrs, Mixed component and sequence blocks, block 1](mixed-component-sequence-block-1.svg)](mixed-component-sequence-block-1.svg)
+
+### Block 2
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Mixed component and sequence blocks, block 2](mixed-component-sequence-block-2-upstream.svg)](mixed-component-sequence-block-2-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Mixed component and sequence blocks, block 2](mixed-component-sequence-block-2.svg)](mixed-component-sequence-block-2.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -123,7 +141,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/mixed-component-sequence/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

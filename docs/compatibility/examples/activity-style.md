@@ -40,9 +40,19 @@ stop
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · No preview.** Analysis returned no family model.
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
+
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Style declarations in an unsupported activity diagram, block 1](activity-style-block-1-upstream.svg)](activity-style-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+No image. Analysis returned no family model.
 
 - `Unrecognized` at `input.puml:0..350`. Could not identify the diagram family.
 - `Unrecognized` at `input.puml:244..249`. Unrecognized PlantUML command. Authored command `start`.
@@ -125,7 +135,7 @@ null
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/activity-style/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

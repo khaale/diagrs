@@ -21,13 +21,31 @@ stop
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`sequence` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Mixed document with an unsupported activity block, block 1](mixed-sequence-activity-block-1.svg)
+### Block 1
 
-**Block 2 · No preview.** Analysis returned no family model.
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Mixed document with an unsupported activity block, block 1](mixed-sequence-activity-block-1-upstream.svg)](mixed-sequence-activity-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Mixed document with an unsupported activity block, block 1](mixed-sequence-activity-block-1.svg)](mixed-sequence-activity-block-1.svg)
+
+### Block 2
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Mixed document with an unsupported activity block, block 2](mixed-sequence-activity-block-2-upstream.svg)](mixed-sequence-activity-block-2-upstream.svg)
+
+**diagrs 0.1.0**
+
+No image. Analysis returned no family model.
 
 - `Unrecognized` at `input.puml:35..81`. Could not identify the diagram family.
 - `Unrecognized` at `input.puml:45..50`. Unrecognized PlantUML command. Authored command `start`.
@@ -109,7 +127,7 @@ null
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/mixed-sequence-activity/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

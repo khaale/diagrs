@@ -3,13 +3,16 @@
 The [PlantUML support matrix](../../docs/compatibility/plantuml.md) links to the
 [generated examples](../../docs/compatibility/examples/README.md). Each case
 uses one JSON description to check the public consumer API and publish the
-same verified observations with the original input and SVG output. Selected cases also publish PNG from the same scene.
+original input, verified observations and a per-block comparison with pinned
+Java PlantUML. Each SVG opens at full size from the page. Selected diagrs
+cases also publish PNG from the same scene. Browse the generated Markdown and
+its relative assets from a local checkout with a Markdown viewer.
 
 Run these commands from the repository root with Rust, Cargo and uv. The script
 pins the same Python schema validator as the PlantUML baseline.
 
 ```sh
-# Regenerate all example pages and SVG assets.
+# Regenerate pages and diagrs assets using recorded Java PlantUML evidence.
 uv run --no-project --script tests/compatibility-examples/publish.py
 
 # Re-execute every case, compare generated files byte for byte and check links.
@@ -17,14 +20,60 @@ uv run --no-project --script tests/compatibility-examples/publish.py --check
 
 # Verify analysis without compiling a renderer or writing generated files.
 uv run --no-project --script tests/compatibility-examples/publish.py --analysis-only
+
+# Exercise fixture, resource and SVG drift detection without Java.
+uv run --no-project --script tests/compatibility-examples/test_upstream.py
 ```
 
-All modes run the public Rust consumer. Generation and `--check` enable its
-structural and sequence rendering features and use the repository's pinned
-font. The check reports missing, stale and unexpected files in the generated
-directory. It checks repository-relative links and Markdown anchors. After removing or renaming a case, remove its retired assets as
-well. No mode runs Java. The upstream sections cite recorded results from
-the [separate pinned Java syntax oracle](../plantuml-baseline/README.md).
+These three modes are Java-free. Generation and `--check` enable the public
+Rust consumer's structural and sequence rendering features with the pinned
+font. They validate recorded fixture and SVG digests. The check also detects
+missing, stale and unexpected files, and checks repository-relative links
+and Markdown anchors. Remove retired generated assets after renaming or
+removing a case.
+
+## Refreshing the Java PlantUML evidence
+
+Use the [baseline JAR](../plantuml-baseline/README.md), a JDK and Graphviz
+(`dot` on PATH). Both oracle modes check the existing baseline SHA-256 before
+running Java. The first command refreshes the recorded results and regenerates
+the gallery. The second independently replays the upstream renders and compares
+the results and SVG bytes. It skips Cargo and writes no gallery files.
+
+```sh
+uv run --no-project --script tests/compatibility-examples/publish.py --refresh-upstream /path/to/plantuml.jar
+uv run --no-project --script tests/compatibility-examples/publish.py --verify-upstream /path/to/plantuml.jar
+```
+
+Append `--case c4-container` to the refresh command to regenerate just that
+case, its assets and its provenance entry. Refresh the full gallery if the
+renderer environment changes. For smaller Cargo builds, set
+`CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
+
+Each case runs in a temporary directory with its authored input and declared
+local resources. Each framed block goes to Java as bytes in source order.
+The publisher uses the JAR's bundled libraries and themes. Java runs in
+PlantUML's allowlist profile with the staged directory as its file allowlist
+and an empty URL allowlist for ordinary fixtures. For URL fixtures, the
+[offline launcher](FixtureUrlOracle.java) uses the JDK's source-file mode to
+invoke the same pinned Java entry point and responds to HTTP(S) requests only
+with the exact declared snapshots. A missing identity returns a local error.
+Both URL cases record Java's actual nested-include diagnostic under this
+transport. Diagrs permissions apply to the diagrs side. This lets a page
+show the Java rendering alongside a diagrs permission diagnostic for the
+same source and local resources. Java syntax rejections show the renderer's
+reported line and diagnostic.
+
+The [reference manifest](../../docs/compatibility/examples/upstream-previews.json)
+records the renderer version, build and JAR digest, host platform, Java and
+Graphviz versions, fixture paths and identities, SHA-256 digests of the
+source, resources, offline launcher, blocks and reference SVGs, and links
+through the recorded paths to reviewed corpus
+provenance where available. SVG export uses UTF-8 and PlantUML's
+`-nometadata` flag. The publisher preserves the SVG bytes it receives.
+Byte-for-byte replay requires the same Java, Graphviz and host font
+environment. The SVGs can differ in orientation and geometry between
+renderers, and Java's geometry can also vary across hosts.
 
 ## Adding a case
 
@@ -39,7 +88,7 @@ dispatches `plantuml` cases.
 | `resources` | Local inputs, in display order. Each uses the same fields as `input`. The resolver matches a request relative to its including source identity, or an exact HTTP(S) URL, against these supplied snapshots. The runner uses only the supplied snapshots. |
 | `bundled_sources` | Resolved bundled source identities and repository files. The page links to the original files. The check compares their contents with the snapshots returned by the public bundled resolver. |
 | `permissions` | Explicitly enabled grants. Omitted grants remain off. |
-| `upstream` | Optional corpus expectation file providing recorded Java syntax results. |
+| `upstream` | Optional corpus expectation file providing reviewed Java syntax results and fixture provenance. |
 | `previews` | One entry per block in input order. Use `{"engine":"elk"}` or `{"engine":"sequence"}` for renderable models, including partial ones, and `{"unavailable":"no-family-model"}` for blocks with no model. Add `"png":true` to an engine entry to publish PNG alongside SVG. An unexpected export error fails the case. |
 | `assertions` | Reviewed observations, in display order. Each has a heading `label`, an observation JSON pointer `at` and one expectation source. |
 
@@ -71,6 +120,6 @@ Include the surviving model and located diagnostics for a partial case.
 Use reviewed facts from the corpus wherever they already exist. Source
 ranges use zero-based UTF-8 byte offsets with an exclusive end.
 
-Regenerate the outputs, add a direct Markdown page link from each relevant
+Refresh the upstream evidence, add a direct Markdown page link from each relevant
 compatibility matrix row, then run `--check`. The examples index is generated
 from the same case descriptions.

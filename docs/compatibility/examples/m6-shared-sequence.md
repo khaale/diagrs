@@ -37,11 +37,21 @@ note over Billing, Ledger : See [[https://example.invalid/ops operations guide]]
 
 Bundled input files are [`<stdlib>/themes/puml-theme-toy.puml`](../../../crates/notations/plantuml/stdlib/themes/puml-theme-toy.puml).
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`sequence` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Theme and shared directives in a sequence diagram, block 1](m6-shared-sequence-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Theme and shared directives in a sequence diagram, block 1](m6-shared-sequence-block-1-upstream.svg)](m6-shared-sequence-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Theme and shared directives in a sequence diagram, block 1](m6-shared-sequence-block-1.svg)](m6-shared-sequence-block-1.svg)
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -227,7 +237,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/m6-shared-sequence/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

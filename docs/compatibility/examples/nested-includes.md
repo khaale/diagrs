@@ -33,11 +33,21 @@ GW --> $id : запрос
 !endprocedure
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`elk` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Nested includes and literal procedure expansion, block 1](nested-includes-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Nested includes and literal procedure expansion, block 1](nested-includes-block-1-upstream.svg)](nested-includes-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`elk` layout)
+
+[![diagrs, Nested includes and literal procedure expansion, block 1](nested-includes-block-1.svg)](nested-includes-block-1.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

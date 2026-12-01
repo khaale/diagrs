@@ -24,11 +24,21 @@ deactivate API
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`sequence` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Built-in light theme for sequences, block 1](m6-theme-sequence-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Built-in light theme for sequences, block 1](m6-theme-sequence-block-1-upstream.svg)](m6-theme-sequence-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`sequence` layout)
+
+[![diagrs, Built-in light theme for sequences, block 1](m6-theme-sequence-block-1.svg)](m6-theme-sequence-block-1.svg)
 
 [PNG export](m6-theme-sequence-block-1.png)
 
@@ -74,7 +84,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/m6-theme-sequence/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

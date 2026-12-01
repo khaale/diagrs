@@ -19,9 +19,19 @@ Rel(U, Api, "calls")
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · No preview.** Analysis returned no family model.
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
+
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, C4 include denied by default, block 1](c4-include-denied-block-1-upstream.svg)](c4-include-denied-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+No image. Analysis returned no family model.
 
 - `Unrecognized` at `input.puml:0..113`. Could not identify the diagram family.
 - `PolicyDenied` at `input.puml:10..36`. PlantUML input permission denied: bundled_libraries. Authored command `!include <C4/C4_Container>`.
@@ -70,7 +80,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/c4-container/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 

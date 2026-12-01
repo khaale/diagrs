@@ -32,11 +32,21 @@ API --> BILL
 @enduml
 ```
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · Preview** (`elk` layout)
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
 
-![Port ownership and cross-package relations, block 1](component-ports-block-1.svg)
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, Port ownership and cross-package relations, block 1](component-ports-block-1-upstream.svg)](component-ports-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+Preview (`elk` layout)
+
+[![diagrs, Port ownership and cross-package relations, block 1](component-ports-block-1.svg)](component-ports-block-1.svg)
 
 <details>
 <summary>Verified analysis observations</summary>

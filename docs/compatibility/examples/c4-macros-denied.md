@@ -21,9 +21,19 @@ Rel(U, Api, "calls")
 
 Bundled input files are [`<stdlib>/C4/C4_Container.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Container.puml), [`<stdlib>/C4/C4_Context.puml`](../../../crates/notations/plantuml/stdlib/c4/C4_Context.puml), [`<stdlib>/C4/C4.puml`](../../../crates/notations/plantuml/stdlib/c4/C4.puml).
 
-## Diagrs output
+## Rendered comparison
 
-**Block 1 · No preview.** Analysis returned no family model.
+See [reference provenance](upstream-previews.json) for fixture digests, the pinned JAR and rendering environment. The two renderers can use different orientations and geometry.
+
+### Block 1
+
+**Java PlantUML 1.2026.2 (bb8550d)**
+
+[![Java PlantUML, C4 definitions loaded with macro calls denied, block 1](c4-macros-denied-block-1-upstream.svg)](c4-macros-denied-block-1-upstream.svg)
+
+**diagrs 0.1.0**
+
+No image. Analysis returned no family model.
 
 - `Unrecognized` at `input.puml:0..113`. Could not identify the diagram family.
 - `PolicyDenied` at `<stdlib>/C4/C4.puml:11598..11695`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Rel($from, $to, $label, $techn="", $descr="", $sprite="", $tags="", $link="")`.
@@ -108,7 +118,7 @@ null
 
 </details>
 
-## Upstream comparison
+## Reviewed upstream syntax
 
 The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/c4-container/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
 
