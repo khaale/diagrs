@@ -19,6 +19,8 @@ mod routing;
 
 const CHANNEL_RESTARTS: u64 = 8;
 const MAX_RESTART_GRAPH_ITEMS: usize = 32;
+const MAX_DENSE_GRAPH_ITEMS: usize = 256;
+const MAX_DENSE_ROUTE_POINTS: usize = 4096;
 
 /// Application defaults in logical pixels. A call may override either spacing.
 pub struct Elk {
@@ -61,10 +63,10 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             .or(graph.default_direction)
             .map_or(Axis::Horizontal, Axis::of);
         let input = Input::new(graph, axis);
-        let best = match place_graph(graph, input.graph(options), axis) {
+        let best = match place_graph(graph, input.graph(options, PlacementProfile::Primary), axis) {
             Ok(placement) => placement,
             Err(error) if hierarchy_port_mismatch(&error) => {
-                let mut request = input.graph(options);
+                let mut request = input.graph(options, PlacementProfile::Primary);
                 update_layout_options(&mut request, &|options| {
                     options["elk.layered.crossingMinimization.strategy"] = json!("NONE");
                 });
@@ -83,16 +85,13 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             && graph.edges.len() <= MAX_RESTART_GRAPH_ITEMS
             && graph.annotations.is_empty()
             && graph.edges.iter().all(|edge| edge.direction.is_none())
-            && graph
-                .nodes
-                .iter()
-                .all(|node| node.interface_diameter.is_none())
+            && graph.nodes.iter().all(|node| node.glyph_size().is_none())
         {
             retry_compound_placement(graph, &input, options, best)
         } else {
             best
         };
-        Ok(best)
+        Ok(try_dense_placement(graph, &input, options, best))
     }
 }
 
@@ -108,7 +107,7 @@ fn retry_compound_placement(
     }
     let size = best.placement.size;
     let mut best_quality = baseline;
-    let request = input.graph(options);
+    let request = input.graph(options, PlacementProfile::Primary);
     // Layer Sweep uses a seed to break ordering ties. Evaluate a bounded,
     // deterministic set on the final shafts, where frame crossings are free
     // and headings still occupy space.
@@ -140,7 +139,73 @@ fn retry_compound_placement(
     best
 }
 
+fn try_dense_placement(
+    graph: &MeasuredGraph,
+    input: &Input<'_>,
+    options: LayoutOptions,
+    baseline: LayoutOutput<PlacedGraph>,
+) -> LayoutOutput<PlacedGraph> {
+    if !input.simple_placement()
+        || graph.nodes.len() > MAX_DENSE_GRAPH_ITEMS
+        || !(MAX_RESTART_GRAPH_ITEMS + 1..=MAX_DENSE_GRAPH_ITEMS).contains(&graph.edges.len())
+        || !dense_route_budget(&baseline.placement)
+        || graph.nodes.iter().any(|node| node.glyph_size().is_some())
+        || graph.edges.iter().any(|edge| {
+            edge.hidden || edge.from == edge.to || edge.direction.is_some() || edge.label.is_some()
+        })
+    {
+        return baseline;
+    }
+
+    // Standard cross-axis compaction leaves more room for parallel tracks.
+    // In a portless graph, FIXED_SIDE unnecessarily constrains synthesized
+    // hierarchical ports. The measured nodes and relation ends stay the same.
+    let request = input.graph(options, PlacementProfile::Wide);
+    let Ok(mut candidate) = read_graph(graph, request, input.axis) else {
+        return baseline;
+    };
+    let original = baseline.placement.size;
+    let size = candidate.placement.size;
+    if size.width * size.height > original.width * original.height * 1.65
+        || !dense_route_budget(&candidate.placement)
+        || !routing::repair_native_shaft_clearance(graph, &mut candidate.placement)
+        || !dense_route_budget(&candidate.placement)
+    {
+        return baseline;
+    }
+    let before = routing::quality(&baseline.placement);
+    let after = routing::quality(&candidate.placement);
+    if !after.contacts
+        && after.crossings * 4 < before.crossings * 3
+        && after.bends <= before.bends
+        && after.length <= before.length * 1.3
+    {
+        candidate
+    } else {
+        baseline
+    }
+}
+
+fn dense_route_budget(placed: &PlacedGraph) -> bool {
+    placed
+        .edges
+        .values()
+        .map(|edge| edge.route.len())
+        .sum::<usize>()
+        <= MAX_DENSE_ROUTE_POINTS
+}
+
 fn place_graph(
+    graph: &MeasuredGraph,
+    request: Value,
+    axis: Axis,
+) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+    let mut output = read_graph(graph, request, axis)?;
+    routing::refine(graph, &mut output.placement);
+    Ok(output)
+}
+
+fn read_graph(
     graph: &MeasuredGraph,
     request: Value,
     axis: Axis,
@@ -202,6 +267,12 @@ impl Axis {
     }
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum PlacementProfile {
+    Primary,
+    Wide,
+}
+
 struct Input<'a> {
     nodes: HashMap<Option<Id>, Vec<&'a MeasuredNode>>,
     ports: HashMap<Id, Vec<&'a MeasuredPort>>,
@@ -247,7 +318,7 @@ impl<'a> Input<'a> {
         }
     }
 
-    fn graph(&self, options: LayoutOptions) -> Value {
+    fn graph(&self, options: LayoutOptions, profile: PlacementProfile) -> Value {
         let direction = match self.axis {
             Axis::Horizontal => "RIGHT",
             Axis::Vertical => "DOWN",
@@ -264,7 +335,7 @@ impl<'a> Input<'a> {
                 "elk.padding": "[top=10,left=10,bottom=10,right=10]",
                 "elk.spacing.labelNode": INTERFACE_LABEL_GAP,
             },
-            "children": self.children(None),
+            "children": self.children(None, profile),
             "edges": self.edges.iter()
                 .filter(|edge| !edge.hidden || edge.direction.is_some())
                 .map(|edge| self.edge(edge))
@@ -276,7 +347,8 @@ impl<'a> Input<'a> {
             &mut graph,
             options,
             self.port_label_gap,
-            self.simple_placement(),
+            self.simple_placement() && profile == PlacementProfile::Primary,
+            profile,
         );
         graph
     }
@@ -287,35 +359,35 @@ impl<'a> Input<'a> {
             && self.nodes.keys().any(Option::is_some)
     }
 
-    fn children(&self, parent: Option<Id>) -> Vec<Value> {
+    fn children(&self, parent: Option<Id>, profile: PlacementProfile) -> Vec<Value> {
         self.nodes
             .get(&parent)
             .into_iter()
             .flatten()
-            .map(|node| self.node(node))
+            .map(|node| self.node(node, profile))
             .collect()
     }
 
-    fn node(&self, node: &MeasuredNode) -> Value {
-        if let Some(diameter) = node.interface_diameter {
+    fn node(&self, node: &MeasuredNode, profile: PlacementProfile) -> Value {
+        if let Some(glyph) = node.glyph_size() {
             let label = node.label_size();
-            let placement = match self.axis {
-                Axis::Horizontal => "[OUTSIDE, V_BOTTOM, H_CENTER]",
-                Axis::Vertical => "[OUTSIDE, V_CENTER, H_RIGHT]",
-            };
-            // ELK positions one measured envelope. The scene paints its original label bands.
+            // The glyph and its external label have the same arrangement in
+            // both flow directions. Reserve the label envelope in ELK itself.
             return json!({
-                "id": name(node.id), "width": diameter, "height": diameter,
-                "labels": [{ "text": "interface label", "width": label.width, "height": label.height }],
-                "layoutOptions": { "elk.nodeLabels.placement": placement },
+                "id": name(node.id), "width": glyph.width, "height": glyph.height,
+                "labels": [{ "text": "glyph label", "width": label.width, "height": label.height }],
+                "layoutOptions": { "elk.nodeLabels.placement": "[OUTSIDE, V_BOTTOM, H_CENTER]" },
             });
         }
-        let children = self.children(Some(node.id));
+        let children = self.children(Some(node.id), profile);
         let header = node.header_height();
-        let padding = format!(
-            "[top={},left=10,bottom=10,right=10]",
-            header + 2.0 * LABEL_INSET
-        );
+        let route_inset = if profile == PlacementProfile::Wide && !children.is_empty() {
+            routing::HEADING_ROUTE_INSET
+        } else {
+            LABEL_INSET
+        };
+        let top = header + LABEL_INSET + route_inset;
+        let padding = format!("[top={top},left=10,bottom=10,right=10]");
         let owners_ports = self.ports.get(&node.id).into_iter().flatten();
         let ports = owners_ports
             .map(|port| {
@@ -332,17 +404,20 @@ impl<'a> Input<'a> {
                 })
             })
             .collect::<Vec<_>>();
+        let fixed_side = profile == PlacementProfile::Primary || !ports.is_empty();
         let mut result = json!({
             "id": name(node.id), "width": node.size.width, "height": node.size.height,
             "ports": ports,
             "layoutOptions": {
-                "elk.portConstraints": "FIXED_SIDE",
                 "elk.portLabels.placement": "[OUTSIDE, NEXT_TO_PORT_IF_POSSIBLE]",
                 "elk.nodeSize.constraints": "[MINIMUM_SIZE, PORTS, PORT_LABELS]",
                 "elk.nodeSize.minimum": format!("({}, {})", node.size.width, node.size.height),
                 "elk.padding": padding,
             },
         });
+        if fixed_side {
+            result["layoutOptions"]["elk.portConstraints"] = json!("FIXED_SIDE");
+        }
         if !children.is_empty() {
             result["children"] = Value::Array(children);
         }
@@ -369,6 +444,7 @@ fn configure_nodes(
     options: LayoutOptions,
     port_label_gap: Size,
     simple_placement: bool,
+    profile: PlacementProfile,
 ) {
     graph["layoutOptions"]["elk.layered.spacing.nodeNodeBetweenLayers"] =
         json!(options.rank_spacing);
@@ -378,9 +454,12 @@ fn configure_nodes(
     if simple_placement {
         graph["layoutOptions"]["elk.layered.nodePlacement.strategy"] = json!("SIMPLE");
     }
+    if profile == PlacementProfile::Wide {
+        graph["layoutOptions"]["elk.layered.layering.strategy"] = json!("LONGEST_PATH");
+    }
     if let Some(children) = graph.get_mut("children").and_then(Value::as_array_mut) {
         for child in children {
-            configure_nodes(child, options, port_label_gap, simple_placement);
+            configure_nodes(child, options, port_label_gap, simple_placement, profile);
         }
     }
 }
@@ -431,6 +510,8 @@ impl<'a> Geometry<'a> {
             let mut label_width = bounds.size.width - LABEL_INSET - node.label_right_inset();
             if node.interface_diameter.is_some() {
                 interfaces.insert(node.id, bounds);
+            }
+            if node.glyph_size().is_some() {
                 cursor = point(&native["labels"][0])?;
                 label_width = node.label_size().width;
             }
@@ -526,7 +607,6 @@ impl<'a> Geometry<'a> {
                 .transpose()?;
             placement.edges.insert(edge.id, PlacedEdge { route, label });
         }
-        routing::refine(graph, &mut placement);
         Ok(LayoutOutput {
             placement,
             warnings,

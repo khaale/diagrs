@@ -14,3 +14,5 @@
 
 - [x] 3.1 Preserve explicit kinds, authored locations, aliases, containment and relations across the 33 declaration forms in the pinned description inventory. Check the component-context actor and use-case shorthands and independent Sequence, Deployment, Use Case and Activity dispatch.
 - [x] 3.2 Render the declaration inventory, verify actual SVG and PNG output, and check the unchanged Spring and client fixtures plus a declaration-removal negative control. Publish verified scope and pending parity by shape.
+- [x] 3.3 Verify bottom-aligned external glyph labels, package tabs, collections and stack contours, and socket links on pinned acceptance sources and structural holdouts.
+- [x] 3.4 Verify bounded ETL clouds with and without the bundled-library grant and a joined Person silhouette against the pinned gallery probes.

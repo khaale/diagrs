@@ -4,10 +4,8 @@
       "diagrs": [
         {
           "annotation_count": 3,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 6
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
@@ -21,16 +19,16 @@
               "Symbol(Folder)": 7
             },
             "participant_count": null,
-            "relations": 12
+            "relations": 18
           },
-          "model_sha256": "f3e91abe640a3965573213d4f3552031b98693082e290757bfbadeeff0ffda17",
+          "model_sha256": "6ae70a3d185c6a622a3e35c8e3d6abbb4b136a77c1a9b3219d0dc3cb01879d50",
           "presentation_sha256": "99ef9bc9d322ab5a7978ece32ccba7c0a753b038af85adcfcf947522648990a4",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              1076.154,
-              461.59998779296876
+              822.316,
+              826.5999877929687
             ],
             "palette": [
               "#000000",
@@ -45,8 +43,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              1076.154,
-              461.59998779296876
+              822.316,
+              826.5999877929687
             ]
           },
           "resolved_bundled": [],
@@ -121,8 +119,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              3660.198,
-              4538.999890136719
+              8736.373666666666,
+              3078.3600195312497
             ],
             "palette": [
               "#000000",
@@ -134,15 +132,15 @@
               "#ffffff"
             ],
             "routing": {
-              "bends": 608,
-              "near_parallel_length_px": 31090.5,
-              "proper_crossings": 1155,
+              "bends": 544,
+              "near_parallel_length_px": 840.6,
+              "proper_crossings": 567,
               "shafts": 141,
-              "shared_shaft_length_px": 444.3
+              "shared_shaft_length_px": 0.0
             },
             "view_box_size": [
-              3660.198,
-              4538.999890136719
+              8736.373666666666,
+              3078.3600195312497
             ]
           },
           "resolved_bundled": [],
@@ -702,8 +700,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              189.503,
-              118.80000305175781
+              117.958,
+              158.60000610351562
             ],
             "palette": [
               "#1e2a39",
@@ -712,8 +710,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              189.503,
-              118.80000305175781
+              117.958,
+              158.60000610351562
             ]
           },
           "rendered_probe": {
@@ -796,8 +794,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              189.503,
-              118.80000305175781
+              117.958,
+              158.60000610351562
             ],
             "palette": [
               "#1e2a39",
@@ -806,8 +804,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              189.503,
-              118.80000305175781
+              117.958,
+              158.60000610351562
             ]
           },
           "rendered_probe": {
@@ -1080,8 +1078,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              181.503,
-              102.80000305175781
+              117.958,
+              124.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1090,8 +1088,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              181.503,
-              102.80000305175781
+              117.958,
+              124.5999984741211
             ]
           },
           "rendered_probe": {
@@ -1267,8 +1265,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              176.503,
-              95.5999984741211
+              117.958,
+              116.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1277,8 +1275,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              176.503,
-              95.5999984741211
+              117.958,
+              116.5999984741211
             ]
           },
           "rendered_probe": {
@@ -1453,8 +1451,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              137.958,
-              123.5999984741211
+              141.958,
+              119.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1463,8 +1461,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              137.958,
-              123.5999984741211
+              141.958,
+              119.5999984741211
             ]
           },
           "rendered_probe": {
@@ -1642,8 +1640,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              181.503,
-              102.80000305175781
+              117.958,
+              124.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1652,8 +1650,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              181.503,
-              102.80000305175781
+              117.958,
+              124.5999984741211
             ]
           },
           "rendered_probe": {
@@ -1830,8 +1828,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              181.503,
-              102.80000305175781
+              117.958,
+              124.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1840,8 +1838,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              181.503,
-              102.80000305175781
+              117.958,
+              124.5999984741211
             ]
           },
           "rendered_probe": {
@@ -2297,8 +2295,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              176.503,
-              95.5999984741211
+              117.958,
+              116.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -2307,8 +2305,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              176.503,
-              95.5999984741211
+              117.958,
+              116.5999984741211
             ]
           },
           "rendered_probe": {
@@ -2577,8 +2575,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              151.952,
-              118.0
+              159.952,
+              137.1999969482422
             ],
             "palette": [
               "#1e2a39",
@@ -2588,18 +2586,19 @@
               "#ffffff"
             ],
             "view_box_size": [
-              151.952,
-              118.0
+              159.952,
+              137.1999969482422
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
+              "X",
               "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 1,
-              "rect": 6
+              "path": 3,
+              "rect": 5
             }
           },
           "resolved_bundled": [],
@@ -2673,7 +2672,7 @@
             "image": "default-diagrs.svg",
             "native_size": [
               137.958,
-              141.5999984741211
+              143.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -2683,7 +2682,7 @@
             ],
             "view_box_size": [
               137.958,
-              141.5999984741211
+              143.5999984741211
             ]
           },
           "rendered_probe": {
@@ -4082,8 +4081,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              189.503,
-              118.80000305175781
+              117.958,
+              158.60000610351562
             ],
             "palette": [
               "#1e2a39",
@@ -4092,8 +4091,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              189.503,
-              118.80000305175781
+              117.958,
+              158.60000610351562
             ]
           },
           "rendered_probe": {
@@ -4271,8 +4270,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              176.503,
-              95.5999984741211
+              117.958,
+              116.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -4281,8 +4280,8 @@
               "#ffffff"
             ],
             "view_box_size": [
-              176.503,
-              95.5999984741211
+              117.958,
+              116.5999984741211
             ]
           },
           "rendered_probe": {
@@ -4457,7 +4456,7 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              157.958,
+              167.958,
               115.5999984741211
             ],
             "palette": [
@@ -4467,7 +4466,7 @@
               "#ffffff"
             ],
             "view_box_size": [
-              157.958,
+              167.958,
               115.5999984741211
             ]
           },
@@ -4989,7 +4988,7 @@
             "image": "default-diagrs.svg",
             "native_size": [
               1558.2959999999998,
-              2099.7199447631833
+              2114.319920349121
             ],
             "palette": [
               "#000000",
@@ -5008,7 +5007,7 @@
             ],
             "view_box_size": [
               1558.2959999999998,
-              2099.7199447631833
+              2114.319920349121
             ]
           },
           "resolved_bundled": [],
@@ -5060,7 +5059,7 @@
             "image": "bundled-diagrs.svg",
             "native_size": [
               1507.8579999999997,
-              2071.840096130371
+              2079.3543783569335
             ],
             "palette": [
               "#000080",
@@ -5082,7 +5081,7 @@
             ],
             "view_box_size": [
               1507.8579999999997,
-              2071.840096130371
+              2079.3543783569335
             ]
           },
           "resolved_bundled": [
@@ -5172,7 +5171,7 @@
       "stress": false
     }
   },
-  "diagrs_revision": "75f963a822c99973a25b8540dbd069c750f617fb",
+  "diagrs_revision": "bdf67f229fde83914be58ac47b6f962726836c4d",
   "renderer": {
     "build": "bb8550d",
     "jar_sha256": "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f",

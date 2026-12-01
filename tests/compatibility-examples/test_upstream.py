@@ -248,10 +248,38 @@ class AcceptanceEvidenceTest(unittest.TestCase):
         run = {"id": "default", "family": "diagrs.structural", "completeness": "Partial", "preview": preview}
         case = {"id": "test", "title": "Missing preview", "origin": None, "java": java, "diagrs": [run]}
         compact = {"model": {"focus": {}}, "preview": preview}
-        page = acceptance.gallery([case], {"test": {"java": java, "diagrs": [compact]}}, {"external": []})
+        page = acceptance.gallery([case], {"test": {"java": java, "diagrs": [compact]}},
+                                  {"external": []}, "revision", {"version": "1", "build": "old"})
         self.assertIn('src="test/java.svg"', page)
         self.assertIn("<p>Layout failed</p>", page)
         self.assertIn('href="test/default-observation.json"', page)
+
+    def test_gallery_pairs_share_scale_and_identify_analysis_status(self):
+        java = {"layout": "ELK", "type": "DESCRIPTION", "image": "java.svg", "native_size": [20, 10]}
+        preview = {"engine": "elk", "image": "diagrs.svg", "native_size": [40, 40]}
+        run = {"id": "bundled", "grants": ["bundled_libraries"], "family": "diagrs.structural",
+               "completeness": "Complete", "preview": preview}
+        case = {"id": "test", "title": "Scale", "origin": None, "java": java, "diagrs": [run]}
+        compact = {"model": {"focus": {}}, "preview": preview}
+        page = acceptance.gallery([case], {"test": {"java": java, "diagrs": [compact]}},
+                                  {"external": []}, "revision", {"version": "1", "build": "old"})
+        self.assertIn("Java PlantUML 1 (old) · ELK", page)
+        self.assertIn('href="test/java.svg"><img src="test/java.svg"', page)
+        self.assertIn('href="test/diagrs.svg"><img src="test/diagrs.svg"', page)
+        self.assertIn("--native-width:20px;--fit-width:50.00000000%;--fit-height:35.00000000vh", page)
+        self.assertIn("--native-width:40px;--fit-width:100.00000000%;--fit-height:70.00000000vh", page)
+        self.assertIn("Analysis: complete · diagrs.structural", page)
+        self.assertIn("Preview: rendered", page)
+        self.assertIn("Enabled input grants: <code>bundled_libraries</code>", page)
+
+    def test_gallery_rebuild_rejects_broken_links_before_replacing_html(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "index.html").write_text("previous page", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing gallery asset"):
+                acceptance.write_gallery(path, {"cases": [], "diagrs_revision": "revision", "renderer": {}},
+                                         {"cases": {}}, {"external": []})
+            self.assertEqual((path / "index.html").read_text(encoding="utf-8"), "previous page")
 
 
 if __name__ == "__main__":

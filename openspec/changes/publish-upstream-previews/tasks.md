@@ -12,3 +12,8 @@
 
 - [x] 3.1 Pin and replay the external examples and the authored shape inventory, capture semantic and visual evidence, and keep the enterprise fixture opt-in.
 - [x] 3.2 Verify the reviewed snapshot, local gallery diagnostics and source pins. Keep external source and render copies local.
+
+## 4. Visual comparison review
+
+- [x] 4.1 Review the 51 captured cases at native scale and document visual defects by case and owner.
+- [x] 4.2 Render pairs at a shared scale, clarify analysis and preview status, and rebuild the existing capture with verified links.

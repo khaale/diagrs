@@ -318,8 +318,9 @@ raw bendpoints each. Six nodes differed in position after conversion to
 root coordinates. Pricing and Review exchanged order. Before adapting the
 routes, Rust and Java already had 16,307.5 and 16,317.5 px of shared
 orthogonal shaft on that measured input. Each had 148 diagonal segments.
-After the adapter joins sections and orthogonalizes those segments,
-the unrefined Rust result has 2,319 crossings and 344,948 px of shared shaft. The fixed-anchor search
+Each of the 141 authored edges exports a single ELK section. Converting
+the diagonal segments to orthogonal elbows produces 2,319 proper crossings
+and 344,948 px of shared shaft before refinement. The fixed-anchor search
 removes most shared geometry. It can still leave unrelated lines close
 together along its obstacle cuts.
 
@@ -355,14 +356,84 @@ from 103 → 102 ms in debug and 17 → 16 ms in release. Adapter medians
 were 1.489 → 1.522 s and 136 → 139 ms, respectively. The bounds above
 apply independently of wall time.
 
+## Wide placement for dense compound graphs
+
+The Enterprise inputs use top-to-bottom layering and include the same
+143 authored nodes in the same sibling order and containment. PlantUML
+adds four attached note nodes and assigns 49 of the 141 authored relations
+to nested ELK containers. The diagrs input lists all 141 at the root.
+On the same Rust backend, moving the relations to their nearest common
+container and matching PlantUML's per-container relation order produced
+the same geometry. PlantUML also sends an inline placeholder label of
+unspecified size on each relation. Replaying those placeholders changed
+the layer geometry and made the compact result taller. The measured
+diagrs input retains real labels when present. Its authored Enterprise
+links are unlabeled.
+
+The fixed-side option on portless nodes was a larger factor than input
+ordering. Removing only that option from the measured diagrs input, and
+adding only that option to the actual PlantUML input, gave these raw
+results on Java ELK 0.10.0 and Rust `elk-layout` 0.12.3. Crossings in this
+table include diagonals and exclude arrowheads, contacts and frame edges.
+
+| Raw input and one-option change | Diagonal segments (Java / Rust) | Proper crossings (Java / Rust) |
+|---|---:|---:|
+| diagrs measured input | 148 / 148 | 3,621 / 3,615 |
+| diagrs input without fixed-side constraints | 0 / 0 | 687 / 702 |
+| Actual PlantUML input | 0 / 0 | 657 / 618 |
+| PlantUML input with fixed-side constraints | 134 / 134 | 2,647 / 2,595 |
+
+With SIMPLE and free implicit sides, the existing adapter changed the
+702 raw Rust crossings to 911 final crossings while shortening the shafts.
+With standard node placement, changing the same single option lowered raw
+bendpoints from 760 to 482. Trying to enforce model order on nested
+compounds failed in ELK. At the root, the order preference increased final
+crossings. Larger node spacing alone widened the diagram with little
+change in final crossings. Some wide placements sent shafts through
+package headings despite the improvement in raw crossings.
+
+The structural adapter can run one wide alternative for vertical
+compound graphs with 33–256 edges, up to 256 nodes and a budget of 4,096
+route points per result. Port-bearing graphs, interfaces, edge labels,
+self-loops and local direction hints keep the primary path. The
+alternative uses standard node placement, longest-path layering and free
+implicit sides. It preserves measured sizes, containment, flow direction,
+and caller spacing. Four extra pixels under each header leave room for
+the existing terminal stub and its clearance. The adapter holds clear
+ELK shafts fixed and uses the existing grid to repair up to 32 unsafe
+shafts. The primary result is retained if repairs leave any obstacle
+intrusion, if final shafts overlap or touch, or if the wide result fails
+the quality limits. It must cut proper crossings by more than 25%, keep
+or reduce bends, and stay within 130% of the shaft length and 165% of the
+layout area.
+
+| Enterprise native SVG | Proper crossings | Bends | Total shaft px | Shared px | Parallel pair length below 6 px | Viewport |
+|---|---:|---:|---:|---:|---:|---:|
+| Primary (lane separation) | 1,155 | 608 | 244,405.1 | 444.3 | 31,090.5 | 3,660 × 4,539 |
+| Wide placement and selective repair | 567 | 544 | 314,332.3 | 0.0 | 840.6 | 8,736 × 3,078 |
+| Pinned PlantUML + Java ELK | 657 | 500 | 400,360.5 | 0.0 | 0.0 | 8,055 × 3,319 |
+
+The selected placement leaves 126 shafts as exported by ELK and repairs
+15. Its raw result has 548 crossings and 532 bends. The repairs clear
+16 padded heading intersections. All 141 endpoint occurrence pairs and
+their containment survive. The wider drawing gains about 62% in canvas
+area and 29% in total shaft length compared with the primary result.
+The pinned PlantUML canvas is within 1% of the wide drawing's area.
+Other shapes and measured annotations differ between renderers. The
+Spring, ETL, Microservices and E-commerce outputs are byte-identical to
+those from the primary engine. A label-free replay of the Spring
+topology also retains the primary result. In 11 alternating runs of the
+release SVG observer, the Enterprise median was 204 ms for the primary
+result and 240 ms with the additional placement and evaluation.
+
 ## Native footprint
 
 The viewport and the sides and bottom of a compound container have a
 10-pixel inset. The top inset fits the measured header with 10 pixels
-above and below it. Vertical compound diagrams without fixed-side
-ports use ELK's simple node placement. This reduces cross-axis drift
-between nested ranks. Diagrams with ports and horizontal diagrams retain
-the standard placement strategy.
+above and below it. The primary layout for vertical compound diagrams
+without fixed-side ports uses ELK's simple node placement. This reduces
+cross-axis drift between nested ranks. Diagrams with ports and horizontal
+diagrams use the standard placement strategy.
 
 | Example | Previous diagrs | Vertical layout before spacing changes | Current diagrs | Java PlantUML ELK |
 |---|---:|---:|---:|---:|

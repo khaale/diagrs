@@ -10,13 +10,17 @@ use diagrs_structural::presentation::{
     MeasuredEdge, MeasuredGraph, MeasuredPort, PlacedGraph, Side, LABEL_INSET,
 };
 
-use super::{close, Axis};
+use super::{close, Axis, EPSILON};
 
 mod lanes;
 
 const CLEARANCE: f64 = 3.0;
 const TERMINAL_GAP: f64 = 8.0;
 const EDGE_LABEL_GAP: f64 = 5.0;
+// A connector needs room for its terminal stub between the heading and
+// the first card, including clearance on both sides.
+pub(super) const HEADING_ROUTE_INSET: f64 = TERMINAL_GAP + 2.0 * CLEARANCE;
+const MAX_NATIVE_REPAIRS: usize = 32;
 const ROUTE_MARGIN: f64 = 1.0;
 const TURN_COST: f64 = 14.0;
 // A very large graph can still use the placement and routes returned by ELK.
@@ -125,7 +129,7 @@ fn obstacles(graph: &MeasuredGraph, placed: &PlacedGraph) -> Vec<Obstacle> {
             });
         }
         // Container walls are permeable. Headings and external glyph labels are not.
-        if containers.contains(&node.id) || node.interface_diameter.is_some() {
+        if containers.contains(&node.id) || node.glyph_size().is_some() {
             result.extend(
                 geometry
                     .labels
@@ -439,6 +443,50 @@ pub(super) fn quality(placed: &PlacedGraph) -> RouteQuality {
     quality
 }
 
+fn native_shaft_clear(edge: &MeasuredEdge, route: &[Point], shapes: &[Obstacle]) -> bool {
+    route.windows(2).all(|pair| {
+        let [a, b] = [pair[0], pair[1]];
+        (close(a.x, b.x) || close(a.y, b.y))
+            && shapes.iter().all(|item| {
+                let tolerance = match item.kind {
+                    ObstacleKind::Shape(id) if id == edge.from || id == edge.to => CLEARANCE,
+                    _ => 0.0,
+                };
+                !hits(a, b, padded(item.bounds, -tolerance - EPSILON))
+            })
+    })
+}
+
+/// Keep clear native shafts fixed and repair only the ones that intrude on
+/// a card or heading. Dense placement tries this on portless, unlabeled edges.
+pub(super) fn repair_native_shaft_clearance(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+) -> bool {
+    let shapes = obstacles(graph, placed);
+    let preserved: BTreeSet<_> = graph
+        .edges
+        .iter()
+        .filter(|edge| native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes))
+        .map(|edge| edge.id)
+        .collect();
+    let repairs = graph.edges.len() - preserved.len();
+    if repairs == 0 {
+        return true;
+    }
+    if repairs > MAX_NATIVE_REPAIRS {
+        return false;
+    }
+
+    // Only the ordinary adapter needs frame bounds for label placement.
+    refine_fixed(graph, placed, shapes, &[], Some(&preserved));
+    let shapes = obstacles(graph, placed);
+    graph.edges.iter().all(|edge| {
+        preserved.contains(&edge.id)
+            || native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes)
+    })
+}
+
 pub(super) fn placement_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
     let shapes = obstacles(graph, placed);
     let labels: Vec<_> = graph
@@ -510,7 +558,7 @@ pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
             .iter()
             .filter_map(|edge| label_obstacle(edge, placed)),
     );
-    refine_fixed(graph, placed, occupied, &borders);
+    refine_fixed(graph, placed, occupied, &borders, None);
 
     // Check shorter lanes against the finalized fixed-anchor routes. Moving
     // anchors during the grid search could perturb another edge's route.
@@ -556,7 +604,7 @@ fn align_implicit(
     let movable: BTreeSet<_> = graph
         .nodes
         .iter()
-        .filter(|node| !containers.contains(&node.id) && node.interface_diameter.is_none())
+        .filter(|node| !containers.contains(&node.id) && node.glyph_size().is_none())
         .map(|node| node.id)
         .collect();
     for edge in &graph.edges {
@@ -664,12 +712,25 @@ fn refine_fixed(
     placed: &mut PlacedGraph,
     mut obstacles: Vec<Obstacle>,
     borders: &[Rect],
+    preserve: Option<&BTreeSet<Id>>,
 ) {
-    let mut used = Vec::new();
+    let mut used = preserve
+        .into_iter()
+        .flatten()
+        .flat_map(|id| {
+            placed.edges[id]
+                .route
+                .windows(2)
+                .map(|pair| (pair[0], pair[1]))
+        })
+        .collect::<Vec<_>>();
     for edge in &graph.edges {
         let Some(native) = placed.edges.get(&edge.id) else {
             continue;
         };
+        if preserve.is_some_and(|ids| ids.contains(&edge.id)) {
+            continue;
+        }
         obstacles.retain(|item| item.kind != ObstacleKind::EdgeLabel(edge.id));
         let route = &native.route;
         let endpoints = route.first().zip(route.last()).and_then(|(&start, &end)| {
@@ -692,8 +753,9 @@ fn refine_fixed(
             .filter(|route| {
                 let original = simplify(native.route.iter().copied());
                 route != &original
-                    && path_length(route) <= path_length(&original) + 1e-5
-                    && route.len() <= original.len()
+                    && (preserve.is_some()
+                        || (path_length(route) <= path_length(&original) + EPSILON
+                            && route.len() <= original.len()))
             })
             .and_then(|route| {
                 let label = if let Some(text) = &edge.label {
@@ -1150,6 +1212,97 @@ fn place_label(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_clearance_keeps_clear_shafts_and_repairs_a_heading_intrusion() {
+        use diagrs_structural::presentation::{
+            LabelContent, MeasuredLabel, MeasuredNode, PlacedEdge, PlacedNode,
+        };
+        use diagrs_structural::LabelAlignment;
+
+        let mut graph = MeasuredGraph::default();
+        let mut placed = PlacedGraph {
+            size: Size {
+                width: 140.0,
+                height: 110.0,
+            },
+            ..PlacedGraph::default()
+        };
+        let point = |x, y| Point { x, y };
+        let mut add_node = |id, parent: Option<usize>, x, y, width, height| {
+            let size = Size { width, height };
+            let id = Id(id);
+            graph.nodes.push(MeasuredNode {
+                id,
+                parent: parent.map(Id),
+                size,
+                labels: Vec::new(),
+                label_alignment: LabelAlignment::Center,
+                component_symbol: None,
+                interface_diameter: None,
+                external_glyph: None,
+            });
+            placed.nodes.insert(
+                id,
+                PlacedNode {
+                    bounds: Rect {
+                        origin: point(x, y),
+                        size,
+                    },
+                    labels: Vec::new(),
+                },
+            );
+        };
+        add_node(0, None, 10.0, 20.0, 20.0, 20.0);
+        add_node(1, None, 110.0, 20.0, 20.0, 20.0);
+        add_node(2, None, 10.0, 70.0, 20.0, 20.0);
+        add_node(3, None, 110.0, 70.0, 20.0, 20.0);
+        add_node(4, None, 50.0, 15.0, 40.0, 80.0);
+        add_node(5, Some(4), 60.0, 56.0, 20.0, 10.0);
+        graph.nodes[4].labels.push(MeasuredLabel {
+            size: Size {
+                width: 24.0,
+                height: 12.0,
+            },
+            content: LabelContent::Inline(Vec::new()),
+        });
+        placed
+            .nodes
+            .get_mut(&Id(4))
+            .unwrap()
+            .labels
+            .push(point(58.0, 25.0));
+
+        let obstructed = vec![point(30.0, 30.0), point(110.0, 30.0)];
+        let clear = vec![point(30.0, 80.0), point(110.0, 80.0)];
+        for (id, from, to, route) in [(6, 0, 1, &obstructed), (7, 2, 3, &clear)] {
+            graph.edges.push(MeasuredEdge {
+                id: Id(id),
+                from: Id(from),
+                to: Id(to),
+                hidden: false,
+                direction: None,
+                label: None,
+            });
+            placed.edges.insert(
+                Id(id),
+                PlacedEdge {
+                    route: route.clone(),
+                    label: None,
+                },
+            );
+        }
+        let shapes = obstacles(&graph, &placed);
+        assert!(!native_shaft_clear(&graph.edges[0], &obstructed, &shapes));
+        assert!(repair_native_shaft_clearance(&graph, &mut placed));
+        assert_eq!(placed.edges[&Id(7)].route, clear);
+        let repaired = &placed.edges[&Id(6)].route;
+        assert_ne!(*repaired, obstructed);
+        assert_eq!(repaired.first(), obstructed.first());
+        assert_eq!(repaired.last(), obstructed.last());
+        assert!(native_shaft_clear(&graph.edges[0], repaired, &shapes));
+        assert!(!quality(&placed).contacts);
+    }
 
     #[test]
     fn track_index_matches_segment_clearance_and_congestion() {
