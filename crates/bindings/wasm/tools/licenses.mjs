@@ -20,6 +20,7 @@ export function packageLicenses(root, staging, metadata, binding) {
   mkdirSync(toy);
   copyFileSync(join(themes, "LICENSE"), join(toy, "LICENSE"));
   copyFileSync(join(themes, "README.md"), join(toy, "README.md"));
+  copyFileSync(join(themes, "CERULEAN-LICENSE"), join(toy, "CERULEAN-LICENSE"));
 
   const sysroot = execFileSync("rustc", ["--print", "sysroot"], { cwd: root, encoding: "utf8" }).trim();
   const rustDocs = join(sysroot, "share/doc/rust");

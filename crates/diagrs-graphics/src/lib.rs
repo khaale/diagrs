@@ -20,7 +20,7 @@ pub use layout::{
 };
 pub use raster::{Alpha, PixelFormat, Pixels, Rasterizer};
 pub use rich_text::{FragmentPaint, RichFragment};
-pub use scene::{Color, Item, Line, Paint, PathCommand, Point, Rect, Scene, Size};
+pub use scene::{Color, Item, Line, Paint, PathCommand, PathFill, Point, Rect, Scene, Size};
 pub use text::{Font, MeasuredText, TextLine};
 pub use theme::LightTheme;
 pub use view::{OccurrenceId, Presenter};

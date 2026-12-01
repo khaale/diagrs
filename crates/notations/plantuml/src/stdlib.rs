@@ -17,26 +17,28 @@ impl IncludeResolver for BundledLibraries {
         let ResourceTarget::BundledLibrary(name) = request.target else {
             return Err(ResourceError::NotFound);
         };
-        if name == "themes/toy" {
-            return Ok(SourceFile::new(
-                "<stdlib>/themes/puml-theme-toy.puml",
-                include_str!("../stdlib/themes/puml-theme-toy.puml"),
-            ));
-        }
         let (path, text) = match name {
-            "C4/C4" => ("C4.puml", include_str!("../stdlib/c4/C4.puml")),
+            "themes/toy" => (
+                "themes/puml-theme-toy.puml",
+                include_str!("../stdlib/themes/puml-theme-toy.puml"),
+            ),
+            "themes/cerulean" => (
+                "themes/puml-theme-cerulean.puml",
+                include_str!("../stdlib/themes/puml-theme-cerulean.puml"),
+            ),
+            "C4/C4" => ("C4/C4.puml", include_str!("../stdlib/c4/C4.puml")),
             "C4/C4_Context" => (
-                "C4_Context.puml",
+                "C4/C4_Context.puml",
                 include_str!("../stdlib/c4/C4_Context.puml"),
             ),
             "C4/C4_Container" => (
-                "C4_Container.puml",
+                "C4/C4_Container.puml",
                 include_str!("../stdlib/c4/C4_Container.puml"),
             ),
             _ => return Err(ResourceError::NotFound),
         };
         Ok(SourceFile::new(
-            format!("{}/C4/{path}", Self::SOURCE_ROOT),
+            format!("{}/{path}", Self::SOURCE_ROOT),
             text,
         ))
     }

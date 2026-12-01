@@ -285,6 +285,7 @@ impl<'a> Lowerer<'a> {
         self.presentation.relation_style = style("arrow", &[]);
         self.presentation.relation_style.fill =
             crate::styles::component_edge_background(&self.presentation.styles);
+        self.presentation.relation_style.fill_end = None;
         for element in self.model.elements() {
             if let Some(label) = crate::shared::label_override(&element.name) {
                 self.presentation.element_labels.insert(element.id, label);
@@ -316,6 +317,7 @@ impl<'a> Lowerer<'a> {
             let mut effective = style(kind, &element.roles);
             if let Some(inline) = self.inline.remove(&element.id) {
                 effective.fill = Some(inline);
+                effective.fill_end = None;
             }
             if effective.fill.is_some()
                 || effective.stroke.is_some()

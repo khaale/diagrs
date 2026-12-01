@@ -222,6 +222,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         let mut effective = style(kind, roles);
         if let Some(inline) = lowerer.inline.remove(&id) {
             effective.fill = Some(inline);
+            effective.fill_end = None;
         }
         if effective.fill.is_some()
             || effective.stroke.is_some()

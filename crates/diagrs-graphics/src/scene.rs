@@ -58,6 +58,12 @@ pub enum PathCommand {
     Close,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PathFill {
+    Solid(Color),
+    VerticalGradient { top: Color, bottom: Color },
+}
+
 #[derive(Clone, Debug)]
 pub enum Paint {
     Box {
@@ -69,6 +75,11 @@ pub enum Paint {
         commands: Vec<PathCommand>,
         fill: Option<Color>,
         stroke: Option<Color>,
+    },
+    StyledPath {
+        commands: Vec<PathCommand>,
+        fill: Option<PathFill>,
+        stroke: Option<(Color, f64)>,
     },
     /// Paint child items in order. The clip and children use group-local coordinates.
     Group {
@@ -90,6 +101,57 @@ pub enum Paint {
 }
 
 impl Paint {
+    /// Draw a path using the existing solid primitive when it carries no additional styling.
+    pub fn styled_path(
+        commands: Vec<PathCommand>,
+        fill: Option<Color>,
+        fill_end: Option<Color>,
+        stroke: Option<Color>,
+        stroke_width: f64,
+    ) -> Self {
+        if fill_end.is_none() && stroke_width == 1.0 {
+            return Self::Path {
+                commands,
+                fill,
+                stroke,
+            };
+        }
+        let fill = fill.map(|top| {
+            fill_end.map_or(PathFill::Solid(top), |bottom| PathFill::VerticalGradient {
+                top,
+                bottom,
+            })
+        });
+        Self::StyledPath {
+            commands,
+            fill,
+            stroke: stroke.map(|color| (color, stroke_width)),
+        }
+    }
+
+    /// A rectangular surface with a two-stop vertical gradient.
+    pub fn gradient_box(bounds: Rect, top: Color, bottom: Color, stroke: Color) -> Self {
+        let Point { x, y } = bounds.origin;
+        let right = x + bounds.size.width;
+        let bottom_y = y + bounds.size.height;
+        Self::styled_path(
+            vec![
+                PathCommand::Move(bounds.origin),
+                PathCommand::Line(Point { x: right, y }),
+                PathCommand::Line(Point {
+                    x: right,
+                    y: bottom_y,
+                }),
+                PathCommand::Line(Point { x, y: bottom_y }),
+                PathCommand::Close,
+            ],
+            Some(top),
+            Some(bottom),
+            Some(stroke),
+            1.0,
+        )
+    }
+
     /// A frame with an optional fill and rounded corners.
     pub fn frame(bounds: Rect, radius: f64, fill: Option<Color>, stroke: Color) -> Self {
         let radius = radius

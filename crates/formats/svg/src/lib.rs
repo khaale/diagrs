@@ -7,7 +7,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use diagrs_core::rich_text::IconTint;
 use diagrs_graphics::{
     Artifact, Color, ExportError, ExportOptions, Exporter, FragmentPaint, Item, Paint, PathCommand,
-    Point, Rect, RichFragment, Scene,
+    PathFill, Point, Rect, RichFragment, Scene,
 };
 
 pub struct Svg;
@@ -72,6 +72,34 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 let fill = fill.map(color).unwrap_or_else(|| "none".into());
                 let stroke = stroke.map(color).unwrap_or_else(|| "none".into());
                 write!(svg, r#"<path fill="{fill}" stroke="{stroke}" d=""#).unwrap();
+                path(svg, commands);
+                svg.push_str("\"/>");
+            }
+            Paint::StyledPath {
+                commands,
+                fill,
+                stroke,
+            } => {
+                let fill = match fill {
+                    None => "none".into(),
+                    Some(PathFill::Solid(fill)) => color(*fill),
+                    Some(PathFill::VerticalGradient { top, bottom }) => {
+                        let id = *clips;
+                        *clips += 1;
+                        write!(svg, r#"<defs><linearGradient id="gradient{id}" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="{}"/><stop offset="100%" stop-color="{}"/></linearGradient></defs>"#, color(*top), color(*bottom)).unwrap();
+                        format!("url(#gradient{id})")
+                    }
+                };
+                write!(svg, r#"<path fill="{fill}""#).unwrap();
+                if let Some((stroke, width)) = stroke {
+                    write!(
+                        svg,
+                        r#" stroke="{}" stroke-width="{width}""#,
+                        color(*stroke)
+                    )
+                    .unwrap();
+                }
+                svg.push_str(r#" d=""#);
                 path(svg, commands);
                 svg.push_str("\"/>");
             }

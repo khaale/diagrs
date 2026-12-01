@@ -19,7 +19,10 @@ pub struct Styled<T> {
 #[derive(Clone, Debug, Default)]
 pub struct ElementStyle {
     pub fill: Option<Styled<[u8; 3]>>,
+    /// Bottom color of a vertical gradient whose top color and origin are in `fill`.
+    pub fill_end: Option<[u8; 3]>,
     pub stroke: Option<Styled<[u8; 3]>>,
+    pub stroke_width: Option<Styled<f64>>,
     pub text: Option<Styled<[u8; 3]>>,
     pub font_size: Option<Styled<f64>>,
     pub corner_radius: Option<Styled<f64>>,
