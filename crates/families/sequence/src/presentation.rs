@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use diagrs_core::{Block, Origin};
 use diagrs_graphics::{
-    annotate, Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
-    Presenter, Rect, Scene, Size,
+    annotate, note_height, paint_link, Color, Font, Item, LightTheme, MeasuredText, NoteTarget,
+    OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
 };
 
 use crate::{
@@ -61,6 +61,10 @@ impl View {
         OccurrenceId(self.branch_id(BranchId(self.model.branches.len())).0 + id.0)
     }
 
+    fn note_id(&self, index: usize) -> OccurrenceId {
+        OccurrenceId(self.objects.len() + index)
+    }
+
     fn endpoint(&self, endpoint: Endpoint) -> MeasuredEndpoint {
         match endpoint {
             Endpoint::Participant(id) => MeasuredEndpoint::Participant(self.participant_id(id)),
@@ -92,8 +96,16 @@ pub struct MeasuredMessage {
 #[derive(Clone, Debug)]
 pub enum MeasuredEvent {
     Message(MeasuredMessage),
-    Activation { participant: OccurrenceId },
-    Alternative { branches: Vec<OccurrenceId> },
+    Activation {
+        participant: OccurrenceId,
+    },
+    /// A presentation annotation occupying a row between semantic events.
+    Annotation {
+        height: f64,
+    },
+    Alternative {
+        branches: Vec<OccurrenceId>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -225,7 +237,7 @@ impl Presenter for SequencePresenter {
             })
             .collect();
 
-        let events = model
+        let mut events: BTreeMap<_, _> = model
             .events
             .iter()
             .enumerate()
@@ -267,7 +279,7 @@ impl Presenter for SequencePresenter {
                 _ => None,
             })
             .collect();
-        let branches = model
+        let mut branches: BTreeMap<_, _> = model
             .branches
             .iter()
             .enumerate()
@@ -308,6 +320,33 @@ impl Presenter for SequencePresenter {
                 )
             })
             .collect();
+
+        // Insert in reverse source order to keep each branch's semantic index valid.
+        for (&index, position) in view.presentation.note_positions.iter().rev() {
+            let Some(note) = view.presentation.document.annotations.get(index) else {
+                continue;
+            };
+            if !note
+                .targets
+                .iter()
+                .any(|id| !view.presentation.hidden.contains(id))
+            {
+                continue;
+            }
+            let Some(branch) = branches.get_mut(&view.branch_id(position.branch)) else {
+                continue;
+            };
+            let id = view.note_id(index);
+            branch
+                .events
+                .insert(position.before_event.min(branch.events.len()), id);
+            events.insert(
+                id,
+                MeasuredEvent::Annotation {
+                    height: note_height(note, &self.font),
+                },
+            );
+        }
 
         let activations = model
             .activations
@@ -463,7 +502,11 @@ impl Presenter for SequencePresenter {
                 LightTheme::MUTED_LINE,
             );
             rectangle(&mut scene, id, placed.header, fill, stroke);
-            text(&mut scene, Some(id), placed.label, &participant.label, ink);
+            if let Some(link) = view.presentation.document.object_link(participant_id) {
+                paint_link(&mut scene, id, placed.label, &participant.label, link);
+            } else {
+                text(&mut scene, Some(id), placed.label, &participant.label, ink);
+            }
         }
         for (&id, branch) in &placement.branches {
             let label = measured
@@ -528,12 +571,76 @@ impl Presenter for SequencePresenter {
                 text(&mut scene, Some(id), at, label, LightTheme::INK);
             }
         }
-        annotate(
-            &mut scene,
-            &view.presentation.document.annotations,
-            &self.font,
-            |id| (!view.presentation.hidden.contains(&id)).then(|| view.participant_id(id)),
-        );
+        if !view.presentation.document.annotations.is_empty() {
+            let obstacles: Vec<_> = placement
+                .participants
+                .values()
+                .map(|participant| participant.header)
+                .chain(placement.messages.iter().filter_map(|(id, message)| {
+                    let origin = message.label?;
+                    let MeasuredEvent::Message(event) = measured.events.get(id)? else {
+                        return None;
+                    };
+                    Some(Rect {
+                        origin,
+                        size: event.label.as_ref()?.size,
+                    })
+                }))
+                .chain(placement.messages.values().flat_map(|message| {
+                    message.route.windows(2).map(|segment| {
+                        let [a, b] = [segment[0], segment[1]];
+                        // Reserve space for the arrowhead as well as the routed stroke.
+                        Rect {
+                            origin: Point {
+                                x: a.x.min(b.x) - 4.0,
+                                y: a.y.min(b.y) - 4.0,
+                            },
+                            size: Size {
+                                width: (a.x - b.x).abs() + 8.0,
+                                height: (a.y - b.y).abs() + 8.0,
+                            },
+                        }
+                    })
+                }))
+                .collect();
+            annotate(
+                &mut scene,
+                &view.presentation.document.annotations,
+                &self.font,
+                &obstacles,
+                |index, annotation, id| {
+                    if view.presentation.hidden.contains(&id) {
+                        return None;
+                    }
+                    let occurrence = view.participant_id(id);
+                    let participant = placement.participants.get(&occurrence)?;
+                    let bounds = if annotation.placement == "top" {
+                        participant.header
+                    } else {
+                        let start = participant.lifeline[0].y;
+                        let row = placement
+                            .event_rows
+                            .get(&view.note_id(index))
+                            .copied()
+                            .unwrap_or(start + 6.0);
+                        let y = if annotation.placement == "over" {
+                            row
+                        } else {
+                            (row + note_height(annotation, &self.font) / 2.0)
+                                .min(participant.lifeline[1].y)
+                        };
+                        Rect {
+                            origin: Point {
+                                x: participant.lifeline[0].x,
+                                y,
+                            },
+                            size: Size::default(),
+                        }
+                    };
+                    Some(NoteTarget { occurrence, bounds })
+                },
+            );
+        }
         LightTheme::canvas(&mut scene, canvas);
         scene
     }

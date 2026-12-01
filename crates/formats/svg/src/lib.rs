@@ -88,6 +88,36 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 paint(svg, items, clips);
                 svg.push_str("</g>");
             }
+            Paint::Link {
+                destination,
+                label,
+                items,
+            } => {
+                let allowed = destination.strip_prefix("https://").is_some_and(|rest| {
+                    !rest.is_empty()
+                        && !rest.starts_with(['/', '?', '#'])
+                        && !destination
+                            .chars()
+                            .any(|ch| ch.is_control() || ch.is_whitespace() || ch == '\\')
+                });
+                if allowed {
+                    svg.push_str("<a href=\"");
+                    escape(svg, destination, true);
+                    // SVG 1.1 rasterizers still use the XLink spelling.
+                    svg.push_str("\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"");
+                    escape(svg, destination, true);
+                    svg.push_str("\">");
+                    if let Some(label) = label {
+                        svg.push_str("<title>");
+                        escape(svg, label, false);
+                        svg.push_str("</title>");
+                    }
+                }
+                paint(svg, items, clips);
+                if allowed {
+                    svg.push_str("</a>");
+                }
+            }
             Paint::Text {
                 origin: Point { x, y },
                 text,
@@ -101,7 +131,7 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 .unwrap();
                 for line in &text.lines {
                     svg.push_str("<g><title>");
-                    escape(svg, &line.text);
+                    escape(svg, &line.text, false);
                     svg.push_str("</title><path d=\"");
                     path(svg, &line.outline);
                     svg.push_str("\"/></g>");
@@ -139,12 +169,13 @@ fn path(output: &mut String, commands: &[PathCommand]) {
     }
 }
 
-fn escape(output: &mut String, text: &str) {
+fn escape(output: &mut String, text: &str, attribute: bool) {
     for ch in text.chars() {
         match ch {
             '&' => output.push_str("&amp;"),
             '<' => output.push_str("&lt;"),
             '>' => output.push_str("&gt;"),
+            '"' if attribute => output.push_str("&quot;"),
             '\t'
             | '\n'
             | '\r'

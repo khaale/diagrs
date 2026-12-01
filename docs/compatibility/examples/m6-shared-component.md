@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview shows the critical stereotype above Billing service with the winning style exposed by analysis.
+The bundled Toy theme, a local skin parameter and a stereotype override determine the effective styles. The preview shows the critical stereotype above Billing service. Its right-hand note points to Billing and the HTTPS links are clickable in SVG.
 
 ## Input
 
@@ -73,11 +73,11 @@ Preview (`elk` layout)
   "labels": [
     {
       "text": "«critical»",
-      "fill": "#243447"
+      "fill": "#004c9e"
     },
     {
       "text": "Billing service",
-      "fill": "#243447"
+      "fill": "#004c9e"
     },
     {
       "text": "Ledger",
@@ -86,6 +86,18 @@ Preview (`elk` layout)
     {
       "text": "post",
       "fill": "#454645"
+    },
+    {
+      "text": "Read the ",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "operations guide",
+      "fill": "#004c9e"
+    },
+    {
+      "text": ".",
+      "fill": "#1e2a39"
     },
     {
       "text": "Billing components",
@@ -105,10 +117,6 @@ Preview (`elk` layout)
     },
     {
       "text": "This diagram shows the live integration.",
-      "fill": "#1e2a39"
-    },
-    {
-      "text": "Read the operations guide.",
       "fill": "#1e2a39"
     }
   ]

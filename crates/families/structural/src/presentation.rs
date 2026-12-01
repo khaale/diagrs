@@ -4,10 +4,10 @@ mod inline_sprite;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use diagrs_core::{Block, Origin, SpritePixels};
+use diagrs_core::{Block, Hyperlink, Origin, SpritePixels};
 use diagrs_graphics::{
-    annotate, Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
-    Presenter, Rect, Scene, Size, Strength,
+    annotate, paint_link, Color, Font, Item, LightTheme, MeasuredText, NoteTarget, OccurrenceId,
+    Paint, PathCommand, Point, Presenter, Rect, Scene, Size, Strength,
 };
 
 use crate::{
@@ -506,12 +506,16 @@ impl StructuralPresenter {
         for node in &view.nodes {
             if let Some(geometry) = placed.nodes.get(&node.id) {
                 draw_box(&mut scene, node, geometry.bounds);
+                let link = view.association(node.id).and_then(|item| match item.model {
+                    ModelObject::Element(id) => view.document.object_link(id),
+                    _ => None,
+                });
                 if let Some(measured) = measured_nodes.get(&node.id) {
                     if let Some(size) = measured.component_symbol {
                         draw_component_symbol(&mut scene, node, geometry.bounds, size);
                     }
                     for (&origin, label) in geometry.labels.iter().zip(&measured.labels) {
-                        draw_label(&mut scene, node, origin, &label.content);
+                        draw_label(&mut scene, node, origin, &label.content, link);
                     }
                 }
             }
@@ -534,11 +538,49 @@ impl StructuralPresenter {
                 }
             }
         }
-        annotate(&mut scene, &view.document.annotations, &self.font, |id| {
-            view.occurrences().find_map(|(occurrence, association)| {
-                (association.model == ModelObject::Element(id)).then_some(occurrence)
-            })
-        });
+        if !view.document.annotations.is_empty() {
+            let obstacles: Vec<_> = view
+                .nodes
+                .iter()
+                .filter_map(|node| {
+                    placed
+                        .nodes
+                        .get(&node.id)
+                        .map(|geometry| geometry.bounds)
+                        .or_else(|| placed.ports.get(&node.id).map(|geometry| geometry.bounds))
+                })
+                .chain(view.edges.iter().filter_map(|edge| {
+                    let origin = placed.edges.get(&edge.id)?.label?;
+                    let text = edge_labels.get(&edge.id)?;
+                    Some(Rect {
+                        origin,
+                        size: text.size,
+                    })
+                }))
+                .collect();
+            annotate(
+                &mut scene,
+                &view.document.annotations,
+                &self.font,
+                &obstacles,
+                |_, _, id| {
+                    let occurrence = view.occurrences().find_map(|(occurrence, association)| {
+                        (association.model == ModelObject::Element(id)).then_some(occurrence)
+                    })?;
+                    let bounds = placed
+                        .nodes
+                        .get(&occurrence)
+                        .map(|geometry| geometry.bounds)
+                        .or_else(|| {
+                            placed
+                                .ports
+                                .get(&occurrence)
+                                .map(|geometry| geometry.bounds)
+                        })?;
+                    Some(NoteTarget { occurrence, bounds })
+                },
+            );
+        }
         LightTheme::canvas(&mut scene, view.canvas);
         scene
     }
@@ -824,9 +866,19 @@ fn draw_text(scene: &mut Scene, id: OccurrenceId, origin: Point, text: &Measured
     });
 }
 
-fn draw_label(scene: &mut Scene, node: &ViewNode, origin: Point, label: &LabelContent) {
+fn draw_label(
+    scene: &mut Scene,
+    node: &ViewNode,
+    origin: Point,
+    label: &LabelContent,
+    link: Option<&Hyperlink>,
+) {
     match label {
         LabelContent::Text(text, color) => {
+            if let Some(link) = link {
+                paint_link(scene, node.id, origin, text, link);
+                return;
+            }
             draw_text(
                 scene,
                 node.id,
@@ -838,7 +890,7 @@ fn draw_label(scene: &mut Scene, node: &ViewNode, origin: Point, label: &LabelCo
         LabelContent::Sprite(pixels) => draw_sprite(scene, node, origin, pixels),
         LabelContent::Inline(runs) => {
             for run in runs {
-                draw_label(scene, node, origin.offset(run.offset), &run.content);
+                draw_label(scene, node, origin.offset(run.offset), &run.content, link);
             }
         }
     }

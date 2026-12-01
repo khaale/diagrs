@@ -1,5 +1,6 @@
 //! Optional contracts for preparing views, placing them and exporting scenes.
 
+mod annotation;
 mod export;
 mod layout;
 mod raster;
@@ -8,6 +9,7 @@ mod text;
 mod theme;
 mod view;
 
+pub use annotation::{annotate, note_height, paint_link, NoteTarget};
 pub use export::{Artifact, ExportError, ExportOptions, Exporter};
 pub use layout::{
     LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Strength,
@@ -15,5 +17,5 @@ pub use layout::{
 pub use raster::{Alpha, PixelFormat, Pixels, Rasterizer};
 pub use scene::{Color, Item, Line, Paint, PathCommand, Point, Rect, Scene, Size};
 pub use text::{Font, MeasuredText, TextLine};
-pub use theme::{annotate, LightTheme};
+pub use theme::LightTheme;
 pub use view::{OccurrenceId, Presenter};
