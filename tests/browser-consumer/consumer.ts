@@ -90,8 +90,8 @@ async function exercise() {
     "Unexpected inspection capabilities");
   assert(capabilities.inspection_schema_versions.join(",") === "1,2", "Missing schema versions");
 
-  const [mixed, partial, invalid, definitions, shared, behavioral] = await Promise.all([
-    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"), source("shared.puml"), source("m8-mixed.puml"),
+  const [mixed, partial, invalid, definitions, shared, behavioral, structuralUml] = await Promise.all([
+    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"), source("shared.puml"), source("m8-mixed.puml"), source("m7p-mixed.puml"),
   ]);
   const input = { files: { [definitions.id]: definitions.text } };
   const enabled = { ...input, permissions: { localFiles: true } };
@@ -102,6 +102,10 @@ async function exercise() {
     granted: { ast: app.inspect(partial, enabled, "ast"), model: app.inspect(partial, enabled) },
     sharedV1: { ast: app.inspect(shared, undefined, "ast", 1), model: app.inspect(shared) },
     sharedV2: { ast: app.inspect(shared, undefined, "ast", 2), model: app.inspect(shared, undefined, undefined, 2) },
+    structuralUmlV1: { ast: app.inspect(structuralUml, undefined, "ast"), model: app.inspect(structuralUml) },
+    structuralUmlV2: {
+      ast: app.inspect(structuralUml, undefined, "ast", 2), model: app.inspect(structuralUml, undefined, undefined, 2),
+    },
     behavioralV1: { ast: app.inspect(behavioral, undefined, "ast"), model: app.inspect(behavioral) },
     behavioralV2: {
       ast: app.inspect(behavioral, undefined, "ast", 2), model: app.inspect(behavioral, undefined, undefined, 2),

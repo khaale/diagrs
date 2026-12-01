@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M7p",
+    "source": "input.puml",
+    "review": "Account owns currency, Auditable owns audit(), Savings specializes Account, and Account implements and associates with Auditable."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {
+        "elements": {
+          "ACCOUNT": {"kind": "class", "name": "Account", "parent": null},
+          "AUDIT": {"kind": "interface", "name": "Auditable", "parent": null},
+          "SAVINGS": {"kind": "class", "name": "Savings account", "parent": null}
+        },
+        "members": [
+          {"kind": "attribute", "owner": "ACCOUNT", "name": "currency", "type_name": "Currency"},
+          {"kind": "operation", "owner": "AUDIT", "name": "audit", "type_name": null}
+        ],
+        "relations": [
+          {"kind": "association", "from": "ACCOUNT", "to": "AUDIT", "label": "records"},
+          {"kind": "inheritance", "from": "SAVINGS", "to": "ACCOUNT", "label": null},
+          {"kind": "realization", "from": "ACCOUNT", "to": "AUDIT", "label": null}
+        ]
+      }}
+    }
+  ]
+}

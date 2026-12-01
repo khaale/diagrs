@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M7p",
+    "source": "input.puml",
+    "review": "The Worker node inside Cloud hosts checkout.wasm, which connects to orders.db inside Data center over TLS."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "DESCRIPTION"},
+      "facts": {"model": {
+        "elements": {
+          "APP": {"kind": "artifact", "name": "checkout.wasm", "parent": "WORKER"},
+          "CLOUD": {"kind": "node", "name": "Cloud", "parent": null},
+          "DB": {"kind": "artifact", "name": "orders.db", "parent": "STORE"},
+          "STORE": {"kind": "node", "name": "Data center", "parent": null},
+          "WORKER": {"kind": "node", "name": "Worker node", "parent": "CLOUD"}
+        },
+        "relations": [
+          {"kind": "directed_connection", "from": "APP", "to": "DB", "label": "TLS"}
+        ]
+      }}
+    }
+  ]
+}

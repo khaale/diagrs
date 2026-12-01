@@ -1,0 +1,8 @@
+@startuml
+object "Café cart" as CART {
+  total = 19.50
+  coupon =
+}
+object "Order #1" as ORDER
+CART -- ORDER : checks out
+@enduml

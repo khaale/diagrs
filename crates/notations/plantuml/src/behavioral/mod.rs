@@ -15,13 +15,14 @@ pub(crate) struct Evidence {
 }
 
 impl Evidence {
-    pub(crate) fn observe(&mut self, line: &str) {
+    /// Returns whether the command may also contribute evidence for another family.
+    pub(crate) fn observe(&mut self, line: &str) -> bool {
         // A multiline sequence reference can contain arbitrary text.
         if self.in_sequence_reference {
             if line.eq_ignore_ascii_case("end ref") {
                 self.in_sequence_reference = false;
             }
-            return;
+            return false;
         }
         let mut words = line.split_whitespace();
         if words
@@ -32,11 +33,12 @@ impl Evidence {
                 .is_some_and(|word| word.eq_ignore_ascii_case("over"))
         {
             self.in_sequence_reference = !line.contains(':');
-            return;
+            return false;
         }
         self.activity |= activity::recognizes(line);
         self.state |= state::recognizes(line);
         self.timing |= timing::recognizes(line);
+        true
     }
 
     pub(crate) fn diagram_kind(&self) -> Option<DiagramKind> {
