@@ -121,8 +121,8 @@
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              3660.198,
-              4538.999890136719
+              8736.373666666666,
+              3078.3600195312497
             ],
             "palette": [
               "#000000",
@@ -134,15 +134,15 @@
               "#ffffff"
             ],
             "routing": {
-              "bends": 608,
-              "near_parallel_length_px": 31090.5,
-              "proper_crossings": 1155,
+              "bends": 544,
+              "near_parallel_length_px": 840.6,
+              "proper_crossings": 567,
               "shafts": 141,
-              "shared_shaft_length_px": 444.3
+              "shared_shaft_length_px": 0.0
             },
             "view_box_size": [
-              3660.198,
-              4538.999890136719
+              8736.373666666666,
+              3078.3600195312497
             ]
           },
           "resolved_bundled": [],
