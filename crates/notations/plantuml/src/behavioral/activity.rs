@@ -3,10 +3,12 @@ use std::collections::HashMap;
 use diagrs_behavioral::activity::{
     Activity, Flow, Model, Node, NodeId, NodeKind as Fact, Presentation,
 };
-use diagrs_core::{Block, Diagnostic, DiagnosticKind, Origin};
+use diagrs_core::{rich_text::RichDocument, Block, Diagnostic, DiagnosticKind, Origin};
 
 use super::{keyword, located, nonempty, quoted};
 use crate::ast::{Ast, NodeKind};
+use crate::creole::LabelSource;
+use crate::{ExpandedBlock, OriginEntry};
 
 #[derive(Debug, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -120,6 +122,37 @@ pub(super) fn parse(line: &str) -> Option<Command> {
     })
 }
 
+pub(crate) fn multiline_action<'a>(
+    expanded: &'a ExpandedBlock,
+    first: &'a OriginEntry,
+    entries: impl Iterator<Item = &'a OriginEntry>,
+) -> Command {
+    Command::Action {
+        label: action_source(expanded, first, entries).text,
+    }
+}
+
+fn action_source<'a>(
+    expanded: &'a ExpandedBlock,
+    first: &'a OriginEntry,
+    entries: impl Iterator<Item = &'a OriginEntry>,
+) -> LabelSource<'a> {
+    let mut source = LabelSource::new(expanded);
+    let opening = expanded.text().slice(&first.expanded).unwrap();
+    source.append(opening.strip_prefix(':').unwrap(), &first.expanded, true);
+    let mut entries = entries.peekable();
+    while let Some(entry) = entries.next() {
+        let line = expanded.text().slice(&entry.expanded).unwrap();
+        let text = if entries.peek().is_none() {
+            line.strip_suffix(';').unwrap()
+        } else {
+            line
+        };
+        source.append_payload_fragment(text, &entry.expanded, false, true);
+    }
+    source
+}
+
 fn parenthesized(text: &str) -> Option<(&str, &str)> {
     let mut depth = 1;
     let rest = text.strip_prefix('(')?;
@@ -161,6 +194,7 @@ struct Pending {
     order: usize,
     label: Option<String>,
     label_origin: Option<Origin>,
+    rich: Option<RichDocument>,
 }
 
 struct Branch {
@@ -172,7 +206,8 @@ struct Branch {
 #[derive(Default)]
 struct Lowerer {
     model: Model,
-    flows: Vec<(usize, Flow)>,
+    flows: Vec<(usize, Flow, Option<RichDocument>)>,
+    presentation: Presentation,
     next_flow: usize,
     tail: Option<Pending>,
     branches: Vec<Branch>,
@@ -189,6 +224,7 @@ impl Lowerer {
             order,
             label: label.map(str::to_owned),
             label_origin: label.map(|_| origin.clone()),
+            rich: None,
         }
     }
 
@@ -202,6 +238,7 @@ impl Lowerer {
                 origin: origin.clone(),
                 label_origin: pending.label_origin,
             },
+            pending.rich,
         ));
     }
 
@@ -223,12 +260,15 @@ impl Lowerer {
         self.tail = Some(self.pending(id, None, origin));
     }
 
-    fn action(&mut self, label: &str, origin: &Origin) {
+    fn action(&mut self, label: &str, origin: &Origin, rich: Option<RichDocument>) {
         let id = self.node(Fact::Action(label.to_owned()), origin);
+        if let Some(rich) = rich {
+            self.presentation.rich_nodes.insert(id, rich);
+        }
         self.tail = Some(self.pending(id, None, origin));
     }
 
-    fn legacy_action(&mut self, label: &str, origin: &Origin) {
+    fn legacy_action(&mut self, label: &str, origin: &Origin, rich: Option<RichDocument>) {
         let id = if let Some(&id) = self.legacy_actions.get(label) {
             if let Some(pending) = self.tail.take() {
                 self.connect(pending, id, origin);
@@ -236,13 +276,21 @@ impl Lowerer {
             id
         } else {
             let id = self.node(Fact::Action(label.to_owned()), origin);
+            if let Some(rich) = rich {
+                self.presentation.rich_nodes.insert(id, rich);
+            }
             self.legacy_actions.insert(label.to_owned(), id);
             id
         };
         self.tail = Some(self.pending(id, None, origin));
     }
 
-    fn step(&mut self, command: &Command, origin: &Origin) -> Result<(), &'static str> {
+    fn step(
+        &mut self,
+        command: &Command,
+        origin: &Origin,
+        rich: impl Fn(&str, bool, bool) -> Option<RichDocument>,
+    ) -> Result<(), &'static str> {
         if let Some(syntax) = command.syntax() {
             if self.syntax.is_some_and(|previous| previous != syntax) {
                 self.tail = None;
@@ -255,7 +303,7 @@ impl Lowerer {
             Command::End => {
                 self.node(Fact::End, origin);
             }
-            Command::Action { label } => self.action(label, origin),
+            Command::Action { label } => self.action(label, origin, rich(label, false, true)),
             Command::LegacyFlow {
                 starts,
                 label,
@@ -268,9 +316,12 @@ impl Lowerer {
                 if let (Some(tail), Some(label)) = (&mut self.tail, label) {
                     tail.label = Some(label.clone());
                     tail.label_origin = Some(origin.clone());
+                    tail.rich = rich(label, false, false);
                 }
                 match target {
-                    LegacyTarget::Action { label } => self.legacy_action(label, origin),
+                    LegacyTarget::Action { label } => {
+                        self.legacy_action(label, origin, rich(label, true, true));
+                    }
                     LegacyTarget::End => {
                         self.node(Fact::End, origin);
                     }
@@ -283,7 +334,12 @@ impl Lowerer {
                 condition, label, ..
             } => {
                 let id = self.node(Fact::Decision(condition.clone()), origin);
-                self.tail = Some(self.pending(id, label.as_deref(), origin));
+                if let Some(rich) = rich(condition, false, false) {
+                    self.presentation.rich_nodes.insert(id, rich);
+                }
+                let mut next = self.pending(id, label.as_deref(), origin);
+                next.rich = label.as_deref().and_then(|label| rich(label, true, false));
+                self.tail = Some(next);
                 let other = self.pending(id, None, origin);
                 self.branches.push(Branch {
                     other: Some(other),
@@ -296,6 +352,7 @@ impl Lowerer {
                 let mut other = branch.other.take().ok_or("Repeated else")?;
                 other.label = label.clone();
                 other.label_origin = label.as_ref().map(|_| origin.clone());
+                other.rich = label.as_deref().and_then(|label| rich(label, true, false));
                 branch.first_exit = self.tail.replace(other);
             }
             Command::EndIf => {
@@ -315,12 +372,44 @@ impl Lowerer {
 }
 
 pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
-    let mut graph = Lowerer::default();
+    let mut graph = Lowerer {
+        presentation: presentation(ast),
+        ..Lowerer::default()
+    };
     for node in ast.nodes() {
-        let origin = ast.expanded.origin(&node.span).unwrap();
+        let origin = node.origin(ast.expanded).unwrap();
         match &node.kind {
             NodeKind::Activity(command) => {
-                if let Err(message) = graph.step(command, origin) {
+                let rich = |text: &str, from_end, blocks| {
+                    let doc = if node.command_span() != &node.span {
+                        let map = ast.expanded.origin_map();
+                        let start = map.partition_point(|entry| {
+                            entry.expanded.bytes().end < node.span.bytes().end
+                        });
+                        let tail = map[start + 1..].iter().take_while(|entry| {
+                            entry.expanded.bytes().end <= node.command_span().bytes().end
+                        });
+                        action_source(ast.expanded, &map[start], tail).parse(true)
+                    } else {
+                        let raw = ast.expanded.text().slice(&node.span).unwrap();
+                        let skip = usize::from(matches!(command, Command::Action { .. }));
+                        let payload = &raw[skip..];
+                        let offset = if from_end {
+                            payload.rfind(text)
+                        } else {
+                            payload.find(text)
+                        };
+                        let span = offset.and_then(|offset| {
+                            let start = node.span.bytes().start + skip + offset;
+                            ast.expanded.text().span(start..start + text.len())
+                        });
+                        let mut source = LabelSource::new(ast.expanded);
+                        source.append(text, span.as_ref().unwrap_or(&node.span), from_end);
+                        source.parse(blocks)
+                    };
+                    crate::creole::styled(&doc, text).then_some(doc)
+                };
+                if let Err(message) = graph.step(command, origin, rich) {
                     diagnostics.push(located(origin, DiagnosticKind::Syntax, message));
                 }
             }
@@ -335,10 +424,18 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             "Unclosed activity if",
         ));
     }
-    graph.flows.sort_by_key(|(order, _)| *order);
-    graph.model.flows = graph.flows.into_iter().map(|(_, flow)| flow).collect();
+    graph.flows.sort_by_key(|(order, _, _)| *order);
+    for (_, flow, rich) in graph.flows {
+        if let Some(rich) = rich {
+            graph
+                .presentation
+                .rich_flows
+                .insert(graph.model.flows.len(), rich);
+        }
+        graph.model.flows.push(flow);
+    }
     Block::new::<Activity>(ast.expanded.source().clone(), graph.model)
-        .with_presentation(presentation(ast))
+        .with_presentation(graph.presentation)
 }
 
 fn presentation(ast: &Ast<'_>) -> Presentation {
@@ -366,5 +463,6 @@ fn presentation(ast: &Ast<'_>) -> Presentation {
         action,
         diamond,
         arrow: resolve("arrow"),
+        ..Presentation::default()
     }
 }

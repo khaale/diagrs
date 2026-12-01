@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use diagrs_core::{Block, Origin};
+use diagrs_core::{
+    rich_text::{RichDocument, TextStyle},
+    Block, Origin,
+};
 use diagrs_graphics::{
     Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
     Presenter, Rect, Scene, Size,
@@ -123,12 +126,26 @@ impl Presenter for ActivityPresenter {
     }
 
     fn measure(&self, view: &View) -> Measured {
+        self.measure_with_widths(view, &BTreeMap::new())
+    }
+
+    fn measure_with_widths(&self, view: &View, widths: &BTreeMap<OccurrenceId, f64>) -> Measured {
+        let label = |id, text: &str, rich: Option<&RichDocument>, size| {
+            let width = widths.get(&id).copied().unwrap_or(f64::INFINITY);
+            match rich {
+                Some(doc) => self
+                    .font
+                    .measure_rich(doc, size, width, &TextStyle::default(), &[]),
+                None => self.font.measure(text, size, width),
+            }
+        };
         let nodes = view
             .model
             .nodes
             .iter()
             .enumerate()
             .map(|(index, node)| {
+                let id = NodeId(index);
                 let (glyph, text, base, padding) = match &node.kind {
                     NodeKind::Start => (Glyph::Initial, None, (20.0_f64, 20.0_f64), (0.0, 0.0)),
                     NodeKind::Action(text) => {
@@ -146,18 +163,19 @@ impl Presenter for ActivityPresenter {
                         _ => &view.styles.diamond,
                     };
                     let default_size = if glyph == Glyph::Action { 12.0 } else { 11.0 };
-                    self.font.measure(
+                    label(
+                        view.node_occurrence(id),
                         text,
+                        view.styles.rich_nodes.get(&id),
                         style
                             .font_size
                             .as_ref()
                             .map_or(default_size, |size| size.value),
-                        f64::INFINITY,
                     )
                 });
                 let content = label.as_ref().map_or(Size::default(), |label| label.size);
                 MeasuredNode {
-                    id: view.node_occurrence(NodeId(index)),
+                    id: view.node_occurrence(id),
                     glyph,
                     size: Size {
                         width: base.0.max(content.width + padding.0),
@@ -177,14 +195,15 @@ impl Presenter for ActivityPresenter {
                 from: flow.from,
                 to: flow.to,
                 label: flow.label.as_ref().map(|text| {
-                    self.font.measure(
+                    label(
+                        view.flow_occurrence(index),
                         text,
+                        view.styles.rich_flows.get(&index),
                         view.styles
                             .arrow
                             .font_size
                             .as_ref()
                             .map_or(11.0, |size| size.value),
-                        f64::INFINITY,
                     )
                 }),
             })

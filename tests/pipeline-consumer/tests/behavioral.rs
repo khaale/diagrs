@@ -640,3 +640,113 @@ fn a_cross_scope_implicit_state_reference_does_not_create_a_duplicate() {
                 && source.slice(error.source.as_ref().unwrap()) == Some("A --> B")
         }));
 }
+
+#[test]
+fn activity_creole_preserves_multiline_and_guard_sources_without_graphics() {
+    use diagrs::rich_text::{Inline, RichBlock};
+
+    let source = SourceFile::new(
+        "activity.puml",
+        concat!(
+            "@startuml\nstart\n:**Intake**:\nstop\n:value\n* Item\n** Nested;\n",
+        "if (**Ready?**) then (//yes//)\n:Review;\nelse (//no//)\n:Wait;\nendif\nstop\n@enduml\n",
+    ),
+    );
+    let block = app().analyze(NOTATION, &source).unwrap().remove(0);
+    block.validate_strict().unwrap();
+    let data = block.presentation::<activity::Presentation>().unwrap();
+    let model = block.model::<Activity>().unwrap();
+    assert_eq!(
+        source.slice(&model.nodes[1].origin.authored),
+        Some(":**Intake**:\nstop\n:value\n* Item\n** Nested;")
+    );
+    let label = &data.rich_nodes[&activity::NodeId(1)];
+    assert!(label.plain_text().contains("stop"));
+    assert!(label.plain_text().contains(":value"));
+    let items = label
+        .blocks
+        .iter()
+        .find_map(|block| {
+            if let RichBlock::List(items) = &block.value {
+                Some(items)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1].depth, 1);
+    assert_eq!(
+        source.slice(items[1].content[0].origins[0].source.as_ref().unwrap()),
+        Some("Nested")
+    );
+    for (index, word) in [(2, "yes"), (3, "no")] {
+        assert_eq!(data.rich_flows[&index].plain_text(), word);
+        let RichBlock::Paragraph(runs) = &data.rich_flows[&index].blocks[0].value else {
+            panic!("Expected a guard paragraph");
+        };
+        assert!(matches!(runs[0].value, Inline::Styled { .. }));
+        assert_eq!(
+            source.slice(runs[0].origins[0].source.as_ref().unwrap()),
+            Some(format!("//{word}//").as_str())
+        );
+    }
+    let recovered = SourceFile::new(
+        "recovery.puml",
+        concat!(
+            "@startuml\nstart\n:unclosed\n@enduml\n",
+            "@startuml\nstart\n:**Later**;\nstop\n@enduml"
+        ),
+    );
+    let blocks = app().analyze(NOTATION, &recovered).unwrap();
+    assert_eq!(blocks[0].diagnostics().len(), 1);
+    let block = &blocks[1];
+    block.validate_strict().unwrap();
+    let data = block.presentation::<activity::Presentation>().unwrap();
+    assert_eq!(data.rich_nodes[&activity::NodeId(1)].plain_text(), "Later");
+}
+
+#[test]
+fn activity_payloads_preserve_blank_lines_and_distinguish_repeated_runs() {
+    let source = SourceFile::new(
+        "activity.puml",
+        concat!(
+            "@startuml\nstart\n:Above\n\nBelow;\nstop\n@enduml\n",
+            "@startuml\n(*) --> [**Same**] \"**Same**\"\n--> (*)\n@enduml",
+        ),
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    let model = blocks[0].model::<Activity>().unwrap();
+    assert_eq!(
+        model.nodes[1].kind,
+        activity::NodeKind::Action("Above\n\nBelow".into())
+    );
+    blocks[0].validate_strict().unwrap();
+    blocks[1].validate_strict().unwrap();
+    let data = blocks[1].presentation::<activity::Presentation>().unwrap();
+    let span = |label: &diagrs::rich_text::RichDocument| {
+        let diagrs::rich_text::RichBlock::Paragraph(runs) = &label.blocks[0].value else {
+            panic!("Expected a paragraph");
+        };
+        runs[0].origins[0].source.as_ref().unwrap().bytes()
+    };
+    let expected: Vec<_> = source
+        .text()
+        .match_indices("**Same**")
+        .map(|(start, _)| start..start + "**Same**".len())
+        .collect();
+    assert_eq!(span(&data.rich_flows[&0]), expected[0]);
+    assert_eq!(span(&data.rich_nodes[&activity::NodeId(1)]), expected[1]);
+}
+
+#[test]
+fn activity_multiline_scan_respects_component_actor_shorthand() {
+    for suffix in [" as U", " #red", " <<Person>>"] {
+        let source = SourceFile::new(
+            "component.puml",
+            format!("@startuml\ncomponent C\n:User:{suffix}\nC -> User : hello;\n@enduml\n"),
+        );
+        let block = app().analyze(NOTATION, &source).unwrap().remove(0);
+        assert!(block.model::<structural::Structural>().is_some());
+    }
+}

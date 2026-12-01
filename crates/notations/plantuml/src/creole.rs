@@ -156,6 +156,16 @@ impl<'a> LabelSource<'a> {
     }
 
     pub fn append_payload_line(&mut self, label: &str, command: &ExpansionSpan) {
+        self.append_payload_fragment(label, command, false, true);
+    }
+
+    pub fn append_payload_fragment(
+        &mut self,
+        label: &str,
+        command: &ExpansionSpan,
+        from_end: bool,
+        preserve_indent: bool,
+    ) {
         if let Some((_, previous)) = self.pieces.last() {
             if let (Some(previous), Some(current)) = (
                 self.expanded.origin(previous),
@@ -185,7 +195,7 @@ impl<'a> LabelSource<'a> {
                 }
             }
         }
-        self.push(label, command, false, true);
+        self.push(label, command, from_end, preserve_indent);
     }
 
     fn push(

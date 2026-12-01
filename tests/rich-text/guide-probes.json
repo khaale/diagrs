@@ -105,7 +105,13 @@
         "font-style": "italic",
         "font-weight": null
       }
-    }
+    },
+    "diagrs_text": [
+      "Extra-large heading",
+      "Large heading",
+      "Medium heading",
+      "Small heading"
+    ]
   },
   "named-font": {
     "source": "@startuml\nrectangle \"<font:Monospaced><U+1F527></font> wrench\"\nrectangle \"<U+221E> direct ∞ &#8734; &#x221E;\"\n@enduml\n",
@@ -114,7 +120,14 @@
         "font-family": "monospace"
       },
       "∞ direct ∞ ∞ &#x221E;": {}
-    }
+    },
+    "diagrs_text": [
+      "🔧",
+      "wrench",
+      "∞",
+      "direct ∞",
+      "&#x221E;"
+    ]
   },
   "standalone-headings": {
     "source": "@startcreole\n= Extra\n== Middle\n=== Third\n==== Small\n<b><i><s><u><w>All</w></u></s></i></b>\n@endcreole\n",

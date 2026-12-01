@@ -424,6 +424,7 @@ dependencies = [
  "diagrs-structural",
  "flate2",
  "gif",
+ "image-webp",
  "png",
  "serde",
  "serde_json",

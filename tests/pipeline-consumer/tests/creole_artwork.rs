@@ -353,3 +353,98 @@ fn file_sprites_use_authored_paths_and_independent_local_permission() {
             .is_none());
     }
 }
+
+#[test]
+fn static_webp_is_bounded_and_file_sprite_access_requires_local_permission() {
+    #[derive(Clone, Default)]
+    struct Webp(Arc<Mutex<Vec<String>>>);
+
+    impl IncludeResolver for Webp {
+        fn resolve_resource(&self, _: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
+            panic!("Image resources use the snapshot port")
+        }
+
+        fn resolve_image(
+            &self,
+            request: ResourceRequest<'_>,
+            _: usize,
+        ) -> Result<Vec<u8>, ResourceError> {
+            let ResourceTarget::LocalFile(file) = request.target else {
+                panic!("Unexpected non-local request");
+            };
+            let name = file.to_str().unwrap();
+            self.0.lock().unwrap().push(name.to_owned());
+            let simple = include_bytes!("../../rich-text/chip.webp");
+            Ok(match name {
+                "simple.webp" => simple.to_vec(),
+                "alpha.webp" => include_bytes!("../../rich-text/chip-alpha.webp").to_vec(),
+                "lossless.webp" => include_bytes!("../../rich-text/chip-lossless.webp").to_vec(),
+                "huge.webp" => {
+                    let mut data = simple.to_vec();
+                    let payload = data.windows(4).position(|bytes| bytes == b"VP8 ").unwrap() + 8;
+                    data[payload + 6..payload + 8].copy_from_slice(&10000u16.to_le_bytes());
+                    data
+                }
+                _ => panic!("Unexpected image"),
+            })
+        }
+    }
+
+    let source = SourceFile::new(
+        "webp.puml",
+        concat!(
+            "@startuml\nsprite $a simple.webp\nsprite $b alpha.webp\nsprite $c lossless.webp\n",
+            "sprite $huge huge.webp\nA -> B : <$a> <$b> <$c> <$huge>\n@enduml",
+        ),
+    );
+    for local_files in [false, true] {
+        let requests = Webp::default();
+        let block = PlantUml::with_options(
+            requests.clone(),
+            InputOptions {
+                permissions: InputPermissions {
+                    local_files,
+                    urls: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .analyze(&source)
+        .unwrap()
+        .remove(0);
+        let sprites = &block
+            .presentation::<Presentation>()
+            .unwrap()
+            .document
+            .sprites;
+        if local_files {
+            assert_eq!(
+                *requests.0.lock().unwrap(),
+                ["simple.webp", "alpha.webp", "lossless.webp", "huge.webp"]
+            );
+            let artwork = sprites[0].image.as_ref().unwrap();
+            assert_eq!(artwork.mime_type(), "image/png");
+            assert_eq!(artwork.dimensions(), (8, 6));
+            assert!(sprites[1..].iter().all(|sprite| sprite.image.is_none()));
+            assert_eq!(block.diagnostics().len(), 3);
+            assert!(block.diagnostics()[..2]
+                .iter()
+                .all(|d| d.kind == DiagnosticKind::Unsupported));
+            let diagnostic = &block.diagnostics()[2];
+            assert_eq!(diagnostic.kind, DiagnosticKind::ExpansionLimit);
+            assert_eq!(
+                source.slice(diagnostic.source.as_ref().unwrap()),
+                Some("sprite $huge huge.webp")
+            );
+        } else {
+            assert!(requests.0.lock().unwrap().is_empty());
+            assert!(sprites.iter().all(|sprite| sprite.image.is_none()));
+            assert_eq!(block.diagnostics().len(), 4);
+            assert!(block
+                .diagnostics()
+                .iter()
+                .all(|d| d.kind == DiagnosticKind::PolicyDenied));
+        }
+    }
+}

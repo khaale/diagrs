@@ -16,9 +16,17 @@ evidence. The pinned Java Creole parser reports a decode error for the reviewed
 Bounded SVG shape snapshots, packed grayscale, palette color, and inline SVG
 sprites have paired evidence. Root-scoped file sprites use the granted image
 snapshot path. Sequence delay captions and ordinary, colored and parallel
-return labels share the rich-text path. General SVG, WebP and archive-backed
-sprites, unsupported sequence lifetime combinations, and text positions
-without a family presenter remain partial. See
+return labels share the rich-text path. [WebP snapshots](../../../docs/compatibility/examples/creole-webp.md)
+pair simple VP8 inline and file sprites with pinned Java. The VP8L and VP8X alpha fixtures document rejection by Java and the
+simple-VP8 snapshot policy. [Activity actions
+and guards](../../../docs/compatibility/examples/creole-activity.md) cover the
+appendix list and rule contexts and preserve source-linked assets.
+[Component shapes](../../../docs/compatibility/examples/creole-component-shapes.md)
+cover use-case headings and deployment-node lists and rules through the existing
+presenter. Task 2.1 remains open for missing presenter coverage such as Activity
+annotations, unsupported sequence lifetime combinations and Java-accepted
+contexts without a matching family renderer. General SVG and archive-backed
+sprites are intentional resource boundaries. See
 [PlantUML Creole compatibility](../../../docs/compatibility/plantuml-creole.md).
 
 ## 3. Conformance

@@ -17,6 +17,7 @@ XLINK = "{http://www.w3.org/1999/xlink}href"
 CASES = (
     "mixed", "component", "legacy", "document", "multiline", "tables",
     "resources", "permutations", "image-attributes", "artwork", "delay-return",
+    "webp", "activity", "component-shapes",
 )
 
 
@@ -135,6 +136,23 @@ def verify_java(name, doc):
                    for e in messages[3:6])
         assert any("stroke-dasharray:1,4" in line.get("style", "") for line in elements(doc, "line"))
         assert has_link("https://example.test/guide")
+    elif name == "webp":
+        sizes = [(e.get("width"), e.get("height")) for e in elements(doc, "image")]
+        assert sizes == [("24", "18"), ("24", "18"), ("8", "6"), ("8", "6")]
+        assert has_link("https://example.test/guide")
+    elif name == "activity":
+        assert text("Intake").get("font-weight") == "bold"
+        assert text("Ready?").get("font-weight") == "bold"
+        assert all(text(guard).get("font-style") == "italic" for guard in ("yes", "no"))
+        assert float(text("Marker Third Level").get("x")) > float(text("Marker Inner").get("x"))
+        assert len(elements(doc, "image")) == 1
+        assert has_link("https://example.test/guide")
+    elif name == "component-shapes":
+        assert text("Dispatcher").get("font-weight") == "bold"
+        assert text("Extra-large heading").get("font-weight") == "bold"
+        assert text("Small heading").get("font-style") == "italic"
+        assert float(text("Marker Inner").get("x")) > float(text("Marker One").get("x"))
+        assert text("legacy").get("text-decoration") == "underline"
 
 
 def verify_diagrs(name, doc):
@@ -153,6 +171,11 @@ def verify_diagrs(name, doc):
         "artwork": ["Publisher", "Snapshot", "Palette", "Inline shapes", "Guide"],
         "delay-return": ["long delay", "Wait", "retry window", "worker", "Guide", "broker",
                          "plain response", "subsequent"],
+        "webp": ["Badge", "Image", "Guide"],
+        "activity": ["Intake", "Marker One", "Marker Inner", "Marker Third Level",
+                     "Marker Ordered Child", "Ready?", "yes", "no", "Rule Title", "Guide"],
+        "component-shapes": ["Dispatcher", "Extra-large heading", "Small heading",
+                             "Marker One", "Marker Inner", "Rule Title", "legacy"],
     }
     for value in wanted[name]:
         assert content(doc, "title", value) is not None
@@ -206,6 +229,12 @@ def verify_diagrs(name, doc):
         assert any(e.get("href") == "https://example.test/guide" for e in elements(doc, "a"))
         assert len(elements(doc, "image")) == 1
         assert any("C" in e.get("d", "") and e.get("stroke") != "none" for e in elements(doc, "path"))
+    if name in {"webp", "activity"}:
+        assert any(e.get("href") == "https://example.test/guide" for e in elements(doc, "a"))
+        images = elements(doc, "image")
+        sizes = [(e.get("width"), e.get("height")) for e in images]
+        assert sizes == ([("24", "18"), ("24", "18"), ("8", "6"), ("8", "6")] if name == "webp" else [("16", "12")])
+        assert all(e.get(XLINK).startswith("data:image/png;base64,") for e in images)
 
 
 def verify_file_sprites(reference, native, block):
@@ -274,7 +303,7 @@ def wrapper(context, payload):
     return wrapped[context].encode()
 
 
-def appendix(java):
+def appendix(java, cli):
     contexts = ["activity", "class", "component", "deployment", "use-case", "gantt",
                 "object", "mindmap", "nwdiag", "note", "sequence", "state", "wbs"]
     payloads = {
@@ -284,14 +313,20 @@ def appendix(java):
 
     def observe(case):
         context, feature = case
-        raw = run(java + ["-tsvg", "-pipe"], wrapper(context, payloads[feature]), check=False)
+        source = wrapper(context, payloads[feature])
+        raw = run(java + ["-tsvg", "-pipe"], source, check=False)
         if raw.returncode:
             return f"{context}/{feature}", {"status": "oracle-error"}
         svg = parsed(raw.stdout)
         texts = [" ".join((e.text or "").split()) for e in elements(svg, "text")]
+        markers = [text for text in texts if text.startswith("Marker ") or text.endswith("Title")]
+        if context in {"activity", "component", "deployment", "use-case", "note", "sequence"}:
+            candidate = parsed(run(cli + ["--format", "svg", "-"], source).stdout)
+            titles = {(e.text or "").strip() for e in elements(candidate, "title")}
+            assert markers and set(markers) <= titles, (context, feature, markers, titles)
         return f"{context}/{feature}", {
             "status": "accepted",
-            "marker_text": [text for text in texts if text.startswith("Marker ") or text.endswith("Title")],
+            "marker_text": markers,
             "bold_markers": [e.text.strip() for e in elements(svg, "text")
                              if (e.text or "").strip().startswith("Marker ") and e.get("font-weight") == "bold"],
         }
@@ -426,18 +461,26 @@ def main():
         native = parsed(run(cli + ["--format", "svg", "-"], source).stdout)
         assert any(e.get("fill") is not None for e in elements(upstream, "path"))
         assert len(elements(native, "image")) > (20 if case == "emoji 27" else 50)
-    for context in ("component", "note", "sequence"):
-        source = wrapper(context, "* Marker One\n** Marker Inner\n..Rule Title..")
-        result = parsed(run(cli + ["--format", "svg", "-"], source).stdout)
-        assert content(result, "title", "Marker Inner") is not None
-        assert content(result, "title", "Rule Title") is not None
-    observed = appendix(java)
+    for codec in ("lossless", "alpha"):
+        filename = f"chip-{codec}.webp"
+        fixture = (HERE / "webp.puml").read_bytes().replace(b"chip.webp", filename.encode())
+        reference = run(java + ["-tsvg", "-pipe"], fixture, check=False)
+        assert reference.returncode and f"Cannot read: {filename}".encode() in reference.stderr
+        native = run(cli + ["--format", "svg", "-"], fixture, check=False)
+        assert native.returncode and b"Expected a simple static VP8 WebP snapshot" in native.stderr
+    literal = wrapper("activity", "Above:\nstop\n:value\n\nBelow")
+    reference = parsed(run(java + ["-tsvg", "-pipe"], literal).stdout)
+    native = parsed(run(cli + ["--format", "svg", "-"], literal).stdout)
+    for label in ("Above:", "stop", ":value", "Below"):
+        assert content(reference, "text", label) is not None
+        assert content(native, "title", label) is not None
+    observed = appendix(java, cli)
     expected = HERE / "appendix-expected.json"
     if args.update_appendix:
         expected.write_text(json.dumps(observed, indent=2) + "\n")
     else:
         assert observed == json.loads(expected.read_text()), "Appendix oracle observations changed"
-    print(f"{len(observed)} appendix contexts verified against the pinned Java JAR")
+    print(f"{len(observed)} Java appendix observations verified, including 12 paired native render checks")
     print(f"{guide_variants(java, cli)} guide and text-context probes verified")
 
 
