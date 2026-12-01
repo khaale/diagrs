@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M5",
+    "source": "input.puml",
+    "review": "The first block sends a message from A to B. The second runs the Process request action."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "messages": [
+            {
+              "source": "A",
+              "target": "B",
+              "label": "request"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "ACTIVITY"
+      },
+      "facts": {
+        "model": {
+          "actions": [
+            "Process request"
+          ]
+        }
+      }
+    }
+  ]
+}

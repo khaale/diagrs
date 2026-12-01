@@ -31,25 +31,28 @@ def java_command(jar):
 
 
 def diagram_blocks(source):
-    """Split the baseline's plain @startuml/@enduml frames, preserving bytes."""
+    """Split plain frames, allowing leading single-line PlantUML comments."""
     blocks = []
+    preamble = []
     current = None
     for number, line in enumerate(source.splitlines(keepends=True), 1):
         marker = line.rstrip(b"\r\n")
         if marker == b"@startuml":
             if current is not None:
                 raise ValueError(f"line {number}: nested @startuml")
-            current = []
+            current = preamble if not blocks else []
         if current is not None:
             current.append(line)
             if marker == b"@enduml":
                 blocks.append(b"".join(current))
                 current = None
+        elif not blocks and (not marker.strip() or marker.lstrip().startswith(b"'")):
+            preamble.append(line)
         elif marker.strip():
             raise ValueError(f"line {number}: text outside a diagram block")
     if current is not None or not blocks:
         raise ValueError("expected at least one complete diagram block")
-    return blocks
+    return [source] if len(blocks) == 1 else blocks
 
 
 def check_oracle(java, case, expected_blocks):
@@ -116,21 +119,33 @@ def compare(case, expected_blocks, observation):
     if not isinstance(blocks, dict):
         raise ValueError("observed JSON must contain a 'blocks' object")
 
-    expected = {str(index): block["facts"] for index, block in enumerate(expected_blocks, 1)}
+    expected = {str(index): block for index, block in enumerate(expected_blocks, 1)}
     for index in blocks.keys() - expected.keys():
         raise ValueError(f"{case.name} block {index}: unexpected observed block")
     differences = []
-    for index, facts in expected.items():
+    matched = 0
+    for index, block in expected.items():
         path = f"{case.name} block {index}"
         if index not in blocks:
             differences.append(f"{path}: missing observed block")
-        else:
-            differences.extend(fact_differences(facts, blocks[index], path))
+            continue
+        block_differences = list(fact_differences(block["facts"], blocks[index], path))
+        if block_differences:
+            differences.extend(block_differences)
+            continue
+        if block["java"]["status"] == "rejected":
+            print(f"{path}: invalid source according to Java")
+            continue
+        matched += 1
+        print(f"{path}: reviewed semantic facts match")
     if differences:
         for difference in differences:
             print(difference, file=sys.stderr)
+        if matched:
+            print(f"{case.name}: partial semantic coverage")
         return False
-    print(f"{case.name}: semantic facts match")
+    if matched:
+        print(f"{case.name}: semantic facts match")
     return True
 
 

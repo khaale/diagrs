@@ -33,7 +33,7 @@ fn matches_element(rule: &StyleProperty, element: &Element) -> bool {
         ElementKind::Component => "component",
         ElementKind::Package => "package",
         ElementKind::Interface => "interface",
-        ElementKind::Port(_) => return false,
+        ElementKind::Rectangle | ElementKind::Port(_) => return false,
     };
     // These are the diagram-specific entity signatures for this subset.
     matches!(&rule.selectors[..], [diagram, entity]

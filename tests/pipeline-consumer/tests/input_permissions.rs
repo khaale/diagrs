@@ -23,8 +23,17 @@ struct Resolver(Arc<Mutex<Activity>>);
 
 impl IncludeResolver for Resolver {
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
-        let ResourceTarget::LocalFile(relative) = request.target else {
-            panic!("M4a dispatched an unsupported resource class");
+        let relative = match request.target {
+            ResourceTarget::LocalFile(relative) => relative,
+            ResourceTarget::BundledLibrary("C4/C4_Container") => {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .requests
+                    .push("C4/C4_Container".into());
+                return Err(ResourceError::NotFound);
+            }
+            _ => panic!("unexpected resource class or identifier"),
         };
         let path = request.site.path().parent().unwrap().join(relative);
         let mut activity = self.0.lock().unwrap();
@@ -188,15 +197,26 @@ fn all_seven_permissions_are_independent() {
             );
         }
         let local = enabled == Some("local_files");
+        let bundled = enabled == Some("bundled_libraries");
         assert_eq!(
             resolver.0.lock().unwrap().requests.len(),
-            usize::from(local)
+            usize::from(local || bundled)
+        );
+        assert_eq!(
+            diagnostics
+                .iter()
+                .filter(|d| d.kind == DiagnosticKind::Include)
+                .count(),
+            usize::from(bundled)
         );
         let coverage = diagnostics
             .iter()
             .filter(|d| d.kind == DiagnosticKind::Unsupported)
             .count();
-        assert_eq!(coverage, usize::from(enabled.is_some() && !local));
+        assert_eq!(
+            coverage,
+            usize::from(enabled.is_some() && !local && !bundled)
+        );
         assert_eq!(names(&expanded.analyze()).contains(&"Included"), local);
     }
 }

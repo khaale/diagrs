@@ -6,7 +6,9 @@ mod input;
 mod lower;
 mod preprocess;
 mod sequence_lower;
+mod stdlib;
 mod styles;
+mod tim_expression;
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};
 
@@ -16,6 +18,7 @@ pub use input::{
     ResourceRequest, ResourceTarget,
 };
 pub use preprocess::{ExpandedBlock, OriginEntry};
+pub use stdlib::BundledLibraries;
 
 pub const NOTATION: &str = "plantuml";
 
@@ -39,7 +42,7 @@ impl PlantUml {
 
 impl Default for PlantUml {
     fn default() -> Self {
-        Self::new(|_: &std::path::Path, _: &std::path::Path| None)
+        Self::new(BundledLibraries)
     }
 }
 

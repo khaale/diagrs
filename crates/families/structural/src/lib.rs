@@ -23,6 +23,7 @@ pub enum PortKind {
 pub enum ElementKind {
     Package,
     Component,
+    Rectangle,
     Interface,
     Port(PortKind),
 }

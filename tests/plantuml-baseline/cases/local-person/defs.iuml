@@ -1,0 +1,3 @@
+!unquoted procedure Person($alias, $label)
+rectangle "$label" <<service>> as $alias
+!endprocedure

@@ -58,6 +58,7 @@ pub enum NodeKind {
 pub enum DeclarationKind {
     Package,
     Component,
+    Rectangle,
     Interface,
     Port,
     PortIn,
@@ -296,6 +297,7 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
     let declaration_kind = match keyword {
         "package" => Some(DeclarationKind::Package),
         "component" => Some(DeclarationKind::Component),
+        "rectangle" => Some(DeclarationKind::Rectangle),
         "interface" | "()" => Some(DeclarationKind::Interface),
         "port" => Some(DeclarationKind::Port),
         "portin" => Some(DeclarationKind::PortIn),
@@ -323,7 +325,6 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
             | "object"
             | "actor"
             | "usecase"
-            | "rectangle"
             | "node"
             | "database"
             | "folder"
@@ -507,6 +508,7 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
 
 fn arrow_token(input: &str) -> Option<(&str, &str)> {
     let body = input.strip_prefix('<').unwrap_or(input);
+    let body = body.strip_prefix('<').unwrap_or(body);
     let mut tail = body.trim_start_matches(['-', '.']);
     if body.len() == tail.len() {
         return None;
@@ -530,7 +532,9 @@ fn arrow_token(input: &str) -> Option<(&str, &str)> {
             break;
         }
     }
-    tail = tail.strip_prefix('>').unwrap_or(tail);
+    if let Some(after) = tail.strip_prefix('>') {
+        tail = after.strip_prefix('>').unwrap_or(after);
+    }
     let end = input.len() - tail.len();
     Some((&input[..end], tail.trim_start()))
 }

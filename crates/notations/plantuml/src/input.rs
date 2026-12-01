@@ -17,11 +17,11 @@ pub struct InputPermissions {
 /// Upper bounds shared by all expansions in one input request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExpansionLimits {
-    /// Simultaneously active includes and procedure calls, capped at 32.
+    /// Simultaneously active include and evaluation frames, capped at 32.
     pub max_depth: usize,
-    /// Resolver attempts and procedure expansions.
+    /// Resolver attempts, procedure calls and bounded TIM evaluation operations.
     pub max_operations: usize,
-    /// Bytes in included and substituted commands, counting one newline per command.
+    /// Bytes in included and substituted commands and intermediate TIM text values.
     pub max_output_bytes: usize,
 }
 
@@ -73,7 +73,7 @@ pub trait IncludeResolver: Send + Sync {
     /// Validate destinations against caller-owned roots or identifiers before any read.
     /// Check canonical paths and every redirect, and refuse a change of resource class.
     /// Return the snapshot with its resolved identity for nested requests and cycle checks.
-    /// The frontend currently dispatches only supported relative local includes.
+    /// The frontend dispatches supported relative local and bundled includes.
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         match request.target {
             ResourceTarget::LocalFile(relative) => self

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "puml (MIT)",
+    "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/docs/diagrams/pipeline-sequence.puml",
+    "review": "Read the seven explicit participants and the opt and alt fragments in source order. Check that the selected diagnostics and CLI response belong to their authored branches."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "User": {
+              "name": "User"
+            },
+            "CLI": {
+              "name": "CLI"
+            },
+            "Preprocessor": {
+              "name": "Preprocessor"
+            },
+            "Parser": {
+              "name": "Parser"
+            },
+            "Normalizer": {
+              "name": "Normalizer"
+            },
+            "Renderer": {
+              "name": "Renderer"
+            },
+            "Output": {
+              "name": "Output"
+            }
+          },
+          "fragments": [
+            {
+              "kind": "alt",
+              "condition": "preprocessor error",
+              "messages": [
+                {
+                  "source": "Preprocessor",
+                  "target": "CLI",
+                  "label": "Diagnostic(Error)"
+                },
+                {
+                  "source": "CLI",
+                  "target": "User",
+                  "label": "stderr + exit 1"
+                }
+              ]
+            },
+            {
+              "kind": "opt",
+              "condition": "parse warnings present",
+              "messages": [
+                {
+                  "source": "Parser",
+                  "target": "CLI",
+                  "label": "Diagnostic(Warning)"
+                }
+              ]
+            },
+            {
+              "kind": "alt",
+              "condition": "parse error",
+              "messages": [
+                {
+                  "source": "Parser",
+                  "target": "CLI",
+                  "label": "Diagnostic(Error)"
+                },
+                {
+                  "source": "CLI",
+                  "target": "User",
+                  "label": "stderr + exit 1"
+                }
+              ]
+            },
+            {
+              "kind": "alt",
+              "condition": "normalizer error",
+              "messages": [
+                {
+                  "source": "Normalizer",
+                  "target": "CLI",
+                  "label": "Diagnostic(Error)"
+                },
+                {
+                  "source": "CLI",
+                  "target": "User",
+                  "label": "stderr + exit 1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

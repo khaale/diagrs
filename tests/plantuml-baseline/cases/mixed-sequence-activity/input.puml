@@ -1,0 +1,8 @@
+@startuml
+A -> B : request
+@enduml
+@startuml
+start
+:Process request;
+stop
+@enduml

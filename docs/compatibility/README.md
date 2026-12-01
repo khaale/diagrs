@@ -4,7 +4,7 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 
 | Input notation | Upstream comparison target | Detailed matrix |
 |---|---|---|
-| PlantUML | Java PlantUML 1.2026.2, build `bb8550d` | [Diagram types](plantuml.md) · [Shared language features](plantuml.md#shared-plantuml-language-features) |
+| PlantUML | Java PlantUML 1.2026.2, build `bb8550d` | [Diagram types](plantuml.md) · [Shared language features](plantuml.md#shared-plantuml-language-features) · [M5 conformance report](plantuml-m5.md) |
 | Mermaid | Version selection pending for the optional sequence frontend | [Mermaid constructs, gaps and evidence](mermaid.md) |
 
 ## Reading the stages

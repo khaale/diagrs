@@ -1,6 +1,6 @@
 # PlantUML input support
 
-**Component and sequence diagrams have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md) [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), and [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
+**Component, sequence and C4 container inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) and [M5 conformance](plantuml-m5.md). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
@@ -24,6 +24,7 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 
 | Diagram type | Syntax | Analysis |
 |---|---|---|
+| [C4 container](#c4-container-scope) | Partial | Partial |
 | JSON | Unsupported | Unsupported |
 | YAML | Unsupported | Unsupported |
 | EBNF | Unsupported | Unsupported |
@@ -70,11 +71,11 @@ Shared features are targeted across supported UML inputs. Partial rows retain ve
 | Mixed component and sequence blocks | Supported | Query both typed families with independently resolved aliases, block origins, completeness and diagnostics. [Mixed input and expected facts](../../tests/plantuml-baseline/cases/mixed-component-sequence) · [Analysis tests](../../tests/pipeline-consumer/tests/sequence.rs) |
 | Comments | Partial | Command and source ranges survive the tested block comments. Other comment placements have no coverage claim. [Comment tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
 | Local file includes | Partial | With `local_files` enabled, relative `!include` uses the caller's resolver and preserves nested include sites. Includes inside a procedure are unsupported. [Nested include fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
-| Standard-library includes and macro expansion | Planned | The acceptance case loads `<C4/C4_Container>` and expands its procedures into structural PlantUML. Queries expose the resulting roles, aliases, titles and labeled relation and can navigate to the authored calls. |
+| Standard-library includes and macro expansion | Partial | With the bundled-library grant, a caller-supplied resolver can dispatch the three versioned C4 resources. The procedure and bounded TIM grants enable the supported literal calls. [M5 evidence](plantuml-m5.md#the-c4-change-measured-against-m4a) |
 | Other standard-library resources | Planned | Resolve bundled, versioned resources with the standard-library permission. |
 | URL resources | Planned | M4a distinguishes denied URL requests from permitted requests that lack coverage. Fetching and remote reference resolution are planned. [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
-| Macros and procedures | Partial | Planned expansion is limited to the documented fixture-backed subset. With `macros_and_procedures` enabled, local `!procedure` calls with positional literal arguments expand and preserve invocation and definition spans. Legacy `!define` and `!definelong` lack expansion. [Procedure fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
-| Bounded TIM expressions, functions, conditions and loops | Planned | Evaluate the documented subset needed by supported library and theme fixtures under independent permissions. M4a reports policy denials for recognized operations covered by disabled permissions and coverage diagnostics when those permissions are granted. [Expression fixture](../../tests/pipeline-consumer/fixtures/m2/expressions.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+| Macros and procedures | Partial | Planned expansion is limited to the documented fixture-backed subset. With `macros_and_procedures` enabled, `!procedure` and `!unquoted procedure` support positional literals, literal defaults and nested calls, with invocation and definition spans. Legacy `!define` and `!definelong` lack expansion. [Procedure fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
+| Bounded TIM expressions, functions, conditions and loops | Partial | Independent grants cover the scalar expressions, function calls, conditionals and bounded while loops used by the original C4 definitions. General TIM evaluation and theme programs remain outside the verified scope. [M5 tests](../../tests/pipeline-consumer/tests/conformance_m5.rs) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
 | Style blocks and component style precedence | Partial | The AST preserves structured `<style>` selectors and property origins. For the supported `componentDiagram` entity selectors, analysis resolves valid `#RRGGBB` background, line and font colors and positive integer `FontSize`. The last matching declaration wins per property and carries its source span. Other selectors and values, including stereotypes and named colors, have no computed value. [Competing style fixture](../../tests/pipeline-consumer/fixtures/m3/compound.puml) · [Input tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
 | Pragmas | Partial | Component blocks accept `!pragma layout <name>` and preserve the last engine request with its origin. Sequence blocks retain `!pragma teoz true` and lower supported parallel markers. [Command parser](../../crates/notations/plantuml/src/ast.rs) · [Input tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
 | Skin parameters | Planned | The parser recognizes `skinparam` and emits a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
@@ -94,9 +95,9 @@ The following engineering assessment uses the verified input scope above. A cove
 |---|---|
 | Mixed-family documents and comments | The mixed-family tests recover a sequence diagnostic while retaining complete sibling blocks. Broader comment support is a lexer task: preserve quoted text and byte ranges when removing comments next to commands or across lines. |
 | Local includes | Extend the existing resolver and expansion map. An include inside a procedure needs the correct base file and both the include and invocation chains; a missing file must point to the authored site. |
-| Standard library and C4 | A versioned resource lookup is straightforward. The selected files then need their transitive includes, TIM operations and emitted structural syntax. Passing a real C4 document exercises all three. Other libraries can exercise different language features. [C4 acceptance case](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md) |
+| Standard library and C4 | The embedded original definitions cover a small default-shape subset. The full stock C4 library and other libraries need broader TIM evaluation, additional structural syntax and presentation support. [C4 acceptance case](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md) |
 | URL includes | The typed resolver contract can describe URL targets. Remote expansion needs a resource identity and a base for nested relative references. The application can supply a pinned snapshot through a resolver; the parser can then process its text and retain its origin like a local include. |
-| Procedures and legacy macros | Literal procedure calls already expand. Broader argument substitution and legacy definitions need their own parsing and expansion rules, including nested calls and the provenance of each emitted command. [PlantUML preprocessing](https://plantuml.com/preprocessing) |
+| Procedures and legacy macros | Literal procedure calls already expand. Named arguments, richer value substitution and legacy definitions need broader parsing and expansion rules. [PlantUML preprocessing](https://plantuml.com/preprocessing) |
 | TIM expressions and control flow | This is an interpreter within the frontend. Variables, functions, conditions and loops determine which declarations and edges exist. Skipping an unknown condition can produce a plausible but incorrect catalog inventory. [Expression fixture](../../tests/pipeline-consumer/fixtures/m2/expressions.puml) · [PlantUML preprocessing](https://plantuml.com/preprocessing) |
 | Style blocks and precedence | Broader computation requires matching additional selectors, including stereotypes, and interpreting additional property values. [PlantUML styles](https://plantuml.com/style-evolution) |
 | Skin parameters | A simple color parameter can map to a presentation property. Wider compatibility needs nested forms, stereotype-specific overrides and the behavior of each parameter. PlantUML retains this deprecated syntax for existing documents, so it remains relevant to unchanged inputs. [PlantUML skin parameters](https://plantuml.com/skinparam) |
@@ -110,3 +111,16 @@ The following engineering assessment uses the verified input scope above. A cove
 Queries cover component identities and aliases, package containment, ports, cross-package relations and hidden-edge direction. A local include or procedure can be traced to its authored source. Strict and recovering analysis distinguish malformed declarations, recognized but unsupported commands and unrecognized input. [Consumer tests and reproduction](../../tests/pipeline-consumer/README.md#plantuml-component-analysis-m2) · [Component fixtures](../../tests/pipeline-consumer/fixtures/m2)
 
 A component note can leave a partial model. Strict validation reports the unsupported command and recovery retains the surrounding declarations. [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml)
+
+
+## C4 container scope
+
+The [unchanged acceptance case](../../tests/plantuml-baseline/cases/c4-container)
+verifies `Person(alias, title)`, `Container(alias, title, technology)` and
+`Rel(source, target, label)` through the embedded structural definitions
+with independent bundled-library, macro, function/expression, conditional and loop grants. Structural queries
+return the rectangles, their stereotypes and the relation, with navigation
+to the authored calls. The original library emits the technology line and the semantic query exposes the rectangle title.
+C4 styles, sprites, technology display, alternate shapes, extended arguments
+and other macros are outside the verified scope. [Per-block results, baseline
+and negative control](plantuml-m5.md)

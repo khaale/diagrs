@@ -1,0 +1,4 @@
+@startuml
+!include defs.iuml
+Person(Worker, "Batch worker")
+@enduml

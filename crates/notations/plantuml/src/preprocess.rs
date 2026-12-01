@@ -1,3 +1,9 @@
+#[path = "tim_runtime.rs"]
+mod tim_runtime;
+
+use crate::tim_expression::{self, Expr, Value};
+use tim_runtime::Scope;
+
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -106,14 +112,29 @@ impl Document {
     }
 }
 
+#[derive(Clone)]
 struct BodyLine {
     text: String,
     origin: Origin,
 }
 
 struct Procedure {
-    parameters: Vec<String>,
+    parameters: Vec<Parameter>,
     body: Vec<BodyLine>,
+}
+
+impl Procedure {
+    fn accepts(&self, arguments: usize) -> bool {
+        arguments <= self.parameters.len()
+            && self.parameters[arguments..]
+                .iter()
+                .all(|parameter| parameter.default.is_some())
+    }
+}
+
+struct Parameter {
+    name: String,
+    default: Option<String>,
 }
 
 struct Budget {
@@ -155,6 +176,9 @@ struct Expander<'a> {
     files: Vec<SourceFile>,
     procedures: HashMap<String, Rc<Procedure>>,
     functions: HashSet<String>,
+    tim_functions: HashMap<String, Vec<Rc<Procedure>>>,
+    tim_globals: Scope,
+    procedure_names: HashSet<String>,
     text: String,
     entries: Vec<(Range<usize>, Origin, Option<Diagnostic>)>,
     diagnostics: Vec<Diagnostic>,
@@ -174,6 +198,9 @@ impl<'a> Expander<'a> {
             files: vec![source.clone()],
             procedures: HashMap::new(),
             functions: HashSet::new(),
+            tim_functions: HashMap::new(),
+            tim_globals: Scope::new(),
+            procedure_names: HashSet::new(),
             text: String::new(),
             entries: Vec::new(),
             diagnostics: Vec::new(),
@@ -267,9 +294,28 @@ impl<'a> Expander<'a> {
             };
 
             let permission = directive_permission(keyword);
-            let define = directive(&line.text) == "!procedure"
-                && self.permissions.macros_and_procedures
-                && line.origin.invocations.is_empty();
+            let mut declaration = line.text.split_whitespace();
+            let declaration = (declaration.next(), declaration.next());
+            let function = keyword == "!function";
+            let parameters = match declaration {
+                (Some("!procedure" | "!function"), _) => procedure_signature(signature, false),
+                (Some("!unquoted"), Some("procedure" | "function")) => {
+                    procedure_signature(signature, true)
+                }
+                _ => None,
+            };
+            if let Some((name, _)) = &parameters {
+                if !function {
+                    self.procedure_names.insert((*name).to_owned());
+                }
+            }
+            let executable = parameters.filter(|_| {
+                (if function {
+                    self.permissions.functions_and_expressions
+                } else {
+                    self.permissions.macros_and_procedures
+                }) && line.origin.invocations.is_empty()
+            });
             if keyword == "!function" {
                 if let Some((name, _)) = signature.split_once('(') {
                     let name = name.trim_end();
@@ -280,16 +326,32 @@ impl<'a> Expander<'a> {
             }
 
             let mut body = Vec::new();
-            let closing = if keyword == "!function" && inline_return(signature) {
+            let closing = if function && inline_return(signature) {
                 None
             } else {
-                self.collect_body(depth, &mut input, end, define.then_some(&mut body))
+                let storage = executable.as_ref().map(|_| &mut body);
+                self.collect_body(depth, &mut input, end, storage)
             };
 
-            if define {
+            if let Some((name, parameters)) = executable {
                 if depth == 0 || !self.budget.output_exhausted {
                     let terminator = closing.as_ref().map(|item| item.text.as_str());
-                    self.define(line, body, terminator);
+                    if function {
+                        if matches!(terminator, Some("!endfunction" | "!end function")) {
+                            let functions = self.tim_functions.entry(name.to_owned()).or_default();
+                            functions
+                                .retain(|defined| defined.parameters.len() != parameters.len());
+                            functions.push(Rc::new(Procedure { parameters, body }));
+                        } else {
+                            self.problem(
+                                line,
+                                DiagnosticKind::Unsupported,
+                                "Unsupported function terminator",
+                            );
+                        }
+                    } else {
+                        self.define(name.to_owned(), parameters, line, body, terminator);
+                    }
                 }
             } else if let Some(denial) =
                 permission.and_then(|effect| effect.denial(self.permissions))
@@ -332,7 +394,14 @@ impl<'a> Expander<'a> {
         None
     }
 
-    fn define(&mut self, line: BodyLine, body: Vec<BodyLine>, closing: Option<&str>) {
+    fn define(
+        &mut self,
+        name: String,
+        parameters: Vec<Parameter>,
+        line: BodyLine,
+        body: Vec<BodyLine>,
+        closing: Option<&str>,
+    ) {
         match closing {
             Some("!endprocedure") => {}
             Some(_) => {
@@ -348,42 +417,20 @@ impl<'a> Expander<'a> {
                 return;
             }
         }
-        let signature = line.text["!procedure".len()..].trim();
-        if let Some((name, parameters)) = call(signature) {
-            if parameters.iter().all(|arg| variable(arg))
-                && !parameters
-                    .iter()
-                    .enumerate()
-                    .any(|(i, arg)| parameters[..i].contains(arg))
-            {
-                self.procedures.insert(
-                    name.to_owned(),
-                    Rc::new(Procedure {
-                        parameters: parameters.into_iter().map(str::to_owned).collect(),
-                        body,
-                    }),
-                );
-                return;
-            }
-        }
-        self.problem(
-            line,
-            DiagnosticKind::Unsupported,
-            "Unsupported procedure signature",
-        );
+        self.procedures
+            .insert(name, Rc::new(Procedure { parameters, body }));
     }
 
     fn expand_line(&mut self, line: BodyLine, depth: usize) {
         let keyword = directive(&line.text);
         match keyword {
-            "!include" | "!include_once" | "!include_many" | "!includeurl" | "!includesub"
-            | "!import" | "!theme" => self.resource(line, depth),
+            _ if Self::tim_assignment(&line.text) => self.run_assignment(line, depth),
+            _ if resource_directive(keyword) => self.resource(line, depth),
             "!endprocedure" => {
                 self.problem(line, DiagnosticKind::Syntax, "Unexpected !endprocedure")
             }
-            _ if line.text.starts_with('$')
-                && line.text.contains('(')
-                && variable(keyword)
+            _ if line.text[keyword.len()..].trim_start().starts_with('(')
+                && (variable(keyword) || self.procedure_names.contains(keyword))
                 && !self.functions.contains(keyword) =>
             {
                 self.invoke(line, depth)
@@ -416,11 +463,7 @@ impl<'a> Expander<'a> {
         }
 
         let target = resource_target(keyword, argument);
-        let effect = match target {
-            ResourceTarget::LocalFile(_) => Effect::LocalFiles,
-            ResourceTarget::BundledLibrary(_) => Effect::BundledLibraries,
-            ResourceTarget::Url(_) => Effect::Urls,
-        };
+        let effect = resource_effect(target);
         if let Some(denial) = effect.denial(self.permissions) {
             self.deny(line, denial);
             return;
@@ -430,28 +473,44 @@ impl<'a> Expander<'a> {
             return;
         }
 
-        let ResourceTarget::LocalFile(relative) = target else {
-            self.problem(
-                line,
-                DiagnosticKind::Unsupported,
-                "Unsupported resource class",
-            );
-            return;
+        let name = match target {
+            ResourceTarget::LocalFile(relative) if relative.as_os_str().is_empty() => {
+                self.problem(line, DiagnosticKind::Syntax, "Expected an include path");
+                return;
+            }
+            ResourceTarget::LocalFile(relative)
+                if !relative.is_absolute()
+                    && (unquote(argument).is_some() || !argument.contains(char::is_whitespace))
+                    && !argument.contains('!') =>
+            {
+                relative.display().to_string()
+            }
+            ResourceTarget::BundledLibrary(name)
+                if argument.starts_with('<')
+                    && argument.ends_with('>')
+                    && name.split('/').all(|segment| {
+                        !matches!(segment, "" | "." | "..")
+                            && segment.chars().all(|ch| {
+                                ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.')
+                            })
+                    }) =>
+            {
+                name.to_owned()
+            }
+            _ => {
+                self.problem(
+                    line,
+                    DiagnosticKind::Unsupported,
+                    "Unsupported resource address",
+                );
+                return;
+            }
         };
-        if relative.as_os_str().is_empty() {
-            self.problem(line, DiagnosticKind::Syntax, "Expected an include path");
-            return;
-        }
-        if keyword != "!include"
-            || relative.is_absolute()
-            || (unquote(argument).is_none() && argument.contains(char::is_whitespace))
-            || argument.contains('!')
-            || !line.origin.invocations.is_empty()
-        {
+        if keyword != "!include" || !line.origin.invocations.is_empty() {
             self.problem(
                 line,
                 DiagnosticKind::Unsupported,
-                "Expected a local relative include outside a procedure",
+                "Expected a plain include outside a procedure",
             );
             return;
         }
@@ -475,11 +534,12 @@ impl<'a> Expander<'a> {
                 self.expand_file(&file, file.full_span(), &chain, depth + 1);
             }
             Err(ResourceError::NotFound) => {
-                let message = format!("Could not resolve include '{}'", relative.display());
+                let message = format!("Could not resolve include '{name}'");
                 self.problem(line, DiagnosticKind::Include, message);
             }
             Err(ResourceError::Denied) => {
-                self.deny(line, "local_files (destination refused by resolver)")
+                let capability = format!("{} (destination refused by resolver)", effect.name());
+                self.deny(line, &capability);
             }
         }
     }
@@ -489,7 +549,7 @@ impl<'a> Expander<'a> {
             self.deny(line, denial);
             return;
         }
-        let Some((name, arguments)) = call(&line.text) else {
+        let Some((name, arguments)) = call(&line.text, false) else {
             let args = line.text.split_once('(').unwrap().1;
             if has_expression(args) {
                 self.unsupported_effect(line, Effect::Expressions);
@@ -506,11 +566,23 @@ impl<'a> Expander<'a> {
             self.unsupported_effect(line, Effect::Expressions);
             return;
         }
+        let arguments = arguments
+            .iter()
+            .map(|arg| match tim_expression::parse(arg) {
+                Some(Expr::Literal(value)) => value,
+                _ => Value::Text((*arg).to_owned()),
+            })
+            .collect();
+        let name = name.to_owned();
+        self.invoke_values(&name, arguments, line, depth);
+    }
+
+    fn invoke_values(&mut self, name: &str, arguments: Vec<Value>, line: BodyLine, depth: usize) {
         let Some(procedure) = self.procedures.get(name).cloned() else {
             self.problem(line, DiagnosticKind::Unrecognized, "Unknown procedure");
             return;
         };
-        if procedure.parameters.len() != arguments.len() {
+        if !procedure.accepts(arguments.len()) {
             self.problem(
                 line,
                 DiagnosticKind::Unsupported,
@@ -522,11 +594,24 @@ impl<'a> Expander<'a> {
             self.limit(line, message);
             return;
         }
+        if procedure.body.iter().any(|item| self.needs_tim(&item.text)) {
+            self.run_tim_procedure(&procedure, line, arguments, depth + 1);
+            return;
+        }
+        let count = arguments.len();
         let values: HashMap<_, _> = procedure
             .parameters
             .iter()
-            .map(String::as_str)
-            .zip(arguments.into_iter().map(|arg| unquote(arg).unwrap_or(arg)))
+            .enumerate()
+            .map(|(index, parameter)| {
+                let text = if index < count {
+                    arguments[index].to_string()
+                } else {
+                    let default = parameter.default.as_deref().unwrap();
+                    unquote(default).unwrap_or(default).to_owned()
+                };
+                (parameter.name.as_str(), text)
+            })
             .collect();
         let mut body = procedure.body.iter();
         self.expand_lines(depth + 1, |bytes| {
@@ -601,19 +686,28 @@ enum Effect {
 
 impl Effect {
     fn denial(self, permissions: InputPermissions) -> Option<&'static str> {
-        let (granted, name) = match self {
-            Self::LocalFiles => (permissions.local_files, "local_files"),
-            Self::BundledLibraries => (permissions.bundled_libraries, "bundled_libraries"),
-            Self::Urls => (permissions.urls, "urls"),
-            Self::Macros => (permissions.macros_and_procedures, "macros_and_procedures"),
-            Self::Expressions => (
-                permissions.functions_and_expressions,
-                "functions_and_expressions",
-            ),
-            Self::Conditionals => (permissions.conditionals, "conditionals"),
-            Self::Loops => (permissions.loops, "loops"),
+        let granted = match self {
+            Self::LocalFiles => permissions.local_files,
+            Self::BundledLibraries => permissions.bundled_libraries,
+            Self::Urls => permissions.urls,
+            Self::Macros => permissions.macros_and_procedures,
+            Self::Expressions => permissions.functions_and_expressions,
+            Self::Conditionals => permissions.conditionals,
+            Self::Loops => permissions.loops,
         };
-        (!granted).then_some(name)
+        (!granted).then(|| self.name())
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::LocalFiles => "local_files",
+            Self::BundledLibraries => "bundled_libraries",
+            Self::Urls => "urls",
+            Self::Macros => "macros_and_procedures",
+            Self::Expressions => "functions_and_expressions",
+            Self::Conditionals => "conditionals",
+            Self::Loops => "loops",
+        }
     }
 
     fn unsupported(self) -> &'static str {
@@ -636,6 +730,27 @@ fn directive_permission(keyword: &str) -> Option<Effect> {
 
 fn unquote(text: &str) -> Option<&str> {
     text.strip_prefix('"')?.strip_suffix('"')
+}
+
+fn resource_directive(keyword: &str) -> bool {
+    matches!(
+        keyword,
+        "!include"
+            | "!include_once"
+            | "!include_many"
+            | "!includeurl"
+            | "!includesub"
+            | "!import"
+            | "!theme"
+    )
+}
+
+fn resource_effect(target: ResourceTarget<'_>) -> Effect {
+    match target {
+        ResourceTarget::LocalFile(_) => Effect::LocalFiles,
+        ResourceTarget::BundledLibrary(_) => Effect::BundledLibraries,
+        ResourceTarget::Url(_) => Effect::Urls,
+    }
 }
 
 fn resource_target<'a>(keyword: &str, argument: &'a str) -> ResourceTarget<'a> {
@@ -738,11 +853,39 @@ fn variable(word: &str) -> bool {
     })
 }
 
-/// Parses the supported subset of TIM calls with literal arguments.
-fn call(line: &str) -> Option<(&str, Vec<&str>)> {
+fn procedure_signature(signature: &str, unquoted: bool) -> Option<(&str, Vec<Parameter>)> {
+    let (name, arguments) = call(signature, true)?;
+    if !variable(name) && !unquoted {
+        return None;
+    }
+    let mut parameters: Vec<Parameter> = Vec::new();
+    let mut optional = false;
+    for argument in arguments {
+        let (parameter, default) = match argument.split_once('=') {
+            Some((parameter, default)) if parameter_default(default.trim()) => {
+                optional = true;
+                (parameter.trim(), Some(default.trim().to_owned()))
+            }
+            None if !optional => (argument, None),
+            _ => return None,
+        };
+        if !variable(parameter) || parameters.iter().any(|prior| prior.name == parameter) {
+            return None;
+        }
+        parameters.push(Parameter {
+            name: parameter.to_owned(),
+            default,
+        });
+    }
+    Some((name, parameters))
+}
+
+/// Splits literal calls and procedure signatures, keeping quoted commas in the argument.
+fn call(line: &str, signature: bool) -> Option<(&str, Vec<&str>)> {
     let (name, args) = line.split_once('(')?;
+    let name = name.trim_end();
     let args = args.strip_suffix(')')?;
-    if !variable(name) {
+    if !variable(name) && !identifier(name) {
         return None;
     }
     let mut arguments = Vec::new();
@@ -755,7 +898,8 @@ fn call(line: &str) -> Option<(&str, Vec<&str>)> {
                 arguments.push(args[start..offset].trim());
                 start = offset + 1;
             }
-            '(' | ')' | '=' if !quoted => return None,
+            '(' | ')' if !quoted => return None,
+            '=' if !quoted && !signature => return None,
             _ => {}
         }
     }
@@ -765,16 +909,25 @@ fn call(line: &str) -> Option<(&str, Vec<&str>)> {
     (!quoted && arguments.iter().all(|arg| !arg.is_empty())).then_some((name, arguments))
 }
 
+fn parameter_default(argument: &str) -> bool {
+    literal(argument)
+        || unquote(argument).is_some_and(|text| !text.contains('"') && !has_expression(text))
+}
+
 fn literal(arg: &str) -> bool {
     if let Some(quoted) = arg.strip_prefix('"').and_then(|arg| arg.strip_suffix('"')) {
         return !quoted.contains(['"', '\\']) && !has_expression(quoted);
     }
-    let mut chars = arg.chars();
-    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
-        && chars.all(|c| c.is_alphanumeric() || c == '_')
+    identifier(arg)
         || arg
             .parse::<i64>()
             .is_ok_and(|value| value.to_string() == arg)
+}
+
+fn identifier(text: &str) -> bool {
+    let mut chars = text.chars();
+    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
+        && chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
 fn has_expression(text: &str) -> bool {
@@ -790,7 +943,7 @@ fn has_expression(text: &str) -> bool {
     })
 }
 
-fn substitute(text: &str, values: &HashMap<&str, &str>, limit: usize) -> Option<String> {
+fn substitute(text: &str, values: &HashMap<&str, String>, limit: usize) -> Option<String> {
     let mut output = String::new();
     let mut remaining = text;
     while let Some(offset) = remaining.find('$') {
@@ -802,7 +955,7 @@ fn substitute(text: &str, values: &HashMap<&str, &str>, limit: usize) -> Option<
         let token = &remaining[offset..offset + name_length + 1];
         push_bounded(
             &mut output,
-            values.get(token).copied().unwrap_or(token),
+            values.get(token).map_or(token, String::as_str),
             limit,
         )?;
         remaining = &tail[name_length..];

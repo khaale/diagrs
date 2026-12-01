@@ -1,0 +1,70 @@
+{
+  "blocks": {
+    "1": {
+      "ast": {
+        "style_rules": {}
+      },
+      "completeness": "Complete",
+      "diagnostics": [],
+      "expansion": {
+        "includes": {
+          "C4/C4_Container": {
+            "kind": "standard_library",
+            "source_span": {
+              "end_byte": 36,
+              "file": "input.puml",
+              "start_byte": 10
+            }
+          }
+        }
+      },
+      "model": {
+        "components": {},
+        "edges": {
+          "U -> Api": {
+            "label": "calls",
+            "source": "U",
+            "source_span": {
+              "end_byte": 105,
+              "file": "input.puml",
+              "start_byte": 85
+            },
+            "target": "Api"
+          }
+        },
+        "elements": {
+          "Api": {
+            "alias": "Api",
+            "count": 1,
+            "kind": "Rectangle",
+            "name": "API",
+            "role": "container",
+            "roles": [
+              "container"
+            ],
+            "source_span": {
+              "end_byte": 84,
+              "file": "input.puml",
+              "start_byte": 55
+            }
+          },
+          "U": {
+            "alias": "U",
+            "count": 1,
+            "kind": "Rectangle",
+            "name": "User",
+            "role": "person",
+            "roles": [
+              "person"
+            ],
+            "source_span": {
+              "end_byte": 54,
+              "file": "input.puml",
+              "start_byte": 37
+            }
+          }
+        }
+      }
+    }
+  }
+}

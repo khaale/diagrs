@@ -33,9 +33,11 @@ against the JSON Schema 2020-12 fixture schema and checks the Java verdict of
 every block. The harness sends each plain `@startuml` / `@enduml` block as
 authored to `java -Djava.awt.headless=true -jar … -charset UTF-8 -syntax`, using
 the input's directory as the working directory for relative includes. Baseline
-files use independent blocks with no shared preamble. Block IDs start at 1 in
-source order. Git preserves fixture source bytes across checkout line-ending
-settings.
+files use independent blocks with no shared preprocessor directives. The
+harness accepts single-line PlantUML comments before the first block and
+passes a single-block document to Java in full, including its preamble.
+Block IDs start at 1 in source order. Git preserves fixture source bytes
+across checkout line-ending settings.
 
 | Case | Expected Java outcome | Reviewed semantic facts |
 |---|---|---|
@@ -59,6 +61,49 @@ input and the [representation contracts](../../docs/architecture.md#compatibilit
 independently of the Rust parser dumps. Spans use half-open UTF-8 byte offsets
 and file names relative to the case directory. The [M4 consumer tests](../pipeline-consumer/tests/sequence.rs)
 compare the reviewed sequence facts directly against the public Rust model.
+
+### Expanded corpus
+
+The same oracle exercises these cases using their checked-in source files.
+The C4 include resolves from the pinned JAR's bundled standard library. The
+other inputs are self-contained. Java's syntax check verifies block types or
+diagnostics. The per-block facts in `expected.json` were reviewed against the
+authored source for use by stage-specific comparisons.
+
+| Case | Expected Java outcome | Reviewed facts |
+|---|---|---|
+| [`multi-block`](cases/multi-block/expected.json) | Three `SEQUENCE` blocks | Block order, two block-local participants per block, and three distinct messages |
+| [`c4-container`](cases/c4-container/expected.json) | `DESCRIPTION` | Bundled include, C4 aliases, titles and roles, resolved relation and its label, and authored macro call spans |
+| [`activity-style`](cases/activity-style/expected.json) | `ACTIVITY` | Nested selectors, color declarations and the fill of each action |
+| [`invalid-pragma`](cases/invalid-pragma/expected.json) | `ERROR`, exit 200, Java line 1 | Diagnostic on an incomplete pragma |
+| [`project-puml-architecture`](cases/project-puml-architecture/expected.json) | `DESCRIPTION` | Component aliases, package membership and selected cross-package dependencies |
+| [`project-puml-pipeline`](cases/project-puml-pipeline/expected.json) | `SEQUENCE` | Seven participants and ordered diagnostic fragments with their branch-local messages |
+
+The project cases are the source diagrams for the published architecture
+overview and request-flow figures in [puml's architecture documentation](https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/docs/architecture.md).
+Together they exercise a package-based component inventory and a sequence
+with conditional diagnostic paths. Both retain their original file headers.
+
+The upstream paths are pinned in each expectation to puml revision
+`e38e45dd6c790251b67d295b4053bdd2a8fe6c34`. Use
+`git hash-object --no-filters tests/plantuml-baseline/cases/<case>/input.puml`
+to verify the checked-in bytes against the corresponding Git blob.
+The upstream [MIT license](LICENSE-puml) accompanies the copied inputs.
+
+| Case | Upstream Git blob |
+|---|---|
+| `multi-block` | `c61b3d327f049d1b9ba3a11684893fd78ee9bf60` |
+| `activity-style` | `63891dc3a88b828fdced51f3c9c3259a275c7044` |
+| `invalid-pragma` | `f2208dedbbe46a5c5a850586a1e78a7d8d5a9387` |
+| `project-puml-architecture` | `2df1e7a1550eee7d4d120c7ea29176cab01befb0` |
+| `project-puml-pipeline` | `f12c15798842d8fdc2607437cc82f31ea9cdecce` |
+
+The C4 input comes from the locally authored
+[reference audit](../../docs/reference-audit.md). Its expectation records the
+original path and SHA-256.
+
+See the [versioned M5 report](../../docs/compatibility/plantuml-m5.md) for
+analysis results, the baseline comparison and the relationship negative control.
 
 ## Exercise the semantic comparator
 

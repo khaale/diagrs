@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "puml (MIT)",
+    "source": "https://github.com/alliecatowo/puml/blob/e38e45dd6c790251b67d295b4053bdd2a8fe6c34/docs/examples/activity_new/08_style_block.puml",
+    "review": "Read the activityDiagram selector and its nested selectors. The activity declaration applies to action nodes in both branches, while diamond and bar have their own rules."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "ACTIVITY"
+      },
+      "facts": {
+        "ast": {
+          "style_rules": {
+            "activityDiagram": {
+              "ArrowColor": "#1d4ed8"
+            },
+            "activityDiagram activity": {
+              "BackgroundColor": "#eff6ff",
+              "BorderColor": "#2563eb",
+              "FontColor": "#1e3a8a"
+            },
+            "activityDiagram diamond": {
+              "BackgroundColor": "#fef3c7"
+            },
+            "activityDiagram bar": {
+              "BackgroundColor": "#7c2d12"
+            }
+          }
+        },
+        "view": {
+          "actions": {
+            "Receive request": {
+              "fill": "#eff6ff"
+            },
+            "Ship order": {
+              "fill": "#eff6ff"
+            },
+            "Queue retry": {
+              "fill": "#eff6ff"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

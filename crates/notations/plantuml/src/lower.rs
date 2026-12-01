@@ -143,19 +143,24 @@ impl<'a> Lowerer<'a> {
         let kind = match declaration.kind {
             DeclarationKind::Package => ElementKind::Package,
             DeclarationKind::Component => ElementKind::Component,
+            DeclarationKind::Rectangle => ElementKind::Rectangle,
             DeclarationKind::Interface => ElementKind::Interface,
             DeclarationKind::Port => ElementKind::Port(PortKind::Bidirectional),
             DeclarationKind::PortIn => ElementKind::Port(PortKind::Input),
             DeclarationKind::PortOut => ElementKind::Port(PortKind::Output),
         };
         let key = declaration.alias.as_ref().unwrap_or(&declaration.name);
+        let name = match kind {
+            ElementKind::Rectangle => rectangle_title(&declaration.name),
+            _ => &declaration.name,
+        };
         if let Some(named) = self.names.get(key).copied() {
             let element = self.model.element(named.id).unwrap();
             if element.kind == kind {
                 if named.bracketed_placeholder {
                     self.model.declare_implicit(
                         named.id,
-                        declaration.name.clone(),
+                        name.to_owned(),
                         declaration.alias.clone(),
                         declaration.stereotypes.clone(),
                         origin.clone(),
@@ -164,7 +169,7 @@ impl<'a> Lowerer<'a> {
                     return Some(named.id);
                 }
                 if !element.implicit
-                    && element.name == declaration.name
+                    && element.name == name
                     && element.alias == declaration.alias
                     && element.roles == declaration.stereotypes
                 {
@@ -181,7 +186,7 @@ impl<'a> Lowerer<'a> {
         let id = self.model.add_element(
             kind,
             parent,
-            declaration.name.clone(),
+            name.to_owned(),
             ElementDeclaration::Explicit {
                 alias: declaration.alias.clone(),
                 roles: declaration.stereotypes.clone(),
@@ -228,7 +233,14 @@ impl<'a> Lowerer<'a> {
             from,
             to,
             kind,
-            label: arrow.label.clone(),
+            label: arrow.label.as_deref().map(|label| {
+                label
+                    .strip_prefix("**")
+                    .and_then(|text| text.strip_suffix("**"))
+                    .filter(|text| !text.contains("**"))
+                    .unwrap_or(label)
+                    .to_owned()
+            }),
             hidden: arrow.visibility == Visibility::Hidden,
             direction,
             origin: origin.clone(),
@@ -271,4 +283,17 @@ impl<'a> Lowerer<'a> {
             origin.location().clone(),
         ));
     }
+}
+
+/// The first Creole heading supplies the title of a labeled rectangle. C4
+/// emits an optional sprite line above it and technology/description below it.
+fn rectangle_title(label: &str) -> &str {
+    let mut lines = label.split(r"\n");
+    let first = lines.next().unwrap();
+    let heading = if first.starts_with("<$") && first.ends_with('>') {
+        lines.next().unwrap_or(first)
+    } else {
+        first
+    };
+    heading.strip_prefix("== ").unwrap_or(label)
 }

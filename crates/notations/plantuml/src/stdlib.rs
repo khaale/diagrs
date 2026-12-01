@@ -1,0 +1,29 @@
+use diagrs_core::SourceFile;
+
+use crate::{IncludeResolver, ResourceError, ResourceRequest, ResourceTarget};
+
+/// Resolves the embedded, versioned subset of the PlantUML standard library.
+/// An application can delegate to this resolver after checking its own allowlist.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BundledLibraries;
+
+impl IncludeResolver for BundledLibraries {
+    fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
+        let ResourceTarget::BundledLibrary(name) = request.target else {
+            return Err(ResourceError::NotFound);
+        };
+        let (path, text) = match name {
+            "C4/C4" => ("C4.puml", include_str!("../stdlib/c4/C4.puml")),
+            "C4/C4_Context" => (
+                "C4_Context.puml",
+                include_str!("../stdlib/c4/C4_Context.puml"),
+            ),
+            "C4/C4_Container" => (
+                "C4_Container.puml",
+                include_str!("../stdlib/c4/C4_Container.puml"),
+            ),
+            _ => return Err(ResourceError::NotFound),
+        };
+        Ok(SourceFile::new(format!("<stdlib>/C4/{path}"), text))
+    }
+}

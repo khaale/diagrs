@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M5",
+    "source": "input.puml",
+    "review": "The local procedure emits a rectangle with the service stereotype. Select the full invocation excluding its line ending."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "model": {
+          "elements": {
+            "Worker": {
+              "alias": "Worker",
+              "name": "Batch worker",
+              "count": 1,
+              "role": "service",
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 29,
+                "end_byte": 59
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

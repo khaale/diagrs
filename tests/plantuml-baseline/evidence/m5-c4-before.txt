@@ -1,0 +1,18 @@
+Revision: 9a7d98d (M4a)
+Probe: temporary analysis-only consumer, cargo run -p pipeline-consumer --example m5_observe (before the JSON observer was added)
+Source: cases/c4-container/input.puml (unchanged)
+Permissions: bundled_libraries, macros_and_procedures, functions_and_expressions, conditionals, loops
+Java 1.2026.2: DESCRIPTION, accepted (exit 0)
+
+Application::analyze, Block::model::<Structural>(): None
+Expected U / User / person at 37..54: absent
+Expected Api / API / container at 55..84: absent
+Expected U -> Api / calls at 85..105: absent
+Expected C4/C4_Container included at 10..36: absent
+
+Strict diagnostics:
+0..113 Unrecognized: Could not identify the diagram family
+10..36 Unsupported: Unsupported resource class
+37..54 Unrecognized: Unrecognized PlantUML command
+55..84 Unrecognized: Unrecognized PlantUML command
+85..105 Unrecognized: Unrecognized PlantUML command
