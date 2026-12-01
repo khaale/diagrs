@@ -9,7 +9,7 @@ render = ["diagrs/structural-render", "diagrs/svg", "diagrs/png", "dep:png", "de
 sequence-render = ["diagrs/sequence-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
 
 [dependencies]
-diagrs = { path = "../../crates/diagrs", default-features = false }
+diagrs = { path = "../../crates/diagrs", default-features = false, features = ["plantuml"] }
 png = { version = "0.18", optional = true }
 roxmltree = { version = "0.21", optional = true }
 

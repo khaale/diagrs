@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_Intake" targetNamespace="https://diagrs.example/bpmn" exporter="bpmn-js Modeler" exporterVersion="18.6.1">
+  <bpmn:process id="Intake" name="Review request" isExecutable="false">
+    <bpmn:sequenceFlow id="Begin" sourceRef="Start" targetRef="Review" />
+    <bpmn:sequenceFlow id="Evaluate" sourceRef="Review" targetRef="Decision" />
+    <bpmn:sequenceFlow id="Yes" name="Oui" sourceRef="Decision" targetRef="Accepted" />
+    <bpmn:sequenceFlow id="No" name="Non" sourceRef="Decision" targetRef="Rejected" />
+    <bpmn:startEvent id="Start" name="Reçu">
+      <bpmn:outgoing>Begin</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Review" name="Réviser &#38; décider">
+      <bpmn:incoming>Begin</bpmn:incoming>
+      <bpmn:outgoing>Evaluate</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:exclusiveGateway id="Decision" name="Approuvé ?">
+      <bpmn:incoming>Evaluate</bpmn:incoming>
+      <bpmn:outgoing>Yes</bpmn:outgoing>
+      <bpmn:outgoing>No</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="Accepted" name="Accepté">
+      <bpmn:incoming>Yes</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="Rejected" name="Refusé">
+      <bpmn:incoming>No</bpmn:incoming>
+    </bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>

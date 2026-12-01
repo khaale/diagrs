@@ -13,6 +13,7 @@ pub use diagrs_core::*;
 pub use diagrs_elk as elk;
 #[cfg(feature = "render")]
 pub use diagrs_graphics as graphics;
+#[cfg(feature = "plantuml")]
 pub use diagrs_plantuml as plantuml;
 #[cfg(feature = "png")]
 pub use diagrs_png as png;

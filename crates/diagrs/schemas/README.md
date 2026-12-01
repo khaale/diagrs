@@ -26,6 +26,15 @@ with ID `urn:diagrs-structural:uml:1`. V1 uses the existing `other_structural`
 diagram kind and recovery nodes for the new syntax. Model data is null, with
 family identity, analysis diagnostics and completeness still available.
 
+BPMN syntax and the process family use the v2 extension envelope. The
+[BPMN XML AST schema](../../notations/bpmn/src/bpmn-xml-v1.schema.json)
+uses expanded names, element indices and byte ranges for elements, attribute
+values and authored incoming and outgoing flow references. The
+[process model schema](../../families/process/src/process-v1.schema.json)
+uses authored string IDs for processes, nodes, flows and their references.
+The semantic payload is independent of DI. Rust callers can separately
+query source-linked authored planes on the analyzed block.
+
 The CLI and browser continue to default to v1. Both published schemas now
 accept the `opt` AST tag and the `optional` sequence event tag. Validate
 payloads containing these tags with the updated schema for the selected
