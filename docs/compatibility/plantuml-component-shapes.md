@@ -12,35 +12,35 @@ one declaration per shape. The table records the remaining coverage per shape.
 | PlantUML form | Verified native presentation | Pending coverage |
 |---|---|---|
 | `action` | Arrow-ended action outline | Exact corner rounding and nested visuals |
-| `actor` | Stick figure with an external label | Actor style variants |
+| `actor` | Proportioned stick figure with a centered label below | Actor style variants |
 | `actor/` | Business slash on the stick figure | Business shorthand and actor style variants |
 | `agent` | Rounded outline | Additional styles and annotations |
 | `artifact` | Page mark inside the outline | Exact Java icon proportions and nested visuals |
-| `boundary` | Circle and boundary bar | Side-specific external labels |
+| `boundary` | Full circle and boundary bar with a centered label below | Size and style variants |
 | `card` | Rounded outline | Card style variants and nested visuals |
-| `circle` | Circular glyph with an external label | Additional size and label placement options |
-| `cloud` | Scalloped outline | Exact upstream outline, nested visuals and corner attachments |
-| `collections` | Stacked outline | Exact line offsets and rounded corners |
+| `circle` | Circular glyph with a centered label below | Additional size and label placement options |
+| `cloud` | Scalloped outline with bounded lobes on both ETL clouds and the leaf probe | Upstream contour details and corner attachments |
+| `collections` | Two offset rounded sheets | Alternate styles |
 | `component` | Existing component symbol and label | Component style variants |
-| `control` | Circle and control arrow | Exact arrow and external-label placement |
+| `control` | Circle and control arrow with a centered label below | Exact arrow shape |
 | `database` | Cylinder and lid, with selector colors, resolved relations and a targeted note | Nested visuals and alternate skin settings |
-| `entity` | Circle with a baseline | Exact baseline and external-label placement |
+| `entity` | Circle with a baseline and a centered label below | Exact baseline shape |
 | `file` | Folded page corner | Exact rounding and nested visuals |
 | `folder` | Tab outline and nested element identity | Exact curve and title arrangement |
 | `frame` | Header tab and outline | Exact title sizing and nested visuals |
 | `hexagon` | Six-sided outline | Exact proportions and nested visuals |
-| `interface` | Existing circular glyph and external label | Socket-decoration syntax |
+| `interface` | Circular glyph and centered label below, with socket links | Other endpoint decorations |
 | `label` | Text with a transparent shape area | Additional label positions and styles |
 | `node` | Box with depth edges in Component blocks | Exact face proportions and nested visuals |
-| `package` | Existing package outline and label | Upstream tab and package style variants |
-| `person` | Head and rounded body | Exact geometry and multiline label placement |
+| `package` | Aliased leaves show an identifier tab above the display name | Compound tabs and package style variants |
+| `person` | Single joined head and rounded body contour | Exact geometry and multiline label placement |
 | `port` | Existing boundary port with owner and label | Additional placement options |
 | `portin` | Existing input port with owner and label | Additional placement options |
 | `portout` | Existing output port with owner and label | Additional placement options |
 | `process` | Chevron outline | Exact proportions and nested visuals |
 | `queue` | Horizontal cylinder and rim, with selector colors, resolved relations and a targeted note | Nested visuals and alternate skin settings |
 | `rectangle` | Existing outline and label | Nested visual and style variants |
-| `stack` | Outline with stacked side detail | Exact offsets and nested visuals |
+| `stack` | Open U-shaped outline with top rails | Alternate styles and nested visuals |
 | `storage` | Rounded capsule | Exact corner geometry and nested visuals |
 | `usecase` | Ellipse and label in Component blocks | Exact proportions and multiline placement |
 | `usecase/` | Business slash within the ellipse | Business shorthand and exact slash placement |
@@ -70,7 +70,17 @@ renderer produces a partial preview with one permission diagnostic. With only
 the bundled-library grant, the same source renders with Cerulean and analysis
 is complete with zero diagnostics. The external client fixture uses
 multiline folder labels and nested databases in a Component block. Its six
-socket links still have located unsupported diagnostics.
+`--(` socket links resolve to the original interface declarations and render
+as open arcs meeting their stems. The 18 relations recover the connected
+client graph with zero diagnostics. The `)--` spelling is also covered.
+
+Paired native-size captures cover these shape probes, the unchanged Client
+and ETL inputs, Spring, C4, ports, nested packages and component layout.
+ETL's default and bundled profiles retain their distinct resource results.
+Each cloud contour stays within its placed rectangle in both profiles.
+The ETL placement still puts some child nodes outside those rectangles.
+Dense connector corridors, viewport clipping and missing emoji glyphs
+remain separately tracked.
 
 Run the inventory and the optional unchanged external cases through the public
 Rust API. The external files stay in the supplied local fixture directory.

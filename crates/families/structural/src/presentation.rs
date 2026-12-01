@@ -19,7 +19,7 @@ use diagrs_graphics::{
 
 use crate::{
     Direction, Element, ElementId, ElementKind, LabelAlignment, LabelBand, Model, PortKind,
-    Presentation, RelationId, RelationKind, Structural, Symbol,
+    Presentation, RelationId, RelationKind, Sockets, Structural, Symbol,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,6 +70,7 @@ pub struct ViewNode {
     pub labels: Vec<String>,
     /// Formatting metadata associated with the original label values and positions.
     pub label_bands: Option<Vec<LabelBand>>,
+    pub package_tab: Option<String>,
     pub rich_label: Option<RichDocument>,
     pub stereotype: Option<(String, f64, Color)>,
     pub label_alignment: LabelAlignment,
@@ -82,6 +83,7 @@ pub struct ViewEdge {
     pub from: OccurrenceId,
     pub to: OccurrenceId,
     pub kind: RelationKind,
+    pub sockets: Sockets,
     pub hidden: bool,
     pub direction: Option<Constraint<Direction>>,
     pub label: Option<String>,
@@ -157,12 +159,22 @@ pub struct MeasuredNode {
     pub label_alignment: LabelAlignment,
     /// Size of the UML symbol reserved in a gutter to the right of the label bands.
     pub component_symbol: Option<Size>,
-    /// Square glyph diameter for external labels. Its measured size includes the
-    /// label bands in their default position below the glyph.
+    /// Diameter of a circular glyph with labels below it.
     pub interface_diameter: Option<f64>,
+    /// Rectangular envelope of a noncircular glyph with labels below it.
+    pub external_glyph: Option<Size>,
 }
 
 impl MeasuredNode {
+    pub fn glyph_size(&self) -> Option<Size> {
+        self.external_glyph.or_else(|| {
+            self.interface_diameter.map(|diameter| Size {
+                width: diameter,
+                height: diameter,
+            })
+        })
+    }
+
     pub fn label_right_inset(&self) -> f64 {
         LABEL_INSET
             + self
@@ -186,7 +198,7 @@ impl MeasuredNode {
         let content = self
             .component_symbol
             .map_or(labels, |symbol| labels.max(symbol.height));
-        if self.interface_diameter.is_some() {
+        if self.glyph_size().is_some() {
             content
         } else {
             // Decorated containers reserve the same interior header as leaves.
@@ -300,6 +312,11 @@ impl StructuralPresenter {
             .iter()
             .enumerate()
             .map(|(index, element)| (element.id, OccurrenceId(index)))
+            .collect();
+        let parents: HashSet<_> = model
+            .elements()
+            .iter()
+            .filter_map(|element| element.parent)
             .collect();
         let mut associations = HashMap::new();
         let nodes = model
@@ -415,6 +432,16 @@ impl StructuralPresenter {
                     rich_label: presentation
                         .and_then(|data| data.rich_elements.get(&element.id))
                         .cloned(),
+                    package_tab: (element.kind == ElementKind::Package
+                        && !parents.contains(&element.id))
+                    .then(|| {
+                        element
+                            .alias
+                            .as_ref()
+                            .filter(|alias| **alias != element.name)
+                            .cloned()
+                    })
+                    .flatten(),
                     labels,
                 }
             })
@@ -443,6 +470,9 @@ impl StructuralPresenter {
                     id,
                     from: ids[&relation.from],
                     to: ids[&relation.to],
+                    sockets: presentation
+                        .and_then(|data| data.sockets.get(&RelationId(index)).copied())
+                        .unwrap_or_default(),
                     hidden: relation.hidden,
                     kind: relation.kind,
                     label_background: relation_style
@@ -565,6 +595,15 @@ impl StructuralPresenter {
             .iter()
             .map(|port| (port.id, &port.label))
             .collect();
+        let external_labels: HashMap<_, _> = measured
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                node.glyph_size()?;
+                let geometry = placed.nodes.get(&node.id)?;
+                external_label_bounds(geometry, node).map(|bounds| (node.id, bounds))
+            })
+            .collect();
         let mut symbol_outlines = HashMap::new();
         let symbols: HashMap<_, _> = view
             .nodes
@@ -583,6 +622,14 @@ impl StructuralPresenter {
                         node.id,
                         symbols::paint(&mut scene, node, symbol, geometry.bounds),
                     );
+                } else if let Some(tab) = measured_node
+                    .filter(|_| node.package_tab.is_some())
+                    .and_then(|node| node.labels.first())
+                {
+                    symbol_outlines.insert(
+                        node.id,
+                        symbols::paint_package(&mut scene, node, geometry.bounds, tab.size),
+                    );
                 } else if measured_node.is_some_and(|node| node.interface_diameter.is_some()) {
                     draw_interface(&mut scene, node, geometry.bounds);
                 } else {
@@ -593,7 +640,7 @@ impl StructuralPresenter {
                     _ => None,
                 });
                 if let Some(measured) = measured_node {
-                    let label_surface = if measured.interface_diameter.is_some() {
+                    let label_surface = if measured.glyph_size().is_some() {
                         node.parent
                             .and_then(|id| fills.get(&id).copied())
                             .unwrap_or(view.canvas)
@@ -603,10 +650,19 @@ impl StructuralPresenter {
                     if let Some(size) = measured.component_symbol {
                         draw_component_symbol(&mut scene, node, geometry.bounds, size);
                     }
-                    for (&origin, label) in geometry.labels.iter().zip(&measured.labels) {
-                        let origin = symbols.get(&node.id).map_or(origin, |&symbol| {
-                            origin.offset(symbols::label_offset(symbol, measured.size))
-                        });
+                    for (index, (&origin, label)) in
+                        geometry.labels.iter().zip(&measured.labels).enumerate()
+                    {
+                        let origin = if index == 0 && node.package_tab.is_some() {
+                            Point {
+                                x: geometry.bounds.origin.x + LABEL_INSET,
+                                ..origin
+                            }
+                        } else {
+                            symbols.get(&node.id).map_or(origin, |&symbol| {
+                                origin.offset(symbols::label_offset(symbol, measured.size))
+                            })
+                        };
                         draw_label(&mut scene, node, origin, &label.content, label_surface);
                     }
                 }
@@ -622,20 +678,33 @@ impl StructuralPresenter {
                 for (id, index, neighbor) in
                     [(edge.from, 0, 1), (edge.to, last, last.saturating_sub(1))]
                 {
-                    if let (Some(&symbol), Some(node), Some(&tip), Some(&adjacent)) = (
-                        symbols.get(&id),
+                    if let (Some(outline), Some(node), Some(&tip), Some(&adjacent)) = (
+                        symbol_outlines.get(&id),
                         placed.nodes.get(&id),
                         geometry.route.get(index),
                         geometry.route.get(neighbor),
                     ) {
-                        route.to_mut()[index] = symbols::attachment(
-                            symbol,
-                            node.bounds,
-                            &symbol_outlines[&id],
-                            tip,
-                            adjacent,
-                        );
+                        route.to_mut()[index] = if let Some(&symbol) = symbols.get(&id) {
+                            symbols::attachment(symbol, node.bounds, outline, tip, adjacent)
+                        } else {
+                            symbols::outline_intersection(outline, tip, adjacent).unwrap_or(tip)
+                        };
                     }
+                }
+                if let Some(detour) = external_labels
+                    .get(&edge.from)
+                    .and_then(|label| label_detour(route.iter().copied(), *label))
+                {
+                    route.to_mut().dedup();
+                    route.to_mut().splice(1..1, detour);
+                }
+                if let Some(detour) = external_labels
+                    .get(&edge.to)
+                    .and_then(|label| label_detour(route.iter().rev().copied(), *label))
+                {
+                    route.to_mut().dedup();
+                    let end = route.len() - 1;
+                    route.to_mut().splice(end..end, detour.into_iter().rev());
                 }
                 draw_edge(&mut scene, edge, &route);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
@@ -664,7 +733,7 @@ impl StructuralPresenter {
                         let bounds = geometry.bounds;
                         let Some(node) = measured_nodes
                             .get(&id)
-                            .filter(|node| node.interface_diameter.is_some())
+                            .filter(|node| node.glyph_size().is_some())
                         else {
                             return bounds;
                         };
@@ -735,6 +804,72 @@ impl StructuralPresenter {
         LightTheme::canvas(&mut scene, view.canvas);
         scene
     }
+}
+
+fn external_label_bounds(geometry: &PlacedNode, node: &MeasuredNode) -> Option<Rect> {
+    geometry
+        .labels
+        .iter()
+        .zip(&node.labels)
+        .map(|(origin, label)| Rect {
+            origin: *origin,
+            size: label.size,
+        })
+        .reduce(|a, b| {
+            let origin = Point {
+                x: a.origin.x.min(b.origin.x),
+                y: a.origin.y.min(b.origin.y),
+            };
+            let right = (a.origin.x + a.size.width).max(b.origin.x + b.size.width);
+            let bottom = (a.origin.y + a.size.height).max(b.origin.y + b.size.height);
+            Rect {
+                origin,
+                size: Size {
+                    width: right - origin.x,
+                    height: bottom - origin.y,
+                },
+            }
+        })
+}
+
+/// A bottom-exiting stem can cross the glyph's own external text even though
+/// ELK reserves the label envelope. Bend the painted stem around that envelope
+/// and rejoin the original segment before its first bend.
+fn label_detour(mut points: impl Iterator<Item = Point>, label: Rect) -> Option<[Point; 4]> {
+    let tip = points.next()?;
+    let adjacent = points.find(|point| *point != tip)?;
+    let left = label.origin.x;
+    let right = left + label.size.width;
+    let bottom = label.origin.y + label.size.height;
+    let gap = 2.0;
+    if tip.y >= label.origin.y || adjacent.y <= bottom + gap {
+        return None;
+    }
+    let x_at = |y| tip.x + (adjacent.x - tip.x) * (y - tip.y) / (adjacent.y - tip.y);
+    let x_top = x_at(label.origin.y);
+    let x_bottom = x_at(bottom);
+    if x_top.max(x_bottom) < left - gap || x_top.min(x_bottom) > right + gap {
+        return None;
+    }
+    let before = f64::midpoint(tip.y, label.origin.y);
+    let after = bottom + gap;
+    let x = if f64::midpoint(x_top, x_bottom) < f64::midpoint(left, right) {
+        left - gap
+    } else {
+        right + gap
+    };
+    Some([
+        Point {
+            x: x_at(before),
+            y: before,
+        },
+        Point { x, y: before },
+        Point { x, y: after },
+        Point {
+            x: x_at(after),
+            y: after,
+        },
+    ])
 }
 
 // Declaration order normally puts a container first. A forward reference can
@@ -961,6 +1096,10 @@ impl Presenter for StructuralPresenter {
                     },
                 );
             }
+            if let Some(tab) = &node.package_tab {
+                let text = measure_text(tab, node.style.font_size, true, false);
+                labels.insert(0, text.into());
+            }
             if let (Some(side), Some(owner), Some(LabelContent::Text(label, _))) = (
                 &node.side,
                 node.parent,
@@ -979,14 +1118,25 @@ impl Presenter for StructuralPresenter {
             } else {
                 let component_symbol =
                     (node.kind == ElementKind::Component).then_some(COMPONENT_SYMBOL);
+                // The pinned glyphs are defined relative to the 14 px label
+                // baseline. Authored font sizing scales the glyph with its text.
+                let scale = node.style.font_size / LightTheme::LABEL_SIZE;
                 let interface_diameter = match node.kind {
                     ElementKind::Interface | ElementKind::Symbol(Symbol::Circle) => {
-                        Some(INTERFACE_DIAMETER)
+                        Some(16.0 * scale)
                     }
-                    ElementKind::Symbol(Symbol::Actor | Symbol::ActorBusiness) => Some(40.0),
-                    ElementKind::Symbol(Symbol::Boundary | Symbol::Control | Symbol::Entity) => {
-                        Some(24.0)
-                    }
+                    ElementKind::Symbol(Symbol::Control | Symbol::Entity) => Some(24.0 * scale),
+                    _ => None,
+                };
+                let external_glyph = match node.kind {
+                    ElementKind::Symbol(Symbol::Actor | Symbol::ActorBusiness) => Some(Size {
+                        width: 26.0 * scale,
+                        height: 58.0 * scale,
+                    }),
+                    ElementKind::Symbol(Symbol::Boundary) => Some(Size {
+                        width: 41.0 * scale,
+                        height: 24.0 * scale,
+                    }),
                     _ => None,
                 };
                 let mut measured = MeasuredNode {
@@ -997,12 +1147,13 @@ impl Presenter for StructuralPresenter {
                     label_alignment: node.label_alignment,
                     component_symbol,
                     interface_diameter,
+                    external_glyph,
                 };
                 let label = measured.label_size();
-                measured.size = if let Some(diameter) = interface_diameter {
+                measured.size = if let Some(glyph) = measured.glyph_size() {
                     Size {
-                        width: label.width.max(diameter),
-                        height: diameter + INTERFACE_LABEL_GAP + label.height,
+                        width: label.width.max(glyph.width),
+                        height: glyph.height + INTERFACE_LABEL_GAP + label.height,
                     }
                 } else {
                     Size {
@@ -1012,6 +1163,9 @@ impl Presenter for StructuralPresenter {
                 };
                 if let ElementKind::Symbol(symbol) = node.kind {
                     symbols::padding(symbol, &mut measured.size);
+                }
+                if node.package_tab.is_some() {
+                    measured.size.width += 8.0;
                 }
                 result.nodes.push(measured);
             }
@@ -1042,6 +1196,7 @@ impl Presenter for StructuralPresenter {
                 label_alignment: LabelAlignment::Left,
                 component_symbol: None,
                 interface_diameter: None,
+                external_glyph: None,
             });
         }
         result.edges = view
@@ -1149,8 +1304,6 @@ fn draw_component_symbol(scene: &mut Scene, node: &ViewNode, bounds: Rect, size:
         );
     }
 }
-
-const INTERFACE_DIAMETER: f64 = 14.0;
 
 fn draw_interface(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
     let radius = bounds.size.width / 2.0;
@@ -1334,8 +1487,27 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
     let Some((&start, rest)) = route.split_first() else {
         return;
     };
-    let mut commands = vec![PathCommand::Move(start)];
-    commands.extend(rest.iter().copied().map(PathCommand::Line));
+    let from = edge
+        .sockets
+        .from
+        .then(|| socket(route.iter().copied()))
+        .flatten();
+    let to = edge
+        .sockets
+        .to
+        .then(|| socket(route.iter().rev().copied()))
+        .flatten();
+    let mut commands = vec![PathCommand::Move(
+        from.as_ref().map_or(start, |(stem, _)| *stem),
+    )];
+    for (index, point) in rest.iter().copied().enumerate() {
+        let point = if index + 1 == rest.len() {
+            to.as_ref().map_or(point, |(stem, _)| *stem)
+        } else {
+            point
+        };
+        commands.push(PathCommand::Line(point));
+    }
     if matches!(
         edge.kind,
         RelationKind::Dependency | RelationKind::Bidirectional
@@ -1345,10 +1517,39 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
     if edge.kind == RelationKind::Bidirectional {
         arrow(&mut commands, route.iter().copied());
     }
+    for (_, arc) in from.into_iter().chain(to) {
+        commands.extend(arc);
+    }
     scene.items.push(Item {
         occurrence: Some(edge.id),
         paint: Paint::styled_path(commands, None, None, Some(edge.stroke), edge.stroke_width),
     });
+}
+
+/// A half circle opens toward the interface. The stem ends on the arc.
+fn socket(mut points: impl Iterator<Item = Point>) -> Option<(Point, [PathCommand; 3])> {
+    let tip = points.next()?;
+    let previous = points.find(|point| *point != tip)?;
+    let dx = previous.x - tip.x;
+    let dy = previous.y - tip.y;
+    let length = dx.hypot(dy);
+    let u = dx / length;
+    let v = dy / length;
+    let radius = 8.0_f64.min(length);
+    let p = |along: f64, across: f64| Point {
+        x: tip.x + radius * (along * u - across * v),
+        y: tip.y + radius * (along * v + across * u),
+    };
+    let k = 0.5522847498307936;
+    let stem = p(1.0, 0.0);
+    Some((
+        stem,
+        [
+            PathCommand::Move(p(0.0, -1.0)),
+            PathCommand::Cubic(p(k, -1.0), p(1.0, -k), stem),
+            PathCommand::Cubic(p(1.0, k), p(k, 1.0), p(0.0, 1.0)),
+        ],
+    ))
 }
 
 fn arrow(commands: &mut Vec<PathCommand>, mut points: impl Iterator<Item = Point>) {

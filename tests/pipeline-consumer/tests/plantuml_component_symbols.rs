@@ -137,6 +137,7 @@ fn unchanged_spring_inventory_resolves_relations_and_notes_to_explicit_symbols()
 fn external_client_stays_component_and_retains_database_in_its_folder() {
     let source = SourceFile::new("client.puml", external_fixture("client.puml"));
     let block = analyze(&source);
+    block.validate_strict().unwrap();
     let model = block.model::<Structural>().unwrap();
     let id = inspect_symbol(
         &source,
@@ -165,6 +166,37 @@ fn external_client_stays_component_and_retains_database_in_its_folder() {
         .elements()
         .iter()
         .any(|item| item.alias.as_deref() == Some("app")));
+    let sockets = &block.presentation::<Presentation>().unwrap().sockets;
+    assert_eq!(sockets.len(), 6);
+    let mut aliases = std::collections::BTreeSet::new();
+    for (&id, socket) in sockets {
+        let relation = model.relation(id).unwrap();
+        let target = model.element(relation.to).unwrap();
+        let alias = target.alias.as_deref().unwrap();
+        assert!(socket.to && !socket.from);
+        assert_eq!(relation.kind, diagrs::structural::RelationKind::Link);
+        assert_eq!(
+            model.element(relation.from).unwrap().alias.as_deref(),
+            Some("app")
+        );
+        assert_eq!(target.kind, ElementKind::Interface);
+        assert_eq!(
+            source.slice(relation.origin.location()),
+            Some(format!("app --( {alias}").as_str())
+        );
+        aliases.insert(alias);
+    }
+    assert_eq!(
+        aliases.into_iter().collect::<Vec<_>>(),
+        [
+            "3rd_internal",
+            "ms1_corp",
+            "ms2_corp",
+            "ms3_corp",
+            "ms4_corp",
+            "ms4_internal"
+        ]
+    );
     #[cfg(feature = "render")]
     assert_external_preview(&block, &["Client Device", "ms-db-1", "Vendor Database"]);
 }
@@ -445,12 +477,19 @@ fn inventory_exports_shape_ink_in_svg_and_png() {
                 Actor | ActorBusiness | Boundary | Circle | Control | Database | Entity
                 | Person | Queue | UseCase | UseCaseBusiness => ('C', 4),
                 Agent | Artifact | Card | Collections | Frame | Stack | Storage => ('Q', 4),
-                Cloud => ('Q', 14),
+                Cloud => ('Q', 0),
                 Action | File => ('L', 4),
                 Folder | Hexagon | Node | Process => ('L', 5),
                 Label => unreachable!("label has no outline"),
             };
-            assert_eq!(d.matches(command).count(), count, "{symbol:?}: {d}");
+            if symbol == Cloud {
+                assert!(d.matches(command).count() >= 12, "{symbol:?}: {d}");
+            } else {
+                assert_eq!(d.matches(command).count(), count, "{symbol:?}: {d}");
+            }
+            if symbol == Person {
+                assert_eq!(d.matches('M').count(), 1, "{d}");
+            }
         }
         let png = Png::default()
             .export(&svg.scene, &ExportOptions::default())
@@ -705,4 +744,125 @@ fn svg_paints_forward_declared_symbol_after_its_opaque_parent() {
     let svg = std::str::from_utf8(&render.artifact.bytes).unwrap();
     assert!(svg.find("fill=\"#246888\"").unwrap() < svg.find("fill=\"#c592aa\"").unwrap());
     assert!(svg.find("fill=\"#c592aa\"").unwrap() < svg.find("<title>Work</title>").unwrap());
+}
+
+#[cfg(feature = "render")]
+#[test]
+#[ignore = "set DIAGRS_ROUTING_FIXTURES to the external routing fixture directory"]
+fn etl_cloud_contours_stay_inside_the_placed_container_in_both_profiles() {
+    use diagrs::{
+        graphics::{Color, Font, Item, OccurrenceId, Paint, PathCommand, Point},
+        plantuml::{BundledLibraries, InputOptions, InputPermissions},
+        structural::presentation::{ModelObject, PlacedGraph, View},
+        Application, RenderOptions,
+    };
+
+    fn outline(items: &[Item], id: OccurrenceId) -> Option<&[PathCommand]> {
+        items.iter().find_map(|item| match &item.paint {
+            Paint::Path {
+                commands,
+                fill: Some(Color(144, 238, 144)),
+                ..
+            } if item.occurrence == Some(id) => Some(commands.as_slice()),
+            Paint::Group { items, .. } | Paint::Link { items, .. } => outline(items, id),
+            _ => None,
+        })
+    }
+
+    let source = SourceFile::new("etl.puml", external_fixture("etl.puml"));
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
+    let mut app = Application::new();
+    app.register_pipeline(diagrs::structural_pipeline(font))
+        .unwrap();
+    for bundled_libraries in [false, true] {
+        let options = InputOptions {
+            permissions: InputPermissions {
+                bundled_libraries,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let (blocks, diagnostics) =
+            PlantUml::with_options(BundledLibraries, options).inspect(&source, false);
+        assert!(diagnostics.is_empty());
+        assert_eq!(blocks[0].validate_strict().is_ok(), bundled_libraries);
+        let model = blocks[0].model::<Structural>().unwrap();
+        let prepared = app.prepare(&blocks[0], RenderOptions::default()).unwrap();
+        let view = prepared.view::<View>().unwrap();
+        let placed = prepared.placement::<PlacedGraph>().unwrap();
+        for alias in ["sources", "targets"] {
+            let element = model
+                .elements()
+                .iter()
+                .find(|element| element.alias.as_deref() == Some(alias))
+                .unwrap();
+            let id = view
+                .occurrences()
+                .find_map(|(id, assoc)| {
+                    (assoc.model == ModelObject::Element(element.id)).then_some(id)
+                })
+                .unwrap();
+            let bounds = placed.nodes[&id].bounds;
+            for command in outline(&prepared.scene.items, id).unwrap() {
+                let check = |point: Point| {
+                    let x = point.x - bounds.origin.x;
+                    let y = point.y - bounds.origin.y;
+                    assert!(
+                        (-1e-8..=bounds.size.width + 1e-8).contains(&x),
+                        "{alias}: {point:?}"
+                    );
+                    assert!(
+                        (-1e-8..=bounds.size.height + 1e-8).contains(&y),
+                        "{alias}: {point:?}"
+                    );
+                };
+                match *command {
+                    PathCommand::Move(point) => check(point),
+                    PathCommand::Quad(control, point) => {
+                        check(control);
+                        check(point);
+                    }
+                    PathCommand::Close => {}
+                    _ => unreachable!("quadratic cloud outline"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn socket_labels_cannot_be_consumed_as_parenthesized_endpoints() {
+    let source = SourceFile::new(
+        "socket.puml",
+        "@startuml\ncomponent A\ninterface B\nA --( B : get()\nA -- (Work) : reference\nA --(Review) : glued shorthand\n@enduml",
+    );
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let sockets = &block.presentation::<Presentation>().unwrap().sockets;
+    assert_eq!(model.elements().len(), 4);
+    assert_eq!(sockets.len(), 1);
+    let socket = &model.relations()[0];
+    assert_eq!(socket.label.as_deref(), Some("get()"));
+    assert_eq!(
+        source.slice(socket.origin.location()),
+        Some("A --( B : get()")
+    );
+    assert_eq!(
+        model.element(socket.to).unwrap().kind,
+        ElementKind::Interface
+    );
+    assert!(sockets[&diagrs::structural::RelationId(0)].to);
+    let plain = &model.relations()[1];
+    assert_eq!(plain.label.as_deref(), Some("reference"));
+    assert_eq!(
+        model.element(plain.to).unwrap().kind,
+        ElementKind::Symbol(Symbol::UseCase)
+    );
+    let glued = &model.relations()[2];
+    assert_eq!(glued.label.as_deref(), Some("glued shorthand"));
+    assert_eq!(
+        model.element(glued.to).unwrap().kind,
+        ElementKind::Symbol(Symbol::UseCase)
+    );
 }

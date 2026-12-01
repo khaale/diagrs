@@ -129,7 +129,7 @@ fn obstacles(graph: &MeasuredGraph, placed: &PlacedGraph) -> Vec<Obstacle> {
             });
         }
         // Container walls are permeable. Headings and external glyph labels are not.
-        if containers.contains(&node.id) || node.interface_diameter.is_some() {
+        if containers.contains(&node.id) || node.glyph_size().is_some() {
             result.extend(
                 geometry
                     .labels
@@ -604,7 +604,7 @@ fn align_implicit(
     let movable: BTreeSet<_> = graph
         .nodes
         .iter()
-        .filter(|node| !containers.contains(&node.id) && node.interface_diameter.is_none())
+        .filter(|node| !containers.contains(&node.id) && node.glyph_size().is_none())
         .map(|node| node.id)
         .collect();
     for edge in &graph.edges {
@@ -1240,6 +1240,7 @@ mod tests {
                 label_alignment: LabelAlignment::Center,
                 component_symbol: None,
                 interface_diameter: None,
+                external_glyph: None,
             });
             placed.nodes.insert(
                 id,

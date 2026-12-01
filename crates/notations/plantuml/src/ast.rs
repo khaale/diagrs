@@ -153,6 +153,8 @@ pub struct Arrow {
     pub right: Endpoint,
     pub token: String,
     pub heads: ArrowHeads,
+    pub left_socket: bool,
+    pub right_socket: bool,
     pub visibility: Visibility,
     pub direction: Option<DirectionHint>,
     pub label: Option<String>,
@@ -438,7 +440,9 @@ impl FamilyEvidence {
             })) if !line.starts_with(':') => self.sequence_command = true,
             Some(NodeKind::Declaration(_)) => self.component = true,
             Some(NodeKind::Relation(arrow)) => {
-                if arrow.left.bracketed
+                if arrow.left_socket
+                    || arrow.right_socket
+                    || arrow.left.bracketed
                     || arrow.right.bracketed
                     || arrow.left.symbol.is_some()
                     || arrow.right.symbol.is_some()
@@ -854,18 +858,45 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
     let Ok((left, tail)) = endpoint_token(line) else {
         return Ok(None);
     };
-    let Some((token, tail)) = arrow_token(tail) else {
+    let input = tail;
+    let left_socket = tail.starts_with(')');
+    let body = tail.strip_prefix(')').unwrap_or(tail);
+    let Some((line_token, tail)) = arrow_token(body) else {
         return Ok(None);
     };
     let (heads, visibility, direction) =
-        arrow_modifiers(token).ok_or((Unsupported, "Unsupported arrow form or modifier"))?;
-    let (right, tail) = endpoint_token(tail).map_err(|_| {
-        if tail.is_empty() {
-            (Syntax, "Expected an arrow endpoint")
-        } else {
-            (Unsupported, "Unsupported arrow endpoint")
-        }
-    })?;
+        arrow_modifiers(line_token).ok_or((Unsupported, "Unsupported arrow form or modifier"))?;
+    if left_socket && heads != ArrowHeads::None {
+        return Err((
+            Unsupported,
+            "Socket links cannot also carry dependency heads",
+        ));
+    }
+    // A glued opening parenthesis can be a socket marker or the start of
+    // a use-case endpoint. Prefer the socket only when a whole endpoint
+    // and optional label remain after it, so label text cannot choose the form.
+    let socket_endpoint = (heads == ArrowHeads::None && body[line_token.len()..].starts_with('('))
+        .then(|| endpoint_token(tail[1..].trim_start()).ok())
+        .flatten()
+        .filter(|(_, suffix)| suffix.is_empty() || suffix.starts_with(':'));
+    let right_socket = socket_endpoint.is_some();
+    let (right, tail) = if let Some(endpoint) = socket_endpoint {
+        endpoint
+    } else {
+        endpoint_token(tail).map_err(|_| {
+            if tail.is_empty() {
+                (Syntax, "Expected an arrow endpoint")
+            } else {
+                (Unsupported, "Unsupported arrow endpoint")
+            }
+        })?
+    };
+    let token = &input[..line_token.len() + usize::from(left_socket)];
+    let token = if right_socket {
+        format!("{token}(")
+    } else {
+        token.to_owned()
+    };
     let label = if tail.is_empty() {
         None
     } else if let Some(label) = tail.strip_prefix(':') {
@@ -876,7 +907,9 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
     Ok(Some(Arrow {
         left,
         right,
-        token: token.to_owned(),
+        token,
+        left_socket,
+        right_socket,
         heads,
         visibility,
         direction,
