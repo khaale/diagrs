@@ -64,6 +64,11 @@ pub(crate) fn resolve(
             .values_mut()
             .for_each(|label| loader.document(label));
     }
+    if let Some(data) = block.presentation_mut::<diagrs_core::UmlPresentation>() {
+        for label in data.documents_mut() {
+            loader.document(label);
+        }
+    }
     block.with_diagnostics(loader.diagnostics)
 }
 

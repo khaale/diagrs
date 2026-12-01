@@ -1,5 +1,7 @@
 //! Classifiers, owned members and resolved classifier relationships.
 
+use std::collections::HashMap;
+
 use diagrs_core::{inspection::Projection, Family, Origin};
 
 use super::{inspection, Graph, Id};
@@ -11,7 +13,10 @@ impl Family for Class {
     type Model = Model;
 
     fn model_projector() -> Option<Projection<Model>> {
-        Some(inspection::projection(inspection::class))
+        Some(inspection::projection_with_schema(
+            include_str!("class-v2.schema.json"),
+            inspection::class,
+        ))
     }
 }
 
@@ -24,6 +29,19 @@ pub enum ClassifierKind {
 }
 
 pub type ClassifierId = Id<ClassifierKind>;
+
+pub type PackageId = Id<Package>;
+
+#[derive(Debug)]
+pub struct Package {
+    pub id: PackageId,
+    pub name: String,
+    pub alias: Option<String>,
+    pub parent: Option<PackageId>,
+    pub origin: Origin,
+    /// Authored commands that reopen this package, in source order.
+    pub reopened: Vec<Origin>,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MemberKind {
@@ -92,6 +110,9 @@ pub type RelationId = Id<RelationKind>;
 pub struct Model {
     graph: Graph<ClassifierKind, RelationKind>,
     members: Vec<Member>,
+    packages: Vec<Package>,
+    package_names: HashMap<(Option<PackageId>, String), PackageId>,
+    membership: Vec<Option<PackageId>>,
 }
 
 impl Model {
@@ -118,6 +139,62 @@ impl Model {
             .filter(|member| member.kind == MemberKind::EnumLiteral)
     }
 
+    pub fn packages(&self) -> &[Package] {
+        &self.packages
+    }
+
+    pub fn package(&self, id: PackageId) -> Option<&Package> {
+        self.packages.get(id.0)
+    }
+
+    pub fn package_of(&self, classifier: ClassifierId) -> Option<PackageId> {
+        self.membership.get(classifier.0).copied().flatten()
+    }
+
+    /// Declares a package within its parent, or reopens the existing identity
+    /// with the same scoped alias or name.
+    pub fn add_package(
+        &mut self,
+        name: String,
+        alias: Option<String>,
+        parent: Option<PackageId>,
+        origin: Origin,
+    ) -> Option<PackageId> {
+        if let Some(parent) = parent {
+            self.package(parent)?;
+        }
+        let key = (parent, alias.as_ref().unwrap_or(&name).clone());
+        if let Some(&id) = self.package_names.get(&key) {
+            self.packages[id.0].reopened.push(origin);
+            return Some(id);
+        }
+        let id = Id::new(self.packages.len());
+        self.package_names.insert(key, id);
+        self.packages.push(Package {
+            id,
+            name,
+            alias,
+            parent,
+            origin,
+            reopened: Vec::new(),
+        });
+        Some(id)
+    }
+
+    pub fn add_classifier_in(
+        &mut self,
+        kind: ClassifierKind,
+        name: String,
+        alias: Option<String>,
+        package: PackageId,
+        origin: Origin,
+    ) -> Option<ClassifierId> {
+        self.package(package)?;
+        let id = self.add_classifier(kind, name, alias, origin);
+        self.membership[id.0] = Some(package);
+        Some(id)
+    }
+
     pub fn add_classifier(
         &mut self,
         kind: ClassifierKind,
@@ -125,6 +202,7 @@ impl Model {
         alias: Option<String>,
         origin: Origin,
     ) -> ClassifierId {
+        self.membership.push(None);
         self.graph.add_element(kind, name, alias, None, origin)
     }
 

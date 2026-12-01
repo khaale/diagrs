@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m7p-deployment",
+  "title": "Deployment nodes and artifacts",
+  "description": "Worker node is nested in Cloud. The TLS connector runs from checkout.wasm to orders.db in Data center.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m7p-deployment/input.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Typed family",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.structural.deployment"
+    },
+    {
+      "label": "Block 1 completeness",
+      "at": "/blocks/1/completeness",
+      "equals": "Complete"
+    },
+    {
+      "label": "Node and artifact containment",
+      "at": "/blocks/1/model/elements",
+      "matches": [
+        {
+          "kind": "node",
+          "name": "Cloud",
+          "parent": null
+        },
+        {
+          "kind": "node",
+          "name": "Worker node",
+          "parent": 0
+        },
+        {
+          "kind": "artifact",
+          "name": "checkout.wasm",
+          "parent": 1
+        },
+        {
+          "kind": "node",
+          "name": "Data center",
+          "parent": null
+        },
+        {
+          "kind": "artifact",
+          "name": "orders.db",
+          "parent": 3
+        }
+      ]
+    },
+    {
+      "label": "TLS connection",
+      "at": "/blocks/1/model/relations/0",
+      "matches": {
+        "kind": "directed_connection",
+        "from": 2,
+        "to": 4,
+        "label": "TLS"
+      }
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/m7p-deployment/expected.json"
+}

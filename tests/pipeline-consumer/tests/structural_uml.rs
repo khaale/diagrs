@@ -103,7 +103,7 @@ fn portable_inspection_matches_independent_semantic_facts_and_authored_ranges() 
         assert_eq!(
             block["projection"],
             json!({
-                "status": "available", "schema_id": "urn:diagrs-structural:uml:1",
+                "status": "available", "schema_id": if kind == "class" { "urn:diagrs-structural:class:2" } else { "urn:diagrs-structural:uml:1" },
             })
         );
         let data = &block["data"];

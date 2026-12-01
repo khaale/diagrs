@@ -346,7 +346,7 @@
           "type": "object",
           "required": ["kind", "declaration_kind", "name", "alias", "opens_body"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "abstract_class", "interface", "enum", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}}
+          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "abstract_class", "interface", "enum", "package", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}}
         },
         {
           "type": "object",

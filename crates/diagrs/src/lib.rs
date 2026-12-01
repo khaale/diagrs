@@ -35,5 +35,7 @@ pub use render::process_pipeline;
 pub use render::sequence_pipeline;
 #[cfg(feature = "structural-render")]
 pub use render::structural_pipeline;
+#[cfg(feature = "uml-render")]
+pub use render::{compound_uml_pipeline, timing_pipeline};
 #[cfg(feature = "render")]
 pub use render::{Prepared, RenderError, RenderErrorKind, RenderOptions, RenderPipeline, Rendered};

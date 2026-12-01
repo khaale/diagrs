@@ -74,6 +74,13 @@ impl PartialEq for SourceSpan {
 
 impl Eq for SourceSpan {}
 
+impl std::hash::Hash for SourceSpan {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.path).hash(state);
+        self.bytes.hash(state);
+    }
+}
+
 /// An immutable expansion snapshot. Even identical strings can have distinct spans.
 #[derive(Clone, Debug)]
 pub struct ExpandedText(Arc<str>);
@@ -134,7 +141,7 @@ impl PartialEq for ExpansionSpan {
 impl Eq for ExpansionSpan {}
 
 /// An authored command and the include and procedure context in which it was used.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct Origin {
     pub authored: SourceSpan,
     /// Ordered from the main document to the file containing the command.
@@ -160,7 +167,7 @@ impl Origin {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct Invocation {
     pub site: SourceSpan,
     pub definition: SourceSpan,

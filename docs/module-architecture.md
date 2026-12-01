@@ -15,7 +15,7 @@ The paths below are relative to the future workspace root. Each row represents o
 | core | `crates/diagrs-core/` | `source`, `diagnostic`, `analysis`, `family`, `presentation`. Source files, origins, block results and contracts for family models and source-linked presentation data. | — |
 | structural | `crates/families/structural/` | `model`, `query`; optional `presentation` with structural view, measured graph, placed graph and default component renderer. | core; graphics for presentation |
 | sequence | `crates/families/sequence/` | `model`, `query`; optional `presentation` with interaction view, measured events, placed events and default sequence renderer. | core; graphics for presentation |
-| behavioral | `crates/families/behavioral/` | `activity`, `state`, `timing`. Typed model queries and portable projections. Optional Activity view, measurement and scene mapping. | core; graphics for Activity presentation |
+| behavioral | `crates/families/behavioral/` | `activity`, `state`, `timing`. Typed model queries and portable projections. Optional Activity, State and Timing presentation. State uses the structural compound graph contract. | core; graphics for presentation; structural for State presentation |
 | process | `crates/families/process/` | Process identities, typed flow queries and source-linked authored geometry. Optional `presentation` measures labels, applies authored placement and paints the selected plane. | core, graphics with `presentation` |
 | bpmn | `crates/notations/bpmn/` | Namespace-aware XML AST, lowering and BPMN DI extraction. | core, process |
 | plantuml | `crates/notations/plantuml/` | `document`, `preprocess`, `ast`, `lower`, `styles`. Owns PlantUML syntax, expansion, family dispatch and style precedence. | core, structural, sequence, behavioral |
@@ -27,7 +27,7 @@ The paths below are relative to the future workspace root. Each row represents o
 | png | `crates/formats/png/` | PNG encoder, raster export composition and default SVG-backed rasterizer. | graphics, svg for the default rasterizer |
 | diagrs | `crates/diagrs/` | `builder`, `analysis`, `inspection`, `render`. Public convenience API and composition root. Wires defaults and per-application overrides. | core; selected families, notations, graphics, engines and formats through features |
 
-At milestone 2, the analysis path uses core, structural, plantuml and optionally the diagrs facade. Sequence joins that path at milestone 4. An application can also depend directly on a notation or family crate. The structural and sequence crates build with their presentation features disabled. The M8 behavioral families use the same analysis path. The graphics dependency for the Activity presenter is optional. The frontend resolves dialect-specific style precedence and visible labels into source-linked presentation data accompanying the model. The default presenters combine those properties with shared visual roles before measurement. Exporters consume the resulting scene.
+At milestone 2, the analysis path uses core, structural, plantuml and optionally the diagrs facade. Sequence joins that path at milestone 4. An application can also depend directly on a notation or family crate. The structural and sequence crates build with their presentation features disabled. The M8 behavioral families use the same analysis path. Graphics dependencies for all behavioral presenters are optional. The frontend resolves dialect-specific style precedence and visible labels into source-linked presentation data accompanying the model. The default presenters combine those properties with shared visual roles before measurement. Exporters consume the resulting scene.
 
 The arrows below point from a consumer to the package it imports. Optional imports from the facade are grouped in the table above.
 
@@ -67,6 +67,14 @@ With process presentation enabled, the facade selects an authored plane by
 diagram or plane ID and the process family paints its occurrences. The
 authored placement adapter retains relative geometry in root-view coordinates.
 The existing SVG and PNG exporters consume the same scene.
+
+The facade's `uml-render` feature registers Class, Object, Use Case,
+Deployment and State over the measured compound graph and its ELK adapter.
+The family presenters choose glyphs and resolve measured labels before
+placement. Timing has a separate replaceable layout contract, with ordered
+lifeline bands and one tick placement shared by their changes and messages.
+The common scene exporters handle both paths. Analysis retains the same
+dependency boundary without rendering features.
 
 ### Distribution interfaces
 

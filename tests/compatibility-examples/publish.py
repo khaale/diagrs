@@ -28,7 +28,7 @@ ROOT = HERE.parents[1]
 DOCS = ROOT / "docs/compatibility"
 OUTPUT = DOCS / "examples"
 OBSERVERS = {
-    "plantuml": ("pipeline-consumer", "compatibility_observe", "render,sequence-render,activity-render"),
+    "plantuml": ("pipeline-consumer", "compatibility_observe", "render,sequence-render,activity-render,uml-render"),
     "bpmn": ("bpmn-consumer", "bpmn_compatibility_observe", "render"),
 }
 
@@ -263,7 +263,7 @@ def describe_diagnostic(diagnostic):
 
 def structural_comparison(case, index, reference):
     """Choose the ELK result and any distinct secondary Java reference."""
-    if reference.get("type") != "DESCRIPTION":
+    if reference.get("type") not in ("DESCRIPTION", "CLASS"):
         return None
     conventional = upstream.asset_name(case, index)
     elk = reference["elk"]

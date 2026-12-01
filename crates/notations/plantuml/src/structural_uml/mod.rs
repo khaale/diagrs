@@ -16,12 +16,28 @@ pub enum DeclarationKind {
     AbstractClass,
     Interface,
     Enum,
+    Package,
     Object,
     Actor,
     UseCase,
     Boundary,
     Node,
     Artifact,
+}
+
+impl DeclarationKind {
+    fn style_role(self) -> &'static str {
+        match self {
+            Self::Class | Self::AbstractClass | Self::Interface | Self::Enum => "class",
+            Self::Package => "package",
+            Self::Object => "object",
+            Self::Actor => "actor",
+            Self::UseCase => "usecase",
+            Self::Boundary => "rectangle",
+            Self::Node => "node",
+            Self::Artifact => "artifact",
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -118,6 +134,10 @@ pub(crate) fn opens_class_body(line: &str) -> bool {
     matches!(
         declaration(DiagramKind::Class, line),
         Some(Command::Declaration {
+            declaration_kind: DeclarationKind::Class
+                | DeclarationKind::AbstractClass
+                | DeclarationKind::Interface
+                | DeclarationKind::Enum,
             opens_body: true,
             ..
         })
@@ -227,6 +247,7 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         }
         (DiagramKind::Class, "interface") => Interface,
         (DiagramKind::Class, "enum") => Enum,
+        (DiagramKind::Class, "package") => Package,
         (DiagramKind::Object, "object") => Object,
         (DiagramKind::UseCase, "actor") => Actor,
         (DiagramKind::UseCase, "usecase") => UseCase,
@@ -261,14 +282,14 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
     }
     let opens_body = tail == "{";
     if rest.starts_with('[')
-        || kind == Boundary && !opens_body
+        || (kind == Boundary && !opens_body || kind == Package && !opens_body && tail != "{}")
         || !(tail.is_empty()
             || opens_body
                 && matches!(
                     kind,
-                    Class | AbstractClass | Interface | Enum | Object | Boundary | Node
+                    Class | AbstractClass | Interface | Enum | Object | Boundary | Node | Package
                 )
-            || tail == "{}" && matches!(kind, AbstractClass | Enum))
+            || tail == "{}" && matches!(kind, AbstractClass | Enum | Package))
     {
         return None;
     }

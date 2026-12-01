@@ -35,7 +35,7 @@ export interface InputOptions {
   files?: Record<string, string>;
 }
 
-export type Engine = "elk" | "sequence" | "activity";
+export type Engine = "elk" | "sequence" | "activity" | "timing";
 export type Format = "svg" | "png";
 
 export interface Capabilities {
@@ -46,12 +46,12 @@ export interface Capabilities {
     | { family: "diagrs.structural"; diagram: "component"; engines: "elk"[] }
     | { family: "diagrs.sequence"; diagram: "sequence"; engines: "sequence"[] }
     | { family: "diagrs.activity"; diagram: "activity"; engines: "activity"[] }
-    | { family: "diagrs.state"; diagram: "state"; engines: [] }
-    | { family: "diagrs.timing"; diagram: "timing"; engines: [] }
-    | { family: "diagrs.structural.class"; diagram: "class"; engines: [] }
-    | { family: "diagrs.structural.object"; diagram: "object"; engines: [] }
-    | { family: "diagrs.structural.use-case"; diagram: "use_case"; engines: [] }
-    | { family: "diagrs.structural.deployment"; diagram: "deployment"; engines: [] }
+    | { family: "diagrs.state"; diagram: "state"; engines: ["elk"] }
+    | { family: "diagrs.timing"; diagram: "timing"; engines: ["timing"] }
+    | { family: "diagrs.structural.class"; diagram: "class"; engines: ["elk"] }
+    | { family: "diagrs.structural.object"; diagram: "object"; engines: ["elk"] }
+    | { family: "diagrs.structural.use-case"; diagram: "use_case"; engines: ["elk"] }
+    | { family: "diagrs.structural.deployment"; diagram: "deployment"; engines: ["elk"] }
   )[];
   formats: Format[];
 }

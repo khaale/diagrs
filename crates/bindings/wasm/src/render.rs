@@ -30,6 +30,7 @@ enum Engine {
     Elk,
     Sequence,
     Activity,
+    Timing,
 }
 
 impl Engine {
@@ -38,6 +39,7 @@ impl Engine {
             Self::Elk => "elk",
             Self::Sequence => "sequence",
             Self::Activity => "activity",
+            Self::Timing => "timing",
         }
     }
 }

@@ -2,6 +2,7 @@
 
 mod inline_sprite;
 mod symbols;
+pub mod uml;
 
 use std::{
     borrow::Cow,

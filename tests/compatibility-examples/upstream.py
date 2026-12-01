@@ -171,7 +171,7 @@ def render_case(java, case, facts, blocks, fixture_path):
             validate_svg(image.stdout, verdict["type"])
             assets[asset_name(case, index)] = image.stdout
             result = {**verdict, "svg_sha256": digest(image.stdout)}
-            if verdict["type"] == "DESCRIPTION":
+            if verdict["type"] in ("DESCRIPTION", "CLASS"):
                 elk = invoke(block, "-Playout=elk", "-nometadata", "-tsvg", "-pipe")
                 svg = ElementTree.fromstring(elk.stdout)
                 if (svg.get("data-diagram-type") is None
@@ -222,7 +222,7 @@ def recorded_assets(output, case, facts, record):
                 raise ValueError(f"block {index}: missing or stale upstream SVG {name}")
             validate_svg(data, result["type"])
             assets[name] = data
-            if result["type"] == "DESCRIPTION":
+            if result["type"] in ("DESCRIPTION", "CLASS"):
                 elk = result["elk"]
                 if elk["status"] == "accepted":
                     name = elk_asset_name(case, index)

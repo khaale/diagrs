@@ -267,6 +267,55 @@ pub fn activity_pipeline(
     pipeline
 }
 
+/// Configures a typed compound UML presenter with the shared ELK adapter.
+#[cfg(feature = "uml-render")]
+pub fn compound_uml_pipeline<F>(
+    font: diagrs_graphics::Font,
+) -> RenderPipeline<diagrs_structural::presentation::uml::CompoundPresenter<F>>
+where
+    F: diagrs_structural::presentation::uml::CompoundFamily,
+{
+    let mut pipeline =
+        RenderPipeline::new(diagrs_structural::presentation::uml::CompoundPresenter::new(font));
+    pipeline.register_engine("elk", diagrs_elk::Elk::default());
+    pipeline.set_library_engine("elk");
+    pipeline
+}
+
+/// Configures the Timing presenter with its replaceable shared-axis engine.
+#[cfg(feature = "uml-render")]
+pub fn timing_pipeline(
+    font: diagrs_graphics::Font,
+) -> RenderPipeline<diagrs_behavioral::timing::presentation::TimingPresenter> {
+    use diagrs_behavioral::timing::presentation::{TimingLayout, TimingPresenter};
+
+    let mut pipeline = RenderPipeline::new(TimingPresenter::new(font));
+    pipeline.register_engine("timing", TimingLayout);
+    pipeline.set_library_engine("timing");
+    pipeline
+}
+
+#[cfg(feature = "uml-render")]
+impl Application {
+    /// Registers the Class, Object, Use Case, Deployment, State and Timing renderers.
+    pub fn register_uml_renderers(
+        &mut self,
+        font: &diagrs_graphics::Font,
+    ) -> Result<(), &'static str> {
+        use diagrs_behavioral::state::StateMachine;
+        use diagrs_structural::uml::{
+            class::Class, deployment::Deployment, object::Object, use_case::UseCase,
+        };
+
+        self.register_pipeline(compound_uml_pipeline::<Class>(font.clone()))?;
+        self.register_pipeline(compound_uml_pipeline::<Object>(font.clone()))?;
+        self.register_pipeline(compound_uml_pipeline::<UseCase>(font.clone()))?;
+        self.register_pipeline(compound_uml_pipeline::<Deployment>(font.clone()))?;
+        self.register_pipeline(compound_uml_pipeline::<StateMachine>(font.clone()))?;
+        self.register_pipeline(timing_pipeline(font.clone()))
+    }
+}
+
 pub(crate) trait ErasedPipeline: Send + Sync {
     fn prepare(
         &self,

@@ -179,6 +179,81 @@
         "sha256": "5d2e3c1198d2cb42d1971edab6343503f6587b4e86ad23dd32605748a6f23008"
       }
     },
+    "class-details": {
+      "block_sha256": [
+        "02849e682cff7b78ac641238f93731e37089f69f3e90ddb1bf86114794bab03c",
+        "4f0f3a5caed006cbbf4ff285210d66363d192dfbe8d6eebf06872ac91eadda97",
+        "9bfc7706b801e553db08dbca492b3a211be1a152e1cc16f5c10a275c7d81e6a3"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "b7d18b7d5b845378b642f485f9cbacb60e71462b4958fc38403359c24966ae92"
+          },
+          "status": "accepted",
+          "svg_sha256": "b917bcc3371a059342c16db611de511f7a8ecef84b7b018eb114bb0dcb388922",
+          "type": "CLASS"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "56dc6dea969a892b6bbdd3a11c0040e0fa85f23750f9ccd9482deacc7d8b9cc8"
+          },
+          "status": "accepted",
+          "svg_sha256": "117926860253e2a2c32560db31e91ed26b3b65de7d9175d7b6f59302aa93b6b8",
+          "type": "CLASS"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "64e28dfcbcef1beba38559f4caa8d4b42570c93baa7834cdad8f81316906bbba"
+          },
+          "status": "accepted",
+          "svg_sha256": "12572f456072008a825c3a566e76f27158ae03d037f17dcd3ed18f58737f69e0",
+          "type": "CLASS"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/class-details/input.puml",
+        "name": "input.puml",
+        "sha256": "9e05aff0934d3a6c4f2521ddc50dfa136578b9bbee108eaecbf32b884b332c62"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/class-details/expected.json",
+        "origin": {
+          "origin": "Locally authored for expand-plantuml-class-input",
+          "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults used to exercise diagrs recovery with and without a preceding Class family anchor.",
+          "source": "input.puml"
+        },
+        "sha256": "324da1ab786144bbcd03e1fd05d73a150d1a11629d65fe9bebab104420fdc601"
+      }
+    },
+    "class-packages": {
+      "block_sha256": [
+        "728af7f21d8531f6a1de2f2aa3129c94acb1307ada58a0385c5b3e1201bd5885"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "e01fbaec0a8458bb796a139bb9487a3d3ecd5b541c47eba3218d7c18122ae31f"
+          },
+          "status": "accepted",
+          "svg_sha256": "9a7d05a654be026d43f4e60c1bc63b1098c7e28dfea9fc19e410fd0b90852c71",
+          "type": "CLASS"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/uml/class-packages.puml",
+        "name": "input.puml",
+        "sha256": "728af7f21d8531f6a1de2f2aa3129c94acb1307ada58a0385c5b3e1201bd5885"
+      }
+    },
     "component-layout": {
       "block_sha256": [
         "4aecc3aa1992c8f922a4b97ab8789569be5c9d8ab6c8c8b56503cc56e08bf19e"
@@ -1278,6 +1353,102 @@
         "mode": "offline-exact-snapshots"
       }
     },
+    "m7p-deployment": {
+      "block_sha256": [
+        "fbf4fd29744a8b24f27ea4f46477d1a92d451fc8314c1168a21b15d85c303de2"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "45d066dedae2ade0cdff8f77ee649408ce2e196e159e22c56271bc418a38ec11"
+          },
+          "status": "accepted",
+          "svg_sha256": "039e7aa2f2f51aa2343418638e853c0bd823df1b2a48338487e69de166a8a2a4",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m7p-deployment/input.puml",
+        "name": "input.puml",
+        "sha256": "fbf4fd29744a8b24f27ea4f46477d1a92d451fc8314c1168a21b15d85c303de2"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m7p-deployment/expected.json",
+        "origin": {
+          "origin": "Locally authored for diagrs M7p",
+          "review": "The Worker node inside Cloud hosts checkout.wasm, which connects to orders.db inside Data center over TLS.",
+          "source": "input.puml"
+        },
+        "sha256": "81bcdbbe349afacdd10732f02402654f623d0e8a254f596455879b3d90300c87"
+      }
+    },
+    "m7p-object": {
+      "block_sha256": [
+        "29a805d9ca3e379469c02465513ec18ca0688c0012cc8461b017dac4dbe4e07d"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "1f1aa15bb11365a9e40c6be36e382e98695e7444fb7e0dca6c89d3a807e55d05"
+          },
+          "status": "accepted",
+          "svg_sha256": "6131b65d47d582779c3d1e95c88377831f1955f273332af6562b3d7d73178cb9",
+          "type": "CLASS"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m7p-object/input.puml",
+        "name": "input.puml",
+        "sha256": "29a805d9ca3e379469c02465513ec18ca0688c0012cc8461b017dac4dbe4e07d"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m7p-object/expected.json",
+        "origin": {
+          "origin": "Locally authored for diagrs M7p",
+          "review": "Café cart has total and explicitly empty coupon fields and links to Order #1. The oracle uses CLASS for object diagrams.",
+          "source": "input.puml"
+        },
+        "sha256": "0f3f7d1ea19fdc78f5b5fbf661538893fa91d2118a40ee302561d6334b70bdd9"
+      }
+    },
+    "m7p-use-case": {
+      "block_sha256": [
+        "9442cb14f22cb7d4c05ab66a974d76eeb0331a954d4c8f946ef7b4236be36bc9"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "b8243a271f64f96cd52aa8d1933f6a49596eb409d5892293f0f6b3f1fbb83457"
+          },
+          "status": "accepted",
+          "svg_sha256": "cb90027b038cea0a57e2acd66acccd209c841d0bd6833ea22e3d418e2949c946",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/m7p-use-case/input.puml",
+        "name": "input.puml",
+        "sha256": "9442cb14f22cb7d4c05ab66a974d76eeb0331a954d4c8f946ef7b4236be36bc9"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/m7p-use-case/expected.json",
+        "origin": {
+          "origin": "Locally authored for diagrs M7p",
+          "review": "Customer is associated with Pay in the Checkout system. Pay includes Verify card, and Send receipt extends Pay.",
+          "source": "input.puml"
+        },
+        "sha256": "234de6f3d1605c01c85b1219fb85c58fd28b9178c73f331a680a24d13f0cc78b"
+      }
+    },
     "mixed-component-sequence": {
       "block_sha256": [
         "593ef1adcfe94490ee0deafd6bdd01534e3acd0919dab0dfc4ec7c5b90d45dd1",
@@ -1654,6 +1825,62 @@
           "source": "src/test/java/nonreg/simple/TeozTimelineIssues_0008_Test.java"
         },
         "sha256": "f82f87cacf889de615a85143845a7a85f3e9afdd6c0f23a1edced06403649322"
+      }
+    },
+    "state-transitions": {
+      "block_sha256": [
+        "0a7c2ba3c574dc0331c5076b56807c1e1a6a70f1f85535a14ed5ad06e3194f1b"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "303dff57533f7711d4ef396c5e6b089ead58c4b0e6864f60c972044e8cf75f3b",
+          "type": "STATE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/state-transitions/input.puml",
+        "name": "input.puml",
+        "sha256": "0a7c2ba3c574dc0331c5076b56807c1e1a6a70f1f85535a14ed5ad06e3194f1b"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/state-transitions/expected.json",
+        "origin": {
+          "origin": "Locally authored for diagrs M8",
+          "review": "Session contains Idle and Active. Its initial transition enters Idle, open moves to Active subject to allowed and performs audit, and close ends Session.",
+          "source": "input.puml"
+        },
+        "sha256": "051114c7444399da70046bb5f52852d88ecebb058bf3b1dbb0aa305ab79925ed"
+      }
+    },
+    "timing-events": {
+      "block_sha256": [
+        "134dfd855b0d6aa493f8343cc07b09323fe6bb9941382152c33c778ce76e9496"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "5247600fbdbae0f5f1f113d66bfcee17d4ca615d00bfd45b44814892b15d52c2",
+          "type": "TIMING"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/timing-events/input.puml",
+        "name": "input.puml",
+        "sha256": "134dfd855b0d6aa493f8343cc07b09323fe6bb9941382152c33c778ce76e9496"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/timing-events/expected.json",
+        "origin": {
+          "origin": "Locally authored for diagrs M8",
+          "review": "At the shared time 10 the Client enters Waiting and sends request to Server. Both lifelines have named states at time 0 and change again at 20.",
+          "source": "input.puml"
+        },
+        "sha256": "4243d141b622515b096d6772d1439538891aab57a7d7e634e69d894446f60571"
       }
     }
   },

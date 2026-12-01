@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "class-packages",
+  "title": "Nested Class packages",
+  "description": "Invoice belongs to Invoice lifecycle within Billing. A directed, labeled association crosses both package frames to Ledger.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/pipeline-consumer/fixtures/uml/class-packages.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Typed family",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.structural.class"
+    },
+    {
+      "label": "Block 1 completeness",
+      "at": "/blocks/1/completeness",
+      "equals": "Complete"
+    },
+    {
+      "label": "Package ancestry",
+      "at": "/blocks/1/model/packages",
+      "matches": [
+        {
+          "id": 0,
+          "name": "Billing",
+          "parent": null
+        },
+        {
+          "id": 1,
+          "name": "Invoice lifecycle",
+          "parent": 0
+        }
+      ]
+    },
+    {
+      "label": "Classifier membership",
+      "at": "/blocks/1/model/membership",
+      "equals": [
+        {
+          "classifier": 0,
+          "package": 1
+        }
+      ]
+    },
+    {
+      "label": "Resolved cross-boundary association",
+      "at": "/blocks/1/model/relations/0",
+      "matches": {
+        "kind": "directed_association",
+        "from": 0,
+        "to": 1,
+        "label": "posts to"
+      }
+    }
+  ]
+}

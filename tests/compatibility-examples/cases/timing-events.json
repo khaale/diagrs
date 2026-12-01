@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "timing-events",
+  "title": "Timing changes and messages",
+  "description": "Client uses robust state levels and Server uses a concise band. The request travels between the two lifelines at their shared tick 10.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/timing-events/input.puml"
+  },
+  "previews": [
+    {
+      "engine": "timing",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Typed family",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.timing"
+    },
+    {
+      "label": "Block 1 completeness",
+      "at": "/blocks/1/completeness",
+      "equals": "Complete"
+    },
+    {
+      "label": "Ordered lifelines",
+      "at": "/blocks/1/model/lifelines",
+      "matches": [
+        {
+          "name": "Client",
+          "alias": "C"
+        },
+        {
+          "name": "Server",
+          "alias": "S"
+        }
+      ]
+    },
+    {
+      "label": "Shared-time message",
+      "at": "/blocks/1/model/events/3",
+      "matches": {
+        "time": 10,
+        "fact": {
+          "kind": "message",
+          "from": 0,
+          "to": 1,
+          "label": "request"
+        }
+      }
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/timing-events/expected.json"
+}

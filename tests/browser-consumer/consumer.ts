@@ -316,6 +316,38 @@ async function exercise() {
     await decodePng(app.render(mixedActivity, activityBlock.id, undefined, { format: "png" })),
     await decodePng(app.render(styledActivity, 1, undefined, { engine: "activity", format: "png" })),
   ] : [];
+  const selectedObject = rendered(app.render(structuralUml, 2));
+  assert(selectedObject.completeness === "complete" && selectedObject.artifact.format === "svg"
+    && selectedObject.artifact.text.includes("checks out"), "Mixed input lost its independent Object preview");
+  const recoveringClass = rendered(app.render(structuralUml, 1));
+  assert(recoveringClass.completeness === "partial"
+    && recoveringClass.diagnostics.some(({ source }) => source && authored(structuralUml, source) === "Child --> Missing"),
+    "Mixed input lost its located Class diagnostic");
+  const umlFixtures = [
+    ["class-details", "Concrete", "elk"],
+    ["class-packages", "Invoice lifecycle", "elk"],
+    ["m7p-object", "Café cart", "elk"],
+    ["m7p-use-case", "«include»", "elk"],
+    ["m7p-deployment", "checkout.wasm", "elk"],
+    ["state-transitions", "open [allowed] / audit", "elk"],
+    ["timing-events", "request", "timing"],
+  ] as const;
+  const uml = await Promise.all(umlFixtures.map(async ([fixture, label, engine]) => {
+    const input = await source(`${fixture}.puml`);
+    const supported = await displaySvg(app.render(input, 1, undefined, { engine }), label);
+    const raster = await decodePng(app.render(input, 1, undefined, { format: "png" }));
+    assert(supported.engine === engine && raster.engine === engine
+      && Math.abs(raster.width - supported.width) <= 1 && Math.abs(raster.height - supported.height) <= 1,
+      `Unexpected engine or artifact dimensions for ${fixture}`);
+    if (fixture === "class-details") {
+      const remaining = rendered(app.render(input, 2));
+      assert(remaining.completeness === "partial"
+        && remaining.diagnostics.some(({ source }) => source?.source_id === input.id)
+        && remaining.artifact.format === "svg" && remaining.artifact.text.includes("before()"),
+        "Selected recovering Class block lost its diagnostics or surviving operation");
+    }
+    return { fixture, svg: supported, png: raster };
+  }));
   const [richSource, richComponent, chip] = await Promise.all([
     source("rich-mixed.puml"), source("rich-component.puml"),
     fetchFile("/fixtures/chip.png").then(async (response) => [...new Uint8Array(await response.arrayBuffer())]),
@@ -445,7 +477,7 @@ async function exercise() {
   const emojiPng = await decodePng(app.render(emojiSource, 1, undefined, { format: "png" }));
   assert(emojiPng.width === Math.ceil(unicodeEmoji.bounds[2]) && emojiPng.height === Math.ceil(unicodeEmoji.bounds[3]),
     "Literal emoji PNG and SVG bounds differ");
-  return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, artwork, resourceAst,
+  return { snapshots, snapshotsV2, capabilities, svg, png, uml, rich, resources, imageAttributes, artwork, resourceAst,
     delayReturn, delayAst, spriteAst, fileSpriteSequence, fileSpriteStructural, returnAst, coloredReturn,
     webp, activityCreole, componentShapesCreole, unicodeEmoji };
 }

@@ -1,0 +1,678 @@
+//! Timing placement uses shared, ordered ticks and independent lifeline bands.
+
+use std::collections::{BTreeMap, HashMap};
+
+use diagrs_core::{Block, Origin, UmlPresentation};
+use diagrs_graphics::{
+    Font, Item, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, LightTheme as Theme,
+    MeasuredText, OccurrenceId as Id, Paint, PathCommand as Path, Point, Presenter, Scene, Size,
+};
+
+use super::{EventKind, LifelineId, LifelineKind, Model, Time, Timing};
+
+const INSET: f64 = 14.0;
+const RAIL: f64 = 12.0;
+const STATE_HEIGHT: f64 = 24.0;
+
+#[derive(Clone)]
+pub struct View {
+    model: Model,
+    labels: UmlPresentation,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TimingObject {
+    Lifeline(LifelineId),
+    Event(usize),
+    Timestamp(Time),
+}
+
+impl View {
+    /// The typed model object associated with a view-local scene occurrence.
+    pub fn object(&self, id: Id) -> Option<TimingObject> {
+        self.association(id).map(|(object, _)| object)
+    }
+
+    pub fn origin(&self, id: Id) -> Option<&Origin> {
+        self.association(id).map(|(_, origin)| origin)
+    }
+
+    fn association(&self, id: Id) -> Option<(TimingObject, &Origin)> {
+        if let Some(lane) = self.model.lifelines.get(id.0) {
+            return Some((TimingObject::Lifeline(LifelineId(id.0)), &lane.origin));
+        }
+        let offset = id.0 - self.model.lifelines.len();
+        if let Some(event) = self.model.events.get(offset) {
+            return Some((TimingObject::Event(offset), &event.origin));
+        }
+        self.model
+            .events
+            .get(offset - self.model.events.len())
+            .map(|event| (TimingObject::Timestamp(event.time), &event.time_origin))
+    }
+}
+
+pub struct TimingPresenter {
+    font: Font,
+}
+
+impl TimingPresenter {
+    pub fn new(font: Font) -> Self {
+        Self { font }
+    }
+}
+
+pub struct Lane {
+    pub id: Id,
+    pub kind: LifelineKind,
+    pub title: MeasuredText,
+    pub levels: Vec<(Id, MeasuredText)>,
+    pub level_height: f64,
+}
+
+impl Lane {
+    fn row_height(&self) -> f64 {
+        let level = self.level_height;
+        match self.kind {
+            LifelineKind::Robust => self.levels.len().max(1) as f64 * level,
+            LifelineKind::Concise => level,
+        }
+    }
+
+    fn level_y(&self, top: f64, level: usize) -> f64 {
+        let index = if self.kind == LifelineKind::Robust {
+            level
+        } else {
+            0
+        };
+        top + self.title.size.height + INSET + (index as f64 + 0.5) * self.level_height
+    }
+}
+
+pub struct Tick {
+    pub id: Id,
+    pub time: Time,
+    pub label: MeasuredText,
+    pub events: Vec<TimedEvent>,
+}
+
+pub struct TimedEvent {
+    pub id: Id,
+    pub kind: Mark,
+    pub label: Option<MeasuredText>,
+}
+
+pub enum Mark {
+    Change { lane: usize, level: usize },
+    Message { from: usize, to: usize },
+}
+
+pub struct Measured {
+    pub lanes: Vec<Lane>,
+    pub ticks: Vec<Tick>,
+}
+
+/// The layout contract returns indexes in measured order and root coordinates.
+pub struct Placement {
+    pub size: Size,
+    pub lanes: Vec<f64>,
+    pub ticks: Vec<f64>,
+    pub end: f64,
+    pub axis: f64,
+    pub messages: BTreeMap<Id, MessagePlacement>,
+}
+
+pub struct MessagePlacement {
+    pub source: Point,
+    pub target: Point,
+    pub label: Option<Point>,
+}
+
+pub struct TimingLayout;
+
+impl LayoutEngine<Measured, Placement> for TimingLayout {
+    fn place(
+        &self,
+        measured: &Measured,
+        _: LayoutOptions,
+    ) -> Result<LayoutOutput<Placement>, LayoutIssue> {
+        let lanes = &measured.lanes;
+        let label_column = lanes
+            .iter()
+            .map(|lane| {
+                lane.title.size.width.max(
+                    lane.levels
+                        .iter()
+                        .map(|(_, level)| level.size.width)
+                        .fold(0.0, f64::max),
+                )
+            })
+            .fold(0.0, f64::max);
+        let mut y = INSET;
+        let lanes: Vec<_> = lanes
+            .iter()
+            .map(|lane| {
+                let top = y;
+                y += lane.title.size.height + INSET + lane.row_height() + 2.0 * INSET;
+                top
+            })
+            .collect();
+
+        let tick_label_width = measured
+            .ticks
+            .iter()
+            .map(|tick| tick.label.size.width)
+            .fold(0.0, f64::max);
+        let mut x = (label_column + 3.0 * INSET).max(tick_label_width / 2.0 + INSET);
+        let mut ticks = Vec::new();
+        // Equal time intervals use equal distances. Very short intervals keep
+        // enough room for labels even when a time window has a large outlier.
+        let min_gap = measured
+            .ticks
+            .iter()
+            .flat_map(|tick| {
+                std::iter::once(tick.label.size.width).chain(
+                    tick.events
+                        .iter()
+                        .filter_map(|event| event.label.as_ref().map(|label| label.size.width)),
+                )
+            })
+            .fold(0.0, f64::max)
+            + 2.0 * INSET;
+        let min_gap = min_gap.max(48.0);
+        let max_interval = measured
+            .ticks
+            .windows(2)
+            .map(|pair| pair[1].time.0 as f64 - pair[0].time.0 as f64)
+            .fold(1.0, f64::max);
+        for (index, tick) in measured.ticks.iter().enumerate() {
+            ticks.push(x);
+            let distance = measured.ticks.get(index + 1).map_or(0.0, |next| {
+                (next.time.0 as f64 - tick.time.0 as f64) / max_interval * min_gap * 1.5
+            });
+            x += min_gap.max(distance);
+        }
+        let messages = place_messages(measured, &lanes, &ticks);
+        let tick_label_height = measured
+            .ticks
+            .iter()
+            .map(|tick| tick.label.size.height)
+            .fold(0.0, f64::max);
+        for event in measured.ticks.iter().flat_map(|tick| &tick.events) {
+            if let Some((origin, label)) = messages
+                .get(&event.id)
+                .and_then(|message| message.label)
+                .zip(event.label.as_ref())
+            {
+                y = y.max(origin.y + label.size.height + INSET);
+            }
+        }
+        Ok(LayoutOutput {
+            placement: Placement {
+                size: Size {
+                    width: x + INSET,
+                    height: y + (tick_label_height + 8.0 + INSET).max(3.0 * INSET),
+                },
+                lanes,
+                ticks,
+                end: x,
+                axis: y,
+                messages,
+            },
+            warnings: Vec::new(),
+        })
+    }
+}
+
+fn place_messages(
+    measured: &Measured,
+    lanes: &[f64],
+    ticks: &[f64],
+) -> BTreeMap<Id, MessagePlacement> {
+    let mut placed = BTreeMap::new();
+    let mut current = vec![0; measured.lanes.len()];
+    let level_y = |lane: usize, level| measured.lanes[lane].level_y(lanes[lane], level);
+    for (tick, &x) in measured.ticks.iter().zip(ticks) {
+        // Changes at the shared time establish the levels reached by its messages.
+        for event in &tick.events {
+            if let Mark::Change { lane, level } = event.kind {
+                current[lane] = level;
+            }
+        }
+        let mut next_label = INSET;
+        for event in &tick.events {
+            let Mark::Message { from, to } = event.kind else {
+                continue;
+            };
+            let source = Point {
+                x,
+                y: level_y(from, current[from]),
+            };
+            let target = Point {
+                x,
+                y: level_y(to, current[to]),
+            };
+            let label = event.label.as_ref().map(|label| {
+                let y = ((source.y + target.y - label.size.height) / 2.0).max(next_label);
+                next_label = y + label.size.height + 2.0;
+                Point { x: x + 7.0, y }
+            });
+            placed.insert(
+                event.id,
+                MessagePlacement {
+                    source,
+                    target,
+                    label,
+                },
+            );
+        }
+    }
+    placed
+}
+
+impl Presenter for TimingPresenter {
+    type Family = Timing;
+    type View = View;
+    type Measured = Measured;
+    type Placement = Placement;
+
+    fn view(&self, model: &Model) -> View {
+        View {
+            model: model.clone(),
+            labels: UmlPresentation::default(),
+        }
+    }
+
+    fn view_with_source(&self, model: &Model, block: &Block) -> View {
+        let mut view = self.view(model);
+        if let Some(labels) = block.presentation::<UmlPresentation>() {
+            view.labels = labels.clone();
+        }
+        view
+    }
+
+    fn measure(&self, view: &View) -> Measured {
+        self.measure_with_widths(view, &BTreeMap::new())
+    }
+
+    fn measure_with_widths(&self, view: &View, widths: &BTreeMap<Id, f64>) -> Measured {
+        let width = |id| widths.get(&id).copied().unwrap_or(230.0);
+        let measure = |id, text: &str, origin: &Origin, size, bold| {
+            let width = width(id);
+            let style = view.labels.styles.get(origin);
+            let size = style
+                .and_then(|style| style.font_size.as_ref())
+                .map_or(size, |size| size.value);
+            let color = style
+                .and_then(|style| style.text.as_ref())
+                .map(|color| color.value);
+            view.labels.label(origin, text).map_or_else(
+                || {
+                    if color.is_none() {
+                        return self.font.measure_styled(text, size, width, bold, false);
+                    }
+                    use diagrs_core::rich_text::{
+                        Inline, Located, RichBlock, RichDocument, TextStyle,
+                    };
+                    let document = RichDocument {
+                        blocks: vec![Located::generated(RichBlock::Paragraph(vec![
+                            Located::generated(Inline::Text(text.to_owned())),
+                        ]))],
+                    };
+                    self.font.measure_rich(
+                        &document,
+                        size,
+                        width,
+                        &TextStyle {
+                            bold: Some(bold),
+                            foreground: color,
+                            ..Default::default()
+                        },
+                        &[],
+                    )
+                },
+                |rich| {
+                    self.font.measure_rich(
+                        rich,
+                        size,
+                        width,
+                        &diagrs_core::rich_text::TextStyle {
+                            bold: Some(bold),
+                            foreground: color,
+                            ..Default::default()
+                        },
+                        &[],
+                    )
+                },
+            )
+        };
+        let mut lanes: Vec<_> = view
+            .model
+            .lifelines
+            .iter()
+            .enumerate()
+            .map(|(index, lane)| Lane {
+                id: Id(index),
+                kind: lane.kind,
+                title: measure(Id(index), &lane.name, &lane.origin, Theme::LABEL_SIZE, true),
+                levels: Vec::new(),
+                level_height: STATE_HEIGHT,
+            })
+            .collect();
+        let mut levels = vec![HashMap::new(); lanes.len()];
+        let mut ticks = BTreeMap::new();
+        let event_base = lanes.len();
+        let tick_base = event_base + view.model.events.len();
+        for (index, event) in view.model.events.iter().enumerate() {
+            let event_id = Id(event_base + index);
+            let (kind, label) = match &event.kind {
+                EventKind::Change { lifeline, state } => {
+                    let Some(lane) = lanes.get_mut(lifeline.0) else {
+                        continue;
+                    };
+                    let index = *levels[lifeline.0].entry(state).or_insert_with(|| {
+                        let level = lane.levels.len();
+                        let label =
+                            measure(event_id, state, &event.origin, Theme::EDGE_SIZE, false);
+                        lane.level_height = lane.level_height.max(label.size.height + 6.0);
+                        lane.levels.push((event_id, label));
+                        level
+                    });
+                    (
+                        Mark::Change {
+                            lane: lifeline.0,
+                            level: index,
+                        },
+                        (lane.kind == LifelineKind::Concise).then(|| {
+                            measure(event_id, state, &event.origin, Theme::EDGE_SIZE, false)
+                        }),
+                    )
+                }
+                EventKind::Message { from, to, label } => {
+                    if from.0 >= lanes.len() || to.0 >= lanes.len() {
+                        continue;
+                    }
+                    (
+                        Mark::Message {
+                            from: from.0,
+                            to: to.0,
+                        },
+                        label.as_ref().map(|text| {
+                            measure(event_id, text, &event.origin, Theme::EDGE_SIZE, false)
+                        }),
+                    )
+                }
+            };
+            ticks
+                .entry(event.time)
+                .or_insert_with(|| Tick {
+                    id: Id(tick_base + index),
+                    time: event.time,
+                    label: self.font.measure(
+                        &event.time.0.to_string(),
+                        Theme::EDGE_SIZE,
+                        width(Id(tick_base + index)),
+                    ),
+                    events: Vec::new(),
+                })
+                .events
+                .push(TimedEvent {
+                    id: event_id,
+                    kind,
+                    label,
+                });
+        }
+        Measured {
+            lanes,
+            ticks: ticks.into_values().collect(),
+        }
+    }
+
+    fn paint(&self, view: &View, placement: &Placement) -> Scene {
+        self.paint_with_measurements(view, &self.measure(view), placement)
+    }
+
+    fn paint_with_measurements(
+        &self,
+        view: &View,
+        measured: &Measured,
+        placement: &Placement,
+    ) -> Scene {
+        let mut scene = Scene {
+            size: placement.size,
+            ..Scene::default()
+        };
+        let canvas = view
+            .labels
+            .canvas
+            .as_ref()
+            .map_or(Theme::CANVAS, |color| color.value.into());
+        let Some(&start) = placement.ticks.first() else {
+            for (lane, &top) in measured.lanes.iter().zip(&placement.lanes) {
+                text(&mut scene, lane.id, INSET, top, &lane.title);
+            }
+            Theme::canvas(&mut scene, canvas);
+            return scene;
+        };
+
+        for (tick, &x) in measured.ticks.iter().zip(&placement.ticks) {
+            line(
+                &mut scene,
+                tick.id,
+                &[(x, INSET), (x, placement.axis + 5.0)],
+                Theme::GROUP,
+            );
+            text(
+                &mut scene,
+                tick.id,
+                x - tick.label.size.width / 2.0,
+                placement.axis + 8.0,
+                &tick.label,
+            );
+        }
+
+        let mut changes = vec![Vec::new(); measured.lanes.len()];
+        for (index, tick) in measured.ticks.iter().enumerate() {
+            for event in &tick.events {
+                if let Mark::Change { lane, level } = event.kind {
+                    changes[lane].push((index, level, event));
+                }
+            }
+        }
+        let y_at =
+            |lane: usize, level: usize| measured.lanes[lane].level_y(placement.lanes[lane], level);
+        for (index, lane) in measured.lanes.iter().enumerate() {
+            text(
+                &mut scene,
+                lane.id,
+                INSET,
+                placement.lanes[index],
+                &lane.title,
+            );
+            if lane.kind == LifelineKind::Robust {
+                for (level, (id, label)) in lane.levels.iter().enumerate() {
+                    let y = y_at(index, level);
+                    text(&mut scene, *id, INSET, y - label.size.height / 2.0, label);
+                    line(
+                        &mut scene,
+                        lane.id,
+                        &[(start, y), (placement.end, y)],
+                        Theme::GROUP,
+                    );
+                }
+            }
+            for (change_index, &(tick, level, event)) in changes[index].iter().enumerate() {
+                let x = placement.ticks[tick];
+                let end = changes[index]
+                    .get(change_index + 1)
+                    .map_or(placement.end, |(tick, _, _)| placement.ticks[*tick]);
+                let y = y_at(index, level);
+                if lane.kind == LifelineKind::Robust {
+                    if change_index > 0 {
+                        let previous = y_at(index, changes[index][change_index - 1].1);
+                        line(&mut scene, event.id, &[(x, previous), (x, y)], Theme::LINE);
+                    }
+                    line(&mut scene, event.id, &[(x, y), (end, y)], Theme::LINE);
+                } else if end > x {
+                    let bevel = ((end - x) / 2.0).min(5.0);
+                    let half = lane.level_height / 2.0;
+                    polygon(
+                        &mut scene,
+                        event.id,
+                        &[
+                            (x, y),
+                            (x + bevel, y - half),
+                            (end - bevel, y - half),
+                            (end, y),
+                            (end - bevel, y + half),
+                            (x + bevel, y + half),
+                        ],
+                        Theme::GROUP,
+                    );
+                    if let Some(label) = &event.label {
+                        text(
+                            &mut scene,
+                            event.id,
+                            x + bevel + 3.0,
+                            y - label.size.height / 2.0,
+                            label,
+                        );
+                    }
+                }
+            }
+        }
+
+        for event in measured.ticks.iter().flat_map(|tick| &tick.events) {
+            let Some(geometry) = placement.messages.get(&event.id) else {
+                continue;
+            };
+            let Mark::Message { from, to } = event.kind else {
+                continue;
+            };
+            let style = view
+                .origin(event.id)
+                .and_then(|origin| view.labels.styles.get(origin));
+            let color = style
+                .and_then(|style| style.stroke.as_ref())
+                .map_or(Theme::LINE, |stroke| stroke.value.into());
+            let width = style
+                .and_then(|style| style.stroke_width.as_ref())
+                .map_or(1.0, |width| width.value);
+            let Point { x, y: source } = geometry.source;
+            let target = geometry.target;
+            if from == to {
+                let back = (x - 9.0, source - RAIL);
+                stroke(
+                    &mut scene,
+                    event.id,
+                    &[
+                        (x, source),
+                        (x + 12.0, source - RAIL),
+                        back,
+                        (target.x, target.y),
+                    ],
+                    color,
+                    width,
+                );
+                stroke(
+                    &mut scene,
+                    event.id,
+                    &[
+                        (target.x - 7.0, target.y - 2.0),
+                        (target.x, target.y),
+                        (target.x - 2.0, target.y - 7.0),
+                    ],
+                    color,
+                    width,
+                );
+            } else {
+                stroke(
+                    &mut scene,
+                    event.id,
+                    &[(x, source), (target.x, target.y)],
+                    color,
+                    width,
+                );
+                let back = target.y - (target.y - source).signum() * 7.0;
+                stroke(
+                    &mut scene,
+                    event.id,
+                    &[
+                        (target.x - 4.0, back),
+                        (target.x, target.y),
+                        (target.x + 4.0, back),
+                    ],
+                    color,
+                    width,
+                );
+            }
+            if let (Some(origin), Some(label)) = (geometry.label, &event.label) {
+                Theme::label_backing(&mut scene, event.id, origin, label, canvas);
+                text(&mut scene, event.id, origin.x, origin.y, label);
+            }
+        }
+        line(
+            &mut scene,
+            measured.ticks[0].id,
+            &[(start, placement.axis), (placement.end, placement.axis)],
+            Theme::LINE,
+        );
+        Theme::canvas(&mut scene, canvas);
+        scene
+    }
+}
+
+fn text(scene: &mut Scene, id: Id, x: f64, y: f64, text: &MeasuredText) {
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::Text {
+            origin: Point { x, y },
+            text: text.clone(),
+            fill: Theme::INK,
+        },
+    });
+}
+
+fn line(scene: &mut Scene, id: Id, points: &[(f64, f64)], color: diagrs_graphics::Color) {
+    stroke(scene, id, points, color, 1.0);
+}
+
+fn stroke(
+    scene: &mut Scene,
+    id: Id,
+    points: &[(f64, f64)],
+    color: diagrs_graphics::Color,
+    width: f64,
+) {
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::styled_path(path(points), None, None, Some(color), width),
+    });
+}
+
+fn polygon(scene: &mut Scene, id: Id, points: &[(f64, f64)], fill: diagrs_graphics::Color) {
+    let mut commands = path(points);
+    commands.push(Path::Close);
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::Path {
+            commands,
+            fill: Some(fill),
+            stroke: Some(Theme::LINE),
+        },
+    });
+}
+
+fn path(points: &[(f64, f64)]) -> Vec<Path> {
+    points
+        .iter()
+        .enumerate()
+        .map(|(index, &(x, y))| {
+            if index == 0 {
+                Path::Move(Point { x, y })
+            } else {
+                Path::Line(Point { x, y })
+            }
+        })
+        .collect()
+}

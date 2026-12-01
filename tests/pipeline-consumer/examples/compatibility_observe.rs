@@ -14,7 +14,10 @@ use diagrs::{
     },
     sequence::Sequence,
     state::StateMachine,
-    structural::Structural,
+    structural::{
+        uml::{class::Class, deployment::Deployment, object::Object, use_case::UseCase},
+        Structural,
+    },
     timing::Timing,
     Application, Block, SourceFile,
 };
@@ -117,6 +120,8 @@ fn render(
     #[cfg(feature = "activity-render")]
     app.register_pipeline(diagrs::activity_pipeline(font.clone()))
         .map_err(|error| format!("{error:?}"))?;
+    #[cfg(feature = "uml-render")]
+    app.register_uml_renderers(&font)?;
     app.register_pipeline(diagrs::sequence_pipeline(font))
         .map_err(|error| format!("{error:?}"))?;
     blocks
@@ -187,6 +192,10 @@ fn observe(request: &Value) -> Result<Value, String> {
     app.register_family::<Activity>().unwrap();
     app.register_family::<StateMachine>().unwrap();
     app.register_family::<Timing>().unwrap();
+    app.register_family::<Class>().unwrap();
+    app.register_family::<Object>().unwrap();
+    app.register_family::<UseCase>().unwrap();
+    app.register_family::<Deployment>().unwrap();
     let blocks = app
         .analyze(NOTATION, &source)
         .map_err(|error| format!("{error:?}"))?;

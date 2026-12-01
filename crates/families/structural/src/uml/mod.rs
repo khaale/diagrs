@@ -13,7 +13,7 @@ mod inspection;
 
 /// An append-only, typed index local to one model. Pass it back to the model
 /// that issued it.
-pub struct Id<K>(usize, PhantomData<fn() -> K>);
+pub struct Id<K>(pub(crate) usize, PhantomData<fn() -> K>);
 
 impl<K> Id<K> {
     fn new(index: usize) -> Self {

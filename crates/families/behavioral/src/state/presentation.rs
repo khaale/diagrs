@@ -1,0 +1,95 @@
+use std::collections::{HashMap, HashSet};
+
+use diagrs_graphics::OccurrenceId;
+use diagrs_structural::presentation::uml::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
+use diagrs_structural::Direction;
+
+use super::{Endpoint, Model, StateId, StateMachine};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StateObject {
+    Endpoint(Endpoint),
+    Transition(usize),
+}
+
+impl CompoundFamily for StateMachine {
+    type Object = StateObject;
+
+    fn compound(model: &Model) -> Diagram<Self::Object> {
+        let mut diagram = Diagram::default();
+        diagram.direction = Some(Direction::Down);
+        let mut states = Vec::new();
+        let composite: HashSet<_> = model
+            .states
+            .iter()
+            .filter_map(|state| state.parent)
+            .chain(
+                model
+                    .transitions
+                    .iter()
+                    .flat_map(|edge| [edge.from, edge.to])
+                    .filter_map(|endpoint| match endpoint {
+                        Endpoint::Initial(scope) | Endpoint::Final(scope) => scope,
+                        Endpoint::State(_) => None,
+                    }),
+            )
+            .collect();
+        for (index, state) in model.states.iter().enumerate() {
+            let parent = state.parent.and_then(|id| states.get(id.0).copied());
+            let glyph = if composite.contains(&StateId(index)) {
+                Glyph::CompositeState
+            } else {
+                Glyph::State
+            };
+            let association = StateObject::Endpoint(Endpoint::State(StateId(index)));
+            states.push(diagram.node(
+                parent,
+                glyph,
+                &state.origin,
+                association,
+                vec![(Label::new(&state.name, &state.origin), association)],
+            ));
+        }
+        let mut terminals = HashMap::new();
+        for (index, transition) in model.transitions.iter().enumerate() {
+            let mut endpoint = |endpoint| match endpoint {
+                Endpoint::State(id) => states.get(id.0).copied(),
+                Endpoint::Initial(scope) | Endpoint::Final(scope) => {
+                    Some(*terminals.entry(endpoint).or_insert_with(|| {
+                        let parent: Option<OccurrenceId> =
+                            scope.and_then(|id| states.get(id.0).copied());
+                        let glyph = if matches!(endpoint, Endpoint::Initial(_)) {
+                            Glyph::Initial
+                        } else {
+                            Glyph::Final
+                        };
+                        diagram.node(
+                            parent,
+                            glyph,
+                            &transition.origin,
+                            StateObject::Endpoint(endpoint),
+                            Vec::new(),
+                        )
+                    }))
+                }
+            };
+            let (Some(from), Some(to)) = (endpoint(transition.from), endpoint(transition.to))
+            else {
+                continue;
+            };
+            diagram.edge(
+                Edge {
+                    from,
+                    to,
+                    label: transition.label(),
+                    ending: Ending::Arrow,
+                    dashed: false,
+                    stereotype: None,
+                },
+                &transition.origin,
+                StateObject::Transition(index),
+            );
+        }
+        diagram
+    }
+}

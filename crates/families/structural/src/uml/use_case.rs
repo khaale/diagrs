@@ -28,6 +28,8 @@ pub type ElementId = Id<ElementKind>;
 pub enum RelationKind {
     /// An undirected association between an actor and a use case.
     Association,
+    /// A navigable association from its authored source to the target.
+    DirectedAssociation,
     /// From the base use case to the included use case.
     Include,
     /// From the extending use case to the extended use case.
@@ -76,7 +78,9 @@ impl Model {
         use ElementKind::{Actor, UseCase};
         let endpoints = (self.graph.element(from)?.kind, self.graph.element(to)?.kind);
         let valid = match kind {
-            RelationKind::Association => matches!(endpoints, (Actor, UseCase) | (UseCase, Actor)),
+            RelationKind::Association | RelationKind::DirectedAssociation => {
+                matches!(endpoints, (Actor, UseCase) | (UseCase, Actor))
+            }
             RelationKind::Include | RelationKind::Extend => endpoints == (UseCase, UseCase),
         };
         if !valid {

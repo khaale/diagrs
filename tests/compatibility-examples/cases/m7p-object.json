@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m7p-object",
+  "title": "Object instances and fields",
+  "description": "The Café cart instance shows a total and an explicitly empty coupon. The labeled link connects it to Order #1.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m7p-object/input.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Typed family",
+      "at": "/blocks/1/family",
+      "equals": "diagrs.structural.object"
+    },
+    {
+      "label": "Block 1 completeness",
+      "at": "/blocks/1/completeness",
+      "equals": "Complete"
+    },
+    {
+      "label": "Instance fields",
+      "at": "/blocks/1/model/fields",
+      "matches": [
+        {
+          "owner": 0,
+          "name": "total",
+          "value": "19.50"
+        },
+        {
+          "owner": 0,
+          "name": "coupon",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "label": "Labeled link",
+      "at": "/blocks/1/model/relations/0",
+      "matches": {
+        "kind": "link",
+        "from": 0,
+        "to": 1,
+        "label": "checks out"
+      }
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/m7p-object/expected.json"
+}

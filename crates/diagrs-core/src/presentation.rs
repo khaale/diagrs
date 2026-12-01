@@ -205,3 +205,39 @@ impl<Id: PartialEq> DocumentPresentation<Id> {
             .find_map(|(target, link)| (*target == id).then_some(link))
     }
 }
+
+/// Source-prepared labels shared by typed UML presenters. The frontend keeps
+/// authored markup and resource snapshots separate from the semantic model.
+#[derive(Clone, Debug, Default)]
+pub struct UmlPresentation {
+    pub canvas: Option<Styled<[u8; 3]>>,
+    pub sideways: Option<bool>,
+    pub styles: std::collections::HashMap<Origin, ElementStyle>,
+    labels: Vec<crate::rich_text::RichDocument>,
+    label_indexes: std::collections::HashMap<Origin, Vec<(String, usize)>>,
+}
+
+impl UmlPresentation {
+    pub fn insert(
+        &mut self,
+        origin: Origin,
+        raw: String,
+        document: crate::rich_text::RichDocument,
+    ) {
+        self.label_indexes
+            .entry(origin)
+            .or_default()
+            .push((raw, self.labels.len()));
+        self.labels.push(document);
+    }
+
+    pub fn label(&self, origin: &Origin, raw: &str) -> Option<&crate::rich_text::RichDocument> {
+        let labels = self.label_indexes.get(origin)?;
+        let (_, index) = labels.iter().find(|(text, _)| text == raw)?;
+        self.labels.get(*index)
+    }
+
+    pub fn documents_mut(&mut self) -> &mut [crate::rich_text::RichDocument] {
+        &mut self.labels
+    }
+}

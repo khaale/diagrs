@@ -114,6 +114,8 @@ fn run(command: Command) -> Result<(), Failure> {
                 .map_err(Failure::pipeline)?;
             app.register_pipeline(diagrs::sequence_pipeline(font.clone()))
                 .map_err(Failure::pipeline)?;
+            app.register_uml_renderers(&font)
+                .map_err(Failure::pipeline)?;
             app.register_pipeline(diagrs::activity_pipeline(font))
                 .map_err(Failure::pipeline)?;
             app.register_exporter(Format::Svg.key(), diagrs::svg::Svg);
@@ -156,7 +158,11 @@ fn run(command: Command) -> Result<(), Failure> {
                 Structural::KEY, Sequence::KEY, Activity::KEY, StateMachine::KEY, Timing::KEY,
                 Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY,
             ],
-            "layouts": { Structural::KEY: ["elk"], Sequence::KEY: ["sequence"], Activity::KEY: ["activity"] },
+            "layouts": {
+                Structural::KEY: ["elk"], Sequence::KEY: ["sequence"], Activity::KEY: ["activity"],
+                Class::KEY: ["elk"], Object::KEY: ["elk"], UseCase::KEY: ["elk"],
+                Deployment::KEY: ["elk"], StateMachine::KEY: ["elk"], Timing::KEY: ["timing"],
+            },
             "exporters": [Format::Svg.key(), Format::Png.key()],
         })),
     }

@@ -50,6 +50,119 @@ fn slice<'a>(source: &'a SourceFile, span: &Value) -> &'a str {
 }
 
 #[test]
+fn nested_class_packages_keep_identity_relationship_and_origins() {
+    let source = SourceFile::new(
+        "class-packages.puml",
+        include_str!("../fixtures/uml/class-packages.puml"),
+    );
+    let app = application(plantuml::PlantUml::default());
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let [block] = blocks.as_slice() else {
+        panic!("expected one Class block")
+    };
+    block.validate_strict().unwrap();
+    let model = block.model::<class::Class>().unwrap();
+    let [outer, inner] = model.packages() else {
+        panic!("expected two packages")
+    };
+    assert_eq!(outer.parent, None);
+    assert_eq!(inner.parent, Some(outer.id));
+    assert_eq!(model.package(inner.id).unwrap().name, "Invoice lifecycle");
+    assert_eq!(
+        source.slice(&outer.origin.authored),
+        Some("package \"Billing\" {")
+    );
+    assert_eq!(
+        source.slice(&inner.origin.authored),
+        Some("package \"Invoice lifecycle\" {")
+    );
+
+    let [invoice, ledger] = model.graph().elements() else {
+        panic!("expected two classifiers")
+    };
+    assert_eq!(model.package_of(invoice.id), Some(inner.id));
+    assert_eq!(model.package_of(ledger.id), None);
+    let [relation] = model.graph().relations() else {
+        panic!("expected one relationship")
+    };
+    assert_eq!((relation.from, relation.to), (invoice.id, ledger.id));
+    assert_eq!(
+        source.slice(&relation.origin.authored),
+        Some("Invoice --> Ledger : posts to")
+    );
+
+    let ast = inspect(&app, &source, InspectionView::Ast);
+    let model = inspect(&app, &source, InspectionView::Model);
+    let schema = jsonschema::draft202012::new(&serde_json::from_str(SCHEMA_V2).unwrap()).unwrap();
+    schema.validate(&ast).unwrap();
+    schema.validate(&model).unwrap();
+    let payload = &model["blocks"][0]["data"]["payload"];
+    assert_eq!(payload["packages"][1]["parent"], 0);
+    assert_eq!(
+        slice(&source, &payload["packages"][1]["origin"]["authored"]),
+        "package \"Invoice lifecycle\" {"
+    );
+    assert_eq!(
+        payload["membership"],
+        json!([{"classifier": 0, "package": 1}])
+    );
+
+    let v1 = app
+        .inspect(plantuml::NOTATION, &source, InspectionView::Model)
+        .unwrap();
+    assert!(v1.blocks[0].data.is_none());
+    assert_eq!(v1.blocks[0].family, Some(class::Class::KEY));
+}
+
+#[test]
+fn reopening_a_nested_package_reuses_its_identity_and_keeps_each_origin() {
+    let source = SourceFile::new(
+        "reopened.puml",
+        "\
+@startuml
+package Billing {
+  package Invoices {
+    class Invoice
+  }
+}
+package Billing {
+  package Invoices {
+    class Draft
+  }
+}
+Invoice --> Draft
+@enduml",
+    );
+    let app = application(plantuml::PlantUml::default());
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let model = blocks[0].model::<class::Class>().unwrap();
+    let [outer, inner] = model.packages() else {
+        panic!("expected two scoped packages")
+    };
+    assert_eq!(inner.parent, Some(outer.id));
+    assert_eq!(outer.reopened.len(), 1);
+    assert_eq!(inner.reopened.len(), 1);
+    assert_eq!(
+        source.slice(&inner.reopened[0].authored),
+        Some("package Invoices {")
+    );
+    assert_ne!(inner.origin.authored, inner.reopened[0].authored);
+    assert!(model
+        .graph()
+        .elements()
+        .iter()
+        .all(|element| model.package_of(element.id) == Some(inner.id)));
+    let portable = inspect(&app, &source, InspectionView::Model);
+    let reopened = &portable["blocks"][0]["data"]["payload"]["packages"][1]["reopened"];
+    assert_eq!(reopened.as_array().unwrap().len(), 1);
+    assert_eq!(
+        slice(&source, &reopened[0]["authored"]),
+        "package Invoices {"
+    );
+}
+
+#[test]
 fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
     use diagrs::{DiagnosticKind, Frontend};
 
@@ -64,7 +177,7 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
     schema.validate(&ast).unwrap();
     let payload_schema = jsonschema::draft202012::new(
         &serde_json::from_str(include_str!(
-            "../../../crates/families/structural/src/uml/structural-uml-v1.schema.json"
+            "../../../crates/families/structural/src/uml/class-v2.schema.json"
         ))
         .unwrap(),
     )
@@ -242,7 +355,7 @@ fn unchanged_inputs_match_independently_constructed_models_and_navigate_to_sourc
         assert_eq!(block["completeness"], "complete");
         assert_eq!(
             block["projection"],
-            json!({"status": "available", "schema_id": "urn:diagrs-structural:uml:1"})
+            json!({"status": "available", "schema_id": if kind == "class" { "urn:diagrs-structural:class:2" } else { "urn:diagrs-structural:uml:1" }})
         );
         let data = &block["data"];
         assert_eq!(data["kind"], "extension");
