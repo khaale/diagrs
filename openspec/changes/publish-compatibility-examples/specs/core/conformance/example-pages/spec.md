@@ -13,6 +13,11 @@ Each published example SHALL use a structured case description shared by the end
 
 Each documented verified matrix case SHALL link to a Markdown page showing its description, unchanged input, and verified output. One page MAY cover multiple rows that exercise the same fixture. The generator SHALL distinguish diagnostics, partial models, rendered examples and upstream comparison results where applicable.
 
+#### Scenario: Visual result
+
+- **WHEN** a published input contains renderable blocks
+- **THEN** the page embeds a diagrs-generated SVG for each such block after the input and before detailed semantic observations, in source order. Each partial preview is identified. A block without an image shows its diagnostic or the reason rendering is unavailable.
+
 #### Scenario: Recovery example
 
 - **WHEN** a case asserts a located diagnostic and a partial model
@@ -20,5 +25,5 @@ Each documented verified matrix case SHALL link to a Markdown page showing its d
 
 #### Scenario: Regeneration
 
-- **WHEN** a published page or requested export is stale or missing
+- **WHEN** a published page or any embedded SVG is stale or missing
 - **THEN** the documented check command fails and names the affected case or path.
