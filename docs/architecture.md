@@ -52,6 +52,13 @@ The architecture repository supplies the matching policy. It chooses the element
 
 The graph engine takes a containment tree, relations crossing that tree, ports, measured labels and constraints. The sequence engine takes ordered participants, events, activations and fragments. Both use the same text measurement service and return geometry to the scene builder.
 
+| Family | Proposed backend | Responsibilities |
+|---|---|---|
+| Structural diagrams, starting with components | Evaluate ELK Layered via the native Rust `elk-layout` crate. Keep Graphviz `dot` as a comparison point and a candidate alternative if a required case fails. | diagrs measures labels, defines shapes and ports, and translates dialect hints. The backend places containers and nodes, positions labels and routes edges. The adapter converts backend coordinates into the placed view. [ELK Layered](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html) · [Rust port](https://docs.rs/elk-layout/latest/elk_layout/) |
+| Sequence diagrams | Implement a sequence layout module in Rust against the shared sequence model. PlantUML's sequence implementation and its regression cases provide references. | Compute participant columns from measured headers and messages, assign vertical positions from event order and parallelism, then compute activation bars and fragment bounds. Both PlantUML and a future Mermaid frontend use this module. |
+
+Select the backend by diagram family at the layout stage. Keep backend-specific options inside the adapter. A PlantUML engine selection directive survives parsing. During rendering, report a requested backend that is unavailable and identify any substitute used. Directives with observable effects, such as parallel messages in Teoz, also require a semantic or placement test. Callers that only query the catalog can stop at the model stage.
+
 A constraint carries its scope, strength and origin. An unsatisfied requirement produces a diagnostic. The engine can return a placed view with a warning for an unmet preference. The PlantUML adapter assigns strength according to the particular construct. Font changes require remeasurement and layout. A fill color change only affects painting.
 
 The proposed first export path is Scene → SVG → PNG rasterization. Rust modules provide the initial extension points for frontends, layout engines and exporters. The public serialization format and external plugin protocol can be decided once two diagram families exercise the contracts.

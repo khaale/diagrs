@@ -12,6 +12,8 @@ The proposed first deliverable is a Rust library that reads an existing PlantUML
 
 Milestones 3 and 4 can overlap once component analysis establishes the frontend and source contracts. Sequence analysis can proceed while graph layout is under development. Sequence rendering can reuse the scene and exporters delivered in milestone 3. Compatibility checks run from milestone 1 onward.
 
+**Graph engine selection in milestone 3.** Test the Rust ELK Layered adapter on nested packages with a labeled cross-boundary edge, explicit port sides and the hidden directional link. Check endpoint identity, port boundaries, label clearance and the requested relative order on a satisfiable example. Use Graphviz `dot` for comparison if a case fails, then decide whether to fix the adapter or support a second backend. Milestone 4 delivers a dedicated sequence engine. Its acceptance cases exercise event order, same-row parallel messages and enclosing fragments. [Layout responsibilities](architecture.md#layout-and-output)
+
 ## Extension to a second notation
 
 Once the PlantUML sequence model works, a narrow Mermaid sequence frontend would test the input extension point. A pair of equivalent diagrams should pass the same participant, message and branch assertions, produce notation-specific source spans, and use the same sequence layout and exporters. This is an optional milestone alongside broader PlantUML coverage. Its timing depends on demand for a second notation.
