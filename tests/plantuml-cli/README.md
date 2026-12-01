@@ -27,13 +27,20 @@ runs the same caller with `plantuml` selected on PATH.
 
 Use Java (verified with OpenJDK 17), Python 3.10 or later with Pillow, and
 the digest-pinned JAR from the [baseline setup](../plantuml-baseline/README.md).
-From the repository root, build and run the external suite.
+From the repository root, build and package the unified CLI on a Unix host,
+then run the external suite.
 
 ```sh
-cargo build --locked --release -p diagrs-plantuml-cli
+target=$(rustc -vV | sed -n 's/^host: //p')
+cargo build --locked --release --target "$target" -p diagrs-cli
+python3 .github/package-native.py "$target" --smoke
+work=$(mktemp -d)
+tar -xzf "target/dist/diagrs-$target.tar.gz" -C "$work"
+bin="$work/diagrs-$target/bin"
 python3 tests/plantuml-cli/check.py \
   --jar /path/to/plantuml-1.2026.2.jar \
-  --plantuml target/release/plantuml
+  --plantuml "$bin/plantuml" \
+  --native-cli "$bin/diagrs"
 
 cargo check --locked -p diagrs --no-default-features
 openspec validate provide-plantuml-cli --strict --no-interactive
@@ -61,13 +68,11 @@ resolved to its own binary and independently rendered the fixture.
 
 ## Verify the installed and co-installed commands
 
-Substitute the installed or unpacked executable for `target/release/plantuml`
-to run the same suite against the distribution. Supply the sibling's built
-`diagrs` command with `--native-cli /path/to/diagrs` for the shared-prefix
-test. It checks both PATH resolutions, confirms that Java is absent and
+Supply the unpacked `plantuml` launcher with `--plantuml` and its sibling
+executable with `--native-cli` to run the suite against a release archive. It checks both PATH resolutions, confirms that Java is absent and
 renders the same sequence to SVG with each command. On the local block fixture, it also verifies that native `diagrs` honors both selectors.
 
-The supported archive target and the Cargo installation command are in
+Installation and archive usage are in
 [the shim README](../../crates/apps/plantuml-cli/README.md). Java is required
 only to run the reference leg. The [compatibility matrix](../../docs/compatibility/plantuml-cli.md)
 summarizes the verified workflows and their scope.

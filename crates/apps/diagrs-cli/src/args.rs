@@ -7,7 +7,11 @@ use diagrs::{
 };
 
 #[derive(Parser)]
-#[command(version, about)]
+#[command(
+    version,
+    about,
+    after_help = "Compatibility modes: diagrs plantuml [ARGS] and diagrs mmdc [ARGS]"
+)]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) command: Command,

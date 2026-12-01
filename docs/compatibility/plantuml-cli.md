@@ -1,6 +1,7 @@
 # PlantUML command-line compatibility
 
-The `diagrs-plantuml-cli` Cargo package installs a command named `plantuml`.
+The `diagrs plantuml` mode implements the command. Release archives include
+a sibling `plantuml` launcher for callers using that command on PATH.
 The process comparison targets Java PlantUML **1.2026.2** (`bb8550d`).
 Use [installation and archive instructions](../../crates/apps/plantuml-cli/README.md)
 to select the executable. Diagram and preprocessing coverage follows the

@@ -6,12 +6,20 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      warm_windows_sdk:
+        description: Prepare the shared Windows SDK cache on the default branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
   CARGO_INCREMENTAL: 0
+  XWIN_ARCH: x86_64
+  XWIN_VERSION: "17"
+  CARGO_XWIN_VERSION: "0.24.2"
 
 jobs:
   test:
@@ -27,6 +35,22 @@ jobs:
         run: cargo fmt --all --check
       - name: Test workspace
         run: cargo test --locked --workspace --all-features
+
+  warm-windows-sdk:
+    if: github.event_name == 'workflow_dispatch' && inputs.warm_windows_sdk && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Restore Windows SDK and CRT
+        id: xwin-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/diagrs-xwin
+          key: xwin-${{ runner.os }}-${{ runner.arch }}-${{ env.CARGO_XWIN_VERSION }}-msvc${{ env.XWIN_VERSION }}-${{ env.XWIN_ARCH }}
+      - name: Download Windows SDK and CRT on cache miss
+        if: steps.xwin-cache.outputs.cache-hit != 'true'
+        env:
+          XWIN_CACHE_DIR: ${{ runner.temp }}/diagrs-xwin
+        run: pipx run --spec "cargo-xwin==$CARGO_XWIN_VERSION" cargo-xwin xwin cache xwin
 
   native:
     needs: test
@@ -56,26 +80,40 @@ jobs:
           rustup target add "$TARGET"
       - name: Build Linux commands
         if: matrix.toolchain == 'linux'
-        run: cargo build --locked --release --target "$TARGET" -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli
-      - name: Cross-compile Windows commands
+        run: cargo build --locked --release --target "$TARGET" -p diagrs-cli
+      - name: Restore Windows SDK and CRT
         if: matrix.toolchain == 'xwin'
-        env:
-          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
-          XWIN_ARCH: x86_64
+        id: xwin-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/diagrs-xwin
+          key: xwin-${{ runner.os }}-${{ runner.arch }}-${{ env.CARGO_XWIN_VERSION }}-msvc${{ env.XWIN_VERSION }}-${{ env.XWIN_ARCH }}
+      - name: Set up Windows cross-compiler
+        if: matrix.toolchain == 'xwin'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld llvm python3-venv
           python3 -m venv "$RUNNER_TEMP/xwin"
-          "$RUNNER_TEMP/xwin/bin/pip" install cargo-xwin==0.24.2
-          export PATH="$RUNNER_TEMP/xwin/bin:$PATH"
-          cargo xwin build --locked --release --target "$TARGET" -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli
+          "$RUNNER_TEMP/xwin/bin/pip" install "cargo-xwin==$CARGO_XWIN_VERSION"
+          echo "$RUNNER_TEMP/xwin/bin" >> "$GITHUB_PATH"
+      - name: Download Windows SDK and CRT on cache miss
+        if: matrix.toolchain == 'xwin' && steps.xwin-cache.outputs.cache-hit != 'true'
+        env:
+          XWIN_CACHE_DIR: ${{ runner.temp }}/diagrs-xwin
+        run: cargo xwin cache xwin
+      - name: Cross-compile Windows commands
+        if: matrix.toolchain == 'xwin'
+        env:
+          XWIN_CACHE_DIR: ${{ runner.temp }}/diagrs-xwin
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
+        run: cargo xwin build --locked --release --target "$TARGET" -p diagrs-cli
       - name: Cross-compile macOS commands
         if: matrix.toolchain == 'zig'
         run: |
           mkdir -p target
           docker run --rm -e TARGET -e CARGO_INCREMENTAL -v "$PWD:/io" -w /io \
             ghcr.io/rust-cross/cargo-zigbuild@sha256:84fe9183ba490e5b1fa812bf73212c81a7e2b3b39995dc9e139c7ac834b2ba34 \
-            sh -ec 'rustup target add "$TARGET"; cargo zigbuild --locked --release --target "$TARGET" -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli'
+            sh -ec 'rustup target add "$TARGET"; cargo zigbuild --locked --release --target "$TARGET" -p diagrs-cli'
       - name: Package native commands
         run: |
           smoke=()

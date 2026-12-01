@@ -21,12 +21,11 @@ mkdir -p "$work/oracle"
   PUPPETEER_SKIP_DOWNLOAD=true npm install --ignore-scripts --save-exact \
     @mermaid-js/mermaid-cli@11.12.0 mermaid@11.12.0 puppeteer@23.11.1
 )
-export CARGO_TARGET_DIR="$work/target" CARGO_INCREMENTAL=0
-export CARGO_PROFILE_RELEASE_OPT_LEVEL=1 CARGO_PROFILE_RELEASE_STRIP=debuginfo
-cargo install --locked --path crates/apps/mermaid-cli --root "$work/install"
-cargo install --locked --path crates/apps/diagrs-cli --root "$work/install"
-cargo install --locked --path crates/apps/plantuml-cli --root "$work/install"
-python3 tests/mermaid-cli/verify.py --oracle "$work/oracle" --install "$work/install"
+target=$(rustc -vV | sed -n 's/^host: //p')
+cargo build --locked --release --target "$target" -p diagrs-cli
+python3 .github/package-native.py "$target" --smoke
+tar -xzf "target/dist/diagrs-$target.tar.gz" -C "$work"
+python3 tests/mermaid-cli/verify.py --oracle "$work/oracle" --install "$work/diagrs-$target"
 ```
 
 The Python caller uses fresh directories outside the checkout for each
@@ -35,7 +34,7 @@ implementation and prepends the chosen installation to PATH. It invokes
 directories. It verifies both streams, exit status, artifact names and SVG
 labels in XML. On Unix it compares new and existing output permissions
 under a fixed umask. It also checks PNG and `opt` as measured differences
-and runs all three Cargo-installed commands from their shared prefix.
+and runs all three commands from their shared archive directory.
 
 See the [CLI support matrix](../../docs/compatibility/mermaid-cli.md) for the
 observed results.

@@ -40,6 +40,12 @@ across commands.
 | 2 | Invalid arguments or block selection, or host I/O failure. |
 | 3 | Rendering pipeline failure, such as a layout engine unavailable for the selected family. |
 
+## Compatibility modes
+
+`diagrs plantuml [ARGS]` and `diagrs mmdc [ARGS]` run the compatibility
+commands in the same executable. Release bundles include sibling `plantuml`
+and `mmdc` shell launchers (or `.cmd` launchers on Windows).
+
 ## Input permissions
 
 All seven effects start disabled on each invocation.
@@ -69,17 +75,13 @@ cargo install --locked --path crates/apps/diagrs-cli --root "$prefix"
 cargo uninstall --root "$prefix" diagrs-cli
 ```
 
-The versioned binary archive currently targets Apple Silicon macOS
-(`aarch64-apple-darwin`). It is built and smoke-tested on that target.
-Build it on the supported host with
-`crates/apps/diagrs-cli/package-release.sh dist`. Extract
-`diagrs-0.1.0-aarch64-apple-darwin.tar.gz` into an empty prefix and add
-`$prefix/bin` to `PATH`. The binary needs neither Cargo nor separately
-installed fonts at runtime. It embeds Golos Text under the SIL Open Font
-License and includes the bundled C4-PlantUML subset under MIT. The archive
-includes their license texts, the Toy and Cerulean theme notices and both inspection schemas in
-`share/diagrs`. To uninstall the archive, remove `bin/diagrs` and
-`share/diagrs` from that prefix.
+The GitHub release archives include the executable, both compatibility
+launchers, their usage guides, license texts and inspection schemas. Extract
+an archive and add its `bin` directory to PATH.
 
-A separate compatibility package may install `bin/plantuml` into the same
-prefix. Each command has its own argv and owns its own installed binary.
+For a local standalone Apple Silicon archive, run
+`crates/apps/diagrs-cli/package-release.sh dist`. This helper packages
+`diagrs`, which also provides the compatibility modes. The binary embeds
+Golos Text under the SIL Open Font License and a subset of C4-PlantUML under
+MIT. The archive's `share/diagrs` directory includes license texts, theme
+notices and both inspection schemas.

@@ -2,6 +2,8 @@ mod args;
 mod resources;
 
 use std::{
+    env,
+    ffi::OsStr,
     fs,
     io::{self, Write},
     path::Path,
@@ -30,7 +32,20 @@ use resources::{read_input, Resources, STDIN};
 const FONT: &[u8] = include_bytes!("../assets/GolosText.ttf");
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let mut args = env::args_os();
+    let program = args.next().expect("program name");
+    match Path::new(&program).file_stem().and_then(OsStr::to_str) {
+        Some("plantuml") => return diagrs_plantuml_cli::run(args),
+        Some("mmdc") => return diagrs_mermaid_cli::run(args),
+        _ => {}
+    }
+    let first = args.next();
+    match first.as_deref().and_then(OsStr::to_str) {
+        Some("plantuml") => return diagrs_plantuml_cli::run(args),
+        Some("mmdc") => return diagrs_mermaid_cli::run(args),
+        _ => {}
+    }
+    let cli = Cli::parse_from(std::iter::once(program).chain(first).chain(args));
     match run(cli.command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {

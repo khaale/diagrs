@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the pinned npm mmdc and the Cargo-installed mmdc as subprocesses."""
+"""Compare the pinned npm mmdc and the bundled mmdc as subprocesses."""
 
 import argparse
 import json
@@ -129,7 +129,7 @@ def verify(bin_dir, upstream):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--oracle", type=Path, required=True, help="npm install prefix")
-    parser.add_argument("--install", type=Path, required=True, help="Cargo install root")
+    parser.add_argument("--install", type=Path, required=True, help="unpacked diagrs archive root")
     args = parser.parse_args()
     modules = args.oracle.resolve() / "node_modules"
     for package, version in (

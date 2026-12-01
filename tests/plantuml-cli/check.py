@@ -564,6 +564,8 @@ def main():
         launcher.write_text("#!/bin/sh\nexec " + shlex.join((java, "-Djava.awt.headless=true", "-jar", str(jar))) + ' "$@"\n')
         launcher.chmod(0o755)
         shutil.copy2(args.plantuml, candidate / "plantuml")
+        if args.native_cli:
+            shutil.copy2(args.native_cli, candidate / "diagrs")
         for prefix, rust in ((oracle, False), (candidate, True)):
             discovery(prefix, root, rust)
             png_label_control(prefix, root)
@@ -578,7 +580,6 @@ def main():
             print(f"{case.name}: {'FAIL' if any(f.startswith(case.name + ' [') for f in failures) else 'pass'}", flush=True)
 
         if args.native_cli:
-            shutil.copy2(args.native_cli, candidate / "diagrs")
             assert_coinstalled(candidate, root)
             print("co-installed native diagrs and plantuml on a JVM-free PATH: pass")
     if failures:

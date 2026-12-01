@@ -1,7 +1,7 @@
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -29,8 +29,8 @@ struct Args {
     output: PathBuf,
 }
 
-fn main() -> ExitCode {
-    let args = Args::parse();
+pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
+    let args = Args::parse_from(std::iter::once(OsString::from("mmdc")).chain(args));
     match render_file(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {

@@ -363,6 +363,8 @@ dependencies = [
  "cap-std",
  "clap",
  "diagrs",
+ "diagrs-mermaid-cli",
+ "diagrs-plantuml-cli",
  "libc",
  "serde",
  "serde_json",

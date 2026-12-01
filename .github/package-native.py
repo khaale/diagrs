@@ -1,9 +1,10 @@
-"""Bundle all three native commands from a completed Cargo release build."""
+"""Bundle the native executable and CLI wrappers from a Cargo release build."""
 
 import argparse
 from pathlib import Path
 import subprocess
 import tarfile
+from tempfile import TemporaryDirectory
 import zipfile
 
 
@@ -15,13 +16,12 @@ def package(target, smoke=False):
     suffix = ".exe" if windows else ""
     build = ROOT / "target" / target / "release"
     name = f"diagrs-{target}"
-    bundle = {}
-    for command in ("diagrs", "plantuml", "mmdc"):
-        binary = build / f"{command}{suffix}"
-        if smoke:
-            subprocess.run([binary, "--version"], check=True)
-        bundle[f"bin/{binary.name}"] = binary
+    binary = build / f"diagrs{suffix}"
+    if smoke:
+        for arguments in (("--version",), ("plantuml", "--version"), ("mmdc", "--version")):
+            subprocess.run([binary, *arguments], check=True)
 
+    bundle = {f"bin/{binary.name}": binary}
     bundle["README.md"] = ROOT / "README.md"
     for app in ("diagrs-cli", "plantuml-cli", "mermaid-cli"):
         bundle[f"share/diagrs/{app}.md"] = ROOT / "crates/apps" / app / "README.md"
@@ -44,22 +44,38 @@ def package(target, smoke=False):
 
     output = ROOT / "target/dist"
     output.mkdir(parents=True, exist_ok=True)
-    if windows:
-        path = output / f"{name}.zip"
-        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for entry, source in bundle.items():
-                archive.write(source, f"{name}/{entry}")
-    else:
-        path = output / f"{name}.tar.gz"
-        with tarfile.open(path, "w:gz") as archive:
-            for entry, source in bundle.items():
-                archive.add(source, arcname=f"{name}/{entry}")
+    with TemporaryDirectory() as temporary:
+        for mode in ("plantuml", "mmdc"):
+            wrapper = Path(temporary) / (f"{mode}.cmd" if windows else mode)
+            if windows:
+                wrapper.write_bytes(f'@echo off\r\n"%~dp0diagrs.exe" {mode} %*\r\n'.encode("ascii"))
+            else:
+                wrapper.write_text(
+                    '#!/bin/sh\n'
+                    'script=$0\n'
+                    'case "$script" in */*) ;; *) script=$(command -v "$script") || exit 127 ;; esac\n'
+                    f'exec "${{script%/*}}/diagrs" {mode} "$@"\n',
+                    encoding="ascii",
+                )
+                wrapper.chmod(0o755)
+            bundle[f"bin/{wrapper.name}"] = wrapper
+
+        if windows:
+            path = output / f"{name}.zip"
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for entry, source in bundle.items():
+                    archive.write(source, f"{name}/{entry}")
+        else:
+            path = output / f"{name}.tar.gz"
+            with tarfile.open(path, "w:gz") as archive:
+                for entry, source in bundle.items():
+                    archive.add(source, arcname=f"{name}/{entry}")
     return path
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", help="Native Rust target triple")
-    parser.add_argument("--smoke", action="store_true", help="Run each binary before archiving")
+    parser.add_argument("--smoke", action="store_true", help="Run all three CLI modes before archiving")
     args = parser.parse_args()
     print(package(args.target, smoke=args.smoke), flush=True)

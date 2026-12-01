@@ -1,7 +1,7 @@
 # Mermaid command-line compatibility
 
-The [optional `diagrs-mermaid-cli` package](../../crates/apps/mermaid-cli/README.md)
-installs `mmdc`. The verified workflow uses `mmdc -i input.mmd -o output.svg`
+The [`diagrs mmdc` mode](../../crates/apps/mermaid-cli/README.md) implements
+the command. Release archives include a sibling `mmdc` launcher. The verified workflow uses `mmdc -i input.mmd -o output.svg`
 from a clean consumer directory. `--input` and `--output` are equivalent
 shim options. Input and output paths resolve from the working directory.
 The supported syntax follows the [Mermaid sequence matrix](mermaid.md).
@@ -10,7 +10,7 @@ The comparison targets upstream Mermaid CLI **11.12.0** with Mermaid
 **11.12.0**. Its [black-box acceptance suite](../../tests/mermaid-cli/README.md)
 selects each executable on PATH and checks the requested artifact,
 exit status and both streams. `diagrs`, `plantuml` and `mmdc` were
-installed and invoked from the same Cargo bin directory in this test.
+tested from the same command directory.
 
 | Case | Upstream | Shim |
 |---|---|---|

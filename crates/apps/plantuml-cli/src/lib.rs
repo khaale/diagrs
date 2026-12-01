@@ -4,7 +4,9 @@ mod files;
 
 use std::{
     collections::HashSet,
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -25,8 +27,8 @@ const NO_FILE: u8 = 50;
 const NO_DIAGRAM: u8 = 100;
 const SYNTAX_ERROR: u8 = 200;
 
-fn main() -> ExitCode {
-    let code = match args::parse(env::args_os().skip(1)) {
+pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
+    let code = match args::parse(args) {
         Ok(Command::Help) => display(args::HELP),
         Ok(Command::Version) => display(concat!(
             "plantuml (diagrs ",

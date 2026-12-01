@@ -21,16 +21,29 @@ Open `sequence.svg` to see the rendered diagram. Run `target/debug/diagrs capabi
 - The [browser package](crates/bindings/wasm/README.md) exposes the Rust pipeline through WebAssembly and JavaScript.
 - The [module architecture](docs/module-architecture.md) describes how to add frontends, semantic families, presenters, layout engines and exporters. The [roadmap](docs/roadmap.md) tracks work in progress.
 
+## Compatibility commands
+
+The native executable also accepts `diagrs plantuml [ARGS]` and
+`diagrs mmdc [ARGS]`. Release archives include launchers for `plantuml` and
+`mmdc` beside `diagrs`. Keep them in the same directory if you put that
+directory on your PATH.
+
 ## CI builds
 
 The [Test and build workflow](.github/workflows/ci.yml) runs the locked workspace
-tests on Linux. A version tag matching `v*` also builds all three native
-commands on Linux. To rebuild an existing version, dispatch the workflow at
+tests on Linux. A version tag matching `v*` also builds the native
+executable for each target on Linux. To rebuild an existing version, dispatch the workflow at
 that tag.
 
 Download the archives from the tagged GitHub Release. The workflow creates a
 draft if needed and keeps existing release assets. Release downloads are
 available to readers once the draft is published. Each archive contains
-`diagrs`, `plantuml`, `mmdc`, their usage guides and the inspection schemas.
+`diagrs`, launchers for `plantuml` and `mmdc`, their usage guides and the
+inspection schemas.
 Linux x86-64 and macOS (Apple Silicon and Intel) use `.tar.gz`. Windows x86-64
 uses `.zip`. The commands are under `bin/` after extraction.
+
+For a tagged Windows build, GitHub Actions restores the MSVC CRT and Windows
+SDK prepared by `cargo-xwin`. Run the workflow manually on the default branch
+with `warm_windows_sdk` enabled to prepare a cache reusable across release
+tags. If the cache expires, the build downloads the toolchain again.
