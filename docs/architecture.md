@@ -36,6 +36,12 @@ Suppose a procedure in an included file declares a component with alias `API` in
 
 A model element and its occurrence in a view have separate identities. The same component can appear in several views with different positions. A hidden directional edge remains available to a dialect-aware validator and contributes an ordering hint in the view. Its stroke can be omitted from the scene. The LikeC4 model and view implementation is a reference for this boundary.
 
+### Checking diagram entities against a component catalog
+
+Enumerate the resolved elements of the selected diagram block from its semantic model, including elements introduced by includes, macro expansions and implicit declarations. Each result exposes its model-local identity, family-specific kind, declared alias if present, display name, containment path where applicable, and source origin. Count each element once across its declarations and uses. To check only what a particular view shows, select the model identities referenced by that view. Parsing diagnostics accompany the result so the caller can detect a partial inventory.
+
+The architecture repository supplies the matching policy. It chooses the element kinds to check, which can include component nodes, selected C4 constructs or sequence participants explicitly mapped to services. It also supplies the catalog key convention. For example, given `component "Payment API" as PAY` in package `Billing`, a repository mapping can associate `Billing/PAY` with catalog ID `payments-api`. A later change to the display label preserves that match. Report missing and ambiguous matches at the declaration or originating invocation. The catalog format and access method belong to the consumer.
+
 ### Layout and output
 
 The graph engine takes a containment tree, relations crossing that tree, ports, measured labels and constraints. The sequence engine takes ordered participants, events, activations and fragments. Both use the same text measurement service and return geometry to the scene builder.
