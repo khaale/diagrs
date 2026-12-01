@@ -14,20 +14,19 @@ cargo test --locked -p pipeline-consumer --no-default-features --features render
 cargo tree --locked -p pipeline-consumer --no-default-features --features render
 ```
 
-The analysis-only tree should contain `pipeline-consumer`, `diagrs` and
-`diagrs-core`. The catalog test queries the typed model and checks that the
+The analysis-only tree contains the facade, core, PlantUML and the
+structural family. The catalog test queries the typed model and checks that the
 missing entry, `Store`, occupies bytes `16..21` of the original file. The
 preceding `é` makes this a check of byte offsets.
 
-The rendering tree adds `diagrs-graphics`. The tests decode the exported edge
+The rendering tree adds graphics, ELK and the SVG and PNG adapters. The tests decode the exported edge
 coordinates, navigate from each painted edge to its authored relation and check
 that a one-call column placement leaves the row default intact. With no engine
 installed, the diagnostic identifies the block and the same model remains
 queryable. Renaming `Café` to `Cafétéria` in the declaration and relation changes
 the model's source ranges and the width used to place the exported edge.
 
-The notation and adapters in this package exercise the M1a contracts. PlantUML
-parser selection belongs to M2.
+The test notation and its adapters exercise the M1a contracts.
 
 ## PlantUML component analysis (M2)
 
@@ -68,3 +67,12 @@ default to interfaces and new bracketed endpoints introduce components.
 Check `Block::completeness` or `Block::validate_strict` before using a result
 as a complete inventory. The consumer owns role selection and catalog
 matching.
+
+
+## Component rendering (M3)
+
+The [M3 fixtures](fixtures/m3/README.md) exercise the production structural
+pipeline and the extension points through the same public facade. See the
+[ELK evaluation](../../crates/layouts/elk/README.md) for placement evidence
+and the [shared rendering contracts](../../crates/diagrs-graphics/README.md)
+for SVG, PNG and rasterization evidence.

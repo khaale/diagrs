@@ -1,0 +1,18 @@
+@startuml
+package Left {
+  package InnerLeft {
+    component A {
+      portout send
+    }
+  }
+}
+package Right {
+  package InnerRight {
+    component B {
+      portin receive
+    }
+  }
+}
+component Unused
+send --> receive : delivery
+@enduml

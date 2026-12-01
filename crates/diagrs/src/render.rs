@@ -1,15 +1,21 @@
 use std::{any::Any, collections::HashMap};
 
 use diagrs_core::{Block, Family, SourceSpan};
-use diagrs_graphics::{Artifact, Exporter, LayoutEngine, Presenter, Scene};
+use diagrs_graphics::{
+    Artifact, ExportError, ExportOptions, Exporter, LayoutEngine, LayoutIssue, LayoutOptions,
+    Presenter, Scene,
+};
 
 use crate::Application;
 
-/// The compatible engines and application default for one presenter.
+type Engine<P> = dyn LayoutEngine<<P as Presenter>::Measured, <P as Presenter>::Placement>;
+
+/// The compatible engines and defaults for one presenter.
 pub struct RenderPipeline<P: Presenter> {
     presenter: P,
-    engines: HashMap<String, Box<dyn LayoutEngine<P::Measured, P::Placement>>>,
+    engines: HashMap<String, Box<Engine<P>>>,
     default_engine: Option<String>,
+    library_engine: Option<String>,
 }
 
 impl<P: Presenter> RenderPipeline<P> {
@@ -18,20 +24,33 @@ impl<P: Presenter> RenderPipeline<P> {
             presenter,
             engines: HashMap::new(),
             default_engine: None,
+            library_engine: None,
         }
     }
 
+    /// Engine keys are matched case-insensitively for ASCII letters.
     pub fn register_engine(
         &mut self,
         name: impl Into<String>,
         engine: impl LayoutEngine<P::Measured, P::Placement> + 'static,
     ) {
-        self.engines.insert(name.into(), Box::new(engine));
+        self.engines
+            .insert(name.into().to_ascii_lowercase(), Box::new(engine));
     }
 
     pub fn set_default_engine(&mut self, name: impl Into<String>) {
         self.default_engine = Some(name.into());
     }
+
+    pub fn set_library_engine(&mut self, name: impl Into<String>) {
+        self.library_engine = Some(name.into());
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct RenderOptions<'a> {
+    pub engine: Option<&'a str>,
+    pub layout: LayoutOptions,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -39,6 +58,8 @@ pub enum RenderErrorKind {
     MissingPresenter,
     IncompatibleFamily,
     MissingEngine { requested: Option<String> },
+    Layout { engine: String, message: String },
+    Export(ExportError),
 }
 
 #[derive(Debug)]
@@ -46,18 +67,49 @@ pub struct RenderError {
     pub kind: RenderErrorKind,
     pub family: Option<&'static str>,
     pub block: SourceSpan,
+    /// Finest available location, which can be a source request or constraint.
+    pub source: SourceSpan,
+}
+
+impl RenderError {
+    fn new(block: &Block, source: Option<SourceSpan>, kind: RenderErrorKind) -> Self {
+        Self {
+            kind,
+            family: block.family_key(),
+            block: block.source().clone(),
+            source: source.unwrap_or_else(|| block.source().clone()),
+        }
+    }
+}
+
+pub struct Prepared {
+    view: Box<dyn Any>,
+    placement: Box<dyn Any>,
+    pub scene: Scene,
+    pub engine: String,
+    pub warnings: Vec<LayoutIssue>,
+}
+
+impl Prepared {
+    pub fn view<V: 'static>(&self) -> Option<&V> {
+        self.view.downcast_ref()
+    }
+
+    pub fn placement<P: 'static>(&self) -> Option<&P> {
+        self.placement.downcast_ref()
+    }
 }
 
 pub struct Rendered {
-    view: Box<dyn Any>,
-    pub scene: Scene,
+    pub prepared: Prepared,
     pub artifact: Artifact,
 }
 
-impl Rendered {
-    /// Retrieves the concrete view produced by the registered family presenter.
-    pub fn view<V: 'static>(&self) -> Option<&V> {
-        self.view.downcast_ref()
+impl std::ops::Deref for Rendered {
+    type Target = Prepared;
+
+    fn deref(&self) -> &Prepared {
+        &self.prepared
     }
 }
 
@@ -71,6 +123,40 @@ impl Application {
         Ok(())
     }
 
+    pub fn register_exporter(
+        &mut self,
+        name: impl Into<String>,
+        exporter: impl Exporter + Send + Sync + 'static,
+    ) {
+        self.exporters.insert(name.into(), Box::new(exporter));
+    }
+
+    /// Export an existing scene using an adapter registered with this application.
+    pub fn export(
+        &self,
+        scene: &Scene,
+        name: &str,
+        options: &ExportOptions<'_>,
+    ) -> Result<Artifact, ExportError> {
+        self.exporters
+            .get(name)
+            .ok_or_else(|| ExportError(format!("No exporter registered for {name}")))?
+            .export(scene, options)
+    }
+
+    /// Build a scene independently of the output format.
+    pub fn prepare(
+        &self,
+        block: &Block,
+        options: RenderOptions<'_>,
+    ) -> Result<Prepared, RenderError> {
+        block
+            .family_key()
+            .and_then(|key| self.pipelines.get(key))
+            .ok_or_else(|| RenderError::new(block, None, RenderErrorKind::MissingPresenter))?
+            .prepare(block, options)
+    }
+
     /// Renders an existing analysis block with an optional one-call engine selection.
     pub fn render(
         &self,
@@ -78,55 +164,103 @@ impl Application {
         engine_override: Option<&str>,
         exporter: &dyn Exporter,
     ) -> Result<Rendered, RenderError> {
-        let result = block
-            .family_key()
-            .and_then(|key| self.pipelines.get(key))
-            .ok_or(RenderErrorKind::MissingPresenter)
-            .and_then(|pipeline| pipeline.render(block, engine_override, exporter));
+        self.render_with_options(
+            block,
+            RenderOptions {
+                engine: engine_override,
+                ..RenderOptions::default()
+            },
+            exporter,
+            &ExportOptions::default(),
+        )
+    }
 
-        result.map_err(|kind| RenderError {
-            kind,
-            family: block.family_key(),
-            block: block.source().clone(),
-        })
+    pub fn render_with_options(
+        &self,
+        block: &Block,
+        options: RenderOptions<'_>,
+        exporter: &dyn Exporter,
+        export_options: &ExportOptions<'_>,
+    ) -> Result<Rendered, RenderError> {
+        let prepared = self.prepare(block, options)?;
+        let artifact = exporter
+            .export(&prepared.scene, export_options)
+            .map_err(|error| RenderError::new(block, None, RenderErrorKind::Export(error)))?;
+        Ok(Rendered { prepared, artifact })
     }
 }
 
-pub(crate) trait ErasedPipeline {
-    fn render(
-        &self,
-        block: &Block,
-        engine_override: Option<&str>,
-        exporter: &dyn Exporter,
-    ) -> Result<Rendered, RenderErrorKind>;
+/// Configures the library structural renderer. Callers can add compatible
+/// engines or set their own family default before registering the pipeline.
+#[cfg(feature = "structural-render")]
+pub fn structural_pipeline(
+    font: diagrs_graphics::Font,
+) -> RenderPipeline<diagrs_structural::presentation::StructuralPresenter> {
+    let mut pipeline = RenderPipeline::new(
+        diagrs_structural::presentation::StructuralPresenter::new(font),
+    );
+    pipeline.register_engine("elk", diagrs_elk::Elk::default());
+    pipeline.set_library_engine("elk");
+    pipeline
+}
+
+pub(crate) trait ErasedPipeline: Send + Sync {
+    fn prepare(&self, block: &Block, options: RenderOptions<'_>) -> Result<Prepared, RenderError>;
 }
 
 impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
-    fn render(
-        &self,
-        block: &Block,
-        engine_override: Option<&str>,
-        exporter: &dyn Exporter,
-    ) -> Result<Rendered, RenderErrorKind> {
+    fn prepare(&self, block: &Block, options: RenderOptions<'_>) -> Result<Prepared, RenderError> {
         let model = block
             .model::<P::Family>()
-            .ok_or(RenderErrorKind::IncompatibleFamily)?;
-        let selected = engine_override.or(self.default_engine.as_deref());
-        let engine = selected
-            .and_then(|name| self.engines.get(name))
-            .ok_or_else(|| RenderErrorKind::MissingEngine {
-                requested: selected.map(str::to_owned),
+            .ok_or_else(|| RenderError::new(block, None, RenderErrorKind::IncompatibleFamily))?;
+        let source = block.engine_request().filter(|_| options.engine.is_none());
+        let selected = options
+            .engine
+            .or(source.map(|request| request.name.as_str()))
+            .or(self.default_engine.as_deref())
+            .or(self.library_engine.as_deref());
+        let (name, engine) = selected
+            .and_then(|name| self.engines.get_key_value(&name.to_ascii_lowercase()))
+            .ok_or_else(|| {
+                RenderError::new(
+                    block,
+                    source.map(|request| request.origin.location().clone()),
+                    RenderErrorKind::MissingEngine {
+                        requested: selected.map(str::to_owned),
+                    },
+                )
             })?;
 
-        let view = self.presenter.view(model);
+        let located = |issue: LayoutIssue| {
+            let location = issue
+                .origin
+                .map(|origin| origin.location().clone())
+                .or_else(|| source.map(|request| request.origin.location().clone()));
+            RenderError::new(
+                block,
+                location,
+                RenderErrorKind::Layout {
+                    engine: name.clone(),
+                    message: issue.message,
+                },
+            )
+        };
+        options
+            .layout
+            .validate(engine.capabilities())
+            .map_err(located)?;
+        let view = self.presenter.view_with_source(model, block);
         let measured = self.presenter.measure(&view);
-        let placement = engine.place(&measured);
-        let scene = self.presenter.paint(&view, &placement);
-        let artifact = exporter.export(&scene);
-        Ok(Rendered {
+        let output = engine.place(&measured, options.layout).map_err(located)?;
+        let scene = self
+            .presenter
+            .paint_with_measurements(&view, &measured, &output.placement);
+        Ok(Prepared {
             view: Box::new(view),
+            placement: Box::new(output.placement),
             scene,
-            artifact,
+            engine: name.clone(),
+            warnings: output.warnings,
         })
     }
 }

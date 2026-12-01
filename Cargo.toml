@@ -5,6 +5,9 @@ members = [
     "crates/diagrs",
     "crates/families/structural",
     "crates/notations/plantuml",
+    "crates/layouts/elk",
+    "crates/formats/svg",
+    "crates/formats/png",
     "tests/pipeline-consumer",
 ]
 resolver = "2"

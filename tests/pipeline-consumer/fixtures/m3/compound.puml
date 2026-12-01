@@ -1,0 +1,28 @@
+@startuml
+<style>
+componentDiagram {
+  component {
+    BackgroundColor #ddeeff
+    FontSize 19
+  }
+  component {
+    BackgroundColor #ddffdd
+  }
+}
+</style>
+package Left {
+  package InnerLeft {
+    component "Обработка платёжных\nпоручений" as A {
+      portout send
+    }
+  }
+}
+package Right {
+  package InnerRight {
+    component "Шлюз" as B {
+      portin receive
+    }
+  }
+}
+send --> receive : отправка
+@enduml

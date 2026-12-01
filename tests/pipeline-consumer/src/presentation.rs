@@ -1,7 +1,10 @@
 use std::{collections::HashMap, fmt::Write};
 
 use diagrs::{
-    graphics::{Artifact, Exporter, LayoutEngine, Line, OccurrenceId, Point, Presenter, Scene},
+    graphics::{
+        Artifact, ExportError, ExportOptions, Exporter, LayoutEngine, LayoutIssue, LayoutOptions,
+        LayoutOutput, Line, OccurrenceId, Point, Presenter, Scene, Size,
+    },
     RenderPipeline,
 };
 
@@ -50,6 +53,7 @@ pub struct MeasuredInventory {
 
 pub struct PlacedInventory {
     routes: HashMap<OccurrenceId, (Point, Point)>,
+    size: Size,
 }
 
 impl Presenter for InventoryPresenter {
@@ -108,6 +112,7 @@ impl Presenter for InventoryPresenter {
 
     fn paint(&self, view: &InventoryView, placement: &PlacedInventory) -> Scene {
         Scene {
+            size: placement.size,
             lines: view
                 .edges
                 .iter()
@@ -120,6 +125,7 @@ impl Presenter for InventoryPresenter {
                     }
                 })
                 .collect(),
+            ..Scene::default()
         }
     }
 }
@@ -130,7 +136,12 @@ pub enum Direction {
 }
 
 impl LayoutEngine<MeasuredInventory, PlacedInventory> for Direction {
-    fn place(&self, measured: &MeasuredInventory) -> PlacedInventory {
+    fn place(
+        &self,
+        measured: &MeasuredInventory,
+        options: LayoutOptions,
+    ) -> Result<LayoutOutput<PlacedInventory>, LayoutIssue> {
+        options.validate(self.capabilities())?;
         let mut offset = 0.0;
         let mut anchors = HashMap::new();
         for node in &measured.nodes {
@@ -166,14 +177,22 @@ impl LayoutEngine<MeasuredInventory, PlacedInventory> for Direction {
             .iter()
             .map(|&(edge, from, to)| (edge, (anchors[&from].1, anchors[&to].0)))
             .collect();
-        PlacedInventory { routes }
+        let size = Size {
+            width: anchors.values().map(|(_, p)| p.x).fold(0.0, f64::max) + 10.0,
+            height: anchors.values().map(|(_, p)| p.y).fold(0.0, f64::max) + 10.0,
+        };
+        Ok(LayoutOutput {
+            placement: PlacedInventory { routes, size },
+            warnings: Vec::new(),
+        })
     }
 }
 
 pub struct Csv;
 
 impl Exporter for Csv {
-    fn export(&self, scene: &Scene) -> Artifact {
+    fn export(&self, scene: &Scene, options: &ExportOptions<'_>) -> Result<Artifact, ExportError> {
+        options.validate()?;
         let mut csv = String::from("x1,y1,x2,y2\n");
         for line in &scene.lines {
             writeln!(
@@ -183,10 +202,10 @@ impl Exporter for Csv {
             )
             .unwrap();
         }
-        Artifact {
+        Ok(Artifact {
             media_type: MEDIA_TYPE.to_owned(),
             bytes: csv.into_bytes(),
-        }
+        })
     }
 }
 

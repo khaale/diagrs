@@ -2,5 +2,5 @@
 pub trait Family: 'static {
     /// An application-wide key, which should be qualified by its owner.
     const KEY: &'static str;
-    type Model: 'static;
+    type Model: Send + Sync + 'static;
 }

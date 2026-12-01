@@ -23,6 +23,7 @@ pub enum NodeKind {
     Declaration(Declaration),
     CloseContainer,
     Relation(Arrow),
+    LayoutRequest(String),
     StyleStart,
     StyleEnd,
     StyleSelectorStart(String),
@@ -174,6 +175,18 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
     let mut words = line.split_whitespace();
     let keyword = words.next().unwrap_or_default();
     let rest = line[keyword.len()..].trim_start();
+    if keyword == "!pragma" {
+        if let Some((pragma, value)) = rest.split_once(char::is_whitespace) {
+            let value = value.trim();
+            if pragma.eq_ignore_ascii_case("layout")
+                && !value.is_empty()
+                && !value.contains(char::is_whitespace)
+            {
+                return Ok(NodeKind::LayoutRequest(value.to_owned()));
+            }
+        }
+        return Err((Unsupported, "Unsupported pragma"));
+    }
     let declaration_kind = match keyword {
         "package" => Some(DeclarationKind::Package),
         "component" => Some(DeclarationKind::Component),

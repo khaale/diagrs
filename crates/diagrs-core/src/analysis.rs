@@ -1,8 +1,8 @@
 use std::any::{Any, TypeId};
 
-use crate::{Diagnostic, Family, SourceFile, SourceSpan};
+use crate::{Diagnostic, Family, Origin, SourceFile, SourceSpan};
 
-pub trait Frontend {
+pub trait Frontend: Send + Sync {
     fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic>;
 }
 
@@ -12,14 +12,22 @@ pub enum Completeness {
     Partial,
 }
 
+/// A located engine selection authored in the diagram.
+#[derive(Clone, Debug)]
+pub struct EngineRequest {
+    pub name: String,
+    pub origin: Origin,
+}
+
 /// A source block with a model and presentation data that can be queried by type.
 pub struct Block {
     family_key: Option<&'static str>,
     family_type: Option<TypeId>,
     source: SourceSpan,
-    model: Option<Box<dyn Any>>,
-    presentation: Option<Box<dyn Any>>,
+    model: Option<Box<dyn Any + Send + Sync>>,
+    presentation: Option<Box<dyn Any + Send + Sync>>,
     diagnostics: Vec<Diagnostic>,
+    engine_request: Option<EngineRequest>,
 }
 
 impl Block {
@@ -31,6 +39,7 @@ impl Block {
             model: Some(Box::new(model)),
             presentation: None,
             diagnostics: Vec::new(),
+            engine_request: None,
         }
     }
 
@@ -47,6 +56,7 @@ impl Block {
             model: None,
             presentation: None,
             diagnostics: vec![diagnostic],
+            engine_request: None,
         }
     }
 
@@ -70,7 +80,7 @@ impl Block {
         }
     }
 
-    pub fn with_presentation(mut self, data: impl Any) -> Self {
+    pub fn with_presentation(mut self, data: impl Any + Send + Sync) -> Self {
         self.presentation = Some(Box::new(data));
         self
     }
@@ -82,6 +92,15 @@ impl Block {
     pub fn with_diagnostics(mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) -> Self {
         self.diagnostics.extend(diagnostics);
         self
+    }
+
+    pub fn with_engine_request(mut self, request: Option<EngineRequest>) -> Self {
+        self.engine_request = request;
+        self
+    }
+
+    pub fn engine_request(&self) -> Option<&EngineRequest> {
+        self.engine_request.as_ref()
     }
 
     pub fn diagnostics(&self) -> &[Diagnostic] {

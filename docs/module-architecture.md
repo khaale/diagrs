@@ -15,7 +15,7 @@ The paths below are relative to the future workspace root. Each row represents o
 | sequence | `crates/families/sequence/` | `model`, `query`; optional `presentation` with interaction view, measured events, placed events and default sequence renderer. | core; graphics for presentation |
 | plantuml | `crates/notations/plantuml/` | `document`, `preprocess`, `ast`, `lower`, `styles`. Owns PlantUML syntax, expansion, family dispatch and style precedence. | core, structural, sequence as supported |
 | graphics | `crates/diagrs-graphics/` | `view`, `text`, `layout`, `scene`, `raster`, `export`. Shared presentation contracts, geometry, paint primitives, raster buffer and artifact types. | core |
-| elk | `crates/layouts/elk/` | Structural layout adapter. Translates measured graphs and constraints to backend requests and normalizes returned coordinates. First backend candidate. | structural with presentation, graphics |
+| elk | `crates/layouts/elk/` | Default structural layout adapter. Translates measured graphs and constraints to backend requests and returns root-space geometry. [ELK evaluation](../crates/layouts/elk/README.md) | structural with presentation, graphics |
 | sequence-layout | `crates/layouts/sequence/` | Places participant columns, messages, activation intervals and fragments. Default sequence engine. | sequence with presentation, graphics |
 | svg | `crates/formats/svg/` | Vector exporter. Writes scene primitives and placed text as SVG. | graphics |
 | png | `crates/formats/png/` | PNG encoder, raster export composition and default SVG-backed rasterizer. | graphics, svg for the default rasterizer |

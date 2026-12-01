@@ -1,0 +1,948 @@
+#![cfg(feature = "render")]
+
+use std::io::Cursor;
+
+use diagrs::{
+    elk::Elk,
+    graphics::{
+        Alpha, Artifact, Color, ExportError, ExportOptions, Exporter, Font, LayoutCapabilities,
+        LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Paint, PixelFormat, Pixels, Point,
+        Presenter, Rasterizer, Rect, Scene, Size, Strength,
+    },
+    png::Png,
+    structural::{
+        presentation::{
+            MeasuredGraph, ModelObject, PlacedEdge, PlacedGraph, PlacedNode, PlacedPort, Side,
+            StructuralPresenter, View, LABEL_INSET,
+        },
+        Model, Presentation, Structural,
+    },
+    structural_pipeline,
+    svg::Svg,
+    Application, Block, Family, Prepared, RenderErrorKind, RenderOptions, RenderPipeline,
+    SourceFile,
+};
+
+const COMPOUND: &str = include_str!("../fixtures/m3/compound.puml");
+const HIDDEN: &str = include_str!("../../plantuml-baseline/cases/hidden-edge/input.puml");
+
+fn font() -> Font {
+    Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap()
+}
+
+fn analyze(text: &str) -> (SourceFile, Block) {
+    let source = SourceFile::new("diagram.puml", text);
+    let block = diagrs::plantuml::Document::scan(&source)
+        .expand(0, &|_: &std::path::Path, _: &std::path::Path| None)
+        .unwrap()
+        .analyze();
+    assert!(block.validate_strict().is_ok(), "{:?}", block.diagnostics());
+    (source, block)
+}
+
+fn export(scene: &Scene, adapter: &impl Exporter) -> Artifact {
+    adapter.export(scene, &ExportOptions::default()).unwrap()
+}
+
+fn placement(prepared: &Prepared) -> &PlacedGraph {
+    prepared.placement().unwrap()
+}
+
+fn view(prepared: &Prepared) -> &View {
+    prepared.view().unwrap()
+}
+
+fn assert_source(prepared: &Prepared, source: &SourceFile, block: &Block) {
+    let model = block.model::<Structural>().unwrap();
+    let view = view(prepared);
+    let (component_id, association) = view
+        .occurrences()
+        .find(|(_, association)| {
+            matches!(association.model, ModelObject::Element(id)
+            if model.element(id).unwrap().alias.as_deref() == Some("A"))
+        })
+        .unwrap();
+    let ModelObject::Element(component) = association.model else {
+        unreachable!()
+    };
+    assert_eq!(model.ancestors(component).count(), 2);
+    assert!(source
+        .slice(association.origin.location())
+        .unwrap()
+        .starts_with("component \"Обработка"));
+    assert!(prepared
+        .scene
+        .items
+        .iter()
+        .any(|item| item.occurrence == Some(component_id)));
+    let item = prepared
+        .scene
+        .items
+        .iter()
+        .find(|item| matches!(item.paint, Paint::Path { .. }))
+        .unwrap();
+    let relation = view.association(item.occurrence.unwrap()).unwrap();
+    let ModelObject::Relation(id) = relation.model else {
+        panic!("expected model relation")
+    };
+    assert_eq!(&model.relation(id).unwrap().origin, &relation.origin);
+    assert_eq!(
+        source.slice(relation.origin.location()),
+        Some("send --> receive : отправка")
+    );
+}
+
+fn decode(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let mut reader = png::Decoder::new(Cursor::new(bytes)).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(
+        (info.color_type, info.bit_depth),
+        (png::ColorType::Rgba, png::BitDepth::Eight)
+    );
+    (info.width, info.height, pixels)
+}
+
+#[test]
+fn elk_places_nested_ports_and_shared_text_exports() {
+    let (source, block) = analyze(COMPOUND);
+    let font = font();
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font.clone()))
+        .unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let placed = placement(&prepared);
+    assert_eq!(prepared.engine, "elk");
+    assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
+    assert_eq!(placed.nodes.len(), 6);
+    let [edge] = view.edges.as_slice() else {
+        panic!("expected one edge")
+    };
+    let route = &placed.edges[&edge.id];
+    let mut endpoint_bounds = Vec::new();
+    for (id, x_side, point) in [
+        (edge.from, Side::East, route.route.first()),
+        (edge.to, Side::West, route.route.last()),
+    ] {
+        let port = view.nodes.iter().find(|node| node.id == id).unwrap();
+        assert_eq!(port.side.as_ref().unwrap().value, x_side);
+        let owner = placed.nodes[&port.parent.unwrap()].bounds;
+        let anchor = placed.ports[&id].anchor;
+        let expected_x = owner.origin.x
+            + if x_side == Side::East {
+                owner.size.width
+            } else {
+                0.0
+            };
+        assert!((anchor.x - expected_x).abs() < 0.00001);
+        assert!((owner.origin.y..=owner.origin.y + owner.size.height).contains(&anchor.y));
+        assert_eq!(point, Some(&anchor));
+        endpoint_bounds.push(owner);
+    }
+    let presenter = StructuralPresenter::new(font.clone());
+    let measured = presenter.measure(view);
+    let label = Rect {
+        origin: route.label.unwrap(),
+        size: measured.edges[0].label.as_ref().unwrap().size,
+    };
+    let port_start = route.route[0];
+    let port_end = route.route.last().unwrap();
+    assert!(label.origin.x > port_start.x && label.origin.x + label.size.width < port_end.x);
+    assert!((label.origin.y - port_start.y).abs() <= label.size.height);
+    for bounds in endpoint_bounds {
+        assert!(
+            label.origin.x >= bounds.origin.x + bounds.size.width
+                || label.origin.x + label.size.width <= bounds.origin.x
+                || label.origin.y >= bounds.origin.y + bounds.size.height
+                || label.origin.y + label.size.height <= bounds.origin.y
+        );
+    }
+    assert_source(&prepared, &source, &block);
+
+    let component = view
+        .nodes
+        .iter()
+        .find(|node| node.labels[0].starts_with("Обработка"))
+        .unwrap();
+    let ModelObject::Element(id) = view.association(component.id).unwrap().model else {
+        unreachable!()
+    };
+    let computed = &block.presentation::<Presentation>().unwrap().elements[&id];
+    assert_eq!(
+        source.slice(computed.fill.as_ref().unwrap().origin.location()),
+        Some("BackgroundColor #ddffdd")
+    );
+    assert_eq!(
+        source.slice(computed.font_size.as_ref().unwrap().origin.location()),
+        Some("FontSize 19")
+    );
+    assert_eq!(
+        (component.style.fill, component.style.font_size),
+        (Color(221, 255, 221), 19.0)
+    );
+
+    let node = &placed.nodes[&component.id];
+    let text = &measured
+        .nodes
+        .iter()
+        .find(|node| node.id == component.id)
+        .unwrap()
+        .labels[0];
+    assert_eq!(
+        text.lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>(),
+        ["Обработка платёжных", "поручений"]
+    );
+    let mut recolored = view.clone();
+    recolored
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == component.id)
+        .unwrap()
+        .style
+        .fill = Color(80, 90, 100);
+    let repainted = presenter.paint_measured(&recolored, &measured, placed);
+    assert!(repainted.items.iter().any(|item| matches!(item.paint,
+        Paint::Box { bounds, fill: Color(80, 90, 100), .. } if bounds == node.bounds)));
+
+    let svg = export(&prepared.scene, &Svg);
+    assert_eq!(svg.media_type, "image/svg+xml");
+    let xml = roxmltree::Document::parse(std::str::from_utf8(&svg.bytes).unwrap()).unwrap();
+    assert!(xml
+        .descendants()
+        .any(|item| item.has_tag_name("rect") && item.attribute("fill") == Some("#ddffdd")));
+    let origin = node.labels[0];
+    let transform = format!("translate({} {})", origin.x, origin.y);
+    let svg_text = xml
+        .descendants()
+        .find(|item| item.attribute("transform") == Some(transform.as_str()))
+        .unwrap();
+    let lines: Vec<_> = svg_text
+        .descendants()
+        .filter(|item| item.has_tag_name("title"))
+        .map(|item| item.text().unwrap())
+        .collect();
+    assert_eq!(lines, ["Обработка платёжных", "поручений"]);
+
+    let fonts = [font];
+    let png = Png::default()
+        .export(
+            &prepared.scene,
+            &ExportOptions {
+                scale: 1.0,
+                fonts: &fonts,
+            },
+        )
+        .unwrap();
+    assert_eq!(png.media_type, "image/png");
+    let (width, height, pixels) = decode(&png.bytes);
+    assert_eq!(
+        (f64::from(width), f64::from(height)),
+        (placed.size.width.ceil(), placed.size.height.ceil())
+    );
+    let left = origin.x.floor() as u32;
+    let right = (origin.x + text.size.width).ceil() as u32;
+    let line_height = text.size.height / text.lines.len() as f64;
+    let ink_columns: Vec<_> = (0..text.lines.len())
+        .map(|i| {
+            let first = (origin.y + line_height * i as f64).ceil() as u32;
+            let last = (origin.y + line_height * (i + 1) as f64).floor() as u32;
+            (left..right)
+                .filter(|&x| {
+                    (first..last).any(|y| {
+                        let at = ((y * width + x) * 4) as usize;
+                        pixels[at..at + 4] == [0, 0, 0, 255]
+                    })
+                })
+                .count()
+        })
+        .collect();
+    assert!(
+        ink_columns[0] > ink_columns[1] && ink_columns[1] > 30,
+        "{ink_columns:?}"
+    );
+
+    let mut enlarged = view.clone();
+    enlarged
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == component.id)
+        .unwrap()
+        .style
+        .font_size = 27.0;
+    let new_measurement = presenter.measure(&enlarged);
+    assert!(
+        new_measurement
+            .nodes
+            .iter()
+            .find(|node| node.id == component.id)
+            .unwrap()
+            .size
+            .height
+            > measured
+                .nodes
+                .iter()
+                .find(|node| node.id == component.id)
+                .unwrap()
+                .size
+                .height
+    );
+}
+
+#[test]
+fn hidden_order_and_constraint_diagnostics() {
+    let (source, block) = analyze(HIDDEN);
+    let presenter = StructuralPresenter::new(font());
+    let view = presenter.view_with_source(block.model::<Structural>().unwrap(), &block);
+    let mut measured = presenter.measure(&view);
+    let edge = &measured.edges[0];
+    let hint = edge.direction.as_ref().unwrap();
+    assert_eq!(hint.strength, Strength::Preference);
+    assert_eq!(
+        source.slice(hint.origin.location()),
+        Some("A -[hidden]right-> B")
+    );
+    let origin = hint.origin.clone();
+    let placed = Elk::default()
+        .place(&measured, LayoutOptions::default())
+        .unwrap();
+    assert!(placed.warnings.is_empty());
+    assert!(
+        placed.placement.nodes[&edge.from].bounds.origin.x
+            < placed.placement.nodes[&edge.to].bounds.origin.x
+    );
+    let scene = presenter.paint_measured(&view, &measured, &placed.placement);
+    assert!(scene
+        .items
+        .iter()
+        .all(|item| item.occurrence != Some(edge.id)));
+    assert!(scene.lines.is_empty());
+
+    // A strict self-order is unsatisfiable, regardless of other placement choices.
+    measured.edges[0].to = measured.edges[0].from;
+    let output = Elk::default()
+        .place(&measured, LayoutOptions::default())
+        .unwrap();
+    assert_eq!(output.warnings[0].origin.as_deref(), Some(&origin));
+    measured.edges[0].direction.as_mut().unwrap().strength = Strength::Required;
+    let Err(error) = Elk::default().place(&measured, LayoutOptions::default()) else {
+        panic!("expected constraint diagnostic")
+    };
+    assert_eq!(error.origin.as_deref(), Some(&origin));
+}
+
+#[test]
+fn concurrent_calls_leave_the_application_default_intact() {
+    let (_, block) = analyze(" @startuml\ncomponent A\ncomponent B\nA -right-> B\n@enduml\n");
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let distance = |spacing| {
+        let options = RenderOptions {
+            engine: None,
+            layout: LayoutOptions {
+                rank_spacing: spacing,
+                node_spacing: None,
+            },
+        };
+        let prepared = app.prepare(&block, options).unwrap();
+        let edge = &view(&prepared).edges[0];
+        let nodes = &placement(&prepared).nodes;
+        (
+            nodes[&edge.to].bounds.origin.x
+                - nodes[&edge.from].bounds.origin.x
+                - nodes[&edge.from].bounds.size.width,
+            edge.id,
+        )
+    };
+    std::thread::scope(|scope| {
+        let short = scope.spawn(|| distance(Some(30.0)));
+        let long = scope.spawn(|| distance(Some(130.0)));
+        let baseline = distance(None);
+        for ((gap, occurrence), expected) in [
+            (short.join().unwrap(), 30.0),
+            (long.join().unwrap(), 130.0),
+            (baseline, 52.0),
+        ] {
+            assert_eq!(occurrence, baseline.1);
+            assert!(
+                (gap - expected).abs() < 0.0001,
+                "{gap} differs from {expected}"
+            );
+        }
+    });
+    assert!((distance(None).0 - 52.0).abs() < 0.0001);
+}
+
+const EXTENSION: &str = include_str!("../fixtures/m3/extension.puml");
+
+struct ExtraBand {
+    inner: StructuralPresenter,
+}
+
+impl ExtraBand {
+    fn extend(&self, mut view: View, model: &Model) -> View {
+        view.retain(|id| model.element(id).unwrap().name != "Unused");
+        view.nodes
+            .iter_mut()
+            .find(|node| node.labels == ["A"])
+            .unwrap()
+            .labels
+            .push("ID".into());
+        view
+    }
+}
+
+impl Presenter for ExtraBand {
+    type Family = Structural;
+    type View = View;
+    type Measured = MeasuredGraph;
+    type Placement = PlacedGraph;
+
+    fn view(&self, model: &Model) -> View {
+        self.extend(self.inner.view(model), model)
+    }
+
+    fn view_with_source(&self, model: &Model, block: &Block) -> View {
+        self.extend(self.inner.view_with_source(model, block), model)
+    }
+
+    fn measure(&self, view: &View) -> MeasuredGraph {
+        self.inner.measure(view)
+    }
+
+    fn paint(&self, view: &View, placement: &PlacedGraph) -> Scene {
+        self.inner.paint(view, placement)
+    }
+
+    fn paint_with_measurements(
+        &self,
+        view: &View,
+        measured: &MeasuredGraph,
+        placement: &PlacedGraph,
+    ) -> Scene {
+        self.inner.paint_measured(view, measured, placement)
+    }
+}
+
+/// A fixture engine with predetermined origins in root space.
+struct FixtureEngine {
+    observed_height: std::sync::Arc<std::sync::Mutex<Vec<f64>>>,
+}
+
+impl LayoutEngine<MeasuredGraph, PlacedGraph> for FixtureEngine {
+    fn capabilities(&self) -> LayoutCapabilities {
+        LayoutCapabilities {
+            rank_spacing: true,
+            node_spacing: false,
+        }
+    }
+
+    fn place(
+        &self,
+        measured: &MeasuredGraph,
+        options: LayoutOptions,
+    ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+        options.validate(self.capabilities())?;
+        let spacing = options.rank_spacing.unwrap_or(95.0);
+        let edge = &measured.edges[0];
+        let left_port = measured
+            .ports
+            .iter()
+            .find(|port| port.id == edge.from)
+            .unwrap();
+        let right_port = measured
+            .ports
+            .iter()
+            .find(|port| port.id == edge.to)
+            .unwrap();
+        assert_eq!(
+            (left_port.side.value, right_port.side.value),
+            (Side::East, Side::West)
+        );
+        let owners = [left_port.owner, right_port.owner];
+        let mut placed = PlacedGraph {
+            size: Size {
+                width: 440.0 + spacing,
+                height: 190.0,
+            },
+            ..PlacedGraph::default()
+        };
+        for node in &measured.nodes {
+            let origins = [
+                Point { x: 65.0, y: 20.0 },
+                Point { x: 100.0, y: 50.0 },
+                Point {
+                    x: 140.0 - node.size.width,
+                    y: 72.0,
+                },
+                Point {
+                    x: 160.0 + spacing,
+                    y: 20.0,
+                },
+                Point {
+                    x: 170.0 + spacing,
+                    y: 50.0,
+                },
+                Point {
+                    x: 180.0 + spacing,
+                    y: 72.0,
+                },
+            ];
+            let index = measured
+                .nodes
+                .iter()
+                .position(|candidate| candidate.id == node.id)
+                .unwrap();
+            let origin = origins[index];
+            let size = if owners.contains(&node.id) {
+                node.size
+            } else {
+                Size {
+                    width: 120.0,
+                    height: 125.0 - origin.y / 2.0,
+                }
+            };
+            let mut cursor = origin.offset(Point {
+                x: LABEL_INSET,
+                y: LABEL_INSET,
+            });
+            let labels = node
+                .labels
+                .iter()
+                .map(|label| {
+                    let origin = cursor;
+                    cursor.y += label.size.height;
+                    origin
+                })
+                .collect();
+            placed.nodes.insert(
+                node.id,
+                PlacedNode {
+                    bounds: Rect { origin, size },
+                    labels,
+                },
+            );
+        }
+        self.observed_height
+            .lock()
+            .unwrap()
+            .push(placed.nodes[&left_port.owner].bounds.size.height);
+        let start = Point { x: 140.0, y: 80.0 };
+        let end = Point {
+            x: 180.0 + spacing,
+            y: 80.0,
+        };
+        for (port, anchor) in [(left_port, start), (right_port, end)] {
+            let half = Point {
+                x: -port.size.width / 2.0,
+                y: -port.size.height / 2.0,
+            };
+            placed.ports.insert(
+                port.id,
+                PlacedPort {
+                    bounds: Rect {
+                        origin: anchor.offset(half),
+                        size: port.size,
+                    },
+                    anchor,
+                    label: anchor.offset(Point { x: 8.0, y: -22.0 }),
+                },
+            );
+        }
+        placed.edges.insert(
+            edge.id,
+            PlacedEdge {
+                route: vec![start, end],
+                label: Some(start.offset(Point { x: 6.0, y: 4.0 })),
+            },
+        );
+        Ok(LayoutOutput {
+            placement: placed,
+            warnings: Vec::new(),
+        })
+    }
+}
+
+/// A separate adapter consuming the same ordered items and measured text.
+struct TextBands;
+
+impl Exporter for TextBands {
+    fn export(&self, scene: &Scene, _: &ExportOptions) -> Result<Artifact, ExportError> {
+        let bands: Vec<_> = scene
+            .items
+            .iter()
+            .filter_map(|item| match &item.paint {
+                Paint::Text { text, .. } => Some(
+                    text.lines
+                        .iter()
+                        .map(|line| line.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                _ => None,
+            })
+            .collect();
+        Ok(Artifact {
+            media_type: "text/plain".into(),
+            bytes: bands.join("\n").into_bytes(),
+        })
+    }
+}
+
+#[test]
+fn external_engine_and_presenter_share_the_production_exporters() {
+    let (source, block) = analyze(EXTENSION);
+    let mut app = Application::new();
+    let height = std::sync::Arc::<std::sync::Mutex<Vec<f64>>>::default();
+    let presenter = ExtraBand {
+        inner: StructuralPresenter::new(font()),
+    };
+    let before = presenter
+        .inner
+        .measure(&presenter.inner.view(block.model::<Structural>().unwrap()));
+    let mut pipeline = RenderPipeline::new(presenter);
+    pipeline.register_engine(
+        "fixture",
+        FixtureEngine {
+            observed_height: height.clone(),
+        },
+    );
+    pipeline.register_engine("elk", Elk::default());
+    pipeline.register_engine("Alternate", Elk::default());
+    pipeline.set_library_engine("elk");
+    pipeline.set_default_engine("fixture");
+    app.register_pipeline(pipeline).unwrap();
+    app.register_exporter("svg", Svg);
+    app.register_exporter("bands", TextBands);
+
+    let one_call = RenderOptions {
+        engine: Some("FIXTURE"),
+        layout: LayoutOptions {
+            rank_spacing: Some(140.0),
+            ..LayoutOptions::default()
+        },
+    };
+    let custom = app.prepare(&block, one_call).unwrap();
+    let normal = app.prepare(&block, RenderOptions::default()).unwrap();
+    let edge = &view(&custom).edges[0];
+    let route = &placement(&custom).edges[&edge.id];
+    assert_eq!(
+        route.route,
+        [Point { x: 140.0, y: 80.0 }, Point { x: 320.0, y: 80.0 }]
+    );
+    assert_eq!(placement(&normal).edges[&edge.id].route[1].x, 275.0);
+    let placed_a = &placement(&custom).nodes[&view(&custom).nodes[2].id];
+    assert_eq!(placed_a.labels.len(), 2);
+    assert!(height.lock().unwrap()[0] > before.nodes[2].size.height);
+
+    let svg = app
+        .export(&custom.scene, "svg", &ExportOptions::default())
+        .unwrap();
+    assert_eq!(svg.media_type, "image/svg+xml");
+    let xml = roxmltree::Document::parse(std::str::from_utf8(&svg.bytes).unwrap()).unwrap();
+    let path = xml
+        .descendants()
+        .find(|item| item.attribute("fill") == Some("none"))
+        .unwrap();
+    assert!(path.attribute("d").unwrap().starts_with("M140 80 L320 80 "));
+    let extra_band = xml
+        .descendants()
+        .find(|item| item.has_tag_name("title") && item.text() == Some("ID"))
+        .unwrap();
+    let origin = placed_a.labels[1];
+    let transform = format!("translate({} {})", origin.x, origin.y);
+    assert_eq!(
+        extra_band
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .attribute("transform"),
+        Some(transform.as_str())
+    );
+    let text = app
+        .export(&custom.scene, "bands", &ExportOptions::default())
+        .unwrap();
+    assert_eq!(text.media_type, "text/plain");
+    assert!(std::str::from_utf8(&text.bytes)
+        .unwrap()
+        .contains("\nA\nID\n"));
+
+    let Err(error) = app.export(&custom.scene, "missing", &ExportOptions::default()) else {
+        panic!("expected missing output adapter diagnostic");
+    };
+    assert!(error.0.contains("missing"));
+
+    let elk = app
+        .prepare(
+            &block,
+            RenderOptions {
+                engine: Some("elk"),
+                ..RenderOptions::default()
+            },
+        )
+        .unwrap();
+    let model = block.model::<Structural>().unwrap();
+    for prepared in [&custom, &elk] {
+        let view = view(prepared);
+        assert_eq!(view.occurrences().count(), 9);
+        let a = view.association(view.nodes[2].id).unwrap();
+        let ModelObject::Element(id) = a.model else {
+            unreachable!()
+        };
+        assert_eq!(model.element(id).unwrap().name, "A");
+        assert_eq!(source.slice(a.origin.location()), Some("component A {"));
+        let stroke = prepared
+            .scene
+            .items
+            .iter()
+            .find(|item| matches!(item.paint, Paint::Path { .. }))
+            .unwrap();
+        let related = view.association(stroke.occurrence.unwrap()).unwrap();
+        let ModelObject::Relation(id) = related.model else {
+            unreachable!()
+        };
+        assert_eq!(model.relation(id).unwrap().origin, related.origin);
+        assert_eq!(
+            source.slice(related.origin.location()),
+            Some("send --> receive : delivery")
+        );
+    }
+
+    let authored = EXTENSION.replace("@startuml", "@startuml\n!pragma layout AlTeRnAtE");
+    let (_, block) = analyze(&authored);
+    assert_eq!(
+        app.prepare(&block, RenderOptions::default())
+            .unwrap()
+            .engine,
+        "alternate"
+    );
+    assert_eq!(app.prepare(&block, one_call).unwrap().engine, "fixture");
+    let unsupported = RenderOptions {
+        engine: Some("fixture"),
+        layout: LayoutOptions {
+            node_spacing: Some(25.0),
+            ..LayoutOptions::default()
+        },
+    };
+    let Err(error) = app.prepare(&block, unsupported) else {
+        panic!("expected unsupported option diagnostic")
+    };
+    assert!(
+        matches!(error.kind, RenderErrorKind::Layout { engine, message }
+        if engine == "fixture" && message.contains("Unsupported setting: node spacing"))
+    );
+
+    let authored = EXTENSION.replace("@startuml", "@startuml\n!pragma layout smetana");
+    let (source, block) = analyze(&authored);
+    let Err(error) = app.prepare(&block, RenderOptions::default()) else {
+        panic!("expected source-engine diagnostic")
+    };
+    assert_eq!(error.family, Some(Structural::KEY));
+    assert_eq!(
+        error.kind,
+        RenderErrorKind::MissingEngine {
+            requested: Some("smetana".into())
+        }
+    );
+    assert_eq!(source.slice(&error.source), Some("!pragma layout smetana"));
+    assert!(block.model::<Structural>().is_some());
+}
+
+struct PaddedRasterizer;
+
+impl Rasterizer for PaddedRasterizer {
+    fn rasterize(&self, scene: &Scene, options: &ExportOptions) -> Result<Pixels, ExportError> {
+        assert_eq!(scene.size.width, 1.0);
+        assert_eq!(options.scale, 2.0);
+        assert_eq!(options.fonts.len(), 1);
+        Ok(Pixels {
+            width: 2,
+            height: 2,
+            stride: 12,
+            format: PixelFormat::Bgra8,
+            alpha: Alpha::Premultiplied,
+            bytes: vec![
+                0, 0, 128, 128, 0, 0, 0, 0, 49, 49, 49, 49, 255, 0, 0, 255, 0, 64, 0, 127,
+            ],
+        })
+    }
+}
+
+#[test]
+fn png_uses_the_supplied_rasterizer_stride_and_alpha() {
+    let scene = Scene {
+        size: Size {
+            width: 1.0,
+            height: 1.0,
+        },
+        ..Scene::default()
+    };
+    let artifact = Png::new(PaddedRasterizer)
+        .export(
+            &scene,
+            &ExportOptions {
+                scale: 2.0,
+                fonts: &[font()],
+            },
+        )
+        .unwrap();
+    assert_eq!(artifact.media_type, "image/png");
+    let (width, height, bytes) = decode(&artifact.bytes);
+    assert_eq!((width, height), (2, 2));
+    assert_eq!(
+        bytes,
+        [255, 0, 0, 128, 0, 0, 0, 0, 0, 0, 255, 255, 0, 129, 0, 127]
+    );
+}
+
+#[test]
+fn nested_routes_and_unconnected_ports_have_root_space_positions() {
+    let (_, block) = analyze("@startuml\npackage Outer {\ncomponent A {\nportout send\nport spare\n}\ncomponent B {\nportin receive\n}\nsend --> receive : delivery\n}\n@enduml\n");
+    let presenter = StructuralPresenter::new(font());
+    let mut view = presenter.view(block.model::<Structural>().unwrap());
+    // Exercise explicit sides supplied by a presenter independently of the notation.
+    let edge = &view.edges[0];
+    for (id, side) in [(edge.from, Side::South), (edge.to, Side::North)] {
+        view.nodes
+            .iter_mut()
+            .find(|node| node.id == id)
+            .unwrap()
+            .side
+            .as_mut()
+            .unwrap()
+            .value = side;
+    }
+    let measured = presenter.measure(&view);
+    let placed = Elk::default()
+        .place(&measured, LayoutOptions::default())
+        .unwrap()
+        .placement;
+    assert_eq!(placed.ports.len(), 3);
+    let route = &placed.edges[&edge.id];
+    assert_eq!(route.route.first(), Some(&placed.ports[&edge.from].anchor));
+    assert_eq!(route.route.last(), Some(&placed.ports[&edge.to].anchor));
+    let container = placed.nodes[&view.nodes[0].id].bounds.origin;
+    assert!(container.x > 0.0 && container.y > 0.0);
+    let label = route.label.unwrap();
+    assert!(label.x >= container.x && label.y >= container.y);
+}
+
+#[test]
+fn grouped_scene_preserves_paint_order_and_clips_at_export_scale() {
+    use diagrs::graphics::Item;
+
+    let size = Size {
+        width: 10.0,
+        height: 10.0,
+    };
+    let rect = |fill| Item {
+        occurrence: None,
+        paint: Paint::Box {
+            bounds: Rect {
+                origin: Point::default(),
+                size,
+            },
+            fill,
+            stroke: fill,
+        },
+    };
+    let scene = Scene {
+        size,
+        items: vec![
+            rect(Color(255, 0, 0)),
+            Item {
+                occurrence: None,
+                paint: Paint::Group {
+                    offset: Point { x: 2.0, y: 1.0 },
+                    clip: Some(Rect {
+                        origin: Point::default(),
+                        size: Size {
+                            width: 4.0,
+                            height: 5.0,
+                        },
+                    }),
+                    items: vec![rect(Color(0, 0, 255))],
+                },
+            },
+        ],
+        ..Scene::default()
+    };
+    let options = ExportOptions {
+        scale: 2.0,
+        ..ExportOptions::default()
+    };
+    let svg = Svg.export(&scene, &options).unwrap();
+    let svg_text = std::str::from_utf8(&svg.bytes).unwrap();
+    assert!(svg_text.contains(r#"viewBox="0 0 10 10""#));
+    assert!(svg_text.contains(r#"transform="translate(2 1)" clip-path="url(#clip0)""#));
+    let png = Png::default().export(&scene, &options).unwrap();
+    let (width, height, bytes) = decode(&png.bytes);
+    assert_eq!((width, height), (20, 20));
+    let pixel = |x, y| {
+        let start = (y * width as usize + x) * 4;
+        &bytes[start..start + 4]
+    };
+    assert_eq!(pixel(5, 5), [0, 0, 255, 255]);
+    assert_eq!(pixel(2, 5), [255, 0, 0, 255]);
+    assert_eq!(pixel(13, 5), [255, 0, 0, 255]);
+}
+
+#[test]
+fn same_side_port_labels_fit_without_overlapping() {
+    let (_, block) = analyze(
+        "@startuml\ncomponent A {\nportin input\nportout output\nportout first\nportout second\n}\n@enduml\n",
+    );
+    let presenter = StructuralPresenter::new(font());
+    let view = presenter.view(block.model::<Structural>().unwrap());
+    let measured = presenter.measure(&view);
+    let placed = Elk::default()
+        .place(&measured, LayoutOptions::default())
+        .unwrap()
+        .placement;
+    let mut previous_bottom = 0.0;
+    for port in &measured.ports {
+        let placed_port = &placed.ports[&port.id];
+        let top = placed_port.label.y;
+        let left = placed_port.label.x;
+        let bottom = top + port.label.size.height;
+        let right = left + port.label.size.width;
+        assert!(
+            left >= 0.0 && top >= 0.0 && right <= placed.size.width && bottom <= placed.size.height
+        );
+        let owner = placed.nodes[&port.owner].bounds;
+        if port.side.value == Side::West {
+            assert!(right <= placed_port.bounds.origin.x);
+        } else {
+            assert!(left >= owner.origin.x + owner.size.width);
+            assert!(top >= previous_bottom);
+            previous_bottom = bottom;
+        }
+    }
+}
+
+#[test]
+fn self_loop_label_is_placed_beside_its_route() {
+    let (_, block) = analyze("@startuml\ncomponent A\nA --> A : self\n@enduml\n");
+    let presenter = StructuralPresenter::new(font());
+    let view = presenter.view(block.model::<Structural>().unwrap());
+    let measured = presenter.measure(&view);
+    let output = Elk::default()
+        .place(&measured, LayoutOptions::default())
+        .unwrap();
+    let placed = output.placement;
+    let route = &placed.edges[&view.edges[0].id];
+    let label = route.label.unwrap();
+    let size = measured.edges[0].label.as_ref().unwrap().size;
+    let owner = placed.nodes[&view.nodes[0].id].bounds;
+    assert!(label.x >= 0.0 && label.x + size.width <= placed.size.width);
+    assert!(label.y >= owner.origin.y + owner.size.height);
+    assert!(label.y + size.height <= placed.size.height);
+    assert!(route
+        .route
+        .iter()
+        .any(|point| (label.y - point.y).abs() <= size.height));
+}

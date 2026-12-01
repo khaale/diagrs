@@ -8,6 +8,8 @@ pub struct Application {
     pub(crate) families: HashMap<&'static str, TypeId>,
     #[cfg(feature = "render")]
     pub(crate) pipelines: HashMap<&'static str, Box<dyn crate::render::ErasedPipeline>>,
+    #[cfg(feature = "render")]
+    pub(crate) exporters: HashMap<String, Box<dyn diagrs_graphics::Exporter + Send + Sync>>,
 }
 
 impl Application {

@@ -1,0 +1,537 @@
+//! ELK Layered placement for measured structural diagrams.
+
+use std::collections::{BTreeMap, HashMap};
+
+use diagrs_graphics::{
+    LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, MeasuredText,
+    OccurrenceId as Id, Point, Rect, Size, Strength,
+};
+use diagrs_structural::{
+    presentation::{
+        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, PlacedEdge, PlacedGraph,
+        PlacedNode, PlacedPort, Side, LABEL_INSET,
+    },
+    Direction,
+};
+use serde_json::{json, Value};
+
+/// Application defaults in logical pixels. A call may override either spacing.
+pub struct Elk {
+    pub rank_spacing: f64,
+    pub node_spacing: f64,
+}
+
+impl Default for Elk {
+    fn default() -> Self {
+        Self {
+            rank_spacing: 52.0,
+            node_spacing: 32.0,
+        }
+    }
+}
+
+impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
+    fn capabilities(&self) -> LayoutCapabilities {
+        LayoutCapabilities {
+            rank_spacing: true,
+            node_spacing: true,
+        }
+    }
+
+    fn place(
+        &self,
+        graph: &MeasuredGraph,
+        options: LayoutOptions,
+    ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+        let options = LayoutOptions {
+            rank_spacing: options.rank_spacing.or(Some(self.rank_spacing)),
+            node_spacing: options.node_spacing.or(Some(self.node_spacing)),
+        };
+        options.validate(self.capabilities())?;
+        let axis = graph
+            .edges
+            .iter()
+            .find_map(|edge| edge.direction.as_ref())
+            .map_or(Axis::Horizontal, |hint| Axis::of(hint.value));
+        let input = Input::new(graph, axis);
+        let laid_out = elk_layout::layout_value(input.graph(options), "{}")
+            .map_err(|error| LayoutIssue::new(format!("ELK Layered: {error}")))?;
+        Geometry::read(graph, &laid_out, axis)
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Axis {
+    Horizontal,
+    Vertical,
+}
+
+impl Axis {
+    fn of(direction: Direction) -> Self {
+        match direction {
+            Direction::Left | Direction::Right => Self::Horizontal,
+            Direction::Up | Direction::Down => Self::Vertical,
+        }
+    }
+
+    fn reverses(self, edge: &MeasuredEdge) -> bool {
+        edge.direction.as_ref().is_some_and(|constraint| {
+            Self::of(constraint.value) == self
+                && matches!(constraint.value, Direction::Left | Direction::Up)
+        })
+    }
+}
+
+struct Input<'a> {
+    nodes: HashMap<Option<Id>, Vec<&'a MeasuredNode>>,
+    ports: HashMap<Id, Vec<&'a MeasuredPort>>,
+    edges: &'a [MeasuredEdge],
+    axis: Axis,
+    port_label_gap: Size,
+}
+
+fn name(id: Id) -> String {
+    format!("o{}", id.0)
+}
+
+fn label(text: &MeasuredText) -> Value {
+    let content = text
+        .lines
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    json!({ "text": content, "width": text.size.width, "height": text.size.height })
+}
+
+impl<'a> Input<'a> {
+    fn new(graph: &'a MeasuredGraph, axis: Axis) -> Self {
+        let mut nodes = HashMap::<_, Vec<_>>::new();
+        let mut ports = HashMap::<_, Vec<_>>::new();
+        for node in &graph.nodes {
+            nodes.entry(node.parent).or_default().push(node);
+        }
+        for port in &graph.ports {
+            ports.entry(port.owner).or_default().push(port);
+        }
+        let port_label_gap = graph.ports.iter().fold(Size::default(), |gap, port| Size {
+            width: gap.width.max(port.size.width / 2.0 + 2.0),
+            height: gap.height.max(port.size.height / 2.0 + 2.0),
+        });
+        Self {
+            nodes,
+            ports,
+            edges: &graph.edges,
+            axis,
+            port_label_gap,
+        }
+    }
+
+    fn graph(&self, options: LayoutOptions) -> Value {
+        let direction = match self.axis {
+            Axis::Horizontal => "RIGHT",
+            Axis::Vertical => "DOWN",
+        };
+        let mut graph = json!({
+            "id": "root",
+            "layoutOptions": {
+                "elk.algorithm": "layered",
+                "elk.direction": direction,
+                "elk.edgeRouting": "ORTHOGONAL",
+                "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+                "elk.json.shapeCoords": "ROOT",
+                "elk.json.edgeCoords": "ROOT",
+                "elk.padding": "[top=16,left=16,bottom=16,right=16]",
+            },
+            "children": self.children(None),
+            "edges": self.edges.iter()
+                .filter(|edge| !edge.hidden || edge.direction.is_some())
+                .map(|edge| self.edge(edge))
+                .collect::<Vec<_>>(),
+        });
+        set_spacing(&mut graph, options, self.port_label_gap);
+        graph
+    }
+
+    fn children(&self, parent: Option<Id>) -> Vec<Value> {
+        self.nodes
+            .get(&parent)
+            .into_iter()
+            .flatten()
+            .map(|node| self.node(node))
+            .collect()
+    }
+
+    fn node(&self, node: &MeasuredNode) -> Value {
+        let children = self.children(Some(node.id));
+        let header = node
+            .labels
+            .iter()
+            .map(|label| label.size.height)
+            .sum::<f64>();
+        let padding = format!(
+            "[top={},left=20,bottom=20,right=20]",
+            header + 2.0 * LABEL_INSET
+        );
+        let owners_ports = self.ports.get(&node.id).into_iter().flatten();
+        let ports = owners_ports
+            .map(|port| {
+                let side = match port.side.value {
+                    Side::North => "NORTH",
+                    Side::East => "EAST",
+                    Side::South => "SOUTH",
+                    Side::West => "WEST",
+                };
+                json!({
+                    "id": name(port.id), "width": 0.0, "height": 0.0,
+                    "layoutOptions": { "elk.port.side": side },
+                    "labels": [label(&port.label)],
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut result = json!({
+            "id": name(node.id), "width": node.size.width, "height": node.size.height,
+            "ports": ports,
+            "layoutOptions": {
+                "elk.portConstraints": "FIXED_SIDE",
+                "elk.portLabels.placement": "[OUTSIDE, NEXT_TO_PORT_IF_POSSIBLE]",
+                "elk.nodeSize.constraints": "[MINIMUM_SIZE, PORTS, PORT_LABELS]",
+                "elk.nodeSize.minimum": format!("({}, {})", node.size.width, node.size.height),
+                "elk.padding": padding,
+            },
+        });
+        if !children.is_empty() {
+            result["children"] = Value::Array(children);
+        }
+        result
+    }
+
+    fn edge(&self, edge: &MeasuredEdge) -> Value {
+        let (from, to) = if self.axis.reverses(edge) {
+            (edge.to, edge.from)
+        } else {
+            (edge.from, edge.to)
+        };
+        let mut result =
+            json!({ "id": name(edge.id), "sources": [name(from)], "targets": [name(to)] });
+        if let Some(text) = &edge.label {
+            result["labels"] = json!([label(text)]);
+        }
+        result
+    }
+}
+
+fn set_spacing(graph: &mut Value, options: LayoutOptions, port_label_gap: Size) {
+    graph["layoutOptions"]["elk.layered.spacing.nodeNodeBetweenLayers"] =
+        json!(options.rank_spacing);
+    graph["layoutOptions"]["elk.spacing.nodeNode"] = json!(options.node_spacing);
+    graph["layoutOptions"]["elk.spacing.labelPortHorizontal"] = json!(port_label_gap.width);
+    graph["layoutOptions"]["elk.spacing.labelPortVertical"] = json!(port_label_gap.height);
+    if let Some(children) = graph["children"].as_array_mut() {
+        for child in children {
+            set_spacing(child, options, port_label_gap);
+        }
+    }
+}
+
+struct Geometry<'a> {
+    nodes: HashMap<&'a str, &'a Value>,
+    ports: HashMap<&'a str, &'a Value>,
+    edges: HashMap<&'a str, &'a Value>,
+}
+
+impl<'a> Geometry<'a> {
+    fn read(
+        graph: &MeasuredGraph,
+        data: &'a Value,
+        axis: Axis,
+    ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+        if graph.nodes.is_empty() {
+            let size = Size {
+                width: 32.0,
+                height: 32.0,
+            };
+            return Ok(LayoutOutput {
+                placement: PlacedGraph {
+                    size,
+                    ..PlacedGraph::default()
+                },
+                warnings: Vec::new(),
+            });
+        }
+        let mut geometry = Self {
+            nodes: HashMap::new(),
+            ports: HashMap::new(),
+            edges: HashMap::new(),
+        };
+        geometry.collect(data);
+        let mut placement = PlacedGraph {
+            size: size(data)?,
+            ..PlacedGraph::default()
+        };
+        for node in &graph.nodes {
+            let bounds = rect(lookup(&geometry.nodes, node.id)?)?;
+            let mut cursor = bounds.origin.offset(Point {
+                x: LABEL_INSET,
+                y: LABEL_INSET,
+            });
+            let labels = node
+                .labels
+                .iter()
+                .map(|label| {
+                    let origin = cursor;
+                    cursor.y += label.size.height;
+                    origin
+                })
+                .collect();
+            placement
+                .nodes
+                .insert(node.id, PlacedNode { bounds, labels });
+        }
+        let mut warnings = Vec::new();
+        for port in &graph.ports {
+            let native = lookup(&geometry.ports, port.id)?;
+            let anchor = point(native)?;
+            let owner = placement
+                .nodes
+                .get(&port.owner)
+                .ok_or_else(|| LayoutIssue::new("Missing port owner"))?;
+            if !on_side(anchor, owner.bounds, port.side.value) {
+                report(
+                    &mut warnings,
+                    port.side.strength,
+                    LayoutIssue::new("ELK did not honor the port side").at(&port.side.origin),
+                )?;
+            }
+            let bounds = Rect {
+                origin: anchor.offset(Point {
+                    x: -port.size.width / 2.0,
+                    y: -port.size.height / 2.0,
+                }),
+                size: port.size,
+            };
+            placement.ports.insert(
+                port.id,
+                PlacedPort {
+                    bounds,
+                    anchor,
+                    label: point(&native["labels"][0])?,
+                },
+            );
+        }
+        for edge in &graph.edges {
+            if let Some(hint) = &edge.direction {
+                if !ordered(&placement, edge, hint.value)? {
+                    report(
+                        &mut warnings,
+                        hint.strength,
+                        LayoutIssue::new("ELK could not satisfy the directional constraint")
+                            .at(&hint.origin),
+                    )?;
+                }
+            }
+            if edge.hidden {
+                continue;
+            }
+            let native = lookup(&geometry.edges, edge.id)?;
+            let mut route = route(native)?;
+            if axis.reverses(edge) {
+                route.reverse();
+            }
+            attach_port(&mut route[0], edge.from, &placement.ports)?;
+            attach_port(
+                route.last_mut().expect("route has a section"),
+                edge.to,
+                &placement.ports,
+            )?;
+            let label = edge
+                .label
+                .as_ref()
+                .map(|_| point(&native["labels"][0]))
+                .transpose()?;
+            placement.edges.insert(edge.id, PlacedEdge { route, label });
+        }
+        Ok(LayoutOutput {
+            placement,
+            warnings,
+        })
+    }
+
+    fn collect(&mut self, data: &'a Value) {
+        for child in array(&data["children"]) {
+            if let Some(id) = child["id"].as_str() {
+                self.nodes.insert(id, child);
+            }
+            self.collect(child);
+        }
+        for port in array(&data["ports"]) {
+            if let Some(id) = port["id"].as_str() {
+                self.ports.insert(id, port);
+            }
+        }
+        for edge in array(&data["edges"]) {
+            if let Some(id) = edge["id"].as_str() {
+                self.edges.insert(id, edge);
+            }
+        }
+    }
+}
+
+fn report(
+    warnings: &mut Vec<LayoutIssue>,
+    strength: Strength,
+    issue: LayoutIssue,
+) -> Result<(), LayoutIssue> {
+    match strength {
+        Strength::Required => Err(issue),
+        Strength::Preference => {
+            warnings.push(issue);
+            Ok(())
+        }
+    }
+}
+
+fn array(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn lookup<'a>(values: &HashMap<&str, &'a Value>, id: Id) -> Result<&'a Value, LayoutIssue> {
+    values
+        .get(name(id).as_str())
+        .copied()
+        .ok_or_else(|| LayoutIssue::new(format!("ELK omitted occurrence {}", id.0)))
+}
+
+fn number(value: &Value, key: &str) -> Result<f64, LayoutIssue> {
+    value[key]
+        .as_f64()
+        .filter(|number| number.is_finite())
+        .ok_or_else(|| LayoutIssue::new(format!("ELK omitted or returned invalid {key}")))
+}
+
+fn point(value: &Value) -> Result<Point, LayoutIssue> {
+    Ok(Point {
+        x: number(value, "x")?,
+        y: number(value, "y")?,
+    })
+}
+
+fn size(value: &Value) -> Result<Size, LayoutIssue> {
+    Ok(Size {
+        width: number(value, "width")?,
+        height: number(value, "height")?,
+    })
+}
+
+fn rect(value: &Value) -> Result<Rect, LayoutIssue> {
+    Ok(Rect {
+        origin: point(value)?,
+        size: size(value)?,
+    })
+}
+
+const EPSILON: f64 = 0.00001;
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() < EPSILON
+}
+
+fn on_side(point: Point, bounds: Rect, side: Side) -> bool {
+    let relative = Point {
+        x: point.x - bounds.origin.x,
+        y: point.y - bounds.origin.y,
+    };
+    let within = |value: f64, span| (-EPSILON..=span + EPSILON).contains(&value);
+    match side {
+        Side::North => close(relative.y, 0.0) && within(relative.x, bounds.size.width),
+        Side::East => {
+            close(relative.x, bounds.size.width) && within(relative.y, bounds.size.height)
+        }
+        Side::South => {
+            close(relative.y, bounds.size.height) && within(relative.x, bounds.size.width)
+        }
+        Side::West => close(relative.x, 0.0) && within(relative.y, bounds.size.height),
+    }
+}
+
+fn attach_port(
+    endpoint: &mut Point,
+    id: Id,
+    ports: &BTreeMap<Id, PlacedPort>,
+) -> Result<(), LayoutIssue> {
+    if let Some(port) = ports.get(&id) {
+        if !close(endpoint.x, port.anchor.x) || !close(endpoint.y, port.anchor.y) {
+            return Err(LayoutIssue::new(format!("ELK route missed port {}", id.0)));
+        }
+        *endpoint = port.anchor;
+    }
+    Ok(())
+}
+
+fn ordered(
+    placement: &PlacedGraph,
+    edge: &MeasuredEdge,
+    direction: Direction,
+) -> Result<bool, LayoutIssue> {
+    let center = |id| {
+        placement
+            .ports
+            .get(&id)
+            .map(|port| port.anchor)
+            .or_else(|| {
+                placement.nodes.get(&id).map(|node| {
+                    let bounds = node.bounds;
+                    bounds.origin.offset(Point {
+                        x: bounds.size.width / 2.0,
+                        y: bounds.size.height / 2.0,
+                    })
+                })
+            })
+            .ok_or_else(|| LayoutIssue::new("Missing directional constraint endpoint"))
+    };
+    let from = center(edge.from)?;
+    let to = center(edge.to)?;
+    Ok(match direction {
+        Direction::Left => to.x < from.x,
+        Direction::Right => to.x > from.x,
+        Direction::Up => to.y < from.y,
+        Direction::Down => to.y > from.y,
+    })
+}
+
+fn route(edge: &Value) -> Result<Vec<Point>, LayoutIssue> {
+    let sections = array(&edge["sections"]);
+    let mut current = sections
+        .iter()
+        .find(|section| array(&section["incomingSections"]).is_empty());
+    let mut points = Vec::new();
+    for _ in sections {
+        let section =
+            current.ok_or_else(|| LayoutIssue::new("ELK returned a disconnected route"))?;
+        let start = point(&section["startPoint"])?;
+        if let Some(previous) = points.last() {
+            if *previous != start {
+                return Err(LayoutIssue::new("ELK route sections do not meet"));
+            }
+        } else {
+            points.push(start);
+        }
+        for bend in array(&section["bendPoints"]) {
+            points.push(point(bend)?);
+        }
+        points.push(point(&section["endPoint"])?);
+        current = match array(&section["outgoingSections"]) {
+            [] => None,
+            [next] => sections.iter().find(|candidate| candidate["id"] == *next),
+            _ => {
+                return Err(LayoutIssue::new(
+                    "ELK returned a branching route for a binary edge",
+                ))
+            }
+        };
+    }
+    if points.is_empty() || current.is_some() {
+        return Err(LayoutIssue::new("ELK returned an incomplete route"));
+    }
+    Ok(points)
+}

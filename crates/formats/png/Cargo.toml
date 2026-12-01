@@ -1,0 +1,14 @@
+[package]
+name = "diagrs-png"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["svg-rasterizer"]
+svg-rasterizer = ["dep:diagrs-svg", "dep:resvg"]
+
+[dependencies]
+diagrs-graphics = { path = "../../diagrs-graphics" }
+diagrs-svg = { path = "../svg", optional = true }
+png = "0.18"
+resvg = { version = "0.47", default-features = false, optional = true }

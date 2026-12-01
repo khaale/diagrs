@@ -203,4 +203,33 @@ pub struct StyleProperty {
 #[derive(Default, Debug)]
 pub struct Presentation {
     pub styles: Vec<StyleProperty>,
+    pub elements: std::collections::HashMap<ElementId, ElementStyle>,
 }
+
+/// A stable model-local index into the append-only relation inventory.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct RelationId(pub usize);
+
+impl Model {
+    pub fn relation(&self, id: RelationId) -> Option<&Relation> {
+        self.relations.get(id.0)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Styled<T> {
+    pub value: T,
+    pub origin: Origin,
+}
+
+/// Resolved properties, with the winning declaration for each property.
+#[derive(Clone, Debug, Default)]
+pub struct ElementStyle {
+    pub fill: Option<Styled<[u8; 3]>>,
+    pub stroke: Option<Styled<[u8; 3]>>,
+    pub text: Option<Styled<[u8; 3]>>,
+    pub font_size: Option<Styled<f64>>,
+}
+
+#[cfg(feature = "presentation")]
+pub mod presentation;

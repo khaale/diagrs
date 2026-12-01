@@ -8,13 +8,13 @@ use diagrs_core::{
 use crate::document::{lines, AuthoredBlock, Document};
 
 /// Supplies the snapshot for a relative include. The including file is the base for resolution.
-pub trait IncludeResolver {
+pub trait IncludeResolver: Send + Sync {
     fn resolve(&self, including: &Path, relative: &Path) -> Option<SourceFile>;
 }
 
 impl<F> IncludeResolver for F
 where
-    F: Fn(&Path, &Path) -> Option<SourceFile>,
+    F: Fn(&Path, &Path) -> Option<SourceFile> + Send + Sync,
 {
     fn resolve(&self, including: &Path, relative: &Path) -> Option<SourceFile> {
         self(including, relative)
@@ -223,6 +223,17 @@ impl<'a> Expander<'a> {
     fn expand_line(&mut self, line: BodyLine) {
         match directive(&line.text) {
             "!include" => self.include(line),
+            "!pragma" => {
+                if has_expression(&line.text) {
+                    self.problem(
+                        line,
+                        DiagnosticKind::Unsupported,
+                        "Unsupported preprocessor expression",
+                    );
+                } else {
+                    self.emit(line, None);
+                }
+            }
             "!endprocedure" => {
                 self.problem(line, DiagnosticKind::Syntax, "Unexpected !endprocedure")
             }

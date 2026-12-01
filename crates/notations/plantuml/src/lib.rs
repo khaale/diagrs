@@ -4,6 +4,7 @@ pub mod ast;
 mod document;
 mod lower;
 mod preprocess;
+mod styles;
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};
 

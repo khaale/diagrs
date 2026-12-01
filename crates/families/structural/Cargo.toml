@@ -5,3 +5,7 @@ edition = "2021"
 
 [dependencies]
 diagrs-core = { path = "../../diagrs-core" }
+diagrs-graphics = { path = "../../diagrs-graphics", optional = true }
+
+[features]
+presentation = ["dep:diagrs-graphics"]

@@ -2,10 +2,16 @@
 
 mod export;
 mod layout;
+mod raster;
 mod scene;
+mod text;
 mod view;
 
-pub use export::{Artifact, Exporter};
-pub use layout::LayoutEngine;
-pub use scene::{Line, Point, Scene};
+pub use export::{Artifact, ExportError, ExportOptions, Exporter};
+pub use layout::{
+    LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Strength,
+};
+pub use raster::{Alpha, PixelFormat, Pixels, Rasterizer};
+pub use scene::{Color, Item, Line, Paint, PathCommand, Point, Rect, Scene, Size};
+pub use text::{Font, MeasuredText, TextLine};
 pub use view::{OccurrenceId, Presenter};

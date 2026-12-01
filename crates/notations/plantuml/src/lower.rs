@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use diagrs_core::{Block, Diagnostic, DiagnosticKind, Family, Origin};
+use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Family, Origin};
 use diagrs_structural::{
     Declaration as ElementDeclaration, Direction, ElementId, ElementKind, Model, PortKind,
     Presentation, Relation, RelationKind, Structural, StyleProperty,
@@ -149,6 +149,7 @@ impl<'a> Lowerer<'a> {
 
     fn lower(mut self, ast: &Ast) -> Block {
         self.diagnostics.extend(recovery_diagnostics(ast));
+        let mut engine_request = None;
         for Node { span, kind } in &ast.nodes {
             let origin = self.expanded.origin(span).unwrap();
             let parent = self.containers.last().copied().flatten();
@@ -168,6 +169,12 @@ impl<'a> Lowerer<'a> {
                     self.containers.pop();
                 }
                 NodeKind::Relation(arrow) if usable_scope => self.relate(parent, arrow, origin),
+                NodeKind::LayoutRequest(name) => {
+                    engine_request = Some(EngineRequest {
+                        name: name.clone(),
+                        origin: origin.clone(),
+                    });
+                }
                 NodeKind::StyleProperty {
                     selectors,
                     name,
@@ -183,8 +190,10 @@ impl<'a> Lowerer<'a> {
                 _ => {}
             }
         }
+        crate::styles::resolve(&self.model, &mut self.presentation);
         Block::new::<Structural>(self.expanded.source.clone(), self.model)
             .with_presentation(self.presentation)
+            .with_engine_request(engine_request)
             .with_diagnostics(self.diagnostics)
     }
 

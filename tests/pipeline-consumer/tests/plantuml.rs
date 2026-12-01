@@ -625,3 +625,78 @@ fn treats_unevaluated_expressions_and_double_quoted_aliases_as_coverage_loss() {
         Some("component \"A\" as \"B C\"")
     );
 }
+
+#[test]
+fn computes_supported_style_values_and_preserves_a_located_layout_pragma() {
+    let source = SourceFile::new(
+        "m3/compound.puml",
+        include_str!("../fixtures/m3/compound.puml").replacen(
+            "@startuml",
+            "@startuml\n!pragma layout ELK",
+            1,
+        ),
+    );
+    let expanded = Document::scan(&source).expand(0, &resolver).unwrap();
+    let ast = expanded.parse();
+    let pragma = ast
+        .nodes()
+        .iter()
+        .find(|node| {
+            matches!(
+                &node.kind, NodeKind::LayoutRequest(name) if name == "ELK"
+            )
+        })
+        .unwrap();
+    assert_eq!(
+        expanded.text().slice(&pragma.span),
+        Some("!pragma layout ELK")
+    );
+    let block = ast.analyze();
+    assert!(block.validate_strict().is_ok());
+    let request = block.engine_request().unwrap();
+    assert_eq!(request.name, "ELK");
+    assert_eq!(
+        source.slice(request.origin.location()),
+        Some("!pragma layout ELK")
+    );
+
+    let model = block.model::<Structural>().unwrap();
+    let a = model
+        .elements()
+        .iter()
+        .find(|element| element.alias.as_deref() == Some("A"))
+        .unwrap();
+    let presentation = block.presentation::<Presentation>().unwrap();
+    assert_eq!(presentation.styles.len(), 3);
+    let style = &presentation.elements[&a.id];
+    let fill = style.fill.as_ref().unwrap();
+    assert_eq!(fill.value, [221, 255, 221]);
+    assert_eq!(
+        source.slice(fill.origin.location()),
+        Some("BackgroundColor #ddffdd")
+    );
+    let font = style.font_size.as_ref().unwrap();
+    assert_eq!(font.value, 19.0);
+    assert_eq!(source.slice(font.origin.location()), Some("FontSize 19"));
+}
+
+#[test]
+fn rejects_an_unevaluated_layout_pragma_expression() {
+    let source = SourceFile::new(
+        "m3/pragma.puml",
+        "@startuml\n!pragma layout %lower(\"ELK\")\ncomponent A\n@enduml\n",
+    );
+    let block = Document::scan(&source)
+        .expand(0, &resolver)
+        .unwrap()
+        .analyze();
+    assert!(block.engine_request().is_none());
+    assert_eq!(block.model::<Structural>().unwrap().elements().len(), 1);
+    let diagnostics = block.validate_strict().unwrap_err();
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].kind, DiagnosticKind::Unsupported);
+    assert_eq!(
+        source.slice(diagnostics[0].source.as_ref().unwrap()),
+        Some("!pragma layout %lower(\"ELK\")")
+    );
+}

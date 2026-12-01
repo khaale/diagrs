@@ -131,3 +131,42 @@ fn missing_engine_reports_the_block_and_preserves_analysis() {
     assert_eq!(source.slice(&second.name_source), Some("Store"));
     assert_eq!(source.slice(&relation.source), Some("Café -> Store"));
 }
+
+#[test]
+fn external_family_renders_through_svg_and_rejects_an_incompatible_engine() {
+    let source = SourceFile::new(FIXTURE_PATH, FIXTURE);
+    let mut app = application();
+    app.register_pipeline(pipeline()).unwrap();
+    app.register_pipeline(diagrs::structural_pipeline(
+        diagrs::graphics::Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice())
+            .unwrap(),
+    ))
+    .unwrap();
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    let block = &blocks[0];
+    let render = app
+        .render(block, Some("column"), &diagrs::svg::Svg)
+        .unwrap();
+    assert_eq!(render.artifact.media_type, "image/svg+xml");
+    assert!(std::str::from_utf8(&render.artifact.bytes)
+        .unwrap()
+        .contains(r#"<line x1="20" y1="16" x2="24" y2="28" stroke="black"/>"#,));
+    assert_edge_source(
+        &render,
+        block.model::<Inventory>().unwrap(),
+        &source,
+        "Café -> Store",
+    );
+    let Err(error) = app.render(block, Some("elk"), &diagrs::svg::Svg) else {
+        panic!("expected incompatible engine error");
+    };
+    assert_eq!(error.family, Some(Inventory::KEY));
+    assert_eq!(&error.source, block.source());
+    assert_eq!(
+        error.kind,
+        RenderErrorKind::MissingEngine {
+            requested: Some("elk".to_owned())
+        }
+    );
+    assert!(block.model::<Inventory>().is_some());
+}
