@@ -83,6 +83,8 @@ Java syntax checking gives an acceptance result and family classification. Estab
 
 ## Open decisions
 
+See the [implementation roadmap](roadmap.md) for the milestones that exercise these decisions.
+
 1. Choose the supported PlantUML release and define how to report constructs added later. Track coverage by family and construct.
 2. Agree on the first public queries. Candidates are locating an edge in source, enumerating dependencies across a package boundary, and listing messages in a sequence branch.
 3. Define partial parse results for editors and the strict validation outcome when a construct is lost.
