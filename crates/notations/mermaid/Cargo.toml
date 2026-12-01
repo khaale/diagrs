@@ -1,0 +1,8 @@
+[package]
+name = "diagrs-mermaid"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+diagrs-core = { path = "../../diagrs-core" }
+diagrs-sequence = { path = "../../families/sequence", default-features = false }

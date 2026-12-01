@@ -1,0 +1,13 @@
+sequenceDiagram
+    alt lookup
+        Client->>Billing: find
+        opt retry
+            alt first attempt
+                Invented->>Ghost: invisible
+            else second attempt
+                Ghost->>Invented: invisible
+            end
+        end
+    else fallback
+        Billing-->>Client: unavailable
+    end

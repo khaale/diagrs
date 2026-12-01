@@ -1,14 +1,23 @@
 # Mermaid support
 
-Through **M1a (`7972607`)**, diagrs has no Mermaid frontend. The optional Mermaid change targets a narrow `sequenceDiagram` subset after M4. The upstream version and comparison fixtures are pending. [Change scope](../../openspec/changes/add-mermaid-sequence-frontend/proposal.md)
+The [sequence frontend change](../../openspec/changes/add-mermaid-sequence-frontend/proposal.md) verifies a standalone `sequenceDiagram` subset against hand-authored expectations and paired PlantUML fixtures. The [Mermaid sequence syntax reference](https://mermaid.js.org/syntax/sequenceDiagram.html) defines the notation. Upstream version parity is unverified.
 
-| Construct or case | Syntax | Analysis | Scope |
+| Construct or case | Syntax | Analysis | Scope and evidence |
 |---|---|---|---|
-| `sequenceDiagram` with implicit participants and `Client->>Billing: pay` | Unsupported | Unsupported | The optional change specifies two participants, one directed message and an authored arrow span. |
-| Explicit participants and `alt/else` branches | Unsupported | Unsupported | Planned paired inputs check branch order, identities and each notation's source spans. |
-| A supported message mixed with an unhandled event | Unsupported | Unsupported | The planned recovery check requires a partial result and a located diagnostic. |
-| Other diagram families, including flowcharts, class and state diagrams | Unsupported | Unsupported | Outside the proposed sequence change. |
+| `sequenceDiagram` with implicit participants and `Client->>Billing: pay` | Supported | Supported | Two participants in first-use order, one directed message and the authored arrow span. [Mermaid](../../tests/mermaid-consumer/fixtures/message.mmd) · [PlantUML](../../tests/mermaid-consumer/fixtures/message.puml) |
+| `participant ID` and `participant ID as Label`, with `alt`, `else` and `end` | Supported | Supported | Plain-text labels, explicit identities and ordered branch messages with source origins. `->>` and `-->>` map to solid and dashed directed messages. [Mermaid](../../tests/mermaid-consumer/fixtures/alternatives.mmd) · [PlantUML](../../tests/mermaid-consumer/fixtures/alternatives.puml) |
+| Supported messages around an unsupported `opt` group | Partial | Partial | The group opener has a diagnostic and strict validation rejects the recovered result. Messages in the enclosing alternative stay in their authored branches. [Recovery fixture](../../tests/mermaid-consumer/fixtures/unsupported.mmd) |
+| Other diagram families, including flowcharts, class and state diagrams | Unsupported | N/A | The frontend requires a standalone sequence header. |
 
-Markdown-formatted labels are a future frontend target. Mermaid flowchart Markdown strings will use the shared text contract when that frontend is available. The optional sequence change covers its own syntax. [Shared text design](../../openspec/changes/support-rich-text-and-plantuml-creole/design.md#other-frontends)
+The supported subset uses one statement per line, participant identifiers made of letters, digits or underscores, and plain-text labels. Other arrows, activations, stereotypes, notes, links, Markdown and HTML label styling, Markdown containers and `mmdc` compatibility are outside this subset.
+
+The [analysis-only consumer](../../tests/mermaid-consumer/tests/analysis.rs) selects the Mermaid frontend and the sequence model projector through the core contracts. The [paired consumer](../../tests/mermaid-consumer/tests/paired.rs) registers both frontends with the facade, checks the existing sequence projector and renders the pairs through the same sequence engine and SVG exporter.
+
+```sh
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo tree --locked -p mermaid-consumer --no-default-features
+cargo test --locked -p mermaid-consumer --no-default-features
+cargo test --locked -p mermaid-consumer --features render
+```
 
 [Acceptance scenarios](../../openspec/changes/add-mermaid-sequence-frontend/specs/notations/mermaid/sequence-input/spec.md) · [Matrix legend](README.md#reading-the-stages)

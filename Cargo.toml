@@ -8,11 +8,13 @@ members = [
     "crates/families/structural",
     "crates/families/sequence",
     "crates/notations/plantuml",
+    "crates/notations/mermaid",
     "crates/layouts/elk",
     "crates/layouts/sequence",
     "crates/formats/svg",
     "crates/formats/png",
     "crates/bindings/wasm",
     "tests/pipeline-consumer",
+    "tests/mermaid-consumer",
 ]
 resolver = "2"

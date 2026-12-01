@@ -1,0 +1,10 @@
+@startuml
+participant "Client" as C
+participant "Billing API" as B
+alt найдено
+    C -> B : find
+    B --> C : found
+else пусто
+    C -> B : create
+end
+@enduml
