@@ -21,7 +21,7 @@ The paths below are relative to the future workspace root. Each row represents o
 | sequence-layout | `crates/layouts/sequence/` | Places participant columns, messages, activation intervals and fragments. Default sequence engine. [M4 layout evidence](../crates/layouts/sequence/README.md) | sequence with presentation, graphics |
 | svg | `crates/formats/svg/` | Vector exporter. Writes scene primitives and placed text as SVG. | graphics |
 | png | `crates/formats/png/` | PNG encoder, raster export composition and default SVG-backed rasterizer. | graphics, svg for the default rasterizer |
-| diagrs | `crates/diagrs/` | `builder`, `analysis`, `render`. Public convenience API and composition root. Wires defaults and per-application overrides. | core; selected families, notations, graphics, engines and formats through features |
+| diagrs | `crates/diagrs/` | `builder`, `analysis`, `inspection`, `render`. Public convenience API and composition root. Wires defaults and per-application overrides. | core; selected families, notations, graphics, engines and formats through features |
 
 At milestone 2, the analysis path uses core, structural, plantuml and optionally the diagrs facade. Sequence joins that path at milestone 4. An application can also depend directly on a notation or family crate. Both semantic family crates build with their presentation features disabled. The frontend resolves dialect-specific style precedence into source-linked presentation data accompanying the model. The presenter applies those properties to visible occurrences before measurement.
 
@@ -52,12 +52,12 @@ flowchart LR
 
 | Consumer | Planned package and artifact | Responsibility |
 |---|---|---|
-| Scripts and people using diagrs directly | `crates/apps/diagrs-cli/` → Cargo package `diagrs-cli`, binary `diagrs` | Select notation, validate, inspect AST or semantic facts, list capabilities and render a selected block using a chosen layout and output format. Owns its command syntax, streams and process statuses. |
+| Scripts and people using diagrs directly | [`crates/apps/diagrs-cli/`](../crates/apps/diagrs-cli/README.md) → Cargo package `diagrs-cli`, binary `diagrs` | Select notation, validate, inspect AST or semantic facts, list capabilities and render a selected block using a chosen layout and output format. Owns its command syntax, streams and process statuses. |
 | Existing PlantUML integrations | `crates/apps/plantuml-cli/` → `diagrs-plantuml-cli`, binary `plantuml` | Reproduce the pinned tool's argv, streams, output naming and statuses for verified invocations. |
 | Frontend applications | `crates/bindings/wasm/` → `diagrs-wasm` plus its JS wrapper | Adapt in-memory sources, virtual resources and fonts to the facade. Expose browser ES modules, TypeScript types, structured analysis and rendered artifacts from a version-matched npm package. |
 | Existing Mermaid CLI integrations (optional) | `crates/apps/mermaid-cli/` → `diagrs-mermaid-cli`, binary `mmdc` | Use the Mermaid frontend and the shared sequence pipeline for verified upstream commands. |
 
-Each entry point calls the public facade directly. The native CLI and JS wrapper share a versioned, serializable projection of block diagnostics, syntax and family facts. The facade owns the projection and uses source IDs and half-open UTF-8 byte ranges. Rust callers retain their typed models. Each host owns its I/O, explicit permissions and resource resolver. Each shim has its own upstream oracle, invocation matrix and installation path. Installing the native CLI or JS package leaves the choice of installing a shim to the consumer.
+Each entry point calls the public facade directly. The native CLI and JS wrapper share a versioned, serializable projection of block diagnostics, syntax and family facts. The facade owns the [portable inspection schema](../crates/diagrs/schemas/README.md) and uses source IDs and half-open UTF-8 byte ranges. Rust callers retain their typed models. Each host owns its I/O, explicit permissions and resource resolver. Each shim has its own upstream oracle, invocation matrix and installation path. Installing the native CLI or JS package leaves the choice of installing a shim to the consumer.
 
 ### Extension points
 
