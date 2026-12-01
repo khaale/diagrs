@@ -77,7 +77,7 @@ Build it on the supported host with
 `$prefix/bin` to `PATH`. The binary needs neither Cargo nor separately
 installed fonts at runtime. It embeds Golos Text under the SIL Open Font
 License and includes the bundled C4-PlantUML subset under MIT. The archive
-includes their license texts, the Toy theme attribution and both inspection schemas in
+includes their license texts, the Toy and Cerulean theme notices and both inspection schemas in
 `share/diagrs`. To uninstall the archive, remove `bin/diagrs` and
 `share/diagrs` from that prefix.
 

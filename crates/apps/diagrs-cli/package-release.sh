@@ -32,6 +32,7 @@ cp "$package_dir/assets/"*.txt "$share/"
 cp "$package_dir/README.md" "$share/"
 cp crates/diagrs/schemas/inspection-v[12].schema.json "$share/"
 mkdir "$share/plantuml-toy"
-cp crates/notations/plantuml/stdlib/themes/LICENSE crates/notations/plantuml/stdlib/themes/README.md "$share/plantuml-toy/"
+themes=crates/notations/plantuml/stdlib/themes
+cp "$themes/LICENSE" "$themes/CERULEAN-LICENSE" "$themes/README.md" "$share/plantuml-toy/"
 tar -czf "$archive" -C "$prefix" bin share
 printf '%s\n' "$archive"

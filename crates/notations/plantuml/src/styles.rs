@@ -37,17 +37,30 @@ pub(crate) fn resolve(
     roles: &[String],
 ) -> ElementStyle {
     let mut result = ElementStyle::default();
-    let mut priorities = [None; 7];
+    let mut fill = None;
+    let mut priorities = [None; 8];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
             continue;
         };
         let priority = specificity;
         match name.as_str() {
-            "backgroundcolor" => apply(&mut result.fill, &mut priorities[0], priority, rule, rgb),
+            "backgroundcolor" => apply(&mut fill, &mut priorities[0], priority, rule, background),
             "linecolor" | "bordercolor" | "color" if kind == "arrow" || name != "color" => {
                 apply(&mut result.stroke, &mut priorities[1], priority, rule, rgb)
             }
+            "linethickness" | "borderthickness" | "thickness" => apply(
+                &mut result.stroke_width,
+                &mut priorities[7],
+                priority,
+                rule,
+                |value| {
+                    value
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|value| value.is_finite() && *value >= 0.0)
+                },
+            ),
             "fontcolor" => apply(&mut result.text, &mut priorities[2], priority, rule, rgb),
             "fontsize" => apply(
                 &mut result.font_size,
@@ -85,7 +98,36 @@ pub(crate) fn resolve(
             _ => {}
         }
     }
+    if let Some(Styled {
+        value: Background::Colored { top, bottom },
+        origin,
+    }) = fill
+    {
+        result.fill = Some(Styled { value: top, origin });
+        result.fill_end = bottom;
+    }
     result
+}
+
+enum Background {
+    Transparent,
+    Colored {
+        top: [u8; 3],
+        bottom: Option<[u8; 3]>,
+    },
+}
+
+fn background(value: &str) -> Option<Background> {
+    if value.eq_ignore_ascii_case("transparent") {
+        return Some(Background::Transparent);
+    }
+    if let Some((top, bottom)) = value.split_once('-') {
+        return Some(Background::Colored {
+            top: rgb(top.trim())?,
+            bottom: Some(rgb(bottom.trim())?),
+        });
+    }
+    rgb(value).map(|top| Background::Colored { top, bottom: None })
 }
 
 pub(crate) fn component_label_alignment(
@@ -235,6 +277,9 @@ fn skin(
             "backgroundcolor",
             "bordercolor",
             "linecolor",
+            "borderthickness",
+            "linethickness",
+            "thickness",
             "fontcolor",
             "fontsize",
             "roundcorner",

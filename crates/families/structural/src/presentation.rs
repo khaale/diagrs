@@ -50,6 +50,7 @@ pub enum Side {
 #[derive(Clone, Debug)]
 pub struct Style {
     pub fill: Color,
+    pub fill_end: Option<Color>,
     pub stroke: Color,
     pub text: Color,
     pub font_size: f64,
@@ -82,6 +83,7 @@ pub struct ViewEdge {
     pub label: Option<String>,
     pub rich_label: Option<RichDocument>,
     pub stroke: Color,
+    pub stroke_width: f64,
     pub text: Color,
     pub font_size: f64,
     pub bold: bool,
@@ -317,6 +319,7 @@ impl StructuralPresenter {
                         ElementKind::Port(_) => LightTheme::ACCENT,
                         _ => LightTheme::ELEMENT,
                     },
+                    fill_end: None,
                     stroke: LightTheme::LINE,
                     text: LightTheme::INK,
                     font_size: if element.kind == ElementKind::Package {
@@ -331,6 +334,7 @@ impl StructuralPresenter {
                     if let Some(value) = &properties.fill {
                         let [r, g, b] = value.value;
                         style.fill = Color(r, g, b);
+                        style.fill_end = properties.fill_end.map(Into::into);
                     }
                     if let Some(value) = &properties.stroke {
                         let [r, g, b] = value.value;
@@ -435,6 +439,9 @@ impl StructuralPresenter {
                     stroke: relation_style
                         .and_then(|style| style.stroke.as_ref())
                         .map_or(LightTheme::LINE, |value| value.value.into()),
+                    stroke_width: relation_style
+                        .and_then(|style| style.stroke_width.as_ref())
+                        .map_or(1.0, |value| value.value),
                     text: relation_style
                         .and_then(|style| style.text.as_ref())
                         .map_or(LightTheme::INK, |value| value.value.into()),
@@ -1088,10 +1095,14 @@ fn draw_interface(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
 fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
     scene.items.push(Item {
         occurrence: Some(node.id),
-        paint: Paint::Box {
-            bounds,
-            fill: node.style.fill,
-            stroke: node.style.stroke,
+        paint: if let Some(end) = node.style.fill_end {
+            Paint::gradient_box(bounds, node.style.fill, end, node.style.stroke)
+        } else {
+            Paint::Box {
+                bounds,
+                fill: node.style.fill,
+                stroke: node.style.stroke,
+            }
         },
     });
 }
@@ -1246,11 +1257,7 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, geometry: &PlacedEdge) {
     }
     scene.items.push(Item {
         occurrence: Some(edge.id),
-        paint: Paint::Path {
-            commands,
-            fill: None,
-            stroke: Some(edge.stroke),
-        },
+        paint: Paint::styled_path(commands, None, None, Some(edge.stroke), edge.stroke_width),
     });
 }
 

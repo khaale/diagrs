@@ -412,7 +412,9 @@ fn annotation_size<Id>(annotation: &Annotation<Id>) -> f64 {
 #[derive(Clone, Copy)]
 struct NotePaint {
     fill: Color,
+    fill_end: Option<Color>,
     border: Color,
+    stroke_width: f64,
     folded: bool,
 }
 
@@ -423,14 +425,17 @@ impl NotePaint {
                 .fill
                 .as_ref()
                 .map_or(default_fill, |value| value.value.into()),
+            fill_end: style.fill_end.map(Into::into),
             border: style
                 .stroke
                 .as_ref()
                 .map_or(LightTheme::LINE, |value| value.value.into()),
+            stroke_width: style.stroke_width.as_ref().map_or(1.0, |value| value.value),
             folded: style.fill.is_some()
                 || style.stroke.is_some()
                 || style.text.is_some()
-                || style.font_size.is_some(),
+                || style.font_size.is_some()
+                || style.stroke_width.is_some(),
         }
     }
 
@@ -451,8 +456,8 @@ impl NotePaint {
         };
         items.push(Item {
             occurrence: id,
-            paint: Paint::Path {
-                commands: vec![
+            paint: Paint::styled_path(
+                vec![
                     PathCommand::Move(bounds.origin),
                     PathCommand::Line(top_fold),
                     PathCommand::Line(tip),
@@ -460,14 +465,16 @@ impl NotePaint {
                     PathCommand::Line(Point { x, y: lower }),
                     PathCommand::Close,
                 ],
-                fill: Some(self.fill),
-                stroke: Some(self.border),
-            },
+                Some(self.fill),
+                self.fill_end,
+                Some(self.border),
+                self.stroke_width,
+            ),
         });
         items.push(Item {
             occurrence: id,
-            paint: Paint::Path {
-                commands: vec![
+            paint: Paint::styled_path(
+                vec![
                     PathCommand::Move(top_fold),
                     PathCommand::Line(Point {
                         x: top_fold.x,
@@ -475,9 +482,11 @@ impl NotePaint {
                     }),
                     PathCommand::Line(tip),
                 ],
-                fill: None,
-                stroke: Some(self.border),
-            },
+                None,
+                None,
+                Some(self.border),
+                self.stroke_width,
+            ),
         });
     }
 }
@@ -637,15 +646,26 @@ pub fn annotate_measured<Id: Copy>(
                 }
             } else if let Some(fill) = &annotation.style.fill {
                 let fill = fill.value.into();
-                bands.push(box_item(
-                    None,
-                    Rect {
-                        origin,
-                        size: label.size,
+                let bounds = Rect {
+                    origin,
+                    size: label.size,
+                };
+                bands.push(match annotation.style.fill_end {
+                    Some(end) => Item {
+                        occurrence: None,
+                        paint: Paint::gradient_box(
+                            bounds,
+                            fill,
+                            end.into(),
+                            annotation
+                                .style
+                                .stroke
+                                .as_ref()
+                                .map_or(fill, |value| value.value.into()),
+                        ),
                     },
-                    fill,
-                    fill,
-                ));
+                    None => box_item(None, bounds, fill, fill),
+                });
             }
             bands.push(label.place(origin, None));
         }

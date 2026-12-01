@@ -7,14 +7,14 @@ use diagrs::{
         Color, ExportOptions, Exporter, Font, Item, OccurrenceId, Paint, PathCommand, Point, Rect,
     },
     plantuml::{
-        IncludeResolver, InputOptions, InputPermissions, PlantUml, ResourceError, ResourceRequest,
-        NOTATION,
+        BundledLibraries, IncludeResolver, InputOptions, InputPermissions, PlantUml, ResourceError,
+        ResourceRequest, NOTATION,
     },
     png::Png,
     sequence::presentation::PlacedSequence,
     structural::presentation::PlacedGraph,
     svg::Svg,
-    Application, Prepared, RenderOptions, SourceFile,
+    Application, DiagnosticKind, Prepared, RenderOptions, SourceFile,
 };
 
 const NOTE: Color = Color(255, 249, 218);
@@ -38,13 +38,21 @@ fn prepare(text: &str) -> Prepared {
 }
 
 fn prepare_with_permissions(text: &str, permissions: InputPermissions) -> Prepared {
+    prepare_with_resolver(text, permissions, NoFetch)
+}
+
+fn prepare_with_resolver(
+    text: &str,
+    permissions: InputPermissions,
+    resolver: impl IncludeResolver + 'static,
+) -> Prepared {
     let source = SourceFile::new("notes.puml", format!("@startuml\n{text}\n@enduml\n"));
     let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
     let mut app = Application::new();
     app.register_frontend(
         NOTATION,
         PlantUml::with_options(
-            NoFetch,
+            resolver,
             InputOptions {
                 permissions,
                 ..Default::default()
@@ -97,6 +105,10 @@ fn pointer(prepared: &Prepared, id: OccurrenceId) -> Option<(Point, Point)> {
 }
 
 fn png_contains(prepared: &Prepared, color: [u8; 4]) -> bool {
+    png_any(prepared, |pixel| pixel == color)
+}
+
+fn png_any(prepared: &Prepared, predicate: impl FnMut(&[u8]) -> bool) -> bool {
     let png = Png::default()
         .export(&prepared.scene, &ExportOptions::default())
         .unwrap();
@@ -106,9 +118,7 @@ fn png_contains(prepared: &Prepared, color: [u8; 4]) -> bool {
     let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut pixels).unwrap();
     assert_eq!(info.color_type, png::ColorType::Rgba);
-    pixels[..info.buffer_size()]
-        .chunks_exact(4)
-        .any(|pixel| pixel == color)
+    pixels[..info.buffer_size()].chunks_exact(4).any(predicate)
 }
 
 #[test]
@@ -461,4 +471,129 @@ fn sequence_footboxes_follow_the_final_attached_note() {
         let footer = participant.footbox.unwrap();
         note_bounds.origin.y + note_bounds.size.height < footer.origin.y
     }));
+}
+
+#[test]
+fn cerulean_respects_the_bundled_grant_and_authored_style_overrides() {
+    let diagram = concat!(
+        "<style>\ncomponent {\n BackgroundColor LightBlue\n BorderColor Navy\n",
+        " FontColor DarkBlue\n FontSize 11\n}\n</style>\n",
+        "component Billing\ncomponent Ledger\nBilling --> Ledger : uses\nnote right of Ledger : Details",
+    );
+    let themed = format!("!theme cerulean\n{diagram}");
+    let source = SourceFile::new(
+        "spring-style.puml",
+        format!("@startuml\n{themed}\n@enduml\n"),
+    );
+    let mut denied = Application::new();
+    denied.register_frontend(
+        NOTATION,
+        PlantUml::with_options(NoFetch, InputOptions::default()),
+    );
+    let rejected = denied.analyze(NOTATION, &source).unwrap();
+    assert_eq!(
+        rejected[0].diagnostics()[0].kind,
+        DiagnosticKind::PolicyDenied
+    );
+
+    let default_theme = prepare_with_resolver(
+        "!theme cerulean\ncomponent Billing",
+        InputPermissions {
+            bundled_libraries: true,
+            ..Default::default()
+        },
+        BundledLibraries,
+    );
+    let default_svg = Svg
+        .export(&default_theme.scene, &ExportOptions::default())
+        .unwrap();
+    let default_svg =
+        roxmltree::Document::parse(str::from_utf8(&default_svg.bytes).unwrap()).unwrap();
+    let mut gradients = default_svg
+        .descendants()
+        .filter(|node| node.has_tag_name("linearGradient"));
+    assert!(gradients.next().is_some_and(|gradient| gradient
+        .children()
+        .filter_map(|node| node.attribute("stop-color"))
+        .eq(["#59b6ec", "#2fa4e7"])));
+
+    let mut bundled_only = Application::new();
+    bundled_only.register_frontend(
+        NOTATION,
+        PlantUml::with_options(
+            BundledLibraries,
+            InputOptions {
+                permissions: InputPermissions {
+                    bundled_libraries: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ),
+    );
+    bundled_only
+        .register_family::<diagrs::structural::Structural>()
+        .unwrap();
+    let authored_tim = SourceFile::new(
+        "authored-tim.puml",
+        "@startuml\n!theme cerulean\n!$text = 1\ncomponent A\n@enduml\n",
+    );
+    let blocks = bundled_only.analyze(NOTATION, &authored_tim).unwrap();
+    let [denial] = blocks[0].diagnostics() else {
+        panic!("expected exactly one TIM denial")
+    };
+    assert_eq!(denial.kind, DiagnosticKind::PolicyDenied);
+    assert!(denial.message.contains("functions_and_expressions"));
+
+    let inherited_gradient = SourceFile::new(
+        "arrow-background.puml",
+        "@startuml\n<style>\nroot {\n BackgroundColor red-blue\n}\n</style>\ncomponent A\ncomponent B\nA --> B : uses\n@enduml\n",
+    );
+    let blocks = bundled_only.analyze(NOTATION, &inherited_gradient).unwrap();
+    let arrow = &blocks[0]
+        .presentation::<diagrs::structural::Presentation>()
+        .unwrap()
+        .relation_style;
+    assert!(arrow.fill.is_none() && arrow.fill_end.is_none());
+
+    for (with_theme, input) in [(true, themed.as_str()), (false, diagram)] {
+        let prepared = prepare_with_resolver(
+            input,
+            InputPermissions {
+                bundled_libraries: with_theme,
+                ..Default::default()
+            },
+            BundledLibraries,
+        );
+        let svg = Svg
+            .export(&prepared.scene, &ExportOptions::default())
+            .unwrap();
+        let svg = roxmltree::Document::parse(str::from_utf8(&svg.bytes).unwrap()).unwrap();
+        let contains = |property, value| {
+            svg.descendants()
+                .any(|node| node.attribute(property) == Some(value))
+        };
+        assert!(contains("fill", "#add8e6"));
+        assert!(contains("stroke", "#000080"));
+        assert!(contains("fill", "#00008b"));
+        assert!(png_contains(&prepared, [173, 216, 230, 255]));
+        if with_theme {
+            assert!(contains("stop-color", "#35638f"));
+            assert!(contains("stop-color", "#033c73"));
+            assert!(svg
+                .descendants()
+                .any(|node| node.attribute("stroke") == Some("#2fa4e7")
+                    && node.attribute("stroke-width") == Some("3")));
+            assert!(contains("fill", "#343a40"));
+            assert!(png_contains(&prepared, [47, 164, 231, 255]));
+            assert!(png_any(&prepared, |pixel| matches!(
+                pixel,
+                [20..=42, 69..=94, 122..=138, 255]
+            )));
+        } else {
+            assert!(!contains("stop-color", "#35638f"));
+            assert!(!contains("stroke", "#2fa4e7"));
+            assert!(png_contains(&prepared, [255, 249, 218, 255]));
+        }
+    }
 }
