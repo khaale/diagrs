@@ -1,25 +1,99 @@
 # PlantUML command-line compatibility
 
-Target executable: `plantuml`. Comparison release: Java PlantUML **1.2026.2** (`bb8550d`). Status here applies to the native Rust process interface. The [input support matrix](plantuml.md) records which diagrams and shared language features the library can analyze.
+The `diagrs-plantuml-cli` Cargo package installs a command named `plantuml`.
+The process comparison targets Java PlantUML **1.2026.2** (`bb8550d`).
+Use [installation and archive instructions](../../crates/apps/plantuml-cli/README.md)
+to select the executable. Diagram and preprocessing coverage follows the
+[PlantUML input matrix](plantuml.md).
 
-| Workflow | Initial invocation coverage | Rust status |
-|---|---|---|
-| Discovery | `-help`, `--help`, `-version`, `--version`; identify the Rust implementation and its comparison target | Planned |
-| File rendering | One or more file operands, directory discovery and quoted recursive globs, default PNG, explicit PNG/SVG through `-tpng`, `-tsvg`, `--png`, `--svg`, `-f` and `--format`; UTF-8 input including `-charset UTF-8` | Planned |
-| File output | Default naming, multiple blocks per file, relative or absolute `-o` / `--output-dir` | Planned |
-| Pipe rendering | `-pipe`, `-p`, `--pipe`; valid PNG or SVG on stdout, diagnostics and error artifacts as observed for the invocation | Planned |
-| Syntax protocol | `-syntax` with stdin; `-checkonly` and `--check-syntax` with file operands | Planned |
-| Failure behavior | Missing files, files without diagrams, invalid syntax, mixed good and bad inputs, and explicit diagnostics for unsupported options or capabilities | Planned |
-| diagrs permission extension | Repeatable `--diagrs-allow <permission>`; default-off resource and evaluation grants | Planned |
+## Invocation coverage
 
-For a concrete reference, the pinned Java executable returned the following results on standalone probes. These observations are test targets for the Rust binary.
+The [external-process suite](../../tests/plantuml-cli/README.md) runs the same
+PATH-based caller against the digest-pinned Java JAR and release-built shim.
+It compares statuses, streams, artifact paths, image counts and contents.
+SVG geometry and exact PNG pixels may differ. The shim uses its own font,
+layout, error-image styling, help and version text.
 
-| Invocation and input | Observed Java result |
+| Workflow | Supported spellings and verified behavior |
 |---|---|
-| `plantuml -syntax` on stdin containing a sequence with two participants | Exit 0, stdout contains `SEQUENCE` then `(2 participants)`, empty stderr |
-| `plantuml -syntax` on the invalid sequence fixture | Exit 200, stdout contains `ERROR`, line `2` and the syntax diagnostic, empty stderr |
-| `plantuml --check-syntax bad.puml` on the same invalid sequence | Exit 200, empty stdout, diagnostic on stderr, no image |
-| `plantuml -tsvg -o out src/flow.puml` with two unnamed sequence blocks | Exit 0, creates `src/out/flow.svg` and `src/out/flow_001.svg` |
-| `plantuml missing.puml` or a named file containing plain text without diagrams | Exit 50 for the missing operand, exit 100 for the diagram-free file; empty stdout and a diagnostic on stderr in both probes |
+| Discovery | `-h`, `-?`, `-help`, `--help`, `-h:more`, `-help:more`, `--help-more`, `-version`, `--version`. Help lists the implemented interface. Version names diagrs and the target Java release. |
+| File rendering | One or more paths, immediate directory discovery and quoted recursive globs such as `src/**/*.puml`. Directory discovery filters the same extensions as Java: `apt`, `c`, `cpp`, `h`, `hh`, `hpp`, `htm`, `html`, `java`, `pu`, `puml`, `tex`, `txt`. Explicit file and glob operands do not use that extension filter. |
+| Format and charset | PNG default, `-tpng`/`-png`/`--png`, `-tsvg`/`-svg`/`--svg`, `-f`/`--format png\|svg`. The last format wins. The input charset is UTF-8, also selectable with `-charset` or `--charset`. Options with a value use a separate argument. |
+| File paths | Default basename and three-digit numbering from `_001` for subsequent unnamed blocks. `-o`/`-odir`/`-output`/`--output-dir` resolve relative paths from each input file's directory. Absolute paths are used as supplied. `@startuml` can name a file below the output directory, including names with spaces. Use `--ignore-startuml-filename` to always derive names from the input. |
+| Stdin rendering | `-p`, `-pipe`, `--pipe`. Stdout carries only PNG/SVG bytes. Multiple images are concatenated in source order and emitted before stdin closes. Syntax error records go to stderr, with an image on stdout and exit 200. This mode takes precedence over file operands and file checking. |
+| Stdin syntax | `-syntax`. Stdout emits a record per block as soon as its closing delimiter is read. Sequence and component records include participant or entity counts. Errors emit `ERROR`, a zero-based line relative to the opening delimiter, and the syntax message on stdout, with exit 200. This mode takes precedence over pipe rendering. |
+| File syntax | `-checkonly`, `--check-syntax`, `--syntax-check`. Exit 200 and a summary on stderr for syntax errors. No output image. |
+| Render failures | A supported file batch continues after invalid syntax and writes error images. It reports the first erroneous one-based source line per file and the batch error summary on stderr, with exit 200. `-noerror`/`--no-error-image` suppresses file error images. |
+| Empty or missing input | Missing named operands or unmatched globs alone exit 50. A batch ignores them when other files are found. Diagram-free file batches exit 100, with file warnings in render mode and a summary on stderr. Blank stdin exits 50 with both streams empty. |
+| Permissions | `--diagrs-allow <permission>`, repeated once per grant. All seven public grants are independent and off by default. See the [policy differences](#source-policy). |
 
-The implementation change inventories remaining upstream modes and aliases, including preprocessing, metadata, further export formats, GUI and server modes, and records the disposition of each. A release claims the specific invocation and dialect cases exercised by its acceptance tests. [Implementation change](../../openspec/changes/provide-plantuml-cli/proposal.md) · [Pinned oracle](../../tests/plantuml-baseline/README.md) · [Upstream command-line guide](https://plantuml.com/command-line)
+The shim processes inputs serially, so diagnostic ordering can differ from
+Java's parallel file batches. Unsupported options, charsets and formats
+produce a diagnostic and an unsuccessful status. Upstream Java can ignore
+unknown switches or fall back to PNG for unknown format operands. The shim
+reports unimplemented frontend features or missing render capabilities as
+failures. Mixed files and stdin streams can still produce artifacts for their
+supported blocks. Foreign delimiters inside PlantUML block comments follow
+the frontend's comment boundaries. Java's specialized semantic error records, such as a port
+declared outside an element, remain outside the verified syntax protocol.
+These cases produce a located Rust diagnostic. Standalone invocation with no operands reports no input instead of
+launching a GUI. File and pipe support is bounded by the linked Rust
+component and sequence libraries. The comparison suite exercises the
+listed workflows on its specific fixtures.
+
+## Source policy
+
+Named inputs and output directories are caller-authorized paths. Document
+effects use the library's default-off grants and expansion limits. Passing
+a PlantUML flag such as `--svg`, `--pipe` or `-o` changes the process
+workflow alone.
+
+- `local_files` allows relative includes anchored to the including file.
+  The resolver restricts canonical destinations to the top-level input's
+  parent directory, or the working directory for stdin. Authorized local
+  includes can nest under the same root. Absolute, escaped and nonregular
+  includes are refused.
+- `bundled_libraries` gives access to the three versioned C4 resources.
+  The C4 fixture requires its own grants for procedure expansion,
+  expressions, conditionals and loops.
+- `macros_and_procedures` and `functions_and_expressions` enable the
+  supported bounded TIM subset. Examples and limitations are in the
+  [language support matrix](plantuml.md#shared-plantuml-language-features).
+- `conditionals` and `loops` enable the bounded forms implemented for C4.
+  Other forms still report a frontend capability error.
+- `urls` is carried to the frontend, which currently rejects remote
+  addresses even when granted. A URL in an allowed local include requires
+  its own grant and makes no network request.
+
+The pinned Java release can resolve the baseline's local include without
+a per-effect CLI grant. The shim requires explicit opt-in and reports a
+policy or capability failure on stderr. A rejected block produces no image.
+
+The Rust resolver and grants apply in file rendering, file checking, pipe
+rendering and stdin syntax. Diagnostics name the requesting source and
+line where the snapshot is available. The shim also refuses document-supplied
+output names that would traverse outside the chosen directory. Derived
+outputs and document-supplied names both refuse existing symlinks within it
+and preserve files selected as inputs. Completed artifacts replace their
+directory entries, so a hard link to an input keeps the input intact.
+
+## Remaining upstream options
+
+The pinned JAR's `-help`, `--help` and `--help-more` output and its registered
+legacy aliases define this inventory. To inspect the aliases that help
+omits, run `javap -p -c -classpath "$jar" net.sourceforge.plantuml.cli.CliFlag`
+with the same pinned JAR. These groups remain unsupported by
+the shim. Historical aliases belong to the same groups as their modern
+options.
+
+| Upstream group | Examples and legacy spellings |
+|---|---|
+| Exports and transforms | EPS (`-teps`), PDF (`-tpdf`), TXT/UTXT (`-ttxt`, `-tutxt`), LaTeX, HTML, SCXML, VDX, XMI and variants, Base64, Braille, `--preproc`, `--obfuscate` (`-cypher`), and sprites (`-encodesprite`, `-sprite`). |
+| Input preprocessing | `--config` (`-config`), `--define` (`-D`), `--include` (`-I`), `--pragma` (`-P`), `--skinparam` (`-S`), `--theme`, `--dark-mode` and `--exclude` (`-x`). Other encodings and Word extraction (`-word`) are outside the initial input scope. |
+| Batch execution and diagnostics | `--check-before-run` (`-failfast2`), `--stop-on-error` (`-failfast`), `--threads` (`-nbthread`), `--overwrite`, `--duration`, `--verbose`, `--progress-bar`, `-stdrpt`, Graphviz setup/check/debugging, statistics and reporting. |
+| Metadata, URL encodings and alternative pipe protocols | Source extraction (`-metadata`), freshness checks (`-checkmetadata`), disable metadata (`-nometadata`), URL encoding/decoding, `-pipeimageindex`, `-pipedelimitor`, `-pipemap`, `-pipenostderr`, `-filename` and `-filedir`. |
+| Other modes | GUI, headless mode selection, clipboard, splash screen, HTTP/FTP servers, language keywords, standard library and font listings, license and author displays. |
+
+See the [OpenSpec change](../../openspec/changes/provide-plantuml-cli/proposal.md),
+[oracle pin](../../tests/plantuml-baseline/README.md) and
+[upstream CLI guide](https://plantuml.com/command-line).

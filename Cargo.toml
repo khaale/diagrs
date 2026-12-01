@@ -4,6 +4,7 @@ members = [
     "crates/diagrs-graphics",
     "crates/diagrs",
     "crates/apps/diagrs-cli",
+    "crates/apps/plantuml-cli",
     "crates/families/structural",
     "crates/families/sequence",
     "crates/notations/plantuml",
