@@ -47,6 +47,8 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | [State](#behavioral-uml-scope) | Partial | Partial |
 | [Timing](#behavioral-uml-scope) | Partial | Partial |
 
+Component, Sequence and Activity have render pipelines. Rendering is **Planned** for Class (including packages), Object, Use Case (including actors), Deployment, State and Timing. [Rendering scope and acceptance cases](../../openspec/changes/render-remaining-uml-families/proposal.md)
+
 ## Structural UML scope
 
 The [M7p change](../../openspec/changes/lower-plantuml-structural-uml/proposal.md)
