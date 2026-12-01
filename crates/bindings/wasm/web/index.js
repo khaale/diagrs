@@ -1,0 +1,55 @@
+import init, { inspect, render } from "./diagrs.js";
+
+let ready;
+
+// Copy API records into plain data before encoding, excluding inherited properties and JSON hooks.
+function ownData(value) {
+  if (value === null || value === undefined || typeof value === "string" ||
+      typeof value === "boolean" || Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("Expected records, strings, booleans or finite numeric settings");
+  }
+  const record = Object.create(null);
+  for (const [key, field] of Object.entries(value)) {
+    record[key] = ownData(field);
+  }
+  return record;
+}
+
+function input(value) {
+  if (value === undefined) throw new TypeError("Expected an input value");
+  return JSON.stringify(ownData(value));
+}
+
+/** Initialize the browser build once per loaded ES module. */
+export async function initialize(module) {
+  ready ??= init({ module_or_path: module }).catch((error) => {
+    ready = undefined;
+    throw error;
+  });
+  await ready;
+  return {
+    capabilities() {
+      return {
+        notation: "plantuml",
+        inspection_schema_version: 1,
+        families: [
+          { family: "diagrs.structural", diagram: "component", engines: ["elk"] },
+          { family: "diagrs.sequence", diagram: "sequence", engines: ["sequence"] },
+        ],
+        formats: ["svg", "png"],
+      };
+    },
+    inspect(source, options = {}, view = "model") {
+      return inspect(input(source), input(options), input(view));
+    },
+    render(source, blockId, options = {}, settings = {}) {
+      if (!Number.isInteger(blockId) || blockId < 1 || blockId > 0xffffffff) {
+        throw new RangeError("Expected a positive 32-bit block id");
+      }
+      return render(input(source), blockId, input(options), input(settings));
+    },
+  };
+}

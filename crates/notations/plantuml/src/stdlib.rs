@@ -7,6 +7,11 @@ use crate::{IncludeResolver, ResourceError, ResourceRequest, ResourceTarget};
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BundledLibraries;
 
+impl BundledLibraries {
+    /// Top-level source ID segment reserved for the embedded standard library.
+    pub const SOURCE_ROOT: &'static str = "<stdlib>";
+}
+
 impl IncludeResolver for BundledLibraries {
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         let ResourceTarget::BundledLibrary(name) = request.target else {
@@ -24,6 +29,9 @@ impl IncludeResolver for BundledLibraries {
             ),
             _ => return Err(ResourceError::NotFound),
         };
-        Ok(SourceFile::new(format!("<stdlib>/C4/{path}"), text))
+        Ok(SourceFile::new(
+            format!("{}/C4/{path}", Self::SOURCE_ROOT),
+            text,
+        ))
     }
 }

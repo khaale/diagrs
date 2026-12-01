@@ -119,14 +119,8 @@ impl Application {
         source: &SourceFile,
         view: InspectionView,
     ) -> Result<Inspection, Diagnostic> {
-        let frontend = self.frontends.get(notation).ok_or_else(|| {
-            Diagnostic::at(
-                format!("No frontend registered for {notation}"),
-                source.full_span(),
-            )
-        })?;
-        let (mut blocks, diagnostics) = frontend.inspect(source, view == InspectionView::Ast);
-        self.verify_families(&mut blocks);
+        let (blocks, diagnostics) =
+            self.inspect_blocks(notation, source, view == InspectionView::Ast)?;
         Ok(Inspection {
             schema_version: VERSION,
             notation: notation.to_owned(),

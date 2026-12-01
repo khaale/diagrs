@@ -1,0 +1,81 @@
+import type { Diagnostic, Inspection, InspectionView, SourceRange } from "./inspection.js";
+
+export type * from "./inspection.js";
+
+export interface Source {
+  /** A canonical relative virtual path. The <stdlib> root is reserved. */
+  id: string;
+  text: string;
+}
+
+export interface Permissions {
+  localFiles?: boolean;
+  bundledLibraries?: boolean;
+  urls?: boolean;
+  macrosAndProcedures?: boolean;
+  functionsAndExpressions?: boolean;
+  conditionals?: boolean;
+  loops?: boolean;
+}
+
+export interface InputOptions {
+  /** Every grant defaults to false. */
+  permissions?: Permissions;
+  limits?: {
+    maxDepth?: number;
+    maxOperations?: number;
+    maxOutputBytes?: number;
+  };
+  /** Text snapshots keyed by canonical virtual paths outside <stdlib>. */
+  files?: Record<string, string>;
+}
+
+export type Engine = "elk" | "sequence";
+export type Format = "svg" | "png";
+
+export interface Capabilities {
+  notation: "plantuml";
+  inspection_schema_version: 1;
+  families: (
+    | { family: "diagrs.structural"; diagram: "component"; engines: "elk"[] }
+    | { family: "diagrs.sequence"; diagram: "sequence"; engines: "sequence"[] }
+  )[];
+  formats: Format[];
+}
+
+export interface RenderSettings {
+  format?: Format;
+  engine?: Engine;
+  nodeSpacing?: number;
+  rankSpacing?: number;
+}
+
+export interface RenderIssue {
+  kind: "layout_warning" | "missing_presenter" | "incompatible_family" | "missing_engine" | "layout" | "export";
+  message: string;
+  source: SourceRange | null;
+}
+
+export type RenderedArtifact =
+  | { format: "svg"; text: string }
+  | { format: "png"; bytes: Uint8Array };
+
+export type RenderResult = {
+  block_id: number;
+  document_diagnostics: Diagnostic[];
+  diagnostics: Diagnostic[];
+} & (
+  | { status: "rendered"; engine: Engine; artifact: RenderedArtifact; warnings: RenderIssue[] }
+  | { status: "unavailable"; error: RenderIssue }
+);
+
+export interface BrowserApplication {
+  capabilities(): Capabilities;
+  inspect(source: Source, options?: InputOptions): Inspection<"model">;
+  inspect<V extends InspectionView>(source: Source, options: InputOptions | undefined, view: V): Inspection<V>;
+  /** Uses the 1-based id returned by inspect for the same source and input options. */
+  render(source: Source, blockId: number, options?: InputOptions, settings?: RenderSettings): RenderResult;
+}
+
+/** The first successful initialization of this module determines the WASM asset. */
+export function initialize(module?: URL | string | BufferSource): Promise<BrowserApplication>;

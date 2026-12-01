@@ -11,6 +11,7 @@ members = [
     "crates/layouts/sequence",
     "crates/formats/svg",
     "crates/formats/png",
+    "crates/bindings/wasm",
     "tests/pipeline-consumer",
 ]
 resolver = "2"
