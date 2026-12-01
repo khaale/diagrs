@@ -9,3 +9,7 @@ Present path rows with visible file/directory distinctions and indentation. Show
 ## Evidence
 
 Pin verdicts and native-scale references to PlantUML 1.2026.2. Include an interleaved path fixture, a Unicode nested JSON fixture with all scalar types and empty collections, a root array and malformed input followed by a valid sibling. Compare inspection as well as both image formats. [Files syntax](https://plantuml.com/files-diagram) · [JSON syntax](https://plantuml.com/json)
+
+## Future YAML frontend
+
+Use an existing Rust YAML parser for a future `@startyaml` adapter. Evaluate [saphyr-parser](https://docs.rs/saphyr-parser/latest/saphyr_parser/) first because its event API exposes source spans. Before selecting a dependency, verify UTF-8 byte ranges for keys and values inside a PlantUML block, multiline scalars, anchors and aliases, and a WASM build. Compare the supported subset with pinned Java PlantUML. The public model stays owned by diagrs. This decision adds no YAML runtime dependency to the Files and JSON slice.
