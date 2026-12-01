@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
+default = ["plantuml"]
+plantuml = ["dep:diagrs-plantuml"]
 render = ["dep:diagrs-graphics"]
 structural-render = ["render", "diagrs-structural/presentation", "dep:diagrs-elk"]
 sequence-render = ["render", "diagrs-sequence/presentation", "dep:diagrs-sequence-layout"]
@@ -14,7 +16,7 @@ png = ["render", "dep:diagrs-png"]
 diagrs-behavioral = { path = "../families/behavioral" }
 diagrs-core = { path = "../diagrs-core" }
 diagrs-graphics = { path = "../diagrs-graphics", optional = true }
-diagrs-plantuml = { path = "../notations/plantuml" }
+diagrs-plantuml = { path = "../notations/plantuml", optional = true }
 diagrs-structural = { path = "../families/structural" }
 diagrs-elk = { path = "../layouts/elk", optional = true }
 diagrs-svg = { path = "../formats/svg", optional = true }

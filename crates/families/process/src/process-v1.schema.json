@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:diagrs-process:model:1",
+  "type": "object",
+  "required": ["processes", "nodes", "flows"],
+  "additionalProperties": false,
+  "properties": {
+    "processes": {"type": "array", "items": {"$ref": "#/$defs/process"}},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "flows": {"type": "array", "items": {"$ref": "#/$defs/flow"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "range": {
+      "type": "object", "required": ["source_id", "start", "end"], "additionalProperties": false,
+      "properties": {
+        "source_id": {"type": "string"},
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 0}
+      }
+    },
+    "invocation": {
+      "type": "object", "required": ["site", "definition", "includes"], "additionalProperties": false,
+      "properties": {
+        "site": {"$ref": "#/$defs/range"},
+        "definition": {"$ref": "#/$defs/range"},
+        "includes": {"type": "array", "items": {"$ref": "#/$defs/range"}}
+      }
+    },
+    "origin": {
+      "type": "object", "required": ["authored", "location", "includes", "invocations"],
+      "additionalProperties": false,
+      "properties": {
+        "authored": {"$ref": "#/$defs/range"},
+        "location": {"$ref": "#/$defs/range"},
+        "includes": {"type": "array", "items": {"$ref": "#/$defs/range"}},
+        "invocations": {"type": "array", "items": {"$ref": "#/$defs/invocation"}}
+      }
+    },
+    "process": {
+      "type": "object", "required": ["id", "name", "origin"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"type": ["string", "null"]},
+        "origin": {"$ref": "#/$defs/origin"}
+      }
+    },
+    "node": {
+      "type": "object", "required": ["id", "process", "kind", "name", "origin"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "process": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["start_event", "end_event", "task", "exclusive_gateway"]},
+        "name": {"type": ["string", "null"]},
+        "origin": {"$ref": "#/$defs/origin"}
+      }
+    },
+    "flow": {
+      "type": "object", "required": ["id", "process", "source", "target", "name", "origin"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "process": {"$ref": "#/$defs/id"},
+        "source": {"$ref": "#/$defs/id"},
+        "target": {"$ref": "#/$defs/id"},
+        "name": {"type": ["string", "null"]},
+        "origin": {"$ref": "#/$defs/origin"}
+      }
+    }
+  }
+}
