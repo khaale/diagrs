@@ -1,0 +1,5 @@
+@startuml
+component "Café" as GW
+!include defs/outer.iuml
+$endpoint(BILL)
+@enduml

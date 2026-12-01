@@ -9,3 +9,5 @@ render = ["dep:diagrs-graphics"]
 [dependencies]
 diagrs-core = { path = "../diagrs-core" }
 diagrs-graphics = { path = "../diagrs-graphics", optional = true }
+diagrs-plantuml = { path = "../notations/plantuml" }
+diagrs-structural = { path = "../families/structural" }

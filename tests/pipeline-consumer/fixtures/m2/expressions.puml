@@ -1,0 +1,9 @@
+@startuml
+component Existing
+!procedure $p($a)
+component "Arg $a" as A
+!endprocedure
+$p(3-2)
+component "Version %version()" as API
+component Last
+@enduml

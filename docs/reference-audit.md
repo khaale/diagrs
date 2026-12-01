@@ -107,3 +107,57 @@ parser, preprocessor and types away from mandatory metrics and Graphviz,
 then adding the missing provenance and recovery contracts. The analysis-only
 consumer should depend on the frontend and family model without either
 candidate's drawing pipeline.
+
+## M2 library probe: bjornharrtell/plantuml-rs
+
+A separate Cargo consumer exercised the local checkout of
+[plantuml-rs](https://github.com/bjornharrtell/plantuml-rs/tree/de5e7eb7f6c928fceb0273983c9b506d99e8e654)
+at `de5e7eb` (`plantuml-core` 0.5.7, MIT) with default features disabled.
+The probe used public APIs: `split_blocks`, TIM `preprocess` with a
+`MemoryResolver`, `UmlSource::from_lines`, and `create_psystem`. It downcast
+the resulting diagram to the public `ClassDiagram` to inspect entities and
+links. The probe did not call a render API.
+
+| Dimension | Public API observation |
+|---|---|
+| Containment | `root_group().groups()` and `parent_container()` expose `Sales → Internal → API` and `Billing → Q`. The dependency connects their qualified identities. |
+| Hidden direction | `Link::is_hidden_flag` preserves `hidden`. The `right` form and the variant without a direction keyword expose identical endpoints, inversion, and length. The `left` variant reverses endpoints and sets inversion. The source line still contains the original token. Recovering the typed directional hint would require interpreting that line again. |
+| Includes and procedure | The supplied `defs.iuml` produces `component "Биллинг" as BILL` and the model resolves `GW → BILL`. A generated `StringLocated` carries a numeric position (1 for the body command) without a file identity, byte range, invocation site, or include chain. |
+| Diagnostics | All four Java-accepted M1 fixtures produced a diagram. The invalid sequence returned a `SyntaxError` without a recovered model. Its location identifies `participant Alice`, the preceding valid command, while Java reports the invalid line. |
+| Analysis build | The resolved normal and build graph excludes Graphviz and external graphics and exporters. The crate still compiles its own `export`, drawing, metric and layout modules with default features disabled. |
+
+The probe source, raw observations and dependency tree are checked in with
+the baseline evidence. To repeat the run, put
+[`plantuml-core-probe.rs`](../tests/plantuml-baseline/evidence/plantuml-core-probe.rs)
+in `references/check/plantuml-core/src/main.rs`, and create
+`references/check/plantuml-core/Cargo.toml` with this manifest:
+
+```toml
+[package]
+name = "plantuml-core-probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+plantuml-core = { path = "../../plantuml-rs/crates/plantuml-core", default-features = false }
+
+[workspace]
+```
+
+From the project root, run `cargo +1.99.0 run --manifest-path
+references/check/plantuml-core/Cargo.toml` and
+`cargo +1.99.0 tree -e normal,build --manifest-path
+references/check/plantuml-core/Cargo.toml`. See the observed
+[probe output](../tests/plantuml-baseline/evidence/plantuml-core.out.txt)
+and [resolved tree](../tests/plantuml-baseline/evidence/plantuml-core.tree.txt).
+
+### Decision
+
+Use the diagrs-owned parser and preprocessor for the M2 component subset.
+Adopting `plantuml-core` behind the adapter would still require diagrs to
+implement command recognition, recovery, and a provenance-aware
+preprocessor. Keep the candidate as compatibility research. The M1 findings
+on selective extraction from `alliecatowo/puml` and differential checks
+against `plantuml-little` informed what the new frontend must preserve.
+The M2 implementation uses original diagrs code. No upstream implementation
+code from the three candidate parsers was copied into the workspace packages.

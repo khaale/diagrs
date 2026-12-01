@@ -1,4 +1,4 @@
-use diagrs_core::{Block, Diagnostic, SourceFile};
+use diagrs_core::{Block, Diagnostic, DiagnosticKind, SourceFile};
 
 use crate::Application;
 
@@ -10,11 +10,20 @@ impl Application {
                 source.full_span(),
             )
         })?;
-        let blocks = frontend.analyze(source)?;
-        for block in &blocks {
-            if self.families.get(block.family_key()) != Some(&block.family_type()) {
-                return Err(Diagnostic::at(
-                    format!("No compatible family registered for {}", block.family_key()),
+        let mut blocks = frontend.analyze(source)?;
+        for block in &mut blocks {
+            let Some(key) = block.family_key() else {
+                continue;
+            };
+            let registered = self.families.get(key).copied();
+            if registered.is_none()
+                || block
+                    .family_type()
+                    .is_some_and(|kind| Some(kind) != registered)
+            {
+                block.reject_model(Diagnostic::located(
+                    DiagnosticKind::MissingFamily,
+                    format!("No compatible family registered for {key}"),
                     block.source().clone(),
                 ));
             }

@@ -28,3 +28,43 @@ the model's source ranges and the width used to place the exported edge.
 
 The notation and adapters in this package exercise the M1a contracts. PlantUML
 parser selection belongs to M2.
+
+## PlantUML component analysis (M2)
+
+The consumer registers the PlantUML frontend and structural family alongside
+its own notation and inventory family. It uses the public facade and
+concrete frontend APIs to inspect the M1 fixtures and the M2 component cases.
+
+```sh
+cargo test --locked -p pipeline-consumer --no-default-features
+cargo tree --locked -p pipeline-consumer --no-default-features -e normal,build
+python3 tests/pipeline-consumer/check-m2-oracle.py /path/to/plantuml-1.2026.2.jar
+```
+
+Use the [pinned Java artifact](../plantuml-baseline/README.md) for the oracle
+command. The invalid declaration is rejected on Java line 2. Java accepts the
+note fixture, which diagrs classifies as unsupported. Java also rejects the
+unrecognized command fixture. The Rust frontend reports that command as
+unrecognized, based on its own grammar coverage, and returns both recognized
+components.
+
+The public path for source inspection is `Document::scan`, `Document::expand`
+with an application-provided `IncludeResolver`, and `ExpandedBlock::parse`.
+A concrete AST can be lowered with `Ast::analyze`. Expanded command spans are
+half-open byte ranges scoped to an expansion snapshot. Their origins point
+back to the authored command, the ordered include sites, and the invocation
+sites and procedure-body commands when there was an expansion. Use
+`Origin::location` when reporting a catalog match problem, so generated
+elements point to the outermost invocation.
+
+M2 covers package and component containers, component and interface
+declarations, ports, component references and selected arrows, and structured
+style properties. It expands caller-resolved relative includes and local
+procedures with positional literal arguments. Component names and aliases
+resolve in command order within the block. The first occurrence establishes
+containment. A later explicit component declaration can supply the display
+name and origin for an existing bracketed reference. New plain endpoints
+default to interfaces and new bracketed endpoints introduce components.
+Check `Block::completeness` or `Block::validate_strict` before using a result
+as a complete inventory. The consumer owns role selection and catalog
+matching.

@@ -8,7 +8,7 @@ fn checks_catalog_from_an_analysis_only_model() {
     let [block] = blocks.as_slice() else {
         panic!("expected exactly one block");
     };
-    assert_eq!(block.family_key(), Inventory::KEY);
+    assert_eq!(block.family_key(), Some(Inventory::KEY));
     assert_eq!(source.slice(block.source()), Some(FIXTURE));
 
     let model = block.model::<Inventory>().unwrap();

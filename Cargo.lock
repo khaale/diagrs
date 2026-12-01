@@ -8,6 +8,8 @@ version = "0.1.0"
 dependencies = [
  "diagrs-core",
  "diagrs-graphics",
+ "diagrs-plantuml",
+ "diagrs-structural",
 ]
 
 [[package]]
@@ -16,6 +18,21 @@ version = "0.1.0"
 
 [[package]]
 name = "diagrs-graphics"
+version = "0.1.0"
+dependencies = [
+ "diagrs-core",
+]
+
+[[package]]
+name = "diagrs-plantuml"
+version = "0.1.0"
+dependencies = [
+ "diagrs-core",
+ "diagrs-structural",
+]
+
+[[package]]
+name = "diagrs-structural"
 version = "0.1.0"
 dependencies = [
  "diagrs-core",

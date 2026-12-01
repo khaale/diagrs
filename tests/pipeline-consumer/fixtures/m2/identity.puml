@@ -1,0 +1,12 @@
+@startuml
+package P {
+  component A
+  A --> [C]
+}
+package Q {
+  component "Display C" as C
+  component A
+  component D
+}
+A.D --> A
+@enduml

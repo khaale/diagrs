@@ -1,0 +1,206 @@
+//! Family-owned component inventory and relationship queries.
+
+use diagrs_core::{Family, Origin};
+
+pub struct Structural;
+
+impl Family for Structural {
+    const KEY: &'static str = "diagrs.structural";
+    type Model = Model;
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct ElementId(usize);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortKind {
+    Bidirectional,
+    Input,
+    Output,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ElementKind {
+    Package,
+    Component,
+    Interface,
+    Port(PortKind),
+}
+
+/// How an element entered the inventory.
+pub enum Declaration {
+    Explicit {
+        alias: Option<String>,
+        roles: Vec<String>,
+    },
+    Implicit,
+}
+
+#[derive(Clone, Debug)]
+pub struct Element {
+    pub id: ElementId,
+    pub kind: ElementKind,
+    pub parent: Option<ElementId>,
+    pub alias: Option<String>,
+    pub name: String,
+    pub roles: Vec<String>,
+    pub origin: Origin,
+    pub implicit: bool,
+}
+
+impl Element {
+    pub fn port_owner(&self) -> Option<ElementId> {
+        match self.kind {
+            ElementKind::Port(_) => self.parent,
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RelationKind {
+    Link,
+    Dependency,
+    Bidirectional,
+}
+
+#[derive(Clone, Debug)]
+pub struct Relation {
+    pub from: ElementId,
+    pub to: ElementId,
+    pub kind: RelationKind,
+    pub label: Option<String>,
+    pub hidden: bool,
+    /// Relative placement of the target from the source.
+    pub direction: Option<Direction>,
+    pub origin: Origin,
+}
+
+#[derive(Default, Debug)]
+pub struct Model {
+    elements: Vec<Element>,
+    relations: Vec<Relation>,
+}
+
+impl Model {
+    pub fn elements(&self) -> &[Element] {
+        &self.elements
+    }
+
+    pub fn relations(&self) -> &[Relation] {
+        &self.relations
+    }
+
+    pub fn element(&self, id: ElementId) -> Option<&Element> {
+        self.elements.get(id.0)
+    }
+
+    /// Lists the immediate parent first, ending at the outermost container.
+    pub fn ancestors(&self, id: ElementId) -> impl Iterator<Item = &Element> {
+        std::iter::successors(self.element(id).and_then(|element| element.parent), |id| {
+            self.element(*id).and_then(|element| element.parent)
+        })
+        .filter_map(|id| self.element(id))
+    }
+
+    pub fn with_role<'a>(&'a self, role: &'a str) -> impl Iterator<Item = &'a Element> + 'a {
+        self.elements
+            .iter()
+            .filter(move |element| element.roles.iter().any(|candidate| candidate == role))
+    }
+
+    /// Inserts an element under an existing container. Ports require a component owner.
+    pub fn add_element(
+        &mut self,
+        kind: ElementKind,
+        parent: Option<ElementId>,
+        name: String,
+        declaration: Declaration,
+        origin: Origin,
+    ) -> Option<ElementId> {
+        let valid_parent = match (kind, parent) {
+            (ElementKind::Port(_), Some(id)) => self
+                .element(id)
+                .is_some_and(|owner| owner.kind == ElementKind::Component),
+            (ElementKind::Port(_), None) => false,
+            (_, Some(id)) => self.element(id).is_some_and(|parent| {
+                matches!(parent.kind, ElementKind::Package | ElementKind::Component)
+            }),
+            (_, None) => true,
+        };
+        if !valid_parent {
+            return None;
+        }
+        let id = ElementId(self.elements.len());
+        let (alias, roles, implicit) = match declaration {
+            Declaration::Explicit { alias, roles } => (alias, roles, false),
+            Declaration::Implicit => (None, Vec::new(), true),
+        };
+        self.elements.push(Element {
+            id,
+            kind,
+            parent,
+            alias,
+            name,
+            roles,
+            origin,
+            implicit,
+        });
+        Some(id)
+    }
+
+    /// Replaces the display data and origin of an implicit element with its declaration.
+    /// Its identity and containment stay at the location where it was introduced.
+    pub fn declare_implicit(
+        &mut self,
+        id: ElementId,
+        name: String,
+        alias: Option<String>,
+        roles: Vec<String>,
+        origin: Origin,
+    ) -> bool {
+        let Some(element) = self
+            .elements
+            .get_mut(id.0)
+            .filter(|element| element.implicit)
+        else {
+            return false;
+        };
+        element.name = name;
+        element.alias = alias;
+        element.roles = roles;
+        element.origin = origin;
+        element.implicit = false;
+        true
+    }
+
+    pub fn add_relation(&mut self, relation: Relation) -> bool {
+        if self.element(relation.from).is_none() || self.element(relation.to).is_none() {
+            return false;
+        }
+        self.relations.push(relation);
+        true
+    }
+}
+
+/// A source-linked style property, in authored order.
+#[derive(Clone, Debug)]
+pub struct StyleProperty {
+    pub selectors: Vec<String>,
+    pub name: String,
+    pub value: String,
+    pub origin: Origin,
+}
+
+#[derive(Default, Debug)]
+pub struct Presentation {
+    pub styles: Vec<StyleProperty>,
+}

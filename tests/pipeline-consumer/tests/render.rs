@@ -113,7 +113,7 @@ fn missing_engine_reports_the_block_and_preserves_analysis() {
         error.kind,
         RenderErrorKind::MissingEngine { requested: None }
     );
-    assert_eq!(error.family, Inventory::KEY);
+    assert_eq!(error.family, Some(Inventory::KEY));
     assert_eq!(&error.block, block.source());
     assert_eq!(source.slice(&error.block), Some(FIXTURE));
 

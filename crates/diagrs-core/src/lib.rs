@@ -5,7 +5,7 @@ mod diagnostic;
 mod family;
 mod source;
 
-pub use analysis::{Block, Frontend};
-pub use diagnostic::Diagnostic;
+pub use analysis::{Block, Completeness, Frontend};
+pub use diagnostic::{Diagnostic, DiagnosticKind};
 pub use family::Family;
-pub use source::{SourceFile, SourceSpan};
+pub use source::{ExpandedText, ExpansionSpan, Invocation, Origin, SourceFile, SourceSpan};

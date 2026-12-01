@@ -44,7 +44,7 @@ pub enum RenderErrorKind {
 #[derive(Debug)]
 pub struct RenderError {
     pub kind: RenderErrorKind,
-    pub family: &'static str,
+    pub family: Option<&'static str>,
     pub block: SourceSpan,
 }
 
@@ -78,9 +78,9 @@ impl Application {
         engine_override: Option<&str>,
         exporter: &dyn Exporter,
     ) -> Result<Rendered, RenderError> {
-        let result = self
-            .pipelines
-            .get(block.family_key())
+        let result = block
+            .family_key()
+            .and_then(|key| self.pipelines.get(key))
             .ok_or(RenderErrorKind::MissingPresenter)
             .and_then(|pipeline| pipeline.render(block, engine_override, exporter));
 

@@ -3,6 +3,8 @@ members = [
     "crates/diagrs-core",
     "crates/diagrs-graphics",
     "crates/diagrs",
+    "crates/families/structural",
+    "crates/notations/plantuml",
     "tests/pipeline-consumer",
 ]
 resolver = "2"

@@ -6,29 +6,55 @@ pub trait Frontend {
     fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic>;
 }
 
-/// An analyzed source block with a model that can be queried by its family type.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Completeness {
+    Complete,
+    Partial,
+}
+
+/// A source block with a model and presentation data that can be queried by type.
 pub struct Block {
-    family_key: &'static str,
-    family_type: TypeId,
+    family_key: Option<&'static str>,
+    family_type: Option<TypeId>,
     source: SourceSpan,
-    model: Box<dyn Any>,
+    model: Option<Box<dyn Any>>,
+    presentation: Option<Box<dyn Any>>,
+    diagnostics: Vec<Diagnostic>,
 }
 
 impl Block {
     pub fn new<F: Family>(source: SourceSpan, model: F::Model) -> Self {
         Self {
-            family_key: F::KEY,
-            family_type: TypeId::of::<F>(),
+            family_key: Some(F::KEY),
+            family_type: Some(TypeId::of::<F>()),
             source,
-            model: Box::new(model),
+            model: Some(Box::new(model)),
+            presentation: None,
+            diagnostics: Vec::new(),
         }
     }
 
-    pub fn family_key(&self) -> &'static str {
+    /// Reports a block without an analyzed model. Its family may be known.
+    pub fn unavailable(
+        family_key: Option<&'static str>,
+        source: SourceSpan,
+        diagnostic: Diagnostic,
+    ) -> Self {
+        Self {
+            family_key,
+            family_type: None,
+            source,
+            model: None,
+            presentation: None,
+            diagnostics: vec![diagnostic],
+        }
+    }
+
+    pub fn family_key(&self) -> Option<&'static str> {
         self.family_key
     }
 
-    pub fn family_type(&self) -> TypeId {
+    pub fn family_type(&self) -> Option<TypeId> {
         self.family_type
     }
 
@@ -37,10 +63,51 @@ impl Block {
     }
 
     pub fn model<F: Family>(&self) -> Option<&F::Model> {
-        if self.family_type == TypeId::of::<F>() {
-            self.model.downcast_ref()
+        if self.family_type == Some(TypeId::of::<F>()) {
+            self.model.as_ref()?.downcast_ref()
         } else {
             None
         }
+    }
+
+    pub fn with_presentation(mut self, data: impl Any) -> Self {
+        self.presentation = Some(Box::new(data));
+        self
+    }
+
+    pub fn presentation<P: Any>(&self) -> Option<&P> {
+        self.presentation.as_ref()?.downcast_ref()
+    }
+
+    pub fn with_diagnostics(mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) -> Self {
+        self.diagnostics.extend(diagnostics);
+        self
+    }
+
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        &self.diagnostics
+    }
+
+    pub fn completeness(&self) -> Completeness {
+        if self.diagnostics.is_empty() {
+            Completeness::Complete
+        } else {
+            Completeness::Partial
+        }
+    }
+
+    /// Rejects the recovered result if any syntax or meaning was lost.
+    pub fn validate_strict(&self) -> Result<(), &[Diagnostic]> {
+        if self.completeness() == Completeness::Complete {
+            Ok(())
+        } else {
+            Err(self.diagnostics())
+        }
+    }
+
+    /// Keep the block identity and diagnostics when its family is not registered.
+    pub fn reject_model(&mut self, diagnostic: Diagnostic) {
+        self.model = None;
+        self.diagnostics.push(diagnostic);
     }
 }

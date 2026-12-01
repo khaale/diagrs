@@ -1,0 +1,64 @@
+plantuml-core-probe v0.1.0 (./references/check/plantuml-core)
+└── plantuml-core v0.5.7 (./references/plantuml-rs/crates/plantuml-core)
+    ├── fancy-regex v0.20.2
+    │   ├── bit-set v0.8.0
+    │   │   └── bit-vec v0.8.0
+    │   ├── regex-automata v0.4.19
+    │   │   ├── aho-corasick v1.1.5
+    │   │   │   └── memchr v2.8.3
+    │   │   ├── memchr v2.8.3
+    │   │   └── regex-syntax v0.8.12
+    │   └── regex-syntax v0.8.12
+    ├── log v0.4.35
+    ├── md-5 v0.11.0
+    │   ├── cfg-if v1.0.5
+    │   └── digest v0.11.3
+    │       ├── block-buffer v0.12.1
+    │       │   └── hybrid-array v0.4.15
+    │       │       └── typenum v1.20.1
+    │       ├── const-oid v0.10.3
+    │       └── crypto-common v0.2.2
+    │           └── hybrid-array v0.4.15 (*)
+    ├── regex v1.13.2
+    │   ├── aho-corasick v1.1.5 (*)
+    │   ├── memchr v2.8.3
+    │   ├── regex-automata v0.4.19 (*)
+    │   └── regex-syntax v0.8.12
+    └── zip v9.9.0
+        ├── constant_time_eq v0.6.2
+        │   [build-dependencies]
+        │   └── rustversion v1.0.23 (proc-macro)
+        ├── crc32fast v1.5.6
+        │   └── cfg-if v1.0.5
+        ├── flate2 v1.1.11
+        │   └── zlib-rs v0.6.9
+        ├── getrandom v0.4.3
+        │   ├── cfg-if v1.0.5
+        │   └── libc v0.2.191
+        ├── indexmap v2.14.2
+        │   ├── equivalent v1.0.3
+        │   └── hashbrown v0.17.2
+        ├── libc v0.2.191
+        ├── memchr v2.8.3
+        ├── nix v0.32.0
+        │   ├── bitflags v2.13.2
+        │   ├── cfg-if v1.0.5
+        │   └── libc v0.2.191
+        │   [build-dependencies]
+        │   └── cfg_aliases v0.2.2
+        ├── typed-path v0.13.0
+        ├── zeroize v1.9.2
+        │   └── zeroize_derive v1.5.0 (proc-macro)
+        │       ├── proc-macro2 v1.0.107
+        │       │   └── unicode-ident v1.0.27
+        │       ├── quote v1.0.47
+        │       │   └── proc-macro2 v1.0.107 (*)
+        │       └── syn v2.0.119
+        │           ├── proc-macro2 v1.0.107 (*)
+        │           ├── quote v1.0.47 (*)
+        │           └── unicode-ident v1.0.27
+        └── zopfli v0.8.4
+            ├── bumpalo v3.20.4
+            ├── crc32fast v1.5.6 (*)
+            ├── log v0.4.35
+            └── simd-adler32 v0.3.10

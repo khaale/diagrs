@@ -1,0 +1,4 @@
+!procedure $endpoint($id)
+component "Биллинг" as $id <<catalog.service>>
+GW --> $id : запрос
+!endprocedure

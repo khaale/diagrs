@@ -1,0 +1,5 @@
+@startuml
+component First
+note right of First : Java accepts this note
+component Last
+@enduml

@@ -6,8 +6,10 @@ mod builder;
 mod render;
 
 pub use builder::Application;
-pub use diagrs_core::{Block, Diagnostic, Family, Frontend, SourceFile, SourceSpan};
+pub use diagrs_core::*;
 #[cfg(feature = "render")]
 pub use diagrs_graphics as graphics;
+pub use diagrs_plantuml as plantuml;
+pub use diagrs_structural as structural;
 #[cfg(feature = "render")]
 pub use render::{RenderError, RenderErrorKind, RenderPipeline, Rendered};

@@ -1,0 +1,7 @@
+@startuml
+component A
+/' comment '/ component B
+/' comment on
+   two lines '/
+component C /' trailing '/
+@enduml

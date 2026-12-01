@@ -1,17 +1,22 @@
 use std::{ops::Range, path::PathBuf, sync::Arc};
 
 /// Original input as supplied by the caller.
+#[derive(Clone, Debug)]
 pub struct SourceFile {
     path: Arc<PathBuf>,
-    text: String,
+    text: Arc<str>,
 }
 
 impl SourceFile {
     pub fn new(path: impl Into<PathBuf>, text: impl Into<String>) -> Self {
         Self {
             path: Arc::new(path.into()),
-            text: text.into(),
+            text: Arc::from(text.into()),
         }
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        self.path.as_path()
     }
 
     pub fn text(&self) -> &str {
@@ -68,3 +73,96 @@ impl PartialEq for SourceSpan {
 }
 
 impl Eq for SourceSpan {}
+
+/// An immutable expansion snapshot. Even identical strings can have distinct spans.
+#[derive(Clone, Debug)]
+pub struct ExpandedText(Arc<str>);
+
+impl ExpandedText {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self(Arc::from(text.into()))
+    }
+
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+
+    pub fn span(&self, bytes: Range<usize>) -> Option<ExpansionSpan> {
+        self.0.get(bytes.clone())?;
+        Some(ExpansionSpan {
+            text: Arc::clone(&self.0),
+            bytes,
+        })
+    }
+
+    pub fn slice(&self, span: &ExpansionSpan) -> Option<&str> {
+        if Arc::ptr_eq(&self.0, &span.text) {
+            self.0.get(span.bytes())
+        } else {
+            None
+        }
+    }
+}
+
+/// A half-open UTF-8 byte range belonging to one expansion snapshot.
+#[derive(Clone)]
+pub struct ExpansionSpan {
+    text: Arc<str>,
+    bytes: Range<usize>,
+}
+
+impl ExpansionSpan {
+    pub fn bytes(&self) -> Range<usize> {
+        self.bytes.clone()
+    }
+}
+
+impl std::fmt::Debug for ExpansionSpan {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExpansionSpan")
+            .field("bytes", &self.bytes)
+            .finish()
+    }
+}
+
+impl PartialEq for ExpansionSpan {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.text, &other.text) && self.bytes == other.bytes
+    }
+}
+
+impl Eq for ExpansionSpan {}
+
+/// An authored command and the include and procedure context in which it was used.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Origin {
+    pub authored: SourceSpan,
+    /// Ordered from the main document to the file containing the command.
+    pub includes: Vec<SourceSpan>,
+    /// Ordered from the outermost call to the innermost call.
+    pub invocations: Vec<Invocation>,
+}
+
+impl Origin {
+    pub fn direct(authored: SourceSpan) -> Self {
+        Self {
+            authored,
+            includes: Vec::new(),
+            invocations: Vec::new(),
+        }
+    }
+
+    /// The authored location to show when reporting a problem to the caller.
+    pub fn location(&self) -> &SourceSpan {
+        self.invocations
+            .first()
+            .map_or(&self.authored, |call| &call.site)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Invocation {
+    pub site: SourceSpan,
+    pub definition: SourceSpan,
+    pub includes: Vec<SourceSpan>,
+}

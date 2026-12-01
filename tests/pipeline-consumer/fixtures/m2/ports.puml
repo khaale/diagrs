@@ -1,0 +1,19 @@
+@startuml
+package Sales {
+  package Internal {
+    component "Service" as API <<catalog.service>> {
+      portin Input
+      portout "Events" as OUT
+      port Health
+      Input --> OUT
+    }
+  }
+}
+package Billing {
+  component "Billing service" as BILL <<catalog.service>>
+  BILL --> OUT
+  BILL --> [Implicit service]
+  [Implicit service] --> BILL
+}
+API --> BILL
+@enduml

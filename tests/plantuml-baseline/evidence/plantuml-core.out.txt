@@ -1,0 +1,110 @@
+=== nested-packages
+preprocess error: None
+Some(LineLocation { position: 0 }) "@startuml"
+Some(LineLocation { position: 1 }) "package Sales {"
+Some(LineLocation { position: 2 }) "  package Internal {"
+Some(LineLocation { position: 3 }) "    component \"Сервис заказов\" as API <<service>>"
+Some(LineLocation { position: 4 }) "  }"
+Some(LineLocation { position: 5 }) "}"
+Some(LineLocation { position: 6 }) "package Billing {"
+Some(LineLocation { position: 7 }) "  component \"Очередь\" as Q"
+Some(LineLocation { position: 8 }) "}"
+Some(LineLocation { position: 9 }) "API --> Q : передаёт заказ"
+Some(LineLocation { position: 10 }) "@enduml"
+Description
+group ""
+group "Sales"
+group "Sales.Internal"
+leaf Sales.Internal.API parent Some("Sales.Internal")
+group "Billing"
+leaf Billing.Q parent Some("Billing")
+edge Sales.Internal.API -> Billing.Q invisible=false hidden=false inverted=false length=2 at Some(LineLocation { position: 9 })
+=== hidden-edge
+preprocess error: None
+Some(LineLocation { position: 0 }) "@startuml"
+Some(LineLocation { position: 1 }) "<style>"
+Some(LineLocation { position: 2 }) "componentDiagram {"
+Some(LineLocation { position: 3 }) "  component {"
+Some(LineLocation { position: 4 }) "    BackgroundColor #ddeeff"
+Some(LineLocation { position: 5 }) "  }"
+Some(LineLocation { position: 6 }) "}"
+Some(LineLocation { position: 7 }) "</style>"
+Some(LineLocation { position: 8 }) "component A"
+Some(LineLocation { position: 9 }) "component B"
+Some(LineLocation { position: 10 }) "A -[hidden]right-> B"
+Some(LineLocation { position: 11 }) "@enduml"
+Description
+group ""
+leaf A parent Some("")
+leaf B parent Some("")
+edge A -> B invisible=false hidden=true inverted=false length=1 at Some(LineLocation { position: 10 })
+=== local-include
+preprocess error: None
+Some(LineLocation { position: 0 }) "@startuml"
+Some(LineLocation { position: 1 }) "component \"Биллинг\" as BILL"
+Some(LineLocation { position: 3 }) "component \"Шлюз\" as GW"
+Some(LineLocation { position: 4 }) "GW --> BILL : запрос"
+Some(LineLocation { position: 5 }) "@enduml"
+Description
+group ""
+leaf BILL parent Some("")
+leaf GW parent Some("")
+edge GW -> BILL invisible=false hidden=false inverted=false length=2 at Some(LineLocation { position: 4 })
+=== sequence-branches
+preprocess error: None
+Some(LineLocation { position: 0 }) "@startuml"
+Some(LineLocation { position: 1 }) "participant \"Клиент\" as C"
+Some(LineLocation { position: 2 }) "participant \"Сервис\" as S"
+Some(LineLocation { position: 3 }) "alt есть заказ"
+Some(LineLocation { position: 4 }) "  C -> S ++ : найти"
+Some(LineLocation { position: 5 }) "  S --> C -- : найден"
+Some(LineLocation { position: 6 }) "else пусто"
+Some(LineLocation { position: 7 }) "  C -> C : создать"
+Some(LineLocation { position: 8 }) "end"
+Some(LineLocation { position: 9 }) "@enduml"
+Sequence
+=== invalid-sequence
+preprocess error: None
+Some(LineLocation { position: 0 }) "@startuml"
+Some(LineLocation { position: 1 }) "participant Alice"
+Some(LineLocation { position: 2 }) "this is deliberately invalid plantuml !?!"
+Some(LineLocation { position: 3 }) "@enduml"
+SyntaxError Syntax Error? Some(StringLocated { s: "participant Alice", location: Some(LineLocation { position: 1 }) })
+=== hidden-plain
+preprocess error: None
+Some(LineLocation { position: 0 }) "@startuml"
+Some(LineLocation { position: 1 }) "<style>"
+Some(LineLocation { position: 2 }) "componentDiagram {"
+Some(LineLocation { position: 3 }) "  component {"
+Some(LineLocation { position: 4 }) "    BackgroundColor #ddeeff"
+Some(LineLocation { position: 5 }) "  }"
+Some(LineLocation { position: 6 }) "}"
+Some(LineLocation { position: 7 }) "</style>"
+Some(LineLocation { position: 8 }) "component A"
+Some(LineLocation { position: 9 }) "component B"
+Some(LineLocation { position: 10 }) "A -[hidden]> B"
+Some(LineLocation { position: 11 }) "@enduml"
+Description
+group ""
+leaf A parent Some("")
+leaf B parent Some("")
+edge A -> B invisible=false hidden=true inverted=false length=1 at Some(LineLocation { position: 10 })
+=== hidden-left
+preprocess error: None
+Some(LineLocation { position: 0 }) "@startuml"
+Some(LineLocation { position: 1 }) "<style>"
+Some(LineLocation { position: 2 }) "componentDiagram {"
+Some(LineLocation { position: 3 }) "  component {"
+Some(LineLocation { position: 4 }) "    BackgroundColor #ddeeff"
+Some(LineLocation { position: 5 }) "  }"
+Some(LineLocation { position: 6 }) "}"
+Some(LineLocation { position: 7 }) "</style>"
+Some(LineLocation { position: 8 }) "component A"
+Some(LineLocation { position: 9 }) "component B"
+Some(LineLocation { position: 10 }) "A -[hidden]left-> B"
+Some(LineLocation { position: 11 }) "@enduml"
+Description
+group ""
+leaf A parent Some("")
+leaf B parent Some("")
+edge B -> A invisible=false hidden=true inverted=true length=1 at Some(LineLocation { position: 10 })
