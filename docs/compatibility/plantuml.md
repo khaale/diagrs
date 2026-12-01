@@ -28,7 +28,7 @@ while documented input gaps remain.
 | Shared language | Inline comments, include selectors/subparts, additional bundled resources, style and skin parameters, pragmas, themes, notes and visibility selectors | Shared input backlog; start with an existing Java-accepted fixture that produces a located diagnostic, such as `packageStyle frame`. Respect the per-request grants for resource access. |
 | C4 library usage | Additional library calls, tags and legends through ordinary includes and bounded expansion | Extend the C4 fixture corpus and verify authored call origins. |
 
-General TIM execution and the other non-UML notations listed below are outside
+Basic Files and JSON diagrams are also planned. General TIM execution and the remaining non-UML types marked Unsupported below are outside
 the agreed target. Bounded preprocessing needed by supported libraries remains in scope.
 
 ## UML diagrams
@@ -127,7 +127,7 @@ are skipped until a new explicit timestamp establishes the time.
 | Diagram type | Syntax | Analysis |
 |---|---|---|
 | [C4 container](#c4-container-scope) | Partial | Partial |
-| JSON | Unsupported | Unsupported |
+| [JSON](../../openspec/changes/support-plantuml-files-and-json/proposal.md) | Planned | Planned |
 | YAML | Unsupported | Unsupported |
 | EBNF | Unsupported | Unsupported |
 | Regex | Unsupported | Unsupported |
@@ -144,7 +144,7 @@ are skipped until a new explicit timestamp establishes the time.
 | Information Engineering | Unsupported | Unsupported |
 | Entity Relationship (Chen notation) | Unsupported | Unsupported |
 | Chart | Unsupported | Unsupported |
-| Files (file tree) | Unsupported | Unsupported |
+| [Files (file tree)](../../openspec/changes/support-plantuml-files-and-json/proposal.md) | Planned | Planned |
 
 ## Sequence scope
 

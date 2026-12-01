@@ -37,6 +37,8 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | BPMN input | [analyze-bpmn-xml](../openspec/changes/analyze-bpmn-xml/proposal.md) | Uses the M7i projector contract. Independent of PlantUML presentation fixes. Authored-plane rendering follows this analysis slice. |
 | BPMN rendering | [render-bpmn-di](../openspec/changes/render-bpmn-di/proposal.md) | After analyze-bpmn-xml. Render the selected authored plane through shared SVG/PNG exporters. |
 
+| Non-UML Files and JSON | [support-plantuml-files-and-json](../openspec/changes/support-plantuml-files-and-json/proposal.md) | Uses the existing projector, scene and gallery. Can proceed alongside UML family rendering. |
+
 ## Milestones
 
 The [target module architecture](module-architecture.md) specifies where each deliverable lives. M1a introduces core, optional graphics and the facade. M2 adds the PlantUML and structural family packages. M3 extends the graphics contracts and delivers structural presentation, graph placement and output adapters. M4 adds the sequence family and its layout engine.
