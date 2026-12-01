@@ -18,6 +18,7 @@ pub(crate) fn standalone(expanded: &ExpandedBlock) -> crate::ast::Ast<'_> {
     if let Some(first) = expanded.origin_map().first() {
         nodes.push(Node {
             span: first.expanded.clone(),
+            multiline: None,
             kind: NodeKind::Shared(Command::Annotation {
                 kind: diagrs_core::AnnotationKind::Caption,
                 placement: String::new(),
@@ -28,6 +29,7 @@ pub(crate) fn standalone(expanded: &ExpandedBlock) -> crate::ast::Ast<'_> {
     }
     nodes.extend(expanded.origin_map().iter().map(|entry| Node {
         span: entry.expanded.clone(),
+        multiline: None,
         kind: NodeKind::Shared(Command::TextLine(
             expanded.text().slice(&entry.expanded).unwrap().to_owned(),
         )),

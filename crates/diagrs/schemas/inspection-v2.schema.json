@@ -406,7 +406,7 @@
           "additionalProperties": false,
           "properties": {
             "kind": {"const": "declaration"},
-            "declaration_kind": {"enum": ["package", "component", "rectangle", "interface", "port", "port_in", "port_out"]},
+            "declaration_kind": {"enum": ["package", "component", "rectangle", "interface", "action", "actor", "actor_business", "agent", "artifact", "boundary", "card", "circle", "cloud", "collections", "control", "database", "entity", "file", "folder", "frame", "hexagon", "label", "node", "person", "process", "queue", "stack", "storage", "usecase", "usecase_business", "port", "port_in", "port_out"]},
             "name": {"type": "string"},
             "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]},
             "stereotypes": {"type": "array", "items": {"type": "string"}},
@@ -430,13 +430,13 @@
               "type": "object",
               "required": ["name", "bracketed"],
               "additionalProperties": false,
-              "properties": {"name": {"type": "string"}, "bracketed": {"type": "boolean"}}
+              "properties": {"name": {"type": "string"}, "bracketed": {"type": "boolean"}, "symbol": {"enum": ["actor", "usecase"]}}
             },
             "right": {
               "type": "object",
               "required": ["name", "bracketed"],
               "additionalProperties": false,
-              "properties": {"name": {"type": "string"}, "bracketed": {"type": "boolean"}}
+              "properties": {"name": {"type": "string"}, "bracketed": {"type": "boolean"}, "symbol": {"enum": ["actor", "usecase"]}}
             },
             "token": {"type": "string"},
             "heads": {"enum": ["none", "left", "right", "both"]},
@@ -620,7 +620,7 @@
             "additionalProperties": false,
             "properties": {
               "id": {"type": "integer", "minimum": 0},
-              "kind": {"enum": ["package", "component", "rectangle", "interface", "port", "port_in", "port_out"]},
+              "kind": {"enum": ["package", "component", "rectangle", "interface", "action", "actor", "actor_business", "agent", "artifact", "boundary", "card", "circle", "cloud", "collections", "control", "database", "entity", "file", "folder", "frame", "hexagon", "label", "node", "person", "process", "queue", "stack", "storage", "usecase", "usecase_business", "port", "port_in", "port_out"]},
               "parent": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
               "name": {"type": "string"},
               "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]},

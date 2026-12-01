@@ -38,7 +38,102 @@ pub enum ElementKind {
     Component,
     Rectangle,
     Interface,
+    Symbol(Symbol),
     Port(PortKind),
+}
+
+impl ElementKind {
+    pub fn can_contain(self) -> bool {
+        match self {
+            Self::Package | Self::Component | Self::Rectangle => true,
+            Self::Symbol(symbol) => symbol.can_contain(),
+            _ => false,
+        }
+    }
+}
+
+/// Shapes in a component inventory with their own notation and presentation identity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Symbol {
+    Action,
+    Actor,
+    ActorBusiness,
+    Agent,
+    Artifact,
+    Boundary,
+    Card,
+    Circle,
+    Cloud,
+    Collections,
+    Control,
+    Database,
+    Entity,
+    File,
+    Folder,
+    Frame,
+    Hexagon,
+    Label,
+    Node,
+    Person,
+    Process,
+    Queue,
+    Stack,
+    Storage,
+    UseCase,
+    UseCaseBusiness,
+}
+
+impl Symbol {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Action => "action",
+            Self::Actor => "actor",
+            Self::ActorBusiness => "actor_business",
+            Self::Agent => "agent",
+            Self::Artifact => "artifact",
+            Self::Boundary => "boundary",
+            Self::Card => "card",
+            Self::Circle => "circle",
+            Self::Cloud => "cloud",
+            Self::Collections => "collections",
+            Self::Control => "control",
+            Self::Database => "database",
+            Self::Entity => "entity",
+            Self::File => "file",
+            Self::Folder => "folder",
+            Self::Frame => "frame",
+            Self::Hexagon => "hexagon",
+            Self::Label => "label",
+            Self::Node => "node",
+            Self::Person => "person",
+            Self::Process => "process",
+            Self::Queue => "queue",
+            Self::Stack => "stack",
+            Self::Storage => "storage",
+            Self::UseCase => "usecase",
+            Self::UseCaseBusiness => "usecase_business",
+        }
+    }
+
+    pub fn can_contain(self) -> bool {
+        matches!(
+            self,
+            Self::Action
+                | Self::Artifact
+                | Self::Card
+                | Self::Cloud
+                | Self::Database
+                | Self::File
+                | Self::Folder
+                | Self::Frame
+                | Self::Hexagon
+                | Self::Node
+                | Self::Process
+                | Self::Queue
+                | Self::Stack
+                | Self::Storage
+        )
+    }
 }
 
 /// How an element entered the inventory.
@@ -145,9 +240,9 @@ impl Model {
                 .element(id)
                 .is_some_and(|owner| owner.kind == ElementKind::Component),
             (ElementKind::Port(_), None) => false,
-            (_, Some(id)) => self.element(id).is_some_and(|parent| {
-                matches!(parent.kind, ElementKind::Package | ElementKind::Component)
-            }),
+            (_, Some(id)) => self
+                .element(id)
+                .is_some_and(|parent| parent.kind.can_contain()),
             (_, None) => true,
         };
         if !valid_parent {
@@ -193,6 +288,36 @@ impl Model {
         element.roles = roles;
         element.origin = origin;
         element.implicit = false;
+        true
+    }
+
+    /// Reclassifies a provisional unadorned endpoint at its explicit symbol's
+    /// containment location. The endpoint keeps its ID and existing relations.
+    pub fn bind_implicit_symbol(
+        &mut self,
+        id: ElementId,
+        symbol: Symbol,
+        parent: Option<ElementId>,
+    ) -> bool {
+        if let Some(parent) = parent {
+            if id == parent
+                || !self
+                    .element(parent)
+                    .is_some_and(|element| element.kind.can_contain())
+                || self.ancestors(parent).any(|ancestor| ancestor.id == id)
+            {
+                return false;
+            }
+        }
+        let Some(element) = self.elements.get_mut(id.0).filter(|element| {
+            element.implicit
+                && (element.kind == ElementKind::Interface
+                    || element.kind == ElementKind::Symbol(symbol))
+        }) else {
+            return false;
+        };
+        element.kind = ElementKind::Symbol(symbol);
+        element.parent = parent;
         true
     }
 

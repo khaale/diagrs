@@ -1,8 +1,12 @@
 //! Present structural occurrences and exchange measured and placed graphs with layout engines.
 
 mod inline_sprite;
+mod symbols;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, HashMap, HashSet},
+};
 
 use diagrs_core::{
     rich_text::{Inline, Inlines, RichBlock, RichDocument, TextAlign, TextAsset, TextStyle},
@@ -15,7 +19,7 @@ use diagrs_graphics::{
 
 use crate::{
     Direction, Element, ElementId, ElementKind, LabelAlignment, LabelBand, Model, PortKind,
-    Presentation, RelationId, RelationKind, Structural,
+    Presentation, RelationId, RelationKind, Structural, Symbol,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,7 +157,7 @@ pub struct MeasuredNode {
     pub label_alignment: LabelAlignment,
     /// Size of the UML symbol reserved in a gutter to the right of the label bands.
     pub component_symbol: Option<Size>,
-    /// Diameter of a circular interface. Its measured size includes the
+    /// Square glyph diameter for external labels. Its measured size includes the
     /// label bands in their default position below the glyph.
     pub interface_diameter: Option<f64>,
 }
@@ -179,8 +183,15 @@ impl MeasuredNode {
 
     pub fn header_height(&self) -> f64 {
         let labels = self.label_size().height;
-        self.component_symbol
-            .map_or(labels, |symbol| labels.max(symbol.height))
+        let content = self
+            .component_symbol
+            .map_or(labels, |symbol| labels.max(symbol.height));
+        if self.interface_diameter.is_some() {
+            content
+        } else {
+            // Decorated containers reserve the same interior header as leaves.
+            content.max(self.size.height - 2.0 * LABEL_INSET)
+        }
     }
 }
 
@@ -361,6 +372,7 @@ impl StructuralPresenter {
                             | ElementKind::Component
                             | ElementKind::Package
                             | ElementKind::Interface
+                            | ElementKind::Symbol(_)
                     ))
                 .then(|| {
                     (
@@ -553,11 +565,25 @@ impl StructuralPresenter {
             .iter()
             .map(|port| (port.id, &port.label))
             .collect();
-        for node in &view.nodes {
+        let mut symbol_outlines = HashMap::new();
+        let symbols: HashMap<_, _> = view
+            .nodes
+            .iter()
+            .filter_map(|node| match node.kind {
+                ElementKind::Symbol(symbol) => Some((node.id, symbol)),
+                _ => None,
+            })
+            .collect();
+        for node in paint_order(&view.nodes) {
             if let Some(geometry) = placed.nodes.get(&node.id) {
                 let start = scene.items.len();
                 let measured_node = measured_nodes.get(&node.id);
-                if measured_node.is_some_and(|node| node.interface_diameter.is_some()) {
+                if let Some(&symbol) = symbols.get(&node.id) {
+                    symbol_outlines.insert(
+                        node.id,
+                        symbols::paint(&mut scene, node, symbol, geometry.bounds),
+                    );
+                } else if measured_node.is_some_and(|node| node.interface_diameter.is_some()) {
                     draw_interface(&mut scene, node, geometry.bounds);
                 } else {
                     draw_box(&mut scene, node, geometry.bounds);
@@ -578,6 +604,9 @@ impl StructuralPresenter {
                         draw_component_symbol(&mut scene, node, geometry.bounds, size);
                     }
                     for (&origin, label) in geometry.labels.iter().zip(&measured.labels) {
+                        let origin = symbols.get(&node.id).map_or(origin, |&symbol| {
+                            origin.offset(symbols::label_offset(symbol, measured.size))
+                        });
                         draw_label(&mut scene, node, origin, &label.content, label_surface);
                     }
                 }
@@ -588,7 +617,27 @@ impl StructuralPresenter {
         }
         for edge in view.edges.iter().filter(|edge| !edge.hidden) {
             if let Some(geometry) = placed.edges.get(&edge.id) {
-                draw_edge(&mut scene, edge, geometry);
+                let mut route = Cow::Borrowed(geometry.route.as_slice());
+                let last = route.len().saturating_sub(1);
+                for (id, index, neighbor) in
+                    [(edge.from, 0, 1), (edge.to, last, last.saturating_sub(1))]
+                {
+                    if let (Some(&symbol), Some(node), Some(&tip), Some(&adjacent)) = (
+                        symbols.get(&id),
+                        placed.nodes.get(&id),
+                        geometry.route.get(index),
+                        geometry.route.get(neighbor),
+                    ) {
+                        route.to_mut()[index] = symbols::attachment(
+                            symbol,
+                            node.bounds,
+                            &symbol_outlines[&id],
+                            tip,
+                            adjacent,
+                        );
+                    }
+                }
+                draw_edge(&mut scene, edge, &route);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
                     if let Some(fill) = edge.label_background {
                         LightTheme::label_backing(&mut scene, edge.id, origin, text, fill);
@@ -660,20 +709,50 @@ impl StructuralPresenter {
                 &view.document.annotations,
                 &measured.annotations,
                 &obstacles,
-                |_, _, id| {
+                |_, annotation, id| {
                     let occurrence = view.occurrences().find_map(|(occurrence, association)| {
                         (association.model == ModelObject::Element(id)).then_some(occurrence)
                     })?;
-                    Some(NoteTarget {
-                        occurrence,
-                        bounds: occupied_bounds(occurrence)?,
-                    })
+                    let mut bounds = occupied_bounds(occurrence)?;
+                    if let (Some(&symbol), Some(outline), Some(node)) = (
+                        symbols.get(&occurrence),
+                        symbol_outlines.get(&occurrence),
+                        placed.nodes.get(&occurrence),
+                    ) {
+                        if bounds == node.bounds {
+                            bounds = symbols::note_anchor(
+                                symbol,
+                                bounds,
+                                outline,
+                                &annotation.placement,
+                            );
+                        }
+                    }
+                    Some(NoteTarget { occurrence, bounds })
                 },
             );
         }
         LightTheme::canvas(&mut scene, view.canvas);
         scene
     }
+}
+
+// Declaration order normally puts a container first. A forward reference can
+// give its child an earlier semantic ID, so order only the affected paintings.
+fn paint_order(nodes: &[ViewNode]) -> Vec<&ViewNode> {
+    let by_id: HashMap<_, _> = nodes.iter().map(|node| (node.id, node)).collect();
+    let mut seen = HashSet::new();
+    let mut order = Vec::with_capacity(nodes.len());
+    let mut pending = Vec::new();
+    for node in nodes {
+        let mut current = Some(node);
+        while let Some(node) = current.filter(|node| seen.insert(node.id)) {
+            pending.push(node);
+            current = node.parent.and_then(|id| by_id.get(&id).copied());
+        }
+        order.extend(pending.drain(..).rev());
+    }
+    order
 }
 
 // These are the C4 bands and simple inline sprites already positioned by this presenter.
@@ -900,8 +979,16 @@ impl Presenter for StructuralPresenter {
             } else {
                 let component_symbol =
                     (node.kind == ElementKind::Component).then_some(COMPONENT_SYMBOL);
-                let interface_diameter =
-                    (node.kind == ElementKind::Interface).then_some(INTERFACE_DIAMETER);
+                let interface_diameter = match node.kind {
+                    ElementKind::Interface | ElementKind::Symbol(Symbol::Circle) => {
+                        Some(INTERFACE_DIAMETER)
+                    }
+                    ElementKind::Symbol(Symbol::Actor | Symbol::ActorBusiness) => Some(40.0),
+                    ElementKind::Symbol(Symbol::Boundary | Symbol::Control | Symbol::Entity) => {
+                        Some(24.0)
+                    }
+                    _ => None,
+                };
                 let mut measured = MeasuredNode {
                     id: node.id,
                     parent: node.parent,
@@ -923,6 +1010,9 @@ impl Presenter for StructuralPresenter {
                         height: measured.header_height() + 2.0 * LABEL_INSET,
                     }
                 };
+                if let ElementKind::Symbol(symbol) = node.kind {
+                    symbols::padding(symbol, &mut measured.size);
+                }
                 result.nodes.push(measured);
             }
         }
@@ -1240,8 +1330,8 @@ fn draw_sprite(
     });
 }
 
-fn draw_edge(scene: &mut Scene, edge: &ViewEdge, geometry: &PlacedEdge) {
-    let Some((&start, rest)) = geometry.route.split_first() else {
+fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
+    let Some((&start, rest)) = route.split_first() else {
         return;
     };
     let mut commands = vec![PathCommand::Move(start)];
@@ -1250,10 +1340,10 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, geometry: &PlacedEdge) {
         edge.kind,
         RelationKind::Dependency | RelationKind::Bidirectional
     ) {
-        arrow(&mut commands, geometry.route.iter().rev().copied());
+        arrow(&mut commands, route.iter().rev().copied());
     }
     if edge.kind == RelationKind::Bidirectional {
-        arrow(&mut commands, geometry.route.iter().copied());
+        arrow(&mut commands, route.iter().copied());
     }
     scene.items.push(Item {
         occurrence: Some(edge.id),

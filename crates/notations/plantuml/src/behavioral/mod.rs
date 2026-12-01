@@ -15,14 +15,13 @@ pub(crate) struct Evidence {
 }
 
 impl Evidence {
-    /// Returns whether the command may also contribute evidence for another family.
-    pub(crate) fn observe(&mut self, line: &str) -> bool {
+    pub(crate) fn sequence_reference(&mut self, line: &str) -> bool {
         // A multiline sequence reference can contain arbitrary text.
         if self.in_sequence_reference {
             if line.eq_ignore_ascii_case("end ref") {
                 self.in_sequence_reference = false;
             }
-            return false;
+            return true;
         }
         let mut words = line.split_whitespace();
         if words
@@ -33,12 +32,15 @@ impl Evidence {
                 .is_some_and(|word| word.eq_ignore_ascii_case("over"))
         {
             self.in_sequence_reference = !line.contains(':');
-            return false;
+            return true;
         }
-        self.activity |= activity::recognizes(line);
+        false
+    }
+
+    pub(crate) fn observe(&mut self, line: &str, activity_candidate: bool) {
+        self.activity |= activity_candidate && activity::recognizes(line);
         self.state |= state::recognizes(line);
         self.timing |= timing::recognizes(line);
-        true
     }
 
     pub(crate) fn diagram_kind(&self) -> Option<DiagramKind> {
@@ -62,7 +64,7 @@ pub(crate) fn parse(family: DiagramKind, line: &str) -> Option<NodeKind> {
 
 pub(crate) fn lower(ast: &Ast<'_>) -> Block {
     let mut diagnostics = ast.expanded.diagnostics.clone();
-    for Node { span, kind } in &ast.nodes {
+    for Node { span, kind, .. } in &ast.nodes {
         match kind {
             NodeKind::Recovery { diagnostic } => diagnostics.push(diagnostic.clone()),
             NodeKind::Shared(_) | NodeKind::LayoutRequest(_) => diagnostics.push(located(

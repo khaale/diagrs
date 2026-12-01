@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Family, Origin};
 use diagrs_structural::{
     Declaration as ElementDeclaration, Direction, ElementId, ElementKind, LabelAlignment, Model,
-    PortKind, Presentation, Relation, RelationId, RelationKind, Structural,
+    PortKind, Presentation, Relation, RelationId, RelationKind, Structural, Symbol,
 };
 
 use diagrs_core::{Styled, VisualGroup};
@@ -144,8 +144,9 @@ impl<'a> Lowerer<'a> {
     fn lower(mut self, ast: &Ast) -> Block {
         self.diagnostics.extend(recovery_diagnostics(ast));
         let mut engine_request = None;
-        for Node { span, kind } in &ast.nodes {
-            let origin = self.expanded.origin(span).unwrap();
+        for node in &ast.nodes {
+            let Node { span, kind, .. } = node;
+            let origin = node.origin(self.expanded).unwrap();
             let parent = self.containers.last().copied().flatten();
             let usable_scope = self.containers.is_empty() || parent.is_some();
             match kind {
@@ -295,6 +296,9 @@ impl<'a> Lowerer<'a> {
                 ElementKind::Package => "package",
                 ElementKind::Interface => "interface",
                 ElementKind::Rectangle => "rectangle",
+                ElementKind::Symbol(Symbol::ActorBusiness) => "actor",
+                ElementKind::Symbol(Symbol::UseCaseBusiness) => "usecase",
+                ElementKind::Symbol(symbol) => symbol.key(),
                 ElementKind::Port(_) => "port",
             };
             let alignment = crate::styles::component_label_alignment(
@@ -305,7 +309,7 @@ impl<'a> Lowerer<'a> {
             .or_else(|| {
                 matches!(
                     element.kind,
-                    ElementKind::Component | ElementKind::Rectangle
+                    ElementKind::Component | ElementKind::Rectangle | ElementKind::Symbol(_)
                 )
                 .then_some(LabelAlignment::Center)
             });
@@ -382,6 +386,7 @@ impl<'a> Lowerer<'a> {
             DeclarationKind::Component => ElementKind::Component,
             DeclarationKind::Rectangle => ElementKind::Rectangle,
             DeclarationKind::Interface => ElementKind::Interface,
+            DeclarationKind::Symbol(symbol) => ElementKind::Symbol(symbol),
             DeclarationKind::Port => ElementKind::Port(PortKind::Bidirectional),
             DeclarationKind::PortIn => ElementKind::Port(PortKind::Input),
             DeclarationKind::PortOut => ElementKind::Port(PortKind::Output),
@@ -392,6 +397,20 @@ impl<'a> Lowerer<'a> {
             _ => &declaration.name,
         };
         if let Some(named) = self.names.get(key).copied() {
+            if !named.bracketed_placeholder {
+                if let ElementKind::Symbol(symbol) = kind {
+                    if self.model.bind_implicit_symbol(named.id, symbol, parent) {
+                        self.model.declare_implicit(
+                            named.id,
+                            name.to_owned(),
+                            declaration.alias.clone(),
+                            declaration.stereotypes.clone(),
+                            origin.clone(),
+                        );
+                        return Some(named.id);
+                    }
+                }
+            }
             let element = self.model.element(named.id).unwrap();
             if element.kind == kind {
                 if named.bracketed_placeholder {
@@ -488,6 +507,8 @@ impl<'a> Lowerer<'a> {
         }
         let kind = if endpoint.bracketed {
             ElementKind::Component
+        } else if let Some(symbol) = endpoint.symbol {
+            ElementKind::Symbol(symbol)
         } else {
             ElementKind::Interface
         };

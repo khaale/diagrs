@@ -30,9 +30,9 @@ pub(super) fn project(syntax: &OwnedSyntax, version: InspectionVersion) -> Value
         .iter()
         .map(|node| {
             let expanded = &syntax.expanded;
-            let location = expanded.origin(&node.span);
+            let location = node.origin(expanded);
             json!({
-                "text": expanded.text().slice(&node.span),
+                "text": expanded.text().slice(node.command_span()),
                 "origin": location.map(origin),
                 "syntax": node_kind(&node.kind, version, location),
             })
@@ -43,6 +43,17 @@ pub(super) fn project(syntax: &OwnedSyntax, version: InspectionVersion) -> Value
 
 fn node_kind(node: &NodeKind, version: InspectionVersion, origin: Option<&Origin>) -> Value {
     match node {
+        NodeKind::Declaration(item)
+            if version == InspectionVersion::V1
+                && matches!(item.kind, ast::DeclarationKind::Symbol(_)) =>
+        {
+            let diagnostic = Diagnostic {
+                kind: DiagnosticKind::Unsupported,
+                message: "Component symbol syntax requires inspection schema v2".to_owned(),
+                source: origin.map(|origin| origin.location().clone()),
+            };
+            json!({"kind": "recovery", "diagnostic": LocatedDiagnostic::from(&diagnostic)})
+        }
         NodeKind::Declaration(item) => {
             use ast::DeclarationKind::*;
             let kind = match item.kind {
@@ -50,6 +61,7 @@ fn node_kind(node: &NodeKind, version: InspectionVersion, origin: Option<&Origin
                 Component => "component",
                 Rectangle => "rectangle",
                 Interface => "interface",
+                Symbol(symbol) => symbol.key(),
                 Port => "port",
                 PortIn => "port_in",
                 PortOut => "port_out",
@@ -126,8 +138,8 @@ fn node_kind(node: &NodeKind, version: InspectionVersion, origin: Option<&Origin
                 ast::DirectionHint::Down => "down",
             });
             json!({
-                "kind": "relation", "left": structural_endpoint(&arrow.left),
-                "right": structural_endpoint(&arrow.right), "token": arrow.token, "heads": heads,
+                "kind": "relation", "left": structural_endpoint(&arrow.left, version),
+                "right": structural_endpoint(&arrow.right, version), "token": arrow.token, "heads": heads,
                 "hidden": arrow.visibility == ast::Visibility::Hidden, "direction": direction,
                 "label": arrow.label,
             })
@@ -195,8 +207,12 @@ fn shared_command(command: &Command) -> Value {
     }
 }
 
-fn structural_endpoint(endpoint: &ast::Endpoint) -> Value {
-    json!({"name": endpoint.name, "bracketed": endpoint.bracketed})
+fn structural_endpoint(endpoint: &ast::Endpoint, version: InspectionVersion) -> Value {
+    let mut value = json!({"name": endpoint.name, "bracketed": endpoint.bracketed});
+    if let Some(symbol) = endpoint.symbol.filter(|_| version == InspectionVersion::V2) {
+        value["symbol"] = json!(symbol.key());
+    }
+    value
 }
 
 fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value {
