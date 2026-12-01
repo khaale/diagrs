@@ -1,5 +1,7 @@
 //! Present structural occurrences and exchange measured and placed graphs with layout engines.
 
+mod inline_sprite;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use diagrs_core::{Block, Origin, SpritePixels};
@@ -152,6 +154,13 @@ pub struct MeasuredLabel {
 pub enum LabelContent {
     Text(MeasuredText, Option<Color>),
     Sprite(SpritePixels),
+    Inline(Vec<PositionedLabel>),
+}
+
+#[derive(Clone, Debug)]
+pub struct PositionedLabel {
+    pub offset: Point,
+    pub content: LabelContent,
 }
 
 impl From<MeasuredText> for MeasuredLabel {
@@ -481,20 +490,7 @@ impl StructuralPresenter {
                 draw_box(&mut scene, node, geometry.bounds);
                 if let Some(texts) = labels.get(&node.id) {
                     for (&origin, label) in geometry.labels.iter().zip(*texts) {
-                        match &label.content {
-                            LabelContent::Text(text, color) => {
-                                draw_text(
-                                    &mut scene,
-                                    node.id,
-                                    origin,
-                                    text,
-                                    color.unwrap_or(node.style.text),
-                                );
-                            }
-                            LabelContent::Sprite(pixels) => {
-                                draw_sprite(&mut scene, node, origin, pixels)
-                            }
-                        }
+                        draw_label(&mut scene, node, origin, &label.content);
                     }
                 }
             }
@@ -580,10 +576,26 @@ impl Presenter for StructuralPresenter {
                         .filter(|band| band.label() == text);
                     match band {
                         Some(LabelBand::Text {
-                            size, bold, italic, ..
+                            size,
+                            bold,
+                            italic,
+                            sprites,
+                            ..
                         }) => {
-                            measure_text(text, size.unwrap_or(node.style.font_size), *bold, *italic)
-                                .into()
+                            let size = size.unwrap_or(node.style.font_size);
+                            if sprites.is_empty() {
+                                measure_text(text, size, *bold, *italic).into()
+                            } else {
+                                inline_sprite::measure(
+                                    text,
+                                    sprites,
+                                    &view.document.sprites,
+                                    node.style.wrap_width,
+                                    |run, width| {
+                                        self.font.measure_styled(run, size, width, *bold, *italic)
+                                    },
+                                )
+                            }
                         }
                         Some(LabelBand::Sprite(name)) => view
                             .document
@@ -731,6 +743,26 @@ fn draw_text(scene: &mut Scene, id: OccurrenceId, origin: Point, text: &Measured
             fill,
         },
     });
+}
+
+fn draw_label(scene: &mut Scene, node: &ViewNode, origin: Point, label: &LabelContent) {
+    match label {
+        LabelContent::Text(text, color) => {
+            draw_text(
+                scene,
+                node.id,
+                origin,
+                text,
+                color.unwrap_or(node.style.text),
+            );
+        }
+        LabelContent::Sprite(pixels) => draw_sprite(scene, node, origin, pixels),
+        LabelContent::Inline(runs) => {
+            for run in runs {
+                draw_label(scene, node, origin.offset(run.offset), &run.content);
+            }
+        }
+    }
 }
 
 fn draw_sprite(scene: &mut Scene, node: &ViewNode, origin: Point, sprite: &SpritePixels) {

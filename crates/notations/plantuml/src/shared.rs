@@ -194,6 +194,13 @@ fn references(line: &str) -> impl Iterator<Item = (usize, usize, TextReferenceKi
 
 /// Plain-text display for the supported PlantUML text constructs.
 pub(crate) fn display_text(label: &str) -> String {
+    display_text_with_sprites(label, |_, _| {})
+}
+
+fn display_text_with_sprites(
+    label: &str,
+    mut sprite: impl FnMut(&str, std::ops::Range<usize>),
+) -> String {
     let mut input = label;
     let mut result = String::new();
     while !input.is_empty() {
@@ -212,7 +219,11 @@ pub(crate) fn display_text(label: &str) -> String {
             .strip_prefix("<$")
             .and_then(|value| value.split_once('>'))
         {
+            let start = result.len();
             result.push_str(name.split_whitespace().next().unwrap_or_default());
+            if sprite_name(name) {
+                sprite(name, start..result.len());
+            }
             input = tail;
         } else if let Some(tail) = input
             .strip_prefix(r"\n")
@@ -246,10 +257,19 @@ pub(crate) fn label_override(label: &str) -> Option<String> {
     (label != display).then_some(display)
 }
 
-/// Convert expanded standalone sprites and Creole heading/size bands to
-/// structural presentation content. Ordinary labels retain their existing path.
-pub(crate) fn label_bands(label: &str) -> Option<Vec<diagrs_structural::LabelBand>> {
-    use diagrs_structural::LabelBand;
+fn sprite_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
+}
+
+/// Collect sprite references alongside the existing rectangle label formatting.
+pub(crate) fn label_bands(
+    label: &str,
+    rectangle: bool,
+) -> Option<Vec<diagrs_structural::LabelBand>> {
+    use diagrs_structural::{InlineSprite, LabelBand};
 
     let mut formatted = false;
     let bands = label
@@ -259,33 +279,42 @@ pub(crate) fn label_bands(label: &str) -> Option<Vec<diagrs_structural::LabelBan
                 .strip_prefix("<$")
                 .and_then(|line| line.strip_suffix('>'))
             {
-                if !name.is_empty()
-                    && name
-                        .bytes()
-                        .all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
-                {
+                if rectangle && sprite_name(name) {
                     formatted = true;
                     return Some(LabelBand::Sprite(name.to_owned()));
                 }
             }
-            let heading = line.strip_prefix("== ");
+            let heading = rectangle.then(|| line.strip_prefix("== ")).flatten();
             let line = heading.unwrap_or(line);
-            let italic = line
-                .strip_prefix("//")
-                .and_then(|text| text.strip_suffix("//"));
+            let italic = rectangle
+                .then(|| line.strip_prefix("//")?.strip_suffix("//"))
+                .flatten();
             let line = italic.unwrap_or(line);
-            let sized = line
-                .strip_prefix("<size:")
-                .and_then(|text| text.strip_suffix("</size>"))
-                .and_then(|text| text.split_once('>'))
-                .and_then(|(size, text)| Some((size.parse::<u16>().ok()?, text)));
+            let sized = rectangle
+                .then(|| {
+                    let (size, text) = line
+                        .strip_prefix("<size:")?
+                        .strip_suffix("</size>")?
+                        .split_once('>')?;
+                    Some((size.parse::<u16>().ok()?, text))
+                })
+                .flatten();
             let (size, line) = sized.map_or((None, line), |(size, text)| (Some(size), text));
             formatted |= heading.is_some() || sized.is_some();
             if size == Some(0) {
                 return None;
             }
+            let mut sprites = Vec::new();
+            let text = display_text_with_sprites(line, |name, range| {
+                sprites.push(InlineSprite {
+                    name: name.to_owned(),
+                    range,
+                });
+            });
+            formatted |= !sprites.is_empty();
             Some(LabelBand::Text {
-                text: display_text(line),
+                text,
+                sprites,
                 size: size.map(f64::from).or(heading.map(|_| 16.0)),
                 bold: heading.is_some(),
                 italic: italic.is_some(),

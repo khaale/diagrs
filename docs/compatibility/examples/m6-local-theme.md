@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-A local theme evaluates a condition, includes its styles and an inline sprite, and retains the source of each winning property and resource.
+A local theme evaluates a condition and includes styles and a sprite definition. The 3 × 3 pictogram appears inline beside Payment API. The analysis retains the sources of the winning properties and sprite.
 
 ## Input
 
@@ -57,6 +57,35 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Local theme with bounded preprocessing, block 1](m6-local-theme-block-1.svg)](m6-local-theme-block-1.svg)
+
+[PNG export](m6-local-theme-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Payment API ",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Ledger",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "record",
+      "fill": "#1e2a39"
+    }
+  ],
+  "path_fills": [
+    "#1e2a39"
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

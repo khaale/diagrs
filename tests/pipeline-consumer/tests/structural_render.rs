@@ -104,6 +104,104 @@ fn decode(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
 }
 
 #[test]
+fn inline_sprite_reserves_width_and_shares_the_text_baseline() {
+    let source = |name| {
+        format!(
+            r#"@startuml
+sprite ${name} {{
+F0F
+0F0
+F0F
+}}
+component "Pay <${name}> here" as API
+@enduml"#
+        )
+    };
+    let (authored, block) = analyze(&source("mark"));
+    let (_, renamed) = analyze(&source("another_icon"));
+    let element = &block.model::<Structural>().unwrap().elements()[0];
+    assert_eq!(element.alias.as_deref(), Some("API"));
+    assert_eq!(element.name, "Pay <$mark> here");
+    assert_eq!(
+        authored.slice(element.origin.location()),
+        Some(r#"component "Pay <$mark> here" as API"#)
+    );
+
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let renamed = app.prepare(&renamed, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let node = &view.nodes[0];
+    let geometry = &placement(&prepared).nodes[&node.id];
+    let presenter = StructuralPresenter::new(font());
+    let measured = presenter.measure(view);
+    let label = &measured.nodes[0].labels[0];
+    let LabelContent::Inline(runs) = &label.content else {
+        panic!("expected inline runs")
+    };
+    let [before, sprite, after] = runs.as_slice() else {
+        panic!("expected text, sprite, text")
+    };
+    let (
+        LabelContent::Text(before_text, _),
+        LabelContent::Sprite(pixels),
+        LabelContent::Text(after_text, _),
+    ) = (&before.content, &sprite.content, &after.content)
+    else {
+        panic!("missing sprite or adjacent text")
+    };
+    assert_eq!(pixels.dimensions(), (3, 3));
+    assert_eq!(before_text.lines[0].text, "Pay ");
+    assert_eq!(after_text.lines[0].text, " here");
+    assert_eq!(sprite.offset.x, before_text.size.width);
+    assert_eq!(after.offset.x, sprite.offset.x + 3.0);
+    let baseline = before.offset.y + before_text.lines[0].baseline;
+    assert_eq!(baseline, after.offset.y + after_text.lines[0].baseline);
+    assert!((sprite.offset.y + 3.0 - baseline).abs() < 1e-9);
+    assert_eq!(
+        geometry.bounds.size.width,
+        label.size.width + 2.0 * LABEL_INSET
+    );
+
+    let svg = export(&prepared.scene, &Svg);
+    assert_eq!(svg.bytes, export(&renamed.scene, &Svg).bytes);
+    let svg = std::str::from_utf8(&svg.bytes).unwrap();
+    let xml = roxmltree::Document::parse(svg).unwrap();
+    let titles: Vec<_> = xml
+        .descendants()
+        .filter(|n| n.has_tag_name("title"))
+        .filter_map(|n| n.text())
+        .collect();
+    assert_eq!(titles, ["Pay ", " here"]);
+    let origin = geometry.labels[0].offset(sprite.offset);
+    let transform = format!("translate({} {})", origin.x, origin.y);
+    assert!(xml
+        .descendants()
+        .any(|n| n.attribute("transform") == Some(&transform)
+            && n.children()
+                .any(|p| p.has_tag_name("path") && p.attribute("fill") == Some("#1e2a39"))));
+
+    let png = export(&prepared.scene, &Png::default());
+    assert_eq!(png.bytes, export(&renamed.scene, &Png::default()).bytes);
+    let (width, _, pixels) = decode(&png.bytes);
+    let center =
+        ((origin.y + 1.5).floor() as u32 * width + (origin.x + 1.5).floor() as u32) as usize * 4;
+    assert!(pixels[center] < 180, "the middle sprite pixel is visible");
+
+    let mut narrow = view.clone();
+    narrow.nodes[0].style.wrap_width = before_text.size.width + 3.0 + 1.0;
+    let narrow = presenter.measure(&narrow);
+    let new_label = &narrow.nodes[0].labels[0];
+    let LabelContent::Inline(runs) = &new_label.content else {
+        panic!("expected wrapped inline runs")
+    };
+    assert!(new_label.size.height > label.size.height);
+    assert_eq!(runs[2].offset.x, 0.0);
+    assert!(runs[2].offset.y > runs[0].offset.y);
+}
+
+#[test]
 fn elk_places_nested_ports_and_shared_text_exports() {
     let (source, block) = analyze(COMPOUND);
     let font = font();
@@ -443,7 +541,7 @@ fn external_presenter_can_edit_formatted_rectangle_labels() {
             .iter()
             .map(|label| match &label.content {
                 LabelContent::Text(text, _) => text.lines[0].text.clone(),
-                LabelContent::Sprite(_) => panic!("expected a measured text label"),
+                _ => panic!("expected a measured text label"),
             })
             .collect::<Vec<_>>()
     };

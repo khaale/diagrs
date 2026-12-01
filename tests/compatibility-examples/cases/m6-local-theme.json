@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "m6-local-theme",
   "title": "Local theme with bounded preprocessing",
-  "description": "A local theme evaluates a condition, includes its styles and an inline sprite, and retains the source of each winning property and resource.",
+  "description": "A local theme evaluates a condition and includes styles and a sprite definition. The 3 × 3 pictogram appears inline beside Payment API. The analysis retains the sources of the winning properties and sprite.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/m6-local-theme/input.puml"
@@ -26,7 +26,27 @@
   ],
   "previews": [
     {
-      "engine": "elk"
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Payment API ",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Ledger",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "record",
+            "fill": "#1e2a39"
+          }
+        ],
+        "path_fills": [
+          "#1e2a39"
+        ]
+      }
     }
   ],
   "assertions": [

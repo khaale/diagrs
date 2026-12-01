@@ -112,8 +112,16 @@ impl<'a> Lowerer<'a> {
                         None
                     };
                     if let Some(id) = element {
-                        if declaration.kind == DeclarationKind::Rectangle {
-                            if let Some(bands) = crate::shared::label_bands(&declaration.name) {
+                        if !matches!(
+                            declaration.kind,
+                            DeclarationKind::Port
+                                | DeclarationKind::PortIn
+                                | DeclarationKind::PortOut
+                        ) {
+                            let rectangle = declaration.kind == DeclarationKind::Rectangle;
+                            if let Some(bands) =
+                                crate::shared::label_bands(&declaration.name, rectangle)
+                            {
                                 self.presentation.label_bands.insert(id, bands);
                             }
                         }

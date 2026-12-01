@@ -205,6 +205,13 @@ impl Model {
 
 pub use diagrs_core::{ElementStyle, StyleProperty, Styled};
 
+/// A sprite in a label's plain text fallback, located by UTF-8 byte range.
+#[derive(Clone, Debug)]
+pub struct InlineSprite {
+    pub name: String,
+    pub range: std::ops::Range<usize>,
+}
+
 /// A visible line in a structural label, separate from the element name.
 #[derive(Clone, Debug)]
 pub enum LabelBand {
@@ -213,6 +220,7 @@ pub enum LabelBand {
         size: Option<f64>,
         bold: bool,
         italic: bool,
+        sprites: Vec<InlineSprite>,
     },
     Sprite(String),
 }
