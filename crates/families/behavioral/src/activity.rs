@@ -49,7 +49,7 @@ impl Family for Activity {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct NodeId(pub usize);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,6 +100,8 @@ pub struct Presentation {
     pub action: diagrs_core::ElementStyle,
     pub diamond: diagrs_core::ElementStyle,
     pub arrow: diagrs_core::ElementStyle,
+    pub rich_nodes: std::collections::BTreeMap<NodeId, diagrs_core::rich_text::RichDocument>,
+    pub rich_flows: std::collections::BTreeMap<usize, diagrs_core::rich_text::RichDocument>,
 }
 
 #[cfg(feature = "presentation")]

@@ -1,0 +1,16 @@
+@startuml
+component "**Dispatcher**" as C
+usecase UC1 as "
+= Extra-large heading
+Normal heading text
+== Large heading
+=== Medium heading
+==== Small heading"
+node Deployment [
+* Marker One
+** Marker Inner
+..Rule Title..
+]
+C --> UC1 : <u>legacy</u>
+C --> Deployment
+@enduml

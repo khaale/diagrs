@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-activity",
+  "title": "Creole lists, rules and guards in Activity",
+  "description": "Multiline actions preserve the guide’s nested lists and titled rule, inline image, and link. Decision and branch labels use the same rich-text measurement.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/activity.puml"
+  },
+  "previews": [
+    {
+      "engine": "activity",
+      "png": true,
+      "svg_facts": {
+        "links": [
+          "https://example.test/guide"
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.activity",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "image": "chip.png"
+        }
+      ]
+    }
+  ],
+  "image_resources": [
+    {
+      "name": "chip.png",
+      "file": "tests/rich-text/chip.png"
+    }
+  ],
+  "permissions": [
+    "local_files"
+  ]
+}

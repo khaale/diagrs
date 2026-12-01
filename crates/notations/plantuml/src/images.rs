@@ -56,6 +56,14 @@ pub(crate) fn resolve(
             .filter_map(|delay| delay.label.as_mut())
             .for_each(|label| loader.document(label));
     }
+    if let Some(data) = block.presentation_mut::<diagrs_behavioral::activity::Presentation>() {
+        data.rich_nodes
+            .values_mut()
+            .for_each(|label| loader.document(label));
+        data.rich_flows
+            .values_mut()
+            .for_each(|label| loader.document(label));
+    }
     block.with_diagnostics(loader.diagnostics)
 }
 
@@ -279,15 +287,51 @@ fn decode(bytes: Vec<u8>) -> Result<ImageSnapshot, DecodeError> {
         decode_jpeg(&bytes)?
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         decode_gif(&bytes)?
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        decode_webp(&bytes)?
     } else {
         return Err((
             DiagnosticKind::Unsupported,
-            "Expected a PNG, JPEG, GIF or SVG snapshot",
+            "Expected a PNG, JPEG, GIF, WebP or SVG snapshot",
         ));
     };
     // Both scene exporters already consume the same inert PNG representation.
     rgba_snapshot(width, height, &rgba)
         .ok_or((DiagnosticKind::Unsupported, "Cannot encode decoded image"))
+}
+
+fn decode_webp(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), DecodeError> {
+    let invalid = (DiagnosticKind::Unsupported, "Invalid WebP snapshot");
+    // Match the simple VP8 form accepted by the pinned Java renderer. The
+    // lossless and compressed-alpha codecs can allocate file-selected tables
+    // independently of the pixel dimensions.
+    if bytes.get(12..16) != Some(b"VP8 ") {
+        return Err((
+            DiagnosticKind::Unsupported,
+            "Expected a simple static VP8 WebP snapshot",
+        ));
+    }
+    let size_at = |start| {
+        let field = bytes.get(start..start + 4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(field) as usize)
+    };
+    let riff_size = size_at(4).ok_or(invalid)?;
+    let vp8_size = size_at(16).ok_or(invalid)?;
+    if riff_size.checked_add(8) != Some(bytes.len())
+        || vp8_size.checked_add(20 + vp8_size % 2) != Some(bytes.len())
+    {
+        return Err(invalid);
+    }
+    let mut decoder = image_webp::WebPDecoder::new(Cursor::new(bytes)).map_err(|_| invalid)?;
+    let (width, height) = decoder.dimensions();
+    let size = rgba_size(width, height)?;
+    let mut pixels = vec![0; size / 4 * 3];
+    decoder.read_image(&mut pixels).map_err(|_| invalid)?;
+    let mut rgba = Vec::with_capacity(size);
+    for rgb in pixels.chunks_exact(3) {
+        rgba.extend([rgb[0], rgb[1], rgb[2], 255]);
+    }
+    Ok((width, height, rgba))
 }
 
 pub(crate) fn rgba_snapshot(width: u32, height: u32, rgba: &[u8]) -> Option<ImageSnapshot> {

@@ -1,0 +1,17 @@
+@startuml
+start
+:**Intake**
+* Marker One
+** Marker Inner
+*** Marker Third Level
+# Marker Two
+## Marker Ordered Child;
+if (**Ready?**) then (//yes//)
+:**Review**
+..Rule Title..
+[[https://example.test/guide Guide]] <img:chip.png{scale=2}>;
+else (//no//)
+:Wait;
+endif
+stop
+@enduml

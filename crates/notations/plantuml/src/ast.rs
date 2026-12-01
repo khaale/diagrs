@@ -181,6 +181,15 @@ impl ExpandedBlock {
         let mut alternate_participants = Vec::new();
         let mut uml_groups = Vec::new();
         let mut entries = self.origin_map().iter().peekable();
+        let mut activity_boundaries = self
+            .origin_map()
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| {
+                entry.diagnostic.is_some()
+                    || self.text.slice(&entry.expanded).unwrap().ends_with(';')
+            })
+            .peekable();
         while let Some(entry) = entries.next() {
             let line = self.text.slice(&entry.expanded).unwrap();
             let top_level_command = entry.diagnostic.is_none()
@@ -190,6 +199,40 @@ impl ExpandedBlock {
                 && !shared.unfinished();
             let sequence_reference = top_level_command && behavioral.sequence_reference(line);
             if top_level_command && !sequence_reference && (uml.is_none() || component_anchor) {
+                let activity_open = line.starts_with(':')
+                    && !line.ends_with(';')
+                    && (behavioral.diagram_kind() == Some(DiagramKind::Activity)
+                        || !matches!(
+                            command(line),
+                            Ok(NodeKind::Declaration(_) | NodeKind::Relation(_))
+                        ));
+                if activity_open {
+                    let index = self.origin_map().len() - entries.len() - 1;
+                    while activity_boundaries
+                        .next_if(|(at, _)| *at <= index)
+                        .is_some()
+                    {}
+                    if let Some(&(end, boundary)) = activity_boundaries.peek() {
+                        if boundary.diagnostic.is_none() {
+                            let count = end - index;
+                            let tail = entries.clone().take(count);
+                            let kind = NodeKind::Activity(activity::multiline_action(
+                                self,
+                                entry,
+                                tail.clone(),
+                            ));
+                            behavioral.observe(line, true);
+                            family_commands.push(nodes.len());
+                            nodes.push(Node {
+                                span: entry.expanded.clone(),
+                                kind,
+                                multiline: Some(multiline_origin(self, entry, tail)),
+                            });
+                            entries.by_ref().take(count).for_each(drop);
+                            continue;
+                        }
+                    }
+                }
                 if let Some((kind, count, alternate)) = multiline_label(self, line, entries.clone())
                 {
                     if let Some(alternate) = alternate {
@@ -377,6 +420,9 @@ impl ExpandedBlock {
         ) {
             for index in family_commands {
                 let node = &mut nodes[index];
+                if family == DiagramKind::Activity && matches!(node.kind, NodeKind::Activity(_)) {
+                    continue;
+                }
                 let line = self.text.slice(&node.span).unwrap();
                 node.kind =
                     crate::behavioral::parse(family, line).unwrap_or_else(|| NodeKind::Recovery {

@@ -271,6 +271,32 @@
         "sha256": "7a87f66a9809c6747fa4d0d5a4cc9f5feb932722b9d2057d447980aedaf3e527"
       }
     },
+    "creole-activity": {
+      "block_sha256": [
+        "e87e613e7098596e657dc1a6668bd4782e8e6b7d891b0f4c066c97ccd937e5f5"
+      ],
+      "diagrs_bundled_sources": [],
+      "image_resources": [
+        {
+          "file": "tests/rich-text/chip.png",
+          "name": "chip.png",
+          "sha256": "114d697ad078223e374d8fbfcaf31144521f8a4e90c8230943c7824b4c1dd674"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "39e32b4fd9c9dbab2425ff55437b0a5f2c61d465fe4f788a8cc8bd1b1b0b3de4",
+          "type": "ACTIVITY"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/activity.puml",
+        "name": "input.puml",
+        "sha256": "e87e613e7098596e657dc1a6668bd4782e8e6b7d891b0f4c066c97ccd937e5f5"
+      }
+    },
     "creole-artwork": {
       "block_sha256": [
         "90d415c04706c074519160296a61b32dc110490f7aaeac20ce7e7fd0a3861846"
@@ -373,6 +399,29 @@
         "file": "tests/rich-text/component.puml",
         "name": "input.puml",
         "sha256": "9c3d7dd92b9adeba81b28aeac08b5a3d30ba6ad37bb8f0faf259ab2d318a01f4"
+      }
+    },
+    "creole-component-shapes": {
+      "block_sha256": [
+        "926fd90ae796f7139202481041a20afa218a3099e8850d0696bc3a5c0d4111c4"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "28cfb46af5644fa6ea42218d68c5ff151d9d59f40cfbccd3b6ef402171f2efe6"
+          },
+          "status": "accepted",
+          "svg_sha256": "3257fa9d0a0494e72373f389af99ba0439b5337c51b3ea154ba6e7b762527671",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/component-shapes.puml",
+        "name": "input.puml",
+        "sha256": "926fd90ae796f7139202481041a20afa218a3099e8850d0696bc3a5c0d4111c4"
       }
     },
     "creole-delay-return": {
@@ -625,6 +674,32 @@
         "file": "tests/rich-text/tables.puml",
         "name": "input.puml",
         "sha256": "b9d15883908f2f246032f18bca80d207c96eea14d1ec034d57f6a0cb4ae056d3"
+      }
+    },
+    "creole-webp": {
+      "block_sha256": [
+        "b3494de3c6bca55d99e954522eb50bd3a94b18bfa2920b2b55899d4dfa9eaa9c"
+      ],
+      "diagrs_bundled_sources": [],
+      "image_resources": [
+        {
+          "file": "tests/rich-text/chip.webp",
+          "name": "chip.webp",
+          "sha256": "8e867068ac7c6e1b4aa5c34c4ec309a336bbacbb22b83eaece450a23e223f7f8"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "40d7d9302c09b1a251e957d1b9767e939f1ae1210fd355c90078e3f024a19567",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/webp.puml",
+        "name": "input.puml",
+        "sha256": "b3494de3c6bca55d99e954522eb50bd3a94b18bfa2920b2b55899d4dfa9eaa9c"
       }
     },
     "hidden-edge": {

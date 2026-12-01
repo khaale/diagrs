@@ -335,13 +335,15 @@ async function exercise() {
 
   const binaryFixture = async (file: string) =>
     [...new Uint8Array(await (await fetchFile(`/fixtures/${file}`)).arrayBuffer())];
-  const [resourcesSource, attributesSource, artworkSource, jpeg, gif, vector] = await Promise.all([
+  const [resourcesSource, attributesSource, artworkSource, jpeg, gif, vector, webpBytes] = await Promise.all([
     source("resources.puml"), source("image-attributes.puml"), source("artwork.puml"),
-    binaryFixture("chip.jpg"), binaryFixture("chip.gif"), binaryFixture("chip-vector.svg"),
+    binaryFixture("chip.jpg"), binaryFixture("chip.gif"), binaryFixture("chip-vector.svg"), binaryFixture("chip.webp"),
   ]);
   const resourceAst = app.inspect(resourcesSource, undefined, "ast", 2);
   assert(resourceAst.blocks[0].projection.status === "available", "Compressed sprite v2 AST was rejected");
-  const imageSnapshots = { images: { "chip.png": chip, "chip.jpg": jpeg, "chip.gif": gif, "chip-vector.svg": vector } };
+  const imageSnapshots = { images: {
+    "chip.png": chip, "chip.jpg": jpeg, "chip.gif": gif, "chip-vector.svg": vector, "chip.webp": webpBytes,
+  } };
   const deniedResources = rendered(app.render(resourcesSource, 1, imageSnapshots));
   assert(deniedResources.diagnostics.filter(({ kind }) => kind === "policy_denied").length === 4,
     "Unpermitted JPEG/GIF did not report all four uses");
@@ -363,6 +365,21 @@ async function exercise() {
   const artwork = await resourceSignature(artworkSource);
   assert(artwork.images.filter(({data}) => data?.startsWith("data:image/svg+xml;base64,")).length === 2,
     "Missing validated SVG artwork snapshots");
+  const [webpSource, activityCreoleSource, componentShapesSource] = await Promise.all([
+    source("webp.puml"), source("activity.puml"), source("component-shapes.puml"),
+  ]);
+  const webpDenied = rendered(app.render(webpSource, 1, { ...imageSnapshots, permissions: { urls: true } }));
+  assert(webpDenied.diagnostics.filter(({ kind }) => kind === "policy_denied").length === 3,
+    "WebP inline and sprite reads must require a local grant");
+  const webp = await resourceSignature(webpSource);
+  assert(webp.images.length === 4 && webp.images.every(({data}) => data?.startsWith("data:image/png;base64,")),
+    "WebP artwork was not converted to bounded PNG snapshots");
+  const activityCreole = await resourceSignature(activityCreoleSource);
+  const componentShapesCreole = await resourceSignature(componentShapesSource);
+  assert(activityCreole.runs.some(({text}) => text === "Rule Title") && activityCreole.images.length === 1,
+    "Activity Creole blocks did not reach the shared text renderer");
+  assert(componentShapesCreole.runs.some(({text}) => text === "Small heading"),
+    "Missing heading inside a typed component shape");
   const spriteSource = await source("file-sprites.puml");
   const spriteAst = app.inspect(spriteSource, undefined, "ast", 2);
   const deniedSprites = rendered(app.render(spriteSource, 1, { ...imageSnapshots, permissions: { urls: true } }));
@@ -416,7 +433,8 @@ async function exercise() {
   assert(frame?.querySelector('rect[fill="#add8e6"]'), "Object link must wrap the normal card");
   assert(inline?.querySelector('rect[pointer-events="all"]') && !inline.closest('a a'), "Inline link must remain independently clickable");
   return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, artwork, resourceAst,
-    delayReturn, delayAst, spriteAst, fileSpriteSequence, fileSpriteStructural, returnAst, coloredReturn };
+    delayReturn, delayAst, spriteAst, fileSpriteSequence, fileSpriteStructural, returnAst, coloredReturn,
+    webp, activityCreole, componentShapesCreole };
 }
 
 Object.assign(window, { outcome: exercise() });

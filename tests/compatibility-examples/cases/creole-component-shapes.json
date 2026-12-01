@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-component-shapes",
+  "title": "Creole headings and lists in component shapes",
+  "description": "A component anchors typed use-case and deployment-node shapes. Headings, nested lists, a titled rule and an underlined relation use the existing structural text path.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/component-shapes.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

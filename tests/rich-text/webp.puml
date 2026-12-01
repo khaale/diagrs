@@ -1,0 +1,7 @@
+@startuml
+sprite $badge chip.webp
+participant Caller as A
+participant Receiver as B
+A -> B : **Badge** <$badge*3> / **Image** <img:chip.webp{scale=3}>
+note right of B : <$badge> [[https://example.test/guide Guide]] <img:chip.webp>
+@enduml
