@@ -82,7 +82,7 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
                         "ELK Layer Sweep could not order hierarchical ports. Placement retried with flexible implicit sides.",
                     ));
                 }
-                return Ok(selected);
+                return Ok(try_note_placement(graph, &input, options, selected));
             }
             Err(error) => return Err(error),
         };
@@ -444,11 +444,19 @@ fn try_note_placement(
                 && (graph.edges.is_empty()
                     || placed.size.width * placed.size.height <= maximum_area)
             {
+                routing::notes::place(graph, placed, true, maximum_area);
                 candidate.warnings = baseline.warnings;
                 return candidate;
             }
         }
     }
+    let mut baseline = baseline;
+    routing::notes::place(
+        graph,
+        &mut baseline.placement,
+        false,
+        size.width * size.height * 1.5,
+    );
     baseline
 }
 

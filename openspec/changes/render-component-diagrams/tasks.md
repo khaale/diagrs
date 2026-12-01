@@ -3,7 +3,7 @@
 - [x] 1.1 Extend the M1a graphics contracts for styled, measured structural diagrams and add the optional structural presenter. Verify PlantUML resolves competing style declarations before the presenter measures a Cyrillic label, and that changing fill alone can reuse its placement.
 - [x] 1.2 Implement the public layout selection and configuration contract. Verify precedence, unsupported options, isolated spacing overrides on concurrent calls and engine diagnostics.
 - [x] 1.3 Exercise the ELK candidate on nested clusters, explicit port sides and cross-boundary labeled edges. Record results and the default-engine decision.
-- [ ] 1.4 Match the reference treatment of attached notes and verify connector readability against pinned PlantUML + ELK. Compare the three Spring Boot security-to-controller routes before and after route refinement, note placement and clearance in Spring Boot and ETL, and the Services connector lanes at the same scale. Verify that inspection retains the original semantic inventory.
+- [x] 1.4 Match the reference treatment of attached notes and verify connector readability against pinned PlantUML + ELK. Compare the three Spring Boot security-to-controller routes before and after route refinement, note placement and clearance in Spring Boot and ETL, and the Services connector lanes at the same scale. Verify that inspection retains the original semantic inventory.
 
 ## 2. Scene and output
 

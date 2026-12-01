@@ -521,39 +521,48 @@ coincident strokes or contacts away from a shared terminal reject the
 candidate. The note search uses at most two extra ELK calls for up to 16
 notes, 96 structural nodes and 64 relationships. Its second attempt favors
 authored node order and is limited to cross-axis notes that fit the
-footprint budget. Layouts recovered from hierarchical-port failures keep
-scene note placement.
+footprint budget. When a full ELK note candidate fails, the adapter can
+place the same measured bodies and attachment leaders around the accepted
+structural geometry. It searches bounded slots on the authored side and
+scores clear routes by length, shaft crossings and added viewport margins.
+A centered incoming note can use the same search while the other accepted
+notes stay in place. The viewport includes the new geometry, and any
+translation applies equally to cards, labels, shafts and leaders.
 
 | Native SVG, same source | Viewport before → after (px) | Crossings | Bends | Parallel length below 6 px |
 |---|---:|---:|---:|---:|
 | Spring bundled | 1687 × 1505 → 1515 × 1534 | 22 → 15 | 82 → 108 | 1,194 → 82 px |
-| Spring without grants | 1747 × 1572 → 1747 × 1486 | 29 → 16 | 96 → 106 | 632 → 59 px |
+| Spring without grants | 1747 × 1572 → 1743 × 1544 | 29 → 16 | 96 → 106 | 632 → 59 px |
 | Services | 598 × 1318 → 735 × 1030 | 10 → 3 | 36 → 46 | 692 → 8 px |
-| ETL bundled | 1958 × 2614 → 1927 × 2635 | 32 → 20 | 94 → 104 | 1,322 → 1 px |
-| ETL without grants | 2101 × 2820 → 2207 × 2810 | 37 → 24 | 98 → 106 | 866 → 166 px |
+| ETL bundled | 1958 × 2614 → 1942 × 2627 | 32 → 20 | 94 → 104 | 1,322 → 1 px |
+| ETL without grants | 2101 × 2820 → 2198 × 2802 | 37 → 24 | 98 → 106 | 866 → 166 px |
 | Shop | 521 × 545 → 521 × 545 | 0 → 0 | 16 → 16 | 0 → 0 px |
 
-Counts exclude note leaders. The three bundled Spring security routes finish
-with zero internal crossings. The four note bodies use ELK geometry, and
-total leader length drops from 1,576 to 619 px. The JWT note sits east of
-SecurityConfig as in Java. ELK centers the OpenAPI note above the REST
-interface in the accepted layout, while Java places it to the west.
-Without theme access, the bounded search retains scene note placement.
-Services advances from 10 to three crossings. Java has two crossings
-and a 746 × 1174 px viewport. ETL also keeps scene note placement. Its
-reference-style ELK experiments either failed clearance or made the result
-larger and harder to follow. The root-node trial reached 2240 × 3073 px and
-lengthened the note leaders. With the bundled theme, the measured
-validation/metrics corridor goes from 507 px of near-parallel shaft to
-zero. When a crowded authored side pushes a fallback note far past its
-target, scene placement searches a bounded set of farther outward offsets
-on the same side for a shorter clear position. The presenter reserves the
-painted headings even when the target belongs to that container. Total ETL note-leader length
-drops from 4,336 to 2,223 px with the theme and from 4,299 to 2,454 px
-without it. Proper leader/shaft crossings fall from 28 to 11 and 23 to 12
-respectively. The shortened Airflow leaders clear the unrelated cards
-they previously crossed. Extended viewports show that the cloud contours
-and visible connectors stay inside the SVG canvas in both runs.
+Counts exclude note leaders. Since the guarded route refinement, neither
+placed cards nor relationship shafts have moved relative to each other in
+these fixtures. The three bundled Spring security routes still finish with
+zero internal crossings. The OpenAPI note now sits entirely west of the
+REST interface in both grant profiles, as in pinned Java. Its bundled
+leader adds two proper shaft crossings. Java puts the body west and above
+the interface, while diagrs uses the available west channel near its rank.
+
+| Native SVG notes | Placed notes | Leader length before → after (px) | Leader/shaft crossings before → after |
+|---|---:|---:|---:|
+| Spring bundled | 4 → 4 | 619 → 981 | 1 → 3 |
+| Spring without grants | 0 → 4 | 564 → 611 | 3 → 2 |
+| ETL bundled | 0 → 5 | 2,223 → 1,922 | 11 → 3 |
+| ETL without grants | 0 → 5 | 2,454 → 2,021 | 12 → 2 |
+
+The note table compares with 9d9ea1f. Note bodies were painted in every
+earlier render. Only those that came from the layout adapter count as
+placed notes here. Pinned Java ELK 0.10.0 in PlantUML 1.2026.2 paints
+about 1,776 px of leaders for Spring and 5,017 px for ETL. Diagrs uses
+Rust ELK 0.12.3. Replaying full note graphs with alternative ordering,
+ranking and alignment did not produce an ETL placement that satisfied
+the footprint and routing budgets together. ETL uses the fixed-geometry
+pass for all five notes, including on the hierarchical-port recovery
+path. Extended viewports show that the cloud contours and visible
+connectors stay inside the SVG canvas in both grant profiles.
 
 ## Native footprint
 
