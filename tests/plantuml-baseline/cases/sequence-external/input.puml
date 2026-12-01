@@ -1,0 +1,10 @@
+@startuml
+[-> Gateway : request
+activate Gateway
+Gateway -> Gateway ++ : nested
+Gateway --> Gateway -- : done
+Gateway -->] : reply
+deactivate Gateway
+[<- Gateway : notify left
+Gateway <-] : callback
+@enduml

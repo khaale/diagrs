@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M4, locally authored",
+    "source": "M4 source-only OpenSpec scenario",
+    "review": "The authored arrow introduces two implicit participants and one labeled message."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "Client": {
+              "name": "Client"
+            },
+            "Billing": {
+              "name": "Billing"
+            }
+          },
+          "messages": [
+            {
+              "source": "Client",
+              "target": "Billing",
+              "label": "pay"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

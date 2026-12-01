@@ -1,6 +1,6 @@
 # PlantUML input support
 
-**Component diagrams have partial syntax and analysis support.** The remaining diagram types have no dedicated frontend at the verified milestone ([M3 `render-component-diagrams`](../../openspec/changes/render-component-diagrams/proposal.md)). The rows follow the two diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
+**Component and sequence diagrams have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md) and [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
@@ -10,7 +10,7 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 
 | Diagram type | Syntax | Analysis |
 |---|---|---|
-| [Sequence](#sequence-scope) | Planned | Planned |
+| [Sequence](#sequence-scope) | Partial | Partial |
 | Use case | Planned | Planned |
 | Class | Planned | Planned |
 | Object | Planned | Planned |
@@ -45,7 +45,20 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 
 ## Sequence scope
 
-The planned subset covers declared and implicit participants, directed messages, source order within alternative branches, activation intervals, external endpoints and Teoz parallel groups. Message locations refer to the authored source.
+| Input | Syntax and analysis verified in M4 |
+|---|---|
+| Message-only block | Named endpoints introduce implicit participants. The AST retains the arrow token and its expanded byte range. The model exposes the sender, receiver, label and authored command origin. [Input and expected facts](../../tests/plantuml-baseline/cases/sequence-message) |
+| Declarations and alternatives | Plain participant names and declared aliases resolve to one identity per block. The AST records `alt`, `else` and `end`; branch queries return direct events in source order. The fixture verifies Cyrillic labels, source ranges and identity reuse across both branches. [Input and expected facts](../../tests/plantuml-baseline/cases/sequence-branches) |
+| Directed messages and lifetimes | Simple solid and dashed arrows support `->`, `-->`, `->>`, `-->>` and their leftward forms. Bracketed external endpoints retain their side. The participant inventory excludes outside endpoints. Standalone `activate` / `deactivate` and inline `++` / `--` retain the affected participant and activation boundaries. [External and nested-lifetime fixture](../../tests/plantuml-baseline/cases/sequence-external) |
+| Teoz parallel messages | `!pragma teoz true` and the `&` marker have source ranges in the AST. The model records the preceding message and its same-branch parallel messages in source order. Both upstream cases verify two groups and three activation intervals. [Teoz #656](../../tests/plantuml-baseline/cases/sequence-teoz-0006) · [Modified #656](../../tests/plantuml-baseline/cases/sequence-teoz-0008) |
+| Recovery | A Java-rejected command remains a located diagnostic on a partial sequence block. The preceding participant and sibling blocks are queryable. [Invalid sequence fixture](../../tests/plantuml-baseline/cases/invalid-sequence) · [Analysis tests](../../tests/pipeline-consumer/tests/sequence.rs) |
+
+Decorated and bidirectional arrows, inline activation on external arrows, notes,
+other fragment operators, repeated declarations that reorder participants,
+explicit ordering and dynamic participant creation or destruction are outside
+the verified subset. Commands outside the
+subset can leave a partial model. Each block exposes its own completeness and
+diagnostics through the facade. [Consumer tests and reproduction](../../tests/pipeline-consumer/README.md#plantuml-sequence-analysis-m4)
 
 ## Shared PlantUML language features
 
@@ -54,7 +67,7 @@ Shared features are targeted across supported UML inputs. Partial rows retain ve
 | Feature | Input support | Scope |
 |---|---|---|
 | Diagram delimiters and multiple blocks | Supported | Separate `@startuml` blocks have independent inventories and diagnostics. [Consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
-| Mixed component and sequence blocks | Planned | Query both families in one document, with completeness and diagnostics for each block. |
+| Mixed component and sequence blocks | Supported | Query both typed families with independently resolved aliases, block origins, completeness and diagnostics. [Mixed input and expected facts](../../tests/plantuml-baseline/cases/mixed-component-sequence) · [Analysis tests](../../tests/pipeline-consumer/tests/sequence.rs) |
 | Comments | Partial | Command and source ranges survive the tested block comments. Other comment placements have no coverage claim. [Comment tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
 | Local file includes | Partial | Relative `!include` uses the caller's resolver and preserves nested include sites. Includes inside a procedure are unsupported. [Nested include fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
 | Standard-library includes and macro expansion | Planned | The acceptance case loads `<C4/C4_Container>` and expands its procedures into structural PlantUML. Queries expose the resulting roles, aliases, titles and labeled relation and can navigate to the authored calls. |
@@ -63,7 +76,7 @@ Shared features are targeted across supported UML inputs. Partial rows retain ve
 | Macros and procedures | Partial | Planned expansion is limited to the documented fixture-backed subset. Local `!procedure` calls with positional literal arguments expand and preserve invocation and definition spans. Legacy `!define` and `!definelong` lack expansion. [Procedure fixture](../../tests/pipeline-consumer/fixtures/m2/expansion.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
 | Bounded TIM expressions, functions, conditions and loops | Planned | Evaluate the documented subset needed by supported library and theme fixtures under independent permissions. Currently arithmetic arguments and built-ins such as `%version()` produce diagnostics. [Expression fixture](../../tests/pipeline-consumer/fixtures/m2/expressions.puml) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
 | Style blocks and component style precedence | Partial | The AST preserves structured `<style>` selectors and property origins. For the supported `componentDiagram` entity selectors, analysis resolves valid `#RRGGBB` background, line and font colors and positive integer `FontSize`. The last matching declaration wins per property and carries its source span. Other selectors and values, including stereotypes and named colors, have no computed value. [Competing style fixture](../../tests/pipeline-consumer/fixtures/m3/compound.puml) · [Input tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
-| Pragmas | Partial | Component blocks accept `!pragma layout <name>` and preserve the last engine request with its origin. Other pragmas have no supported semantics. [Command parser](../../crates/notations/plantuml/src/ast.rs) · [Input tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
+| Pragmas | Partial | Component blocks accept `!pragma layout <name>` and preserve the last engine request with its origin. Sequence blocks retain `!pragma teoz true` and lower supported parallel markers. [Command parser](../../crates/notations/plantuml/src/ast.rs) · [Input tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
 | Skin parameters | Planned | The parser recognizes `skinparam` and emits a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
 | Themes | Planned | The preprocessor emits a diagnostic for `!theme`. [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
 | Document annotations and notes | Planned | Commands such as `title`, `legend`, `header`, `footer`, `caption` and `note` produce coverage diagnostics. [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml) · [Command parser](../../crates/notations/plantuml/src/ast.rs) |
@@ -79,7 +92,7 @@ The following engineering assessment uses the verified input scope above. A cove
 
 | Area | Remaining work and compatibility concern |
 |---|---|
-| Mixed-family documents and comments | Block boundaries and per-block results already exist. Mixed input needs sequence dispatch plus a case where one block fails and its sibling remains queryable. Broader comment support is a lexer task: preserve quoted text and byte ranges when removing comments next to commands or across lines. |
+| Mixed-family documents and comments | The mixed-family tests recover a sequence diagnostic while retaining complete sibling blocks. Broader comment support is a lexer task: preserve quoted text and byte ranges when removing comments next to commands or across lines. |
 | Local includes | Extend the existing resolver and expansion map. An include inside a procedure needs the correct base file and both the include and invocation chains; a missing file must point to the authored site. |
 | Standard library and C4 | A versioned resource lookup is straightforward. The selected files then need their transitive includes, TIM operations and emitted structural syntax. Passing a real C4 document exercises all three. Other libraries can exercise different language features. [C4 acceptance case](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md) |
 | URL includes | The current resolver takes file paths. A remote source needs a resource identity and a base for nested relative references. The application can supply a pinned snapshot through a resolver; the parser can then process its text and retain its origin like a local include. |

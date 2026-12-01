@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M4, locally authored",
+    "source": "M4 mixed-family analysis scenario",
+    "review": "Shared is declared independently in each block. Each first relation resolves to its own declaration."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "model": {
+          "component": "Catalog",
+          "alias": "Shared"
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "Shared": {
+              "name": "Caller"
+            },
+            "Store": {
+              "name": "Store"
+            }
+          },
+          "messages": [
+            {
+              "source": "Shared",
+              "target": "Store",
+              "label": "reads"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

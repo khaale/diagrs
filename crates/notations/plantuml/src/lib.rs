@@ -1,9 +1,10 @@
-//! PlantUML component analysis with inspectable authored and expanded syntax.
+//! PlantUML component and sequence analysis with inspectable authored and expanded syntax.
 
 pub mod ast;
 mod document;
 mod lower;
 mod preprocess;
+mod sequence_lower;
 mod styles;
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};

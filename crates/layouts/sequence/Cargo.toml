@@ -1,0 +1,8 @@
+[package]
+name = "diagrs-sequence-layout"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+diagrs-sequence = { path = "../../families/sequence", features = ["presentation"] }
+diagrs-graphics = { path = "../../diagrs-graphics" }

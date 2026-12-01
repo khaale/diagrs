@@ -15,7 +15,7 @@ cargo tree --locked -p pipeline-consumer --no-default-features --features render
 ```
 
 The analysis-only tree contains the facade, core, PlantUML and the
-structural family. The catalog test queries the typed model and checks that the
+structural and sequence families. The catalog test queries the typed model and checks that the
 missing entry, `Store`, occupies bytes `16..21` of the original file. The
 preceding `é` makes this a check of byte offsets.
 
@@ -76,3 +76,23 @@ pipeline and the extension points through the same public facade. See the
 [ELK evaluation](../../crates/layouts/elk/README.md) for placement evidence
 and the [shared rendering contracts](../../crates/diagrs-graphics/README.md)
 for SVG, PNG and rasterization evidence.
+
+
+## PlantUML sequence analysis (M4)
+
+The [sequence analysis tests](tests/sequence.rs) use the public PlantUML AST
+and facade with presentation disabled. They compare model queries against
+the [baseline JSON expectations](../plantuml-baseline/README.md), including two
+unchanged upstream Teoz inputs. They also check command origins, branch
+separators, the directive and marker spans, and recovery of a rejected block
+alongside complete sibling blocks.
+
+```sh
+cargo test --locked -p pipeline-consumer --no-default-features --test sequence
+cargo tree --locked -p pipeline-consumer --no-default-features -e normal,build
+```
+
+The analysis tree includes only the facade, core, PlantUML, structural and
+sequence packages. The [sequence layout module](../../crates/layouts/sequence/README.md)
+and [shared output contracts](../../crates/diagrs-graphics/README.md) record
+the placement and export evidence.

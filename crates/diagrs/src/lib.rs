@@ -14,9 +14,14 @@ pub use diagrs_graphics as graphics;
 pub use diagrs_plantuml as plantuml;
 #[cfg(feature = "png")]
 pub use diagrs_png as png;
+pub use diagrs_sequence as sequence;
+#[cfg(feature = "sequence-render")]
+pub use diagrs_sequence_layout as sequence_layout;
 pub use diagrs_structural as structural;
 #[cfg(feature = "svg")]
 pub use diagrs_svg as svg;
+#[cfg(feature = "sequence-render")]
+pub use render::sequence_pipeline;
 #[cfg(feature = "structural-render")]
 pub use render::structural_pipeline;
 #[cfg(feature = "render")]

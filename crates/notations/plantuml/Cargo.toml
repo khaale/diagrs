@@ -6,3 +6,4 @@ edition = "2021"
 [dependencies]
 diagrs-core = { path = "../../diagrs-core" }
 diagrs-structural = { path = "../../families/structural" }
+diagrs-sequence = { path = "../../families/sequence" }

@@ -1,0 +1,166 @@
+use diagrs_core::Origin;
+
+/// An index scoped to one sequence model and its source block.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ParticipantId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct EventId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct BranchId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ParallelId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ActivationId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ParticipantKind {
+    Participant,
+    Actor,
+    Boundary,
+    Control,
+    Entity,
+    Database,
+    Collections,
+    Queue,
+}
+
+#[derive(Clone, Debug)]
+pub struct Participant {
+    pub name: String,
+    pub alias: Option<String>,
+    pub kind: ParticipantKind,
+    pub implicit: bool,
+    pub origin: Origin,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Endpoint {
+    Participant(ParticipantId),
+    External(Side),
+}
+
+impl Endpoint {
+    pub fn participant(self) -> Option<ParticipantId> {
+        match self {
+            Self::Participant(id) => Some(id),
+            Self::External(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LineStyle {
+    Solid,
+    Dashed,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ArrowHead {
+    Filled,
+    Open,
+}
+
+#[derive(Clone, Debug)]
+pub struct Message {
+    pub source: Endpoint,
+    pub target: Endpoint,
+    pub label: Option<String>,
+    pub line: LineStyle,
+    pub head: ArrowHead,
+    pub changes: Vec<ActivationChange>,
+    pub parallel: Option<ParallelId>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ActivationKind {
+    Start,
+    End,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ActivationChange {
+    pub participant: ParticipantId,
+    pub kind: ActivationKind,
+}
+
+#[derive(Clone, Debug)]
+pub struct Activation {
+    pub participant: ParticipantId,
+    pub start: EventId,
+    /// An interval still active at the end of the interaction has no end event.
+    pub end: Option<EventId>,
+    /// Zero-based level of the participant's activation stack.
+    pub depth: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Alternative {
+    pub branches: Vec<BranchId>,
+    pub end: Option<Origin>,
+}
+
+#[derive(Clone, Debug)]
+pub enum EventKind {
+    Message(Message),
+    Activation(ActivationChange),
+    Alternative(Alternative),
+}
+
+#[derive(Clone, Debug)]
+pub struct Event {
+    pub branch: BranchId,
+    pub kind: EventKind,
+    pub origin: Origin,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Branch {
+    pub label: Option<String>,
+    /// Introduced by an alternative or separator. The root has no introducer.
+    pub origin: Option<Origin>,
+    /// Direct children in authored order. Nested branches belong to their alternative event.
+    pub events: Vec<EventId>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ParallelGroup {
+    pub branch: BranchId,
+    /// The anchor followed by its ampersand-prefixed messages in authored order.
+    pub events: Vec<EventId>,
+}
+
+/// A sequence interaction. IDs index the corresponding collections within this block.
+#[derive(Clone, Debug)]
+pub struct Model {
+    pub participants: Vec<Participant>,
+    pub events: Vec<Event>,
+    pub branches: Vec<Branch>,
+    pub activations: Vec<Activation>,
+    pub parallel_groups: Vec<ParallelGroup>,
+}
+
+impl Model {
+    pub const ROOT: BranchId = BranchId(0);
+}
+
+impl Default for Model {
+    fn default() -> Self {
+        Self {
+            participants: Vec::new(),
+            events: Vec::new(),
+            branches: vec![Branch::default()],
+            activations: Vec::new(),
+            parallel_groups: Vec::new(),
+        }
+    }
+}

@@ -1,0 +1,378 @@
+//! Typed syntax for the sequence commands supported by the PlantUML frontend.
+
+use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
+use diagrs_sequence::{ActivationKind, ArrowHead, LineStyle, ParticipantKind, Side};
+
+use super::{name_token, note_end, Failure, Node, NodeKind, Syntax, Unsupported};
+use crate::ExpandedBlock;
+
+#[derive(Debug)]
+pub enum Command {
+    Participant(Declaration),
+    Message(Message),
+    Activation {
+        participant: String,
+        kind: ActivationKind,
+    },
+    Alt(Option<String>),
+    Else(Option<String>),
+    End,
+    Teoz(bool),
+}
+
+#[derive(Debug)]
+pub struct Declaration {
+    pub kind: ParticipantKind,
+    pub name: String,
+    pub alias: Option<String>,
+}
+
+#[derive(Debug)]
+pub enum Endpoint {
+    Named(String),
+    External(Side),
+}
+
+#[derive(Debug)]
+pub struct Message {
+    /// Endpoints as written, before applying arrow direction.
+    pub left: Endpoint,
+    pub right: Endpoint,
+    pub arrow: String,
+    pub arrow_span: ExpansionSpan,
+    pub points_left: bool,
+    pub line: LineStyle,
+    pub head: ArrowHead,
+    pub parallel_marker: Option<ExpansionSpan>,
+    pub changes: Vec<ActivationKind>,
+    pub label: Option<String>,
+}
+
+fn is_teoz(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    words.next() == Some("!pragma")
+        && words
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case("teoz"))
+}
+
+pub(super) fn is_message(line: &str) -> bool {
+    message_parts(line).is_some()
+}
+
+// Resolve ambiguous family evidence with the full sequence message grammar.
+pub(super) fn is_supported_message(
+    expanded: &ExpandedBlock,
+    span: &ExpansionSpan,
+    line: &str,
+) -> bool {
+    message_parts(line)
+        .is_some_and(|parts| message(expanded, span.bytes().start, line, parts).is_ok())
+}
+
+pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
+    let mut unsupported_groups = 0;
+    let mut opaque_end = None;
+    nodes
+        .into_iter()
+        .zip(expanded.origin_map())
+        .map(|(node, entry)| {
+            if entry.diagnostic.is_some() {
+                return node;
+            }
+            let line = expanded.text.slice(&node.span).unwrap();
+            let keyword = keyword(line);
+            let message_like = is_message(line);
+            let result = if let Some(end) = opaque_end {
+                if line.eq_ignore_ascii_case(end) {
+                    opaque_end = None;
+                }
+                Err((
+                    Unsupported,
+                    "Content of an unsupported sequence command block",
+                ))
+            } else if let Some(end) = (line == "<style>").then_some("</style>").or_else(|| {
+                if message_like {
+                    None
+                } else {
+                    note_end(line)
+                }
+            }) {
+                opaque_end = Some(end);
+                Err((Unsupported, "Unsupported sequence command block"))
+            } else if unsupported_group(&keyword) && !message_like {
+                unsupported_groups += 1;
+                Err((Unsupported, "Unsupported sequence fragment"))
+            } else if unsupported_groups > 0 {
+                if keyword == "alt" && !message_like {
+                    unsupported_groups += 1;
+                } else if keyword == "end" && !message_like {
+                    unsupported_groups -= 1;
+                }
+                Err((Unsupported, "Content of an unsupported sequence fragment"))
+            } else if matches!(node.kind, NodeKind::LayoutRequest(_)) {
+                return node;
+            } else {
+                command(expanded, &node.span, line, &keyword)
+            };
+            let kind = match result {
+                Ok(command) => NodeKind::Sequence(command),
+                Err((kind, message)) => NodeKind::Recovery {
+                    diagnostic: Diagnostic::located(kind, message, entry.origin.location().clone()),
+                },
+            };
+            Node {
+                span: node.span,
+                kind,
+            }
+        })
+        .collect()
+}
+
+fn keyword(line: &str) -> String {
+    line.split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+fn unsupported_group(keyword: &str) -> bool {
+    matches!(
+        keyword,
+        "opt" | "loop" | "par" | "break" | "critical" | "group"
+    )
+}
+
+fn command(
+    expanded: &ExpandedBlock,
+    span: &ExpansionSpan,
+    line: &str,
+    keyword: &str,
+) -> Result<Command, Failure> {
+    let candidate =
+        message_parts(line).map(|parts| message(expanded, span.bytes().start, line, parts));
+    if let Some(Ok(message)) = candidate {
+        return Ok(Command::Message(message));
+    }
+    let rest = line[keyword.len()..].trim_start();
+    if let Some(kind) = participant_kind(keyword) {
+        return declaration(kind, rest).map(Command::Participant);
+    }
+    match keyword {
+        "activate" | "deactivate" => {
+            let (participant, tail) = named(rest)?;
+            if !tail.is_empty() {
+                return Err((Unsupported, "Unsupported activation suffix"));
+            }
+            let kind = if keyword == "activate" {
+                ActivationKind::Start
+            } else {
+                ActivationKind::End
+            };
+            Ok(Command::Activation { participant, kind })
+        }
+        "alt" => Ok(Command::Alt(nonempty(rest))),
+        "else" => Ok(Command::Else(nonempty(rest))),
+        "end" if rest.is_empty() => Ok(Command::End),
+        "!pragma" if is_teoz(line) => {
+            let value = rest.split_whitespace().nth(1).unwrap_or_default();
+            if rest.split_whitespace().count() != 2 {
+                return Err((Syntax, "Expected !pragma teoz true or false"));
+            }
+            match value.to_ascii_lowercase().as_str() {
+                "true" => Ok(Command::Teoz(true)),
+                "false" => Ok(Command::Teoz(false)),
+                _ => Err((Syntax, "Expected !pragma teoz true or false")),
+            }
+        }
+        _ => match candidate {
+            Some(result) => result.map(Command::Message),
+            None => {
+                let kind = if matches!(
+                    keyword,
+                    "note"
+                        | "skinparam"
+                        | "title"
+                        | "autonumber"
+                        | "return"
+                        | "create"
+                        | "destroy"
+                        | "box"
+                        | "ref"
+                        | "hide"
+                        | "show"
+                        | "!pragma"
+                ) {
+                    Unsupported
+                } else {
+                    DiagnosticKind::Unrecognized
+                };
+                Err((kind, "Unsupported or unrecognized sequence command"))
+            }
+        },
+    }
+}
+
+fn nonempty(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn participant_kind(keyword: &str) -> Option<ParticipantKind> {
+    use ParticipantKind::*;
+    Some(match keyword {
+        "participant" => Participant,
+        "actor" => Actor,
+        "boundary" => Boundary,
+        "control" => Control,
+        "entity" => Entity,
+        "database" => Database,
+        "collections" => Collections,
+        "queue" => Queue,
+        _ => return None,
+    })
+}
+
+fn named(input: &str) -> Result<(String, &str), Failure> {
+    if input.starts_with('[') {
+        return Err((Unsupported, "Unsupported sequence participant reference"));
+    }
+    let (name, tail) =
+        name_token(input).map_err(|_| (Syntax, "Expected a sequence participant"))?;
+    Ok((name.to_owned(), tail))
+}
+
+fn declaration(kind: ParticipantKind, rest: &str) -> Result<Declaration, Failure> {
+    let (first, tail) = named(rest)?;
+    let (name, alias) = if tail.is_empty() {
+        (first, None)
+    } else {
+        let Some((keyword, second)) = tail.split_once(char::is_whitespace) else {
+            return Err((Unsupported, "Unsupported participant suffix"));
+        };
+        if !keyword.eq_ignore_ascii_case("as") {
+            return Err((Unsupported, "Unsupported participant suffix"));
+        }
+        let second = second.trim_start();
+        let (second_name, suffix) = named(second)?;
+        if !suffix.is_empty() {
+            return Err((Unsupported, "Unsupported participant suffix"));
+        }
+        match (rest.starts_with('"'), second.starts_with('"')) {
+            (true, true) => return Err((Syntax, "Expected an unquoted participant alias")),
+            (false, true) => (second_name, Some(first)),
+            _ => (first, Some(second_name)),
+        }
+    };
+    Ok(Declaration { kind, name, alias })
+}
+
+struct MessageParts<'a> {
+    left: Endpoint,
+    arrow_input: &'a str,
+    parallel: bool,
+}
+
+fn message_parts(line: &str) -> Option<MessageParts<'_>> {
+    let mut input = line;
+    let parallel = input.starts_with('&');
+    if parallel {
+        input = input[1..].trim_start();
+    }
+    let (left, arrow_input) = if let Some(tail) = input.strip_prefix('[') {
+        (Endpoint::External(Side::Left), tail)
+    } else {
+        let (name, tail) = named(input).ok()?;
+        (Endpoint::Named(name), tail)
+    };
+    let body = arrow_input.trim_start_matches('<');
+    let body = body.strip_prefix('-')?;
+    if !(body.starts_with(['-', '>', '[', '/', '\\']) || arrow_input.starts_with('<')) {
+        return None;
+    }
+    Some(MessageParts {
+        left,
+        arrow_input,
+        parallel,
+    })
+}
+
+fn message(
+    expanded: &ExpandedBlock,
+    start: usize,
+    line: &str,
+    parts: MessageParts<'_>,
+) -> Result<Message, Failure> {
+    let arrow_input = parts.arrow_input;
+    let left_heads = arrow_input.len() - arrow_input.trim_start_matches('<').len();
+    let shaft = &arrow_input[left_heads..];
+    let dashes = shaft.len() - shaft.trim_start_matches('-').len();
+    let head = &shaft[dashes..];
+    let right_heads = head.len() - head.trim_start_matches('>').len();
+    if !matches!((left_heads, right_heads), (1 | 2, 0) | (0, 1 | 2)) || dashes > 2 {
+        return Err((Unsupported, "Unsupported sequence arrow"));
+    }
+    let arrow_bytes = left_heads + dashes + right_heads;
+    let tail = &arrow_input[arrow_bytes..];
+    let (right, tail, right_external) = if let Some(tail) = tail.strip_prefix(']') {
+        (Endpoint::External(Side::Right), tail.trim_start(), true)
+    } else {
+        let (name, tail) = named(tail.trim_start())?;
+        (Endpoint::Named(name), tail, false)
+    };
+    let left_external = matches!(parts.left, Endpoint::External(_));
+    if left_external && right_external {
+        return Err((Syntax, "A sequence message requires a participant"));
+    }
+    use ActivationKind::{End, Start};
+    let (changes, tail) = [
+        ("++--", &[Start, End][..]),
+        ("--++", &[End, Start][..]),
+        ("++", &[Start][..]),
+        ("--", &[End][..]),
+    ]
+    .into_iter()
+    .find_map(|(token, changes)| {
+        tail.strip_prefix(token)
+            .map(|rest| (changes.to_vec(), rest.trim_start()))
+    })
+    .unwrap_or_else(|| (Vec::new(), tail));
+    if !changes.is_empty() && (left_external || right_external) {
+        return Err((
+            Unsupported,
+            "Inline activation on an external message is outside the supported subset",
+        ));
+    }
+    let label = if tail.is_empty() {
+        None
+    } else if let Some(label) = tail.strip_prefix(':') {
+        Some(label.trim().replace("\\n", "\n"))
+    } else {
+        return Err((Unsupported, "Unsupported sequence message suffix"));
+    };
+    let arrow_start = start + line.len() - arrow_input.len() - usize::from(left_external);
+    let arrow_end =
+        arrow_start + arrow_bytes + usize::from(left_external) + usize::from(right_external);
+    let arrow_span = expanded.text.span(arrow_start..arrow_end).unwrap();
+    Ok(Message {
+        left: parts.left,
+        right,
+        arrow: expanded.text.slice(&arrow_span).unwrap().to_owned(),
+        arrow_span,
+        points_left: left_heads > 0,
+        line: if dashes == 1 {
+            LineStyle::Solid
+        } else {
+            LineStyle::Dashed
+        },
+        head: if left_heads + right_heads == 2 {
+            ArrowHead::Open
+        } else {
+            ArrowHead::Filled
+        },
+        parallel_marker: parts
+            .parallel
+            .then(|| expanded.text.span(start..start + 1).unwrap()),
+        changes,
+        label,
+    })
+}

@@ -1,0 +1,9 @@
+@startuml
+component "Catalog" as Shared
+component "Store" as Store
+Shared --> Store : reads
+@enduml
+@startuml
+participant "Caller" as Shared
+Shared -> Store : reads
+@enduml

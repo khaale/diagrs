@@ -44,15 +44,21 @@ settings.
 | `hidden-edge` | `DESCRIPTION`, exit 0 | Hidden modifier, arrow direction, endpoints, ordering preference and zero visible strokes |
 | `sequence-branches` | `SEQUENCE`, exit 0 | Participant aliases, branch-local message order and activation changes |
 | `invalid-sequence` | `ERROR`, exit 200, Java line 2 | Syntax error for the third authored line |
+| `sequence-message` | `SEQUENCE`, exit 0 | Two implicit participants and one labeled directed message |
+| `sequence-external` | `SEQUENCE`, exit 0 | Four external directions and nested lifetimes on one participant |
+| `sequence-teoz-0006`, `sequence-teoz-0008` | `SEQUENCE`, exit 0 | Parallel group members, message order, endpoints, labels and activation intervals |
+| `mixed-component-sequence` | `DESCRIPTION`, `SEQUENCE`, exit 0 | Two independent meanings for the same alias |
 
 The harness exits 0 when all expected outcomes match, including Java's exit
-200 and diagnostic on `invalid-sequence`. Each source file and its include
-were copied byte-for-byte from the locally authored inputs in the
-[reference audit](../../docs/reference-audit.md). Each `expected.json` records
+200 and diagnostic on `invalid-sequence`. The original M1 fixtures and their include were copied byte-for-byte from the
+[reference audit](../../docs/reference-audit.md). M4 adds three locally authored
+cases and two unchanged Teoz blocks extracted by that audit from upstream
+Java tests. Each `expected.json` records
 its source and review basis. The facts were annotated by reading the authored
 input and the [representation contracts](../../docs/architecture.md#compatibility-fixtures),
 independently of the Rust parser dumps. Spans use half-open UTF-8 byte offsets
-and file names relative to the case directory.
+and file names relative to the case directory. The [M4 consumer tests](../pipeline-consumer/tests/sequence.rs)
+compare the reviewed sequence facts directly against the public Rust model.
 
 ## Exercise the semantic comparator
 

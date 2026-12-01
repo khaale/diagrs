@@ -204,6 +204,18 @@ pub fn structural_pipeline(
     pipeline
 }
 
+/// Configures the library sequence renderer with its replaceable built-in engine.
+#[cfg(feature = "sequence-render")]
+pub fn sequence_pipeline(
+    font: diagrs_graphics::Font,
+) -> RenderPipeline<diagrs_sequence::presentation::SequencePresenter> {
+    let mut pipeline =
+        RenderPipeline::new(diagrs_sequence::presentation::SequencePresenter::new(font));
+    pipeline.register_engine("sequence", diagrs_sequence_layout::SequenceLayout);
+    pipeline.set_library_engine("sequence");
+    pipeline
+}
+
 pub(crate) trait ErasedPipeline: Send + Sync {
     fn prepare(&self, block: &Block, options: RenderOptions<'_>) -> Result<Prepared, RenderError>;
 }

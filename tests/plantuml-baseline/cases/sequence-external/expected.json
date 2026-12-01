@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M4, locally authored",
+    "source": "M4 incoming call and standalone activation scenarios",
+    "review": "Read the four external arrows in both directions and the two nested activation intervals in authored order. Event offsets in the intervals are zero-based."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "Gateway": {
+              "name": "Gateway"
+            }
+          },
+          "messages": [
+            {
+              "source": "external:left",
+              "target": "Gateway",
+              "label": "request"
+            },
+            {
+              "source": "Gateway",
+              "target": "Gateway",
+              "label": "nested",
+              "activates": "Gateway"
+            },
+            {
+              "source": "Gateway",
+              "target": "Gateway",
+              "label": "done",
+              "deactivates": "Gateway"
+            },
+            {
+              "source": "Gateway",
+              "target": "external:right",
+              "label": "reply"
+            },
+            {
+              "source": "Gateway",
+              "target": "external:left",
+              "label": "notify left"
+            },
+            {
+              "source": "external:right",
+              "target": "Gateway",
+              "label": "callback"
+            }
+          ],
+          "activations": [
+            {
+              "participant": "Gateway",
+              "start": 1,
+              "end": 5,
+              "depth": 0
+            },
+            {
+              "participant": "Gateway",
+              "start": 2,
+              "end": 3,
+              "depth": 1
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

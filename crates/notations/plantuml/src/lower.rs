@@ -8,8 +8,8 @@ use diagrs_structural::{
 
 use crate::{
     ast::{
-        Arrow, ArrowHeads, Ast, Declaration, DeclarationKind, DirectionHint, Endpoint, Node,
-        NodeKind, Visibility,
+        Arrow, ArrowHeads, Ast, Declaration, DeclarationKind, DiagramKind, DirectionHint, Endpoint,
+        Node, NodeKind, Visibility,
     },
     ExpandedBlock,
 };
@@ -26,11 +26,7 @@ impl Ast<'_> {
         let expanded = self.expanded;
         let (family, kind, message) = match self.diagram_kind() {
             DiagramKind::Component => return Lowerer::new(expanded).lower(self),
-            DiagramKind::Sequence => (
-                Some("diagrs.sequence"),
-                DiagnosticKind::Unsupported,
-                "Sequence analysis is outside the component subset",
-            ),
+            DiagramKind::Sequence => return crate::sequence_lower::lower(self),
             DiagramKind::OtherStructural => (
                 Some(Structural::KEY),
                 DiagnosticKind::Unsupported,
@@ -55,60 +51,6 @@ impl Ast<'_> {
                 .chain(recovery_diagnostics(self)),
         )
     }
-
-    fn diagram_kind(&self) -> DiagramKind {
-        let mut sequence = false;
-        let mut structural = false;
-        for node in self.nodes() {
-            match &node.kind {
-                NodeKind::Declaration(_) => return DiagramKind::Component,
-                NodeKind::Relation(arrow) if arrow.left.bracketed || arrow.right.bracketed => {
-                    return DiagramKind::Component
-                }
-                NodeKind::Relation(arrow)
-                    if arrow.direction.is_none()
-                        && arrow.heads != ArrowHeads::None
-                        && !arrow.token.contains('.') =>
-                {
-                    sequence = true
-                }
-                NodeKind::Relation(_) => structural = true,
-                NodeKind::Recovery { .. } => {
-                    let line = self.expanded.text.slice(&node.span).unwrap();
-                    let keyword = line.split_whitespace().next().unwrap_or_default();
-                    match keyword {
-                        "component" | "package" | "interface" | "()" | "port" | "portin"
-                        | "portout" => {
-                            return DiagramKind::Component;
-                        }
-                        "class" | "object" | "rectangle" | "node" | "usecase" | "database" => {
-                            structural = true
-                        }
-                        "participant" | "boundary" | "control" | "activate" | "deactivate"
-                        | "alt" | "loop" => {
-                            sequence = true;
-                        }
-                        _ => {}
-                    }
-                }
-                _ => {}
-            }
-        }
-        if structural {
-            DiagramKind::OtherStructural
-        } else if sequence {
-            DiagramKind::Sequence
-        } else {
-            DiagramKind::Unknown
-        }
-    }
-}
-
-enum DiagramKind {
-    Component,
-    Sequence,
-    OtherStructural,
-    Unknown,
 }
 
 fn recovery_diagnostics<'a>(ast: &'a Ast<'_>) -> impl Iterator<Item = Diagnostic> + 'a {

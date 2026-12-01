@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "PlantUML d987390101d97e7fd9d3ee5ce5de8c6af0ffe69d, extracted by the reference audit",
+    "source": "src/test/java/nonreg/simple/TeozTimelineIssues_0006_Test.java",
+    "review": "Read both groups of three parallel messages, including each directed endpoint, label and inline activation change. Group and interval event offsets are zero-based."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "A": {
+              "name": "A"
+            },
+            "B": {
+              "name": "B"
+            },
+            "C": {
+              "name": "C"
+            },
+            "D": {
+              "name": "D"
+            }
+          },
+          "messages": [
+            {
+              "source": "A",
+              "target": "B",
+              "label": "Get data",
+              "activates": "B"
+            },
+            {
+              "source": "A",
+              "target": "C",
+              "label": "",
+              "activates": "C"
+            },
+            {
+              "source": "A",
+              "target": "D",
+              "label": "",
+              "activates": "D"
+            },
+            {
+              "source": "B",
+              "target": "A",
+              "label": "Data",
+              "deactivates": "B"
+            },
+            {
+              "source": "C",
+              "target": "A",
+              "label": "",
+              "deactivates": "C"
+            },
+            {
+              "source": "D",
+              "target": "A",
+              "label": "",
+              "deactivates": "D"
+            }
+          ],
+          "parallel_groups": [
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              3,
+              4,
+              5
+            ]
+          ],
+          "activations": [
+            {
+              "participant": "B",
+              "start": 0,
+              "end": 3,
+              "depth": 0
+            },
+            {
+              "participant": "C",
+              "start": 1,
+              "end": 4,
+              "depth": 0
+            },
+            {
+              "participant": "D",
+              "start": 2,
+              "end": 5,
+              "depth": 0
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

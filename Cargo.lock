@@ -102,6 +102,8 @@ dependencies = [
  "diagrs-graphics",
  "diagrs-plantuml",
  "diagrs-png",
+ "diagrs-sequence",
+ "diagrs-sequence-layout",
  "diagrs-structural",
  "diagrs-svg",
 ]
@@ -133,6 +135,7 @@ name = "diagrs-plantuml"
 version = "0.1.0"
 dependencies = [
  "diagrs-core",
+ "diagrs-sequence",
  "diagrs-structural",
 ]
 
@@ -144,6 +147,22 @@ dependencies = [
  "diagrs-svg",
  "png",
  "resvg",
+]
+
+[[package]]
+name = "diagrs-sequence"
+version = "0.1.0"
+dependencies = [
+ "diagrs-core",
+ "diagrs-graphics",
+]
+
+[[package]]
+name = "diagrs-sequence-layout"
+version = "0.1.0"
+dependencies = [
+ "diagrs-graphics",
+ "diagrs-sequence",
 ]
 
 [[package]]
@@ -614,6 +633,7 @@ dependencies = [
  "diagrs",
  "png",
  "roxmltree",
+ "serde_json",
 ]
 
 [[package]]

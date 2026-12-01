@@ -73,3 +73,17 @@ diagnostics through the generic facade.
 cargo test --locked -p pipeline-consumer --features render
 cargo tree --locked -p pipeline-consumer --no-default-features -e normal,build
 ```
+
+### M4 sequence exports
+
+The optional sequence presenter uses the same scene primitives as the
+structural pipeline. The [sequence render tests](../../tests/pipeline-consumer/tests/sequence_render.rs)
+match an activation bar to its originating event, verify its SVG rectangle
+and decoded PNG pixels, and check a placed label in the scene, SVG transform
+and corresponding PNG ink band. SVG and PNG accept scenes from the built-in
+engine and a caller engine on the unchanged upstream Teoz source. The
+subsequent default call produces byte-identical exports to the initial call.
+
+```sh
+cargo test --locked -p pipeline-consumer --no-default-features --features sequence-render --test sequence_render
+```

@@ -2,16 +2,31 @@ use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
 
 use crate::ExpandedBlock;
 
+pub mod sequence;
+
 /// One diagram's syntax in command order, including explicit container boundaries.
 pub struct Ast<'a> {
     pub(crate) expanded: &'a ExpandedBlock,
     pub(crate) nodes: Vec<Node>,
+    pub(crate) family: DiagramKind,
 }
 
 impl Ast<'_> {
+    pub fn diagram_kind(&self) -> DiagramKind {
+        self.family
+    }
+
     pub fn nodes(&self) -> &[Node] {
         &self.nodes
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DiagramKind {
+    Component,
+    Sequence,
+    OtherStructural,
+    Unknown,
 }
 
 pub struct Node {
@@ -21,6 +36,7 @@ pub struct Node {
 
 pub enum NodeKind {
     Declaration(Declaration),
+    Sequence(sequence::Command),
     CloseContainer,
     Relation(Arrow),
     LayoutRequest(String),
@@ -103,6 +119,7 @@ impl ExpandedBlock {
         let mut opaque_end = None;
         let mut opaque_depth = 0;
         let mut nodes = Vec::new();
+        let mut evidence = FamilyEvidence::default();
         for entry in self.origin_map() {
             let line = self.text.slice(&entry.expanded).unwrap();
             let result = if let Some(diagnostic) = &entry.diagnostic {
@@ -110,7 +127,7 @@ impl ExpandedBlock {
                     diagnostic: diagnostic.clone(),
                 })
             } else if let Some(end) = opaque_end {
-                if line == end {
+                if line.eq_ignore_ascii_case(end) {
                     opaque_end = None;
                 }
                 Err((Unsupported, "Content of an unsupported command block"))
@@ -128,10 +145,16 @@ impl ExpandedBlock {
                 Ok(NodeKind::StyleStart)
             } else {
                 let item = command(line);
+                if (item.is_err() || line.starts_with('['))
+                    && sequence::is_supported_message(self, &entry.expanded, line)
+                {
+                    evidence.sequence = true;
+                } else {
+                    evidence.observe(line, item.as_ref().ok());
+                }
                 if let Err((kind, _)) = item {
-                    let keyword = line.split_whitespace().next().unwrap_or_default();
-                    if keyword == "note" && !line.contains(':') && !line.ends_with('{') {
-                        opaque_end = Some("end note");
+                    if let Some(end) = note_end(line) {
+                        opaque_end = Some(end);
                     } else if kind != DiagnosticKind::Unrecognized && line.ends_with('{') {
                         opaque_depth = 1;
                     }
@@ -161,11 +184,94 @@ impl ExpandedBlock {
                 };
             }
         }
+        let family = evidence.diagram_kind();
+        if family == DiagramKind::Sequence {
+            nodes = sequence::parse(self, nodes);
+        }
         Ast {
             expanded: self,
             nodes,
+            family,
         }
     }
+}
+
+#[derive(Default)]
+struct FamilyEvidence {
+    component: bool,
+    structural_arrow: bool,
+    other_structural: bool,
+    sequence: bool,
+    sequence_command: bool,
+}
+
+impl FamilyEvidence {
+    fn observe(&mut self, line: &str, kind: Option<&NodeKind>) {
+        match kind {
+            Some(NodeKind::Declaration(_)) => self.component = true,
+            Some(NodeKind::Relation(arrow)) => {
+                if arrow.left.bracketed || arrow.right.bracketed {
+                    self.component = true;
+                } else if arrow.direction.is_some()
+                    || arrow.token.contains('.')
+                    || arrow.heads == ArrowHeads::None
+                {
+                    self.structural_arrow = true;
+                } else {
+                    self.sequence = true;
+                }
+            }
+            None => {
+                let keyword = line.split_whitespace().next().unwrap_or_default();
+                match keyword.to_ascii_lowercase().as_str() {
+                    "component" | "package" | "interface" | "()" | "port" | "portin"
+                    | "portout" => self.component = true,
+                    "class" | "object" | "rectangle" | "node" | "usecase" => {
+                        self.other_structural = true;
+                    }
+                    "participant" | "actor" | "boundary" | "control" | "entity" | "queue"
+                    | "collections" | "database" | "activate" | "deactivate" | "alt" | "loop" => {
+                        self.sequence_command = true;
+                    }
+                    _ => self.sequence |= sequence::is_message(line),
+                }
+                self.other_structural |= line.starts_with('(') && !line.starts_with("()");
+            }
+            _ => {}
+        }
+    }
+
+    fn diagram_kind(&self) -> DiagramKind {
+        if self.component {
+            DiagramKind::Component
+        } else if self.other_structural || (self.structural_arrow && !self.sequence_command) {
+            DiagramKind::OtherStructural
+        } else if self.sequence || self.sequence_command {
+            DiagramKind::Sequence
+        } else {
+            DiagramKind::Unknown
+        }
+    }
+}
+
+fn note_end(line: &str) -> Option<&'static str> {
+    let line = line.strip_prefix('&').map_or(line, str::trim_start);
+    let kind = line
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if line.contains(':') || !matches!(kind.as_str(), "note" | "hnote" | "rnote") {
+        return None;
+    }
+    if line.ends_with('{') {
+        return Some("}");
+    }
+    Some(match kind.as_str() {
+        "hnote" => "end hnote",
+        "rnote" => "end rnote",
+        _ => "end note",
+    })
 }
 
 fn command(line: &str) -> Result<NodeKind, Failure> {
@@ -208,6 +314,8 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
     if matches!(
         keyword,
         "note"
+            | "hnote"
+            | "rnote"
             | "skinparam"
             | "title"
             | "legend"
@@ -315,7 +423,7 @@ fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failur
     })
 }
 
-fn name_token(input: &str) -> Result<(&str, &str), ()> {
+pub(super) fn name_token(input: &str) -> Result<(&str, &str), ()> {
     if let Some(first) = input.chars().next() {
         let close = match first {
             '"' => Some('"'),
