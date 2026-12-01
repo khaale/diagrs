@@ -19,6 +19,7 @@ from PIL import Image
 
 
 BASELINE = Path(__file__).resolve().parents[1] / "plantuml-baseline" / "cases"
+SELECTION = BASELINE.parents[1] / "pipeline-consumer" / "fixtures" / "include-selection"
 JAR_SHA256 = "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f"
 CALLER = 'exec plantuml "$@"'
 SEQUENCE = ("Client", "Billing", "pay")
@@ -65,6 +66,7 @@ class Case:
     links: dict[str, str] = field(default_factory=dict)
     hardlinks: dict[str, str] = field(default_factory=dict)
     retained_modes: dict[str, int] = field(default_factory=dict)
+    absent_labels: tuple[str, ...] = ()
 
 
 def tree(root):
@@ -118,7 +120,7 @@ def png_frames(data):
     return frames
 
 
-def svg_frames(data, expected):
+def svg_frames(data, expected, absent=()):
     for tokens in expected:
         first, end, data = data.partition(b"</svg>")
         assert end, "missing SVG frame"
@@ -131,6 +133,8 @@ def svg_frames(data, expected):
         text = list(root.itertext())
         for token in tokens:
             assert any(token in node for node in text), (token, text)
+        for token in absent:
+            assert all(token not in node for node in text), (token, text)
     assert not data.strip(), "unexpected bytes after SVG frames"
 
 
@@ -167,13 +171,13 @@ def assert_case(case, prefix, root):
         if name.endswith(".png"):
             assert len(png_frames(changed_files[name])) == 1, name
         else:
-            svg_frames(changed_files[name], (tokens,))
+            svg_frames(changed_files[name], (tokens,), case.absent_labels)
     if isinstance(case.stdout, bytes):
         assert result.stdout == case.stdout, log
     elif case.stdout[0] == "png":
         assert len(png_frames(result.stdout)) == case.stdout[1], log
     else:
-        svg_frames(result.stdout, case.stdout[1:])
+        svg_frames(result.stdout, case.stdout[1:], case.absent_labels)
     if case.stderr_contains:
         for token in case.stderr_contains:
             assert token in result.stderr, log
@@ -325,11 +329,15 @@ def policy_cases():
     loop_guard = command(b"!while (1 == 0)\ncomponent Skipped\n!endwhile")
     unsupported_builtin = command(b'component "%version()" as Version')
     expressions = "functions_and_expressions"
+    local_grant = ("local_files",)
+    framed = {"blocks.puml": (SELECTION / "blocks.puml").read_bytes()}
+    subparts = {name: (SELECTION / name).read_bytes() for name in ("defs/parts.iuml", "defs/leaf.iuml")}
     for kind in ("file", "pipe", "syntax", "check"):
         render = kind in ("file", "pipe")
         stdin = kind in ("pipe", "syntax")
 
-        def case(name, text, grants=(), resources=None, error=(), tokens=(), summary=b"", status=200):
+        def case(name, text, grants=(), resources=None, error=(), tokens=(), summary=b"", status=200,
+                 absent=()):
             flags = tuple(arg for grant in grants for arg in ("--diagrs-allow", grant))
             mode = {"file": ("input.puml",), "check": ("--check-syntax", "input.puml"),
                     "pipe": ("--pipe",), "syntax": ("-syntax",)}[kind]
@@ -340,12 +348,35 @@ def policy_cases():
                         text if stdin else b"", inputs,
                         {"input.svg": tokens} if kind == "file" and not error and render else {},
                         ("svg", tokens) if kind == "pipe" and not error else summary if kind == "syntax" and not error else b"",
-                        rust_only=True, stderr_contains=error)
+                        rust_only=True, stderr_contains=error, absent_labels=absent)
 
         yield case("local-denied", local, resources=included,
                    error=(b"local_files", b"<stdin>:2" if stdin else b"input.puml:2"))
         yield case("local-enabled-transitive", local, ("local_files",), included,
                    tokens=("Included", "Local"), summary=b"DESCRIPTION\n(2 entities)\n")
+        for label, directive in (
+            ("named", b"!include blocks.puml!detail"),
+            ("indexed", b"!include blocks.puml!1"),
+            ("missing-name", b"!include_once blocks.puml!absent"),
+            ("missing-index", b"!include_many blocks.puml!9"),
+        ):
+            yield case(f"include-selector-{label}", command(directive), local_grant, framed,
+                       tokens=("Existing", "Не выбран"), absent=("Сервис",),
+                       summary=b"DESCRIPTION\n(2 entities)\n")
+        yield case("include-selector-denied", command(b"!include blocks.puml!1"), resources=framed,
+                   error=(b"permission denied: local_files",))
+        yield case("include-selector-expression-denied", command(b"!include blocks.puml!$selector"),
+                   local_grant, framed, error=(b"permission denied: functions_and_expressions",))
+        yield case("include-selector-missing-file", command(b"!include missing.puml!1"), local_grant,
+                   error=(b"Could not resolve resource 'missing.puml'",))
+        yield case("include-selector-empty-first", b"@startuml\n!include empty.puml!1\n@enduml\n",
+                   local_grant, {"empty.puml": b"@startuml\n@enduml\n@startuml\ncomponent Other\n@enduml\n"},
+                   tokens=("(Empty)",), absent=("Other",), summary=b"OTHER\n(Empty)\n")
+        yield case("include-subpart-selected", (SELECTION / "subpart.puml").read_bytes(), local_grant, subparts,
+                   tokens=("Клиент", "Хранилище", "чтение"), absent=("Unrelated",),
+                   summary=b"DESCRIPTION\n(2 entities)\n")
+        yield case("include-subpart-missing", command(b"!includesub defs/parts.iuml!absent"), local_grant,
+                   subparts, error=(b"Could not select include body",))
         yield case("nested-url-denied", local, ("local_files",), remote,
                    error=(b"permission denied: urls\n", b"parts/nested.iuml:1"))
         yield case("nested-url-resolver-refused", local, ("local_files", "urls"), remote,
@@ -500,6 +531,17 @@ def assert_coinstalled(prefix, root):
     native = invoke(prefix, root, (), GOOD, 'exec diagrs render --format svg --notation plantuml -')
     assert native.returncode == 0 and not native.stderr, native
     svg_frames(native.stdout, (SEQUENCE,))
+    selection = root / "native-selection"
+    selection.mkdir()
+    for name in ("blocks.puml", "selectors.puml"):
+        shutil.copyfile(SELECTION / name, selection / name)
+    for block in ("1", "2"):
+        native = invoke(
+            prefix, selection, ("--allow-local", ".", "--block", block, "selectors.puml"), b"",
+            'exec diagrs render --format svg --notation plantuml "$@"',
+        )
+        assert native.returncode == 0 and not native.stderr, native
+        svg_frames(native.stdout, (("Сервис",),), absent=("Не выбран",))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

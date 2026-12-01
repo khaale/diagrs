@@ -23,8 +23,8 @@ use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};
 
 pub use document::{AuthoredBlock, Dialect, Document};
 pub use input::{
-    ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, ResourceError,
-    ResourceRequest, ResourceTarget,
+    ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, LocalIncludeSelection,
+    ResourceError, ResourceRequest, ResourceTarget,
 };
 pub use preprocess::{ExpandedBlock, OriginEntry};
 pub use stdlib::BundledLibraries;
@@ -34,6 +34,7 @@ pub const NOTATION: &str = "plantuml";
 pub struct PlantUml {
     resolver: Box<dyn IncludeResolver>,
     options: InputOptions,
+    local_include_selection: LocalIncludeSelection,
 }
 
 impl PlantUml {
@@ -45,7 +46,14 @@ impl PlantUml {
         Self {
             resolver: Box::new(resolver),
             options,
+            local_include_selection: LocalIncludeSelection::Documented,
         }
+    }
+
+    /// Select how this frontend handles ordinary local include block suffixes.
+    pub fn with_local_include_selection(mut self, selection: LocalIncludeSelection) -> Self {
+        self.local_include_selection = selection;
+        self
     }
 }
 
@@ -78,39 +86,49 @@ impl Frontend for PlantUml {
             ));
         }
         Ok(document
-            .analyze_blocks(&*self.resolver, self.options, |expanded, budget| {
-                images::resolve(
-                    expanded.parse().lower(),
-                    &*self.resolver,
-                    self.options.permissions,
-                    budget,
-                )
-            })
+            .analyze_blocks(
+                &*self.resolver,
+                self.options,
+                self.local_include_selection,
+                |expanded, budget| {
+                    images::resolve(
+                        expanded.parse().lower(),
+                        &*self.resolver,
+                        self.options.permissions,
+                        budget,
+                    )
+                },
+            )
             .collect())
     }
 
     fn inspect(&self, source: &SourceFile, retain_syntax: bool) -> (Vec<Block>, Vec<Diagnostic>) {
         let document = Document::scan(source);
         let blocks: Vec<_> = document
-            .analyze_blocks(&*self.resolver, self.options, |expanded, budget| {
-                let ast = expanded.parse();
-                let block = images::resolve(
-                    ast.lower(),
-                    &*self.resolver,
-                    self.options.permissions,
-                    budget,
-                );
-                if retain_syntax {
-                    let nodes = ast.nodes;
-                    block.with_syntax(ast::OwnedSyntax {
-                        diagram_kind: ast.family,
-                        expanded,
-                        nodes,
-                    })
-                } else {
-                    block
-                }
-            })
+            .analyze_blocks(
+                &*self.resolver,
+                self.options,
+                self.local_include_selection,
+                |expanded, budget| {
+                    let ast = expanded.parse();
+                    let block = images::resolve(
+                        ast.lower(),
+                        &*self.resolver,
+                        self.options.permissions,
+                        budget,
+                    );
+                    if retain_syntax {
+                        let nodes = ast.nodes;
+                        block.with_syntax(ast::OwnedSyntax {
+                            diagram_kind: ast.family,
+                            expanded,
+                            nodes,
+                        })
+                    } else {
+                        block
+                    }
+                },
+            )
             .collect();
         let mut diagnostics = document.diagnostics;
         if blocks.is_empty() && diagnostics.is_empty() {

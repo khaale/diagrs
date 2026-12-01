@@ -23,8 +23,8 @@ use diagrs_core::{
 use crate::document::{lines, AuthoredBlock, Document};
 
 use crate::input::{
-    ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, ResourceError,
-    ResourceRequest, ResourceTarget,
+    ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, LocalIncludeSelection,
+    ResourceError, ResourceRequest, ResourceTarget,
 };
 
 pub struct ExpandedBlock {
@@ -121,14 +121,36 @@ impl Document {
         resolver: &dyn IncludeResolver,
         options: InputOptions,
     ) -> Option<ExpandedBlock> {
+        self.expand_with_local_include_selection(
+            index,
+            resolver,
+            options,
+            LocalIncludeSelection::Documented,
+        )
+    }
+
+    /// Expand with the same local include behavior as a configured frontend.
+    pub fn expand_with_local_include_selection(
+        &self,
+        index: usize,
+        resolver: &dyn IncludeResolver,
+        options: InputOptions,
+        selection: LocalIncludeSelection,
+    ) -> Option<ExpandedBlock> {
         let block = self
             .blocks
             .get(index)
             .filter(|block| !block.dialect.is_data())?;
         let mut budget = Budget::new(options.limits);
         Some(
-            Expander::new(&self.source, resolver, options.permissions, &mut budget)
-                .expand(&self.source, block),
+            Expander::new(
+                &self.source,
+                resolver,
+                options.permissions,
+                selection,
+                &mut budget,
+            )
+            .expand(&self.source, block),
         )
     }
 
@@ -136,6 +158,7 @@ impl Document {
         &'a self,
         resolver: &'a dyn IncludeResolver,
         options: InputOptions,
+        selection: LocalIncludeSelection,
         mut analyze: impl FnMut(ExpandedBlock, &mut Budget) -> diagrs_core::Block + 'a,
     ) -> impl Iterator<Item = diagrs_core::Block> + 'a {
         let mut budget = Budget::new(options.limits);
@@ -143,8 +166,14 @@ impl Document {
             if block.dialect.is_data() {
                 return crate::data::analyze(&self.source, block);
             }
-            let expanded = Expander::new(&self.source, resolver, options.permissions, &mut budget)
-                .expand(&self.source, block);
+            let expanded = Expander::new(
+                &self.source,
+                resolver,
+                options.permissions,
+                selection,
+                &mut budget,
+            )
+            .expand(&self.source, block);
             analyze(expanded, &mut budget)
         })
     }
@@ -222,6 +251,7 @@ impl Budget {
 struct Expander<'a> {
     resolver: &'a dyn IncludeResolver,
     permissions: InputPermissions,
+    local_include_selection: LocalIncludeSelection,
     budget: &'a mut Budget,
     files: Vec<SourceFile>,
     procedures: HashMap<String, Rc<Procedure>>,
@@ -243,11 +273,13 @@ impl<'a> Expander<'a> {
         source: &SourceFile,
         resolver: &'a dyn IncludeResolver,
         permissions: InputPermissions,
+        local_include_selection: LocalIncludeSelection,
         budget: &'a mut Budget,
     ) -> Self {
         Self {
             resolver,
             permissions,
+            local_include_selection,
             budget,
             files: vec![source.clone()],
             procedures: HashMap::new(),
@@ -737,6 +769,12 @@ impl<'a> Expander<'a> {
                 "Unsupported resource address or directive",
             );
             return;
+        }
+        if self.local_include_selection == LocalIncludeSelection::FirstBlock
+            && keyword != "!includesub"
+            && matches!(address.target(), ResourceTarget::LocalFile(_))
+        {
+            suffix = None;
         }
         if suffix.is_some_and(|suffix| {
             suffix.is_empty()
