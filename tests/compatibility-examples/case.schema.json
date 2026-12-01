@@ -26,7 +26,7 @@
         "oneOf": [
           {
             "type": "object", "additionalProperties": false, "required": ["engine"],
-            "properties": { "engine": { "$ref": "#/$defs/text" } }
+            "properties": { "engine": { "$ref": "#/$defs/text" }, "png": { "const": true } }
           },
           {
             "type": "object", "additionalProperties": false, "required": ["unavailable"],

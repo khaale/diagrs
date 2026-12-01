@@ -1,0 +1,241 @@
+use diagrs_core::AnnotationKind;
+
+use super::{name_token, Failure, NodeKind, Syntax, Unsupported};
+
+/// Diagram-wide commands that do not introduce semantic entities.
+pub enum Command {
+    Annotation {
+        kind: AnnotationKind,
+        placement: String,
+        targets: Vec<String>,
+        text: String,
+    },
+    Sprite {
+        name: String,
+        format: String,
+    },
+    TextLine(String),
+    EndText,
+    SkinParam {
+        scope: String,
+        name: String,
+        value: String,
+    },
+    SkinStart(String),
+    SkinEnd,
+    Visibility {
+        show: bool,
+        selector: String,
+    },
+    Orientation {
+        sideways: bool,
+    },
+    GroupStart {
+        label: String,
+        sequence: bool,
+    },
+    GroupEnd,
+    Link {
+        target: String,
+    },
+}
+
+struct TextBlock {
+    ending: &'static str,
+}
+
+#[derive(Default)]
+pub(super) struct Parser {
+    text: Option<TextBlock>,
+    skin: Option<String>,
+}
+
+impl Parser {
+    pub fn unfinished(&self) -> bool {
+        self.text.is_some() || self.skin.is_some()
+    }
+
+    pub fn command(&mut self, line: &str) -> Option<Result<NodeKind, Failure>> {
+        self.parse(line).map(|result| result.map(NodeKind::Shared))
+    }
+
+    fn parse(&mut self, line: &str) -> Option<Result<Command, Failure>> {
+        use Command::*;
+        if let Some(block) = &self.text {
+            return Some(Ok(if line.eq_ignore_ascii_case(block.ending) {
+                self.text = None;
+                EndText
+            } else {
+                TextLine(line.to_owned())
+            }));
+        }
+        if let Some(scope) = &self.skin {
+            return Some(if line == "}" {
+                self.skin = None;
+                Ok(SkinEnd)
+            } else {
+                skin_property(scope, line)
+            });
+        }
+        let (keyword, tail) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let tail = tail.trim_start();
+        let lower = keyword.to_ascii_lowercase();
+        if super::arrow_token(tail).is_some() {
+            return None;
+        }
+        let annotation = match lower.as_str() {
+            "title" => Some((AnnotationKind::Title, "end title")),
+            "caption" => Some((AnnotationKind::Caption, "end caption")),
+            "header" => Some((AnnotationKind::Header, "endheader")),
+            "footer" => Some((AnnotationKind::Footer, "endfooter")),
+            "legend" => Some((AnnotationKind::Legend, "endlegend")),
+            "note" => Some((AnnotationKind::Note, "end note")),
+            "hnote" => Some((AnnotationKind::Note, "end hnote")),
+            "rnote" => Some((AnnotationKind::Note, "end rnote")),
+            _ => None,
+        };
+        if let Some((kind, ending)) = annotation {
+            let (placement, targets, text, block) = if kind == AnnotationKind::Note {
+                match note(tail) {
+                    Ok(note) => note,
+                    Err(failure) => return Some(Err(failure)),
+                }
+            } else if kind == AnnotationKind::Legend || tail.is_empty() {
+                (tail.to_owned(), Vec::new(), String::new(), true)
+            } else {
+                (String::new(), Vec::new(), tail.to_owned(), false)
+            };
+            if block {
+                self.text = Some(TextBlock { ending });
+            }
+            return Some(Ok(Annotation {
+                kind,
+                placement,
+                targets,
+                text,
+            }));
+        }
+        Some(match lower.as_str() {
+            "skinparam" => {
+                if let Some(scope) = tail.strip_suffix('{') {
+                    let scope = scope.trim_end();
+                    if scope.is_empty() {
+                        return Some(Err((Syntax, "Expected skin parameter scope")));
+                    }
+                    self.skin = Some(scope.to_owned());
+                    Ok(SkinStart(scope.to_owned()))
+                } else {
+                    skin_property("", tail)
+                }
+            }
+            "hide" | "show" if !tail.is_empty() => Ok(Visibility {
+                show: lower == "show",
+                selector: tail.to_owned(),
+            }),
+            "left" if tail.eq_ignore_ascii_case("to right direction") => {
+                Ok(Orientation { sideways: true })
+            }
+            "top" if tail.eq_ignore_ascii_case("to bottom direction") => {
+                Ok(Orientation { sideways: false })
+            }
+            "together" if tail == "{" => Ok(GroupStart {
+                label: String::new(),
+                sequence: false,
+            }),
+            "box" => Ok(GroupStart {
+                label: tail.trim_matches('"').to_owned(),
+                sequence: true,
+            }),
+            "end" if tail.eq_ignore_ascii_case("box") => Ok(GroupEnd),
+            "sprite" => self.sprite(tail),
+            "url" if tail.starts_with("of ") => {
+                let (name, value) = match name_token(tail[3..].trim_start()) {
+                    Ok(parts) => parts,
+                    Err(()) => return Some(Err((Syntax, "Expected hyperlink owner"))),
+                };
+                if value
+                    .strip_prefix("is ")
+                    .is_some_and(|link| link.starts_with("[[") && link.ends_with("]]"))
+                {
+                    Ok(Link {
+                        target: name.to_owned(),
+                    })
+                } else {
+                    Err((Unsupported, "Unsupported hyperlink directive"))
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    fn sprite(&mut self, tail: &str) -> Result<Command, Failure> {
+        let (name, tail) = tail
+            .split_once(char::is_whitespace)
+            .ok_or((Syntax, "Expected a sprite name and payload"))?;
+        let name = name.trim_start_matches('$');
+        if name.is_empty()
+            || !name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        {
+            return Err((Syntax, "Invalid sprite name"));
+        }
+        let tail = tail.trim_start();
+        let (format, payload) = if let Some(tail) = tail.strip_prefix('[') {
+            tail.split_once(']')
+                .ok_or((Syntax, "Unclosed sprite format"))?
+        } else {
+            ("", tail)
+        };
+        if payload.trim() != "{" {
+            return Err((Unsupported, "Expected a brace-delimited sprite payload"));
+        }
+        self.text = Some(TextBlock { ending: "}" });
+        Ok(Command::Sprite {
+            name: name.to_owned(),
+            format: format.to_owned(),
+        })
+    }
+}
+
+fn skin_property(scope: &str, line: &str) -> Result<Command, Failure> {
+    let (name, value) = line
+        .split_once(char::is_whitespace)
+        .ok_or((Syntax, "Expected a skin parameter and value"))?;
+    Ok(Command::SkinParam {
+        scope: scope.to_owned(),
+        name: name.to_owned(),
+        value: value.trim_start().to_owned(),
+    })
+}
+
+fn note(tail: &str) -> Result<(String, Vec<String>, String, bool), Failure> {
+    let (head, text) = tail.split_once(':').map_or((tail, None), |(head, text)| {
+        (head.trim_end(), Some(text.trim_start().to_owned()))
+    });
+    let mut targets = Vec::new();
+    let (placement, references) = if let Some((side, names)) = head.split_once(" of ") {
+        (side, names)
+    } else if let Some(names) = head.strip_prefix("over ") {
+        ("over", names)
+    } else if matches!(head, "left" | "right" | "top" | "bottom" | "") {
+        (head, "")
+    } else {
+        return Err((Unsupported, "Unsupported note target or placement"));
+    };
+    for name in references.split(',').filter(|name| !name.trim().is_empty()) {
+        let (name, trailing) =
+            name_token(name.trim()).map_err(|_| (Syntax, "Invalid note target"))?;
+        if !trailing.is_empty() {
+            return Err((Unsupported, "Unsupported note suffix"));
+        }
+        targets.push(name.to_owned());
+    }
+    let block = text.is_none();
+    Ok((
+        placement.to_owned(),
+        targets,
+        text.unwrap_or_default(),
+        block,
+    ))
+}

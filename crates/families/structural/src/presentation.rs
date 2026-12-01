@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use diagrs_core::{Block, Origin};
 use diagrs_graphics::{
-    Color, Font, Item, MeasuredText, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect,
-    Scene, Size, Strength,
+    annotate, Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
+    Presenter, Rect, Scene, Size, Strength,
 };
 
 use crate::{
@@ -77,6 +77,11 @@ pub struct View {
     pub nodes: Vec<ViewNode>,
     pub edges: Vec<ViewEdge>,
     associations: HashMap<OccurrenceId, Association>,
+    pub canvas: Color,
+    pub orientation: Option<Constraint<Direction>>,
+    pub document: diagrs_core::DocumentPresentation<ElementId>,
+    groups: Vec<Vec<OccurrenceId>>,
+    group_base: usize,
 }
 
 impl View {
@@ -152,6 +157,7 @@ pub struct MeasuredGraph {
     pub nodes: Vec<MeasuredNode>,
     pub ports: Vec<MeasuredPort>,
     pub edges: Vec<MeasuredEdge>,
+    pub orientation: Option<Constraint<Direction>>,
 }
 
 #[derive(Clone, Debug)]
@@ -226,13 +232,17 @@ impl StructuralPresenter {
                 };
                 let mut style = Style {
                     fill: match element.kind {
-                        ElementKind::Package => Color(239, 244, 251),
-                        ElementKind::Port(_) => Color::WHITE,
-                        _ => Color(248, 249, 253),
+                        ElementKind::Package => LightTheme::GROUP,
+                        ElementKind::Port(_) => LightTheme::ACCENT,
+                        _ => LightTheme::ELEMENT,
                     },
-                    stroke: Color(49, 61, 80),
-                    text: Color::BLACK,
-                    font_size: 14.0,
+                    stroke: LightTheme::LINE,
+                    text: LightTheme::INK,
+                    font_size: if element.kind == ElementKind::Package {
+                        LightTheme::GROUP_SIZE
+                    } else {
+                        LightTheme::LABEL_SIZE
+                    },
                     wrap_width: 220.0,
                 };
                 if let Some(properties) =
@@ -260,7 +270,10 @@ impl StructuralPresenter {
                     kind: element.kind,
                     side,
                     style,
-                    labels: vec![display(&element.name)],
+                    labels: vec![presentation
+                        .and_then(|data| data.element_labels.get(&element.id))
+                        .cloned()
+                        .unwrap_or_else(|| element.name.replace(r"\n", "\n"))],
                 }
             })
             .collect();
@@ -295,15 +308,68 @@ impl StructuralPresenter {
                         scope: scope.map(|element| ids[&element.id]),
                         origin: relation.origin.clone(),
                     }),
-                    label: relation.label.as_deref().map(display),
+                    label: presentation
+                        .and_then(|data| data.relation_labels.get(&RelationId(index)))
+                        .cloned()
+                        .or_else(|| {
+                            relation
+                                .label
+                                .as_ref()
+                                .map(|label| label.replace(r"\n", "\n"))
+                        }),
                 }
             })
             .collect();
-        View {
+        let document = presentation
+            .map(|presentation| presentation.document.clone())
+            .unwrap_or_default();
+        let orientation = presentation
+            .and_then(|presentation| presentation.sideways.as_ref())
+            .map(|style| Constraint {
+                value: if style.value {
+                    Direction::Right
+                } else {
+                    Direction::Down
+                },
+                strength: Strength::Preference,
+                scope: None,
+                origin: style.origin.clone(),
+            });
+        let groups = document
+            .groups
+            .iter()
+            .map(|group| {
+                group
+                    .members
+                    .iter()
+                    .filter_map(|id| ids.get(id).copied())
+                    .collect()
+            })
+            .collect();
+        let mut view = View {
             nodes,
             edges,
             associations,
+            canvas: document
+                .canvas
+                .as_ref()
+                .map_or(LightTheme::CANVAS, |fill| fill.value.into()),
+            orientation,
+            document,
+            groups,
+            group_base: model.elements().len() + model.relations().len(),
+        };
+        if let Some(presentation) = presentation {
+            view.retain(|id| {
+                model.element(id).is_some_and(|element| {
+                    !presentation.hidden.contains(&element.id)
+                        && model
+                            .ancestors(id)
+                            .all(|ancestor| !presentation.hidden.contains(&ancestor.id))
+                })
+            });
         }
+        view
     }
 
     /// Paint using the measurements supplied to layout. Styles that affect only
@@ -347,7 +413,8 @@ impl StructuralPresenter {
             if let Some(geometry) = placed.edges.get(&edge.id) {
                 draw_edge(&mut scene, edge, geometry);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
-                    draw_text(&mut scene, edge.id, origin, text, Color::BLACK);
+                    LightTheme::label_backing(&mut scene, edge.id, origin, text, view.canvas);
+                    draw_text(&mut scene, edge.id, origin, text, LightTheme::INK);
                 }
             }
         }
@@ -359,12 +426,14 @@ impl StructuralPresenter {
                 }
             }
         }
+        annotate(&mut scene, &view.document.annotations, &self.font, |id| {
+            view.occurrences().find_map(|(occurrence, association)| {
+                (association.model == ModelObject::Element(id)).then_some(occurrence)
+            })
+        });
+        LightTheme::canvas(&mut scene, view.canvas);
         scene
     }
-}
-
-fn display(label: &str) -> String {
-    label.replace("\\n", "\n")
 }
 
 fn port_side(kind: PortKind, element: &Element, model: &Model) -> Side {
@@ -400,7 +469,10 @@ impl Presenter for StructuralPresenter {
     }
 
     fn measure(&self, view: &View) -> MeasuredGraph {
-        let mut result = MeasuredGraph::default();
+        let mut result = MeasuredGraph {
+            orientation: view.orientation.clone(),
+            ..MeasuredGraph::default()
+        };
         for node in &view.nodes {
             let labels: Vec<_> = node
                 .labels
@@ -441,6 +513,31 @@ impl Presenter for StructuralPresenter {
                 });
             }
         }
+        for (index, group) in view.groups.iter().enumerate() {
+            let id = OccurrenceId(view.group_base + index);
+            let mut members = result
+                .nodes
+                .iter_mut()
+                .filter(|node| group.contains(&node.id));
+            let Some(first) = members.next() else {
+                continue;
+            };
+            let parent = first.parent;
+            let mut grouped = vec![first];
+            grouped.extend(members.filter(|node| node.parent == parent));
+            if grouped.len() < 2 {
+                continue;
+            }
+            for node in grouped {
+                node.parent = Some(id);
+            }
+            result.nodes.push(MeasuredNode {
+                id,
+                parent,
+                size: Size::default(),
+                labels: Vec::new(),
+            });
+        }
         result.edges = view
             .edges
             .iter()
@@ -454,7 +551,7 @@ impl Presenter for StructuralPresenter {
                     .label
                     .as_ref()
                     .filter(|_| !edge.hidden)
-                    .map(|label| self.font.measure(label, 12.0, 130.0)),
+                    .map(|label| self.font.measure(label, LightTheme::EDGE_SIZE, 150.0)),
             })
             .collect();
         result
@@ -516,7 +613,7 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, geometry: &PlacedEdge) {
         paint: Paint::Path {
             commands,
             fill: None,
-            stroke: Some(Color(49, 61, 80)),
+            stroke: Some(LightTheme::LINE),
         },
     });
 }

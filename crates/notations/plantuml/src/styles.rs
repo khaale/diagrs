@@ -1,61 +1,190 @@
-use diagrs_structural::{
-    Element, ElementKind, ElementStyle, Model, Presentation, StyleProperty, Styled,
-};
+use diagrs_core::{Diagnostic, DiagnosticKind, ElementStyle, Origin, StyleProperty, Styled};
 
-/// Resolve the supported selector paths in declaration order. The authored
-/// rules remain available to analysis clients, including uncomputed properties.
-pub(crate) fn resolve(model: &Model, presentation: &mut Presentation) {
-    for element in model.elements() {
-        let mut style = ElementStyle::default();
-        for rule in &presentation.styles {
-            if matches_element(rule, element) {
-                match rule.name.to_ascii_lowercase().as_str() {
-                    "backgroundcolor" => apply(&mut style.fill, rule, rgb),
-                    "linecolor" => apply(&mut style.stroke, rule, rgb),
-                    "fontcolor" => apply(&mut style.text, rule, rgb),
-                    "fontsize" => apply(&mut style.font_size, rule, font_size),
-                    _ => {}
-                }
+use crate::ast::{shared::Command, Ast, NodeKind};
+
+pub(crate) fn rules(ast: &Ast) -> Vec<StyleProperty> {
+    ast.nodes()
+        .iter()
+        .filter_map(|node| {
+            let (selectors, name, value) = match &node.kind {
+                NodeKind::StyleProperty {
+                    selectors,
+                    name,
+                    value,
+                } => (selectors.clone(), name.clone(), value.clone()),
+                NodeKind::Shared(Command::SkinParam { scope, name, value }) => (
+                    vec!["skinparam".to_owned(), scope.clone()],
+                    name.clone(),
+                    value.clone(),
+                ),
+                _ => return None,
+            };
+            Some(StyleProperty {
+                selectors,
+                name,
+                value,
+                origin: ast.expanded.origin(&node.span).unwrap().clone(),
+            })
+        })
+        .collect()
+}
+
+/// Apply legacy parameters and style signatures independently per property.
+pub(crate) fn resolve(
+    rules: &[StyleProperty],
+    diagram: &str,
+    kind: &str,
+    roles: &[String],
+) -> ElementStyle {
+    let mut result = ElementStyle::default();
+    let mut priorities = [None; 4];
+    for rule in rules {
+        let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
+            continue;
+        };
+        let priority = specificity;
+        match name.as_str() {
+            "backgroundcolor" => apply(&mut result.fill, &mut priorities[0], priority, rule, rgb),
+            "linecolor" | "bordercolor" => {
+                apply(&mut result.stroke, &mut priorities[1], priority, rule, rgb)
             }
-        }
-        if style.fill.is_some()
-            || style.stroke.is_some()
-            || style.text.is_some()
-            || style.font_size.is_some()
-        {
-            presentation.elements.insert(element.id, style);
+            "fontcolor" => apply(&mut result.text, &mut priorities[2], priority, rule, rgb),
+            "fontsize" => apply(
+                &mut result.font_size,
+                &mut priorities[3],
+                priority,
+                rule,
+                font_size,
+            ),
+            _ => {}
         }
     }
+    result
 }
 
-fn matches_element(rule: &StyleProperty, element: &Element) -> bool {
-    let kind = match element.kind {
-        ElementKind::Component => "component",
-        ElementKind::Package => "package",
-        ElementKind::Interface => "interface",
-        ElementKind::Rectangle | ElementKind::Port(_) => return false,
+fn matches(
+    rule: &StyleProperty,
+    diagram: &str,
+    kind: &str,
+    roles: &[String],
+) -> Option<(usize, String)> {
+    let name = rule.name.to_ascii_lowercase();
+    if let [marker, scope] = &rule.selectors[..] {
+        if marker == "skinparam" {
+            return skin(scope, &name, diagram, kind, roles);
+        }
+    }
+    let signature = ["root", "element", "document", diagram, kind];
+    let mut level = 0;
+    let mut priority = 0;
+    for selector in rule
+        .selectors
+        .iter()
+        .flat_map(|path| path.split_whitespace())
+    {
+        if let Some(role) = selector.strip_prefix('.') {
+            if !roles.iter().any(|name| name.eq_ignore_ascii_case(role)) {
+                return None;
+            }
+            priority += 32;
+        } else {
+            let index = signature[level..]
+                .iter()
+                .position(|name| !name.is_empty() && selector.eq_ignore_ascii_case(name))?
+                + level;
+            level = index + 1;
+            priority += match index {
+                4 => 16,
+                3 => 8,
+                _ => 1,
+            };
+        }
+    }
+    Some((priority, name))
+}
+
+fn skin(
+    scope: &str,
+    name: &str,
+    diagram: &str,
+    kind: &str,
+    roles: &[String],
+) -> Option<(usize, String)> {
+    let (name, role) = name
+        .split_once("<<")
+        .map_or((name, None), |(name, role)| (name, role.strip_suffix(">>")));
+    if role.is_some_and(|role| !roles.iter().any(|name| name.eq_ignore_ascii_case(role))) {
+        return None;
+    }
+    let (specificity, property) = if scope.is_empty() {
+        const PROPERTIES: &[&str] = &[
+            "backgroundcolor",
+            "bordercolor",
+            "linecolor",
+            "fontcolor",
+            "fontsize",
+        ];
+        let property = PROPERTIES
+            .iter()
+            .find(|property| name.ends_with(**property))?;
+        let prefix = &name[..name.len() - property.len()];
+        if kind == "canvas" {
+            if name != "backgroundcolor" {
+                return None;
+            }
+            (0, *property)
+        } else if !kind.is_empty() && applies_to(prefix, diagram, kind) {
+            (16, *property)
+        } else if matches!(prefix, "" | "default") && matches!(*property, "fontcolor" | "fontsize")
+        {
+            (0, *property)
+        } else {
+            return None;
+        }
+    } else if applies_to(&scope.to_ascii_lowercase(), diagram, kind) {
+        (16, name)
+    } else {
+        return None;
     };
-    // These are the diagram-specific entity signatures for this subset.
-    matches!(&rule.selectors[..], [diagram, entity]
-        if diagram.eq_ignore_ascii_case("componentDiagram") && entity.eq_ignore_ascii_case(kind))
+    Some((
+        specificity + if role.is_some() { 32 } else { 0 },
+        property.to_owned(),
+    ))
 }
 
-fn apply<T>(slot: &mut Option<Styled<T>>, rule: &StyleProperty, parse: impl Fn(&str) -> Option<T>) {
-    if let Some(value) = parse(&rule.value) {
-        *slot = Some(Styled {
-            value,
-            origin: rule.origin.clone(),
-        });
+fn applies_to(scope: &str, diagram: &str, kind: &str) -> bool {
+    scope == kind || (diagram == "sequencediagram" && scope.strip_prefix("sequence") == Some(kind))
+}
+
+fn apply<T>(
+    slot: &mut Option<Styled<T>>,
+    previous: &mut Option<usize>,
+    priority: usize,
+    rule: &StyleProperty,
+    parse: impl Fn(&str) -> Option<T>,
+) {
+    if previous.is_none_or(|value| value <= priority) {
+        if let Some(value) = parse(&rule.value) {
+            *slot = Some(Styled {
+                value,
+                origin: rule.origin.clone(),
+            });
+            *previous = Some(priority);
+        }
     }
 }
 
 fn rgb(text: &str) -> Option<[u8; 3]> {
-    let hex = text.strip_prefix('#')?;
-    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    let bytes = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
-    Some([bytes[1], bytes[2], bytes[3]])
+    let unprefixed = text.strip_prefix('#').unwrap_or(text);
+    let color = if matches!(unprefixed.len(), 3 | 6)
+        && unprefixed.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        let hex = format!("#{unprefixed}");
+        hex.parse::<svgtypes::Color>().ok()?
+    } else {
+        unprefixed.to_ascii_lowercase().parse().ok()?
+    };
+    (color.alpha == 255).then_some([color.red, color.green, color.blue])
 }
 
 fn font_size(text: &str) -> Option<f64> {
@@ -63,4 +192,19 @@ fn font_size(text: &str) -> Option<f64> {
         .ok()
         .filter(|size| *size > 0)
         .map(f64::from)
+}
+
+pub(crate) fn inline_fill(color: &str, origin: &Origin) -> Result<Styled<[u8; 3]>, Diagnostic> {
+    rgb(color)
+        .map(|value| Styled {
+            value,
+            origin: origin.clone(),
+        })
+        .ok_or_else(|| {
+            Diagnostic::located(
+                DiagnosticKind::Unsupported,
+                format!("Unsupported inline fill color '{color}'"),
+                origin.location().clone(),
+            )
+        })
 }

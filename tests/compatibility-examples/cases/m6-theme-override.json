@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-theme-override",
+  "title": "Override the built-in component fill",
+  "description": "An inline color supplies the fill. The default border, label paint, and text metrics used for layout remain in effect.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-theme-override/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-theme-override/expected.json",
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Default-deny input requires no resolver call",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Reviewed inventory",
+      "at": "/blocks/1/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-override/expected.json",
+        "at": "/blocks/0/facts/model"
+      }
+    },
+    {
+      "label": "Single explicit style property",
+      "at": "/blocks/1/presentation/styles/API",
+      "equals": {
+        "fill": {
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 10,
+            "end_byte": 48
+          },
+          "value": [
+            214,
+            235,
+            251
+          ]
+        }
+      }
+    }
+  ]
+}

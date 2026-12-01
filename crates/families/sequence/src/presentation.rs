@@ -2,15 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use diagrs_core::Origin;
+use diagrs_core::{Block, Origin};
 use diagrs_graphics::{
-    Color, Font, Item, MeasuredText, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect,
-    Scene, Size,
+    annotate, Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
+    Presenter, Rect, Scene, Size,
 };
 
 use crate::{
     ActivationId, ArrowHead, BranchId, Endpoint, EventId, EventKind, LineStyle, Model, ParallelId,
-    ParticipantId, Sequence, Side,
+    ParticipantId, Presentation, Sequence, Side,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,6 +24,7 @@ pub enum ModelObject {
 pub struct View {
     model: Model,
     objects: Vec<ModelObject>,
+    pub presentation: Presentation,
 }
 
 impl View {
@@ -168,7 +169,7 @@ impl SequencePresenter {
     }
 
     fn measure_label(&self, label: &str) -> MeasuredText {
-        self.font.measure(label, 14.0, 224.0)
+        self.font.measure(label, LightTheme::EDGE_SIZE, 224.0)
     }
 }
 
@@ -191,7 +192,16 @@ impl Presenter for SequencePresenter {
         View {
             model: model.clone(),
             objects,
+            presentation: Presentation::default(),
         }
+    }
+
+    fn view_with_source(&self, model: &Model, block: &Block) -> View {
+        let mut view = self.view(model);
+        if let Some(presentation) = block.presentation::<Presentation>() {
+            view.presentation = presentation.clone();
+        }
+        view
     }
 
     fn measure(&self, view: &View) -> MeasuredSequence {
@@ -200,7 +210,18 @@ impl Presenter for SequencePresenter {
             .participants()
             .map(|(id, participant)| MeasuredParticipant {
                 id: view.participant_id(id),
-                label: self.measure_label(&participant.name),
+                label: self.font.measure(
+                    view.presentation
+                        .participant_labels
+                        .get(&id)
+                        .unwrap_or(&participant.name),
+                    view.presentation
+                        .participants
+                        .get(&id)
+                        .and_then(|style| style.font_size.as_ref())
+                        .map_or(LightTheme::LABEL_SIZE, |size| size.value),
+                    224.0,
+                ),
             })
             .collect();
 
@@ -213,9 +234,12 @@ impl Presenter for SequencePresenter {
                     EventKind::Message(message) => MeasuredEvent::Message(MeasuredMessage {
                         source: view.endpoint(message.source),
                         target: view.endpoint(message.target),
-                        label: message
-                            .label
-                            .as_deref()
+                        label: view
+                            .presentation
+                            .event_labels
+                            .get(&EventId(index))
+                            .or(message.label.as_ref())
+                            .map(String::as_str)
                             .filter(|label| !label.is_empty())
                             .map(|label| self.measure_label(label)),
                         parallel: message.parallel,
@@ -249,7 +273,13 @@ impl Presenter for SequencePresenter {
             .enumerate()
             .map(|(index, branch)| {
                 let id = BranchId(index);
-                let label = match (first_branches.contains(&id), branch.label.as_deref()) {
+                let text = view
+                    .presentation
+                    .branch_labels
+                    .get(&id)
+                    .or(branch.label.as_ref())
+                    .map(String::as_str);
+                let label = match (first_branches.contains(&id), text) {
                     (true, Some(label)) => Some(format!("alt [{label}]")),
                     (true, None) => Some("alt".to_owned()),
                     (false, Some(label)) => Some(format!("[{label}]")),
@@ -258,7 +288,17 @@ impl Presenter for SequencePresenter {
                 (
                     view.branch_id(id),
                     MeasuredBranch {
-                        label: label.as_deref().map(|label| self.measure_label(label)),
+                        label: label.as_deref().map(|label| {
+                            self.font.measure(
+                                label,
+                                if first_branches.contains(&id) {
+                                    LightTheme::GROUP_SIZE
+                                } else {
+                                    LightTheme::EDGE_SIZE
+                                },
+                                224.0,
+                            )
+                        }),
                         events: branch
                             .events
                             .iter()
@@ -319,29 +359,63 @@ impl Presenter for SequencePresenter {
             size: placement.size,
             ..Scene::default()
         };
-        for (&id, bounds) in &placement.fragments {
-            let far = bounds.origin.offset(Point {
-                x: bounds.size.width,
-                y: bounds.size.height,
-            });
-            path(
+        let canvas = view
+            .presentation
+            .document
+            .canvas
+            .as_ref()
+            .map_or(LightTheme::CANVAS, |fill| fill.value.into());
+        for group in &view.presentation.document.groups {
+            let positions = || {
+                group
+                    .members
+                    .iter()
+                    .filter(|id| !view.presentation.hidden.contains(id))
+                    .filter_map(|&id| placement.participants.get(&view.participant_id(id)))
+            };
+            if let (Some(first), Some(last)) = (positions().next(), positions().next_back()) {
+                let origin = Point {
+                    x: (first.header.origin.x - 6.0).max(0.0),
+                    y: (first.header.origin.y - 16.0).max(0.0),
+                };
+                let right =
+                    (last.header.origin.x + last.header.size.width + 6.0).min(scene.size.width);
+                let height = (scene.size.height - origin.y - 6.0).max(0.0);
+                scene.items.push(Item {
+                    occurrence: None,
+                    paint: Paint::Box {
+                        bounds: Rect {
+                            origin,
+                            size: Size {
+                                width: right - origin.x,
+                                height,
+                            },
+                        },
+                        fill: LightTheme::GROUP,
+                        stroke: LightTheme::MUTED_LINE,
+                    },
+                });
+                if !group.label.is_empty() {
+                    let label =
+                        self.font
+                            .measure(&group.label, 11.0, (right - origin.x - 10.0).max(12.0));
+                    text(
+                        &mut scene,
+                        None,
+                        origin.offset(Point { x: 5.0, y: 1.0 }),
+                        &label,
+                        LightTheme::INK,
+                    );
+                }
+            }
+        }
+        for (&id, &bounds) in &placement.fragments {
+            rectangle(
                 &mut scene,
                 id,
-                &[
-                    bounds.origin,
-                    Point {
-                        x: far.x,
-                        y: bounds.origin.y,
-                    },
-                    far,
-                    Point {
-                        x: bounds.origin.x,
-                        y: far.y,
-                    },
-                    bounds.origin,
-                ],
-                false,
-                false,
+                bounds,
+                LightTheme::GROUP,
+                LightTheme::MUTED_LINE,
             );
         }
         for (&id, branch) in &placement.branches {
@@ -358,26 +432,60 @@ impl Presenter for SequencePresenter {
                 ],
                 true,
                 false,
+                LightTheme::MUTED_LINE,
             );
-            let label = measured
-                .branches
-                .get(&id)
-                .and_then(|branch| branch.label.as_ref());
-            if let (Some(at), Some(label)) = (branch.label, label) {
-                text(&mut scene, id, at, label);
-            }
         }
         for participant in &measured.participants {
             let id = participant.id;
             let Some(placed) = placement.participants.get(&id) else {
                 continue;
             };
-            path(&mut scene, id, &placed.lifeline, true, false);
-            rectangle(&mut scene, id, placed.header, Color(236, 241, 250));
-            text(&mut scene, id, placed.label, &participant.label);
+            let participant_id = ParticipantId(id.0);
+            if view.presentation.hidden.contains(&participant_id) {
+                continue;
+            }
+            let style = view.presentation.participants.get(&participant_id);
+            let fill = style
+                .and_then(|style| style.fill.as_ref())
+                .map_or(LightTheme::ELEMENT, |value| value.value.into());
+            let stroke = style
+                .and_then(|style| style.stroke.as_ref())
+                .map_or(LightTheme::LINE, |value| value.value.into());
+            let ink = style
+                .and_then(|style| style.text.as_ref())
+                .map_or(LightTheme::INK, |value| value.value.into());
+            path(
+                &mut scene,
+                id,
+                &placed.lifeline,
+                true,
+                false,
+                LightTheme::MUTED_LINE,
+            );
+            rectangle(&mut scene, id, placed.header, fill, stroke);
+            text(&mut scene, Some(id), placed.label, &participant.label, ink);
+        }
+        for (&id, branch) in &placement.branches {
+            let label = measured
+                .branches
+                .get(&id)
+                .and_then(|branch| branch.label.as_ref());
+            if let (Some(at), Some(label)) = (branch.label, label) {
+                LightTheme::label_backing(&mut scene, id, at, label, LightTheme::GROUP);
+                text(&mut scene, Some(id), at, label, LightTheme::INK);
+            }
         }
         for (&id, &bounds) in &placement.activations {
-            rectangle(&mut scene, id, bounds, Color::WHITE);
+            let Some((ModelObject::Activation(activation), _)) = view.association(id) else {
+                continue;
+            };
+            if !view
+                .presentation
+                .hidden
+                .contains(&view.model.activations[activation.0].participant)
+            {
+                rectangle(&mut scene, id, bounds, LightTheme::ACCENT, LightTheme::LINE);
+            }
         }
         for (&id, placed) in &placement.messages {
             let Some((ModelObject::Event(event), _)) = view.association(id) else {
@@ -386,48 +494,87 @@ impl Presenter for SequencePresenter {
             let EventKind::Message(message) = &view.model.events[event.0].kind else {
                 continue;
             };
+            if [message.source, message.target]
+                .iter()
+                .filter_map(|endpoint| endpoint.participant())
+                .any(|id| view.presentation.hidden.contains(&id))
+            {
+                continue;
+            }
             path(
                 &mut scene,
                 id,
                 &placed.route,
                 message.line == LineStyle::Dashed,
                 false,
+                LightTheme::LINE,
             );
             arrowhead(&mut scene, id, &placed.route, message.head);
             let Some(MeasuredEvent::Message(measured_message)) = measured.events.get(&id) else {
                 continue;
             };
             if let (Some(at), Some(label)) = (placed.label, &measured_message.label) {
-                text(&mut scene, id, at, label);
+                let backing = if placement.fragments.values().any(|bounds| {
+                    at.x >= bounds.origin.x
+                        && at.x <= bounds.origin.x + bounds.size.width
+                        && at.y >= bounds.origin.y
+                        && at.y <= bounds.origin.y + bounds.size.height
+                }) {
+                    LightTheme::GROUP
+                } else {
+                    canvas
+                };
+                LightTheme::label_backing(&mut scene, id, at, label, backing);
+                text(&mut scene, Some(id), at, label, LightTheme::INK);
             }
         }
+        annotate(
+            &mut scene,
+            &view.presentation.document.annotations,
+            &self.font,
+            |id| (!view.presentation.hidden.contains(&id)).then(|| view.participant_id(id)),
+        );
+        LightTheme::canvas(&mut scene, canvas);
         scene
     }
 }
 
-fn rectangle(scene: &mut Scene, id: OccurrenceId, bounds: Rect, fill: Color) {
+fn rectangle(scene: &mut Scene, id: OccurrenceId, bounds: Rect, fill: Color, stroke: Color) {
     scene.items.push(Item {
         occurrence: Some(id),
         paint: Paint::Box {
             bounds,
             fill,
-            stroke: Color::BLACK,
+            stroke,
         },
     });
 }
 
-fn text(scene: &mut Scene, id: OccurrenceId, origin: Point, label: &MeasuredText) {
+fn text(
+    scene: &mut Scene,
+    occurrence: Option<OccurrenceId>,
+    origin: Point,
+    label: &MeasuredText,
+    fill: Color,
+) {
     scene.items.push(Item {
-        occurrence: Some(id),
+        occurrence,
         paint: Paint::Text {
             origin,
             text: label.clone(),
-            fill: Color::BLACK,
+            fill,
         },
     });
 }
 
-fn path(scene: &mut Scene, id: OccurrenceId, points: &[Point], dashed: bool, filled: bool) {
+fn path(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    points: &[Point],
+    dashed: bool,
+    filled: bool,
+    color: Color,
+) {
     let Some(&first) = points.first() else { return };
     let mut commands = vec![PathCommand::Move(first)];
     if dashed {
@@ -458,8 +605,8 @@ fn path(scene: &mut Scene, id: OccurrenceId, points: &[Point], dashed: bool, fil
         occurrence: Some(id),
         paint: Paint::Path {
             commands,
-            fill: filled.then_some(Color::BLACK),
-            stroke: Some(Color::BLACK),
+            fill: filled.then_some(color),
+            stroke: Some(color),
         },
     });
 }
@@ -493,5 +640,6 @@ fn arrowhead(scene: &mut Scene, id: OccurrenceId, route: &[Point], head: ArrowHe
         ],
         false,
         head == ArrowHead::Filled,
+        LightTheme::LINE,
     );
 }

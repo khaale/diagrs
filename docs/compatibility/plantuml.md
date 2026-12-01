@@ -1,6 +1,6 @@
 # PlantUML input support
 
-**Component, sequence and C4 container inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) and [M5 conformance](plantuml-m5.md). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
+**Component, sequence and C4 container inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
@@ -54,7 +54,7 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | Teoz parallel messages | `!pragma teoz true` and the `&` marker have source ranges in the AST. The model records the preceding message and its same-branch parallel messages in source order. Both upstream cases verify two groups and three activation intervals. [Teoz #656](examples/sequence-teoz-0006.md) · [Modified #656](examples/sequence-teoz-0008.md) |
 | Recovery | A Java-rejected command remains a located diagnostic on a partial sequence block. The preceding participant and sibling blocks are queryable. [Partial sequence example](examples/invalid-sequence.md) · [Analysis tests](../../tests/pipeline-consumer/tests/sequence.rs) |
 
-Decorated and bidirectional arrows, inline activation on external arrows, notes,
+Decorated and bidirectional arrows, inline activation on external arrows,
 other fragment operators, repeated declarations that reorder participants,
 explicit ordering and dynamic participant creation or destruction are outside
 the verified subset. Commands outside the
@@ -63,59 +63,65 @@ diagnostics through the facade. [Consumer tests and reproduction](../../tests/pi
 
 ## Shared PlantUML language features
 
-Shared features are targeted across supported UML inputs. Partial rows retain verified behavior; their remaining scope is planned subject to the evaluation boundary below. Each diagram family still needs its own frontend. The linked [consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) exercise successful expansion, source locations and recovery.
+M6 (`complete-plantuml-shared-features`) extends the component and sequence frontends against the pinned Java PlantUML 1.2026.2 oracle. The matrix follows the [PlantUML language guide](https://plantuml.com/guide). The executable cases below exercise unchanged inputs through the public analysis and export APIs.
 
-| Feature | Input support | Scope |
+| Feature | Input support | Verified scope and limits |
 |---|---|---|
-| Diagram delimiters and multiple blocks | Supported | Separate `@startuml` blocks have independent inventories and diagnostics. [Consumer tests](../../tests/pipeline-consumer/tests/plantuml.rs) · [Example](examples/multi-block.md) |
-| Mixed component and sequence blocks | Supported | Query both typed families with independently resolved aliases, block origins, completeness and diagnostics. [Mixed-family example](examples/mixed-component-sequence.md) · [Analysis tests](../../tests/pipeline-consumer/tests/sequence.rs) |
-| Comments | Partial | Command and source ranges survive the tested block comments. Other comment placements have no coverage claim. [Comment tests](../../tests/pipeline-consumer/tests/plantuml.rs) · [Example](examples/block-comments.md) |
-| Local file includes | Partial | With `local_files` enabled, relative `!include` uses the caller's resolver and preserves nested include sites. Includes inside a procedure are unsupported. [Local include](examples/local-include.md) · [Nested includes](examples/nested-includes.md) · [Denied include](examples/local-include-denied.md) |
-| Standard-library includes and macro expansion | Partial | With the bundled-library grant, a caller-supplied resolver can dispatch the three versioned C4 resources. The procedure and bounded TIM grants enable the supported literal calls. [M5 evidence](plantuml-m5.md#the-c4-change-measured-against-m4a) · [C4 example](examples/c4-container.md) · [Denied library](examples/c4-include-denied.md) · [Denied macros](examples/c4-macros-denied.md) |
-| Other standard-library resources | Planned | Resolve bundled, versioned resources with the standard-library permission. |
-| URL resources | Planned | M4a distinguishes denied URL requests from permitted requests that lack coverage. Fetching and remote reference resolution are planned. [Include handling](../../crates/notations/plantuml/src/preprocess.rs) |
-| Macros and procedures | Partial | Planned expansion is limited to the documented fixture-backed subset. With `macros_and_procedures` enabled, `!procedure` and `!unquoted procedure` support positional literals, literal defaults and nested calls, with invocation and definition spans. Legacy `!define` and `!definelong` lack expansion. [Nested include and call](examples/nested-includes.md) · [Local procedure](examples/local-person.md) |
-| Bounded TIM expressions, functions, conditions and loops | Partial | Independent grants cover the scalar expressions, function calls, conditionals and bounded while loops used by the original C4 definitions. General TIM evaluation and theme programs remain outside the verified scope. [M5 tests](../../tests/pipeline-consumer/tests/conformance_m5.rs) · [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) · [C4 example](examples/c4-container.md) |
-| Style blocks and component style precedence | Partial | The AST preserves structured `<style>` selectors and property origins. For the supported `componentDiagram` entity selectors, analysis resolves valid `#RRGGBB` background, line and font colors and positive integer `FontSize`. The last matching declaration wins per property and carries its source span. Other selectors and values, including stereotypes and named colors, have no computed value. [Effective styles and SVG](examples/component-styles.md) · [Input tests](../../tests/pipeline-consumer/tests/plantuml.rs) |
-| Pragmas | Partial | Component blocks accept `!pragma layout <name>` and preserve the last engine request with its origin. Sequence blocks retain `!pragma teoz true` and lower supported parallel markers. [Command parser](../../crates/notations/plantuml/src/ast.rs) · [Input tests](../../tests/pipeline-consumer/tests/plantuml.rs) · [Component ELK](examples/component-layout.md) · [Sequence Teoz](examples/sequence-teoz-0008.md) · [Incomplete pragma](examples/invalid-pragma.md) |
-| Skin parameters | Planned | The parser recognizes `skinparam` and emits a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) · [Partial component example](examples/project-puml-architecture.md) |
-| Themes | Planned | The preprocessor gates recognized bundled, local and URL theme requests. Theme loading is planned. [Preprocessor](../../crates/notations/plantuml/src/preprocess.rs) |
-| Document annotations and notes | Planned | Commands such as `title`, `legend`, `header`, `footer`, `caption` and `note` produce coverage diagnostics. [Partial component example](examples/component-note.md) · [Command parser](../../crates/notations/plantuml/src/ast.rs) |
-| Sprite declarations | Planned | The command parser recognizes `sprite` and reports a coverage diagnostic. [Command parser](../../crates/notations/plantuml/src/ast.rs) |
-| Visibility, grouping and orientation directives | Planned | Covers `hide`, `show`, `together` and diagram-wide orientation. Hidden or directional modifiers on individual component edges already have their own AST and model fields. [Command parser](../../crates/notations/plantuml/src/ast.rs) · [Hidden and directed edge](examples/hidden-edge.md) |
-| Common text markup and hyperlinks | Planned | Preserve authored text, link targets and their source ranges. Reading a link as data performs no resource access. |
-| Runtime permissions for input effects | Supported | Seven independent, default-off grants. Verified with direct and facade analysis, nested input, two consumers, a recording resolver, and depth, operation and generated-output limits. Rendering uses the analyzed block. The evaluation and resource coverage is listed above. [Configuration and test commands](../../tests/pipeline-consumer/README.md#plantuml-input-permissions-m4a) · [Permission tests](../../tests/pipeline-consumer/tests/input_permissions.rs) · [Default-off local include](examples/local-include-denied.md) · [Default-off C4](examples/c4-include-denied.md) · [Independent macro grant](examples/c4-macros-denied.md) |
-| General macro and TIM program compatibility | Unsupported | Arbitrary macro programs, functions, conditions and loops exceed the bounded evaluation target. |
+| Diagram delimiters and multiple blocks | Supported | Explicit and named `@startuml` frames expose authored spans. Diagnostics and aliases are scoped to a block. [Three independent blocks](examples/m6-mixed-blocks.md) · [Sequence blocks](examples/multi-block.md) |
+| Mixed component and sequence blocks | Supported | The public API returns typed inventories and preserves the valid siblings of a malformed block. [Mixed-family recovery](examples/m6-mixed-blocks.md) · [Mixed-family example](examples/mixed-component-sequence.md) |
+| Comments | Partial | Authored line and block comment fragments have byte ranges. Leading and trailing block comments preserve adjacent commands and quoted delimiters. Commands split into pieces by an inline comment have no coverage claim. [Block boundaries and comments](examples/m6-mixed-blocks.md) · [Comment origins](examples/block-comments.md) |
+| Local file includes | Partial | Relative targets resolve from the current source, including procedure bodies. Expansion preserves include, invocation and definition sites. File block selectors and subparts remain outside the subset. [Local include](examples/local-include.md) · [Nested includes](examples/nested-includes.md) · [Procedure include test](../../tests/pipeline-consumer/tests/plantuml_shared.rs) · [Denied include](examples/local-include-denied.md) |
+| Standard-library includes and macro expansion | Partial | Three pinned C4 resources execute the bounded calls with independent grants. Other bundled libraries can be supplied by a caller resolver. [C4 example](examples/c4-container.md) · [Denied library](examples/c4-include-denied.md) · [Denied macros](examples/c4-macros-denied.md) · [M5 evidence](plantuml-m5.md#the-c4-change-measured-against-m4a) |
+| Other standard-library resources | Partial | The pinned Toy theme ships alongside C4. The rest of the upstream resource catalog requires a supplied resolver and compatible source syntax. [Bundled component theme](examples/m6-shared-component.md) |
+| URL resources | Partial | HTTP(S) includes and themes use caller-supplied snapshots. Relative children of a canonical URL are URL requests and preserve the include chain. The resolver owns destinations, redirects and transport. [Nested snapshot](examples/m6-url-include.md) · [Denied snapshot](examples/m6-url-denied.md) · [Unavailable and over-budget tests](../../tests/pipeline-consumer/tests/plantuml_shared.rs) |
+| Macros and procedures | Partial | Literal positional calls, literal defaults, nested calls and supported scalar argument expressions expand with provenance. Named arguments, legacy definitions and arbitrary macro programs remain outside the subset. [Nested include and call](examples/nested-includes.md) · [Local procedure](examples/local-person.md) |
+| Bounded TIM expressions, functions, conditions and loops | Partial | Scalar declarations and interpolation, return functions, conditional branches and while loops execute under the corresponding independent grants and request budget. See the [TIM inventory](#bounded-tim-inventory) for supported operations. [Local theme program](examples/m6-local-theme.md) · [Unsupported built-in recovery](examples/m6-bounded-tim.md) · [C4 example](examples/c4-container.md) |
+| Style blocks and precedence | Partial | `root`, diagram and entity selectors and nested stereotype selectors resolve fill, line and text color, and positive integer font size. The last equal-priority declaration wins per property. Inline fill overrides the computed fill. The AST retains other properties. [Component style precedence](examples/component-styles.md) · [Component stereotype](examples/m6-shared-component.md) · [Sequence stereotype](examples/m6-shared-sequence.md) |
+| Pragmas | Partial | `!pragma layout <name>` retains the last engine request with its origin. `!pragma teoz true` controls parallel sequence events. Other pragmas can produce coverage diagnostics. [Component ELK](examples/component-layout.md) · [Sequence Teoz](examples/sequence-teoz-0008.md) · [Incomplete pragma](examples/invalid-pragma.md) |
+| Skin parameters | Partial | Scoped blocks and flat declarations compute canvas and element colors and font size for supported selectors. Other declarations remain inspectable, and shape parameters such as `packageStyle` produce a coverage diagnostic. [Components](examples/m6-shared-component.md) · [Sequence](examples/m6-shared-sequence.md) · [Unsupported shape parameter](examples/project-puml-architecture.md) |
+| Themes | Partial | The built-in Toy snapshot and caller-resolved local and HTTP(S) theme sources use the resource policy and the same bounded TIM runtime as includes. Other themes depend on their syntax and resource availability. [Toy theme with overrides](examples/m6-shared-sequence.md) · [Local theme](examples/m6-local-theme.md) |
+| Document annotations and notes | Partial | Titles, captions, headers, footers, legends and notes become presentation annotations. Supported note targets resolve to model IDs. The default presenters place annotations in document bands, so note anchoring and alignment geometry can differ from Java. [Component note](examples/component-note.md) · [Document text and notes](examples/m6-shared-component.md) · [Sequence note](examples/m6-shared-sequence.md) |
+| Sprite declarations | Partial | Uncompressed grayscale sprite definitions and references are inspectable, including definitions in an included file. Inconsistent dimensions and unsupported payload formats produce located diagnostics. Sprite labels currently display the sprite name. Compressed formats, scaling, recoloring and drawing sprite graphics remain open. [Included sprite and reference](examples/m6-local-theme.md) |
+| Visibility, grouping and orientation | Partial | Structural `hide` and `show` by alias keep the model identity, `together` groups sibling occurrences for layout, and diagram direction supplies a scoped orientation preference. Sequence `box` retains participant membership. Complex visibility selectors and non-sibling structural groups remain outside the verified subset. [Structural directives](examples/m6-shared-component.md) · [Sequence box](examples/m6-shared-sequence.md) · [Hidden and directed edge](examples/hidden-edge.md) |
+| Common text markup and hyperlinks | Partial | Creole delimiters, inline HTML text markers, line breaks and plain hyperlinks have source-linked references. The default presenters display plain text from these constructs. Link targets are queryable and trigger no fetch. Inline styled glyph runs and clickable exports remain open. [Links on elements and notes](examples/m6-shared-component.md) · [Sequence links](examples/m6-shared-sequence.md) |
+| Runtime permissions for input effects | Supported | All seven grants are independent and default off. Tests cover two consumers, direct and facade entry points, nested requests, and depth, operation and generated byte limits. [Permission tests](../../tests/pipeline-consumer/tests/input_permissions.rs) · [URL control](examples/m6-url-denied.md) |
+| General macro and TIM program compatibility | Unsupported | Arbitrary macro programs, side-effecting built-ins and general TIM evaluation exceed the bounded dialect target. [Located coverage diagnostic](examples/m6-bounded-tim.md) |
+| Built-in light presentation theme | Supported | The default component and sequence presenters use shared light canvas, hierarchy tints, legible text, accented ports and activations, and backing behind connection labels. SVG and PNG use the same scene. [Nested component diagram](examples/m6-theme-component.md) · [Sequence alternative](examples/m6-theme-sequence.md) · [One-property override](examples/m6-theme-override.md) |
 
-### What the remaining support requires
+### Default theme visual review
 
-The following engineering assessment uses the verified input scope above. A coverage diagnostic can coexist with a usable component inventory in recovery mode. Consumers can inspect block completeness before using the inventory. [Analysis tests](../../tests/pipeline-consumer/tests/plantuml.rs)
+The published component scene shows separate Billing and Payments package
+boundaries with larger group headings. The sequence scene distinguishes
+participant headers, the alternative fragment, its branch separator and the
+activation. The review used the exported PNGs and separately rasterized each
+SVG at its declared logical size. It checked the spacing around label text,
+the heading backing where a lifeline passes behind it and the continued
+contrast after changing only the sample component fill.
+[Component exports](examples/m6-theme-component.md) · [Sequence exports](examples/m6-theme-sequence.md) · [Fill override exports](examples/m6-theme-override.md)
 
-| Area | Remaining work and compatibility concern |
-|---|---|
-| Mixed-family documents and comments | The mixed-family tests recover a sequence diagnostic while retaining complete sibling blocks. Broader comment support is a lexer task: preserve quoted text and byte ranges when removing comments next to commands or across lines. |
-| Local includes | Extend the existing resolver and expansion map. An include inside a procedure needs the correct base file and both the include and invocation chains; a missing file must point to the authored site. |
-| Standard library and C4 | The embedded original definitions cover a small default-shape subset. The full stock C4 library and other libraries need broader TIM evaluation, additional structural syntax and presentation support. [C4 acceptance case](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md) |
-| URL includes | The typed resolver contract can describe URL targets. Remote expansion needs a resource identity and a base for nested relative references. The application can supply a pinned snapshot through a resolver; the parser can then process its text and retain its origin like a local include. |
-| Procedures and legacy macros | Literal procedure calls already expand. Named arguments, richer value substitution and legacy definitions need broader parsing and expansion rules. [PlantUML preprocessing](https://plantuml.com/preprocessing) |
-| TIM expressions and control flow | This is an interpreter within the frontend. Variables, functions, conditions and loops determine which declarations and edges exist. Skipping an unknown condition can produce a plausible but incorrect catalog inventory. [Expression fixture](../../tests/pipeline-consumer/fixtures/m2/expressions.puml) · [PlantUML preprocessing](https://plantuml.com/preprocessing) |
-| Style blocks and precedence | Broader computation requires matching additional selectors, including stereotypes, and interpreting additional property values. [PlantUML styles](https://plantuml.com/style-evolution) |
-| Skin parameters | A simple color parameter can map to a presentation property. Wider compatibility needs nested forms, stereotype-specific overrides and the behavior of each parameter. PlantUML retains this deprecated syntax for existing documents, so it remains relevant to unchanged inputs. [PlantUML skin parameters](https://plantuml.com/skinparam) |
-| Themes | Resolving a theme name supplies another PlantUML source. Its behavior depends on the commands in that source. For example, the bundled Cerulean theme uses a variable, a conditional, a built-in function and skin parameters. Local overrides must also produce the expected effective style. [Theme documentation](https://plantuml.com/theme) · [Cerulean source](https://github.com/plantuml/plantuml/blob/d987390101d97e7fd9d3ee5ce5de8c6af0ffe69d/src/main/resources/themes/puml-theme-cerulean.puml) |
-| Document annotations and notes | A plain title is a small AST addition. Multiline legends and notes need text boundaries and source ranges; an attached note also needs a reference to its target. Inventory queries should keep decorations distinct from catalog entities. |
-| Sprites | An input frontend can preserve a declaration, its name and label references before a renderer supports the image. Multiline payload boundaries and the relationship between each reference and its definition matter for analysis. |
-| Visibility, grouping and orientation | The syntax is localized. Its meaning belongs in the view: hiding a component should leave its semantic identity queryable, and grouping or orientation should contribute the appropriate layout constraint. |
+### Bounded TIM inventory
+
+M5 and M6 fixtures exercise literals, variables, assignments, string concatenation,
+integer arithmetic, scalar comparisons, boolean expressions, positional procedure
+and return-function calls, `!if` / `!elseif` / `!else`, and `!while`. The built-ins in
+scope are `%true`, `%false`, `%not`, `%variable_exists`, `%strlen`, `%strpos`,
+`%substr`, `%intval`, `%chr`, `%get_variable_value` and `%set_variable_value`.
+Legacy defines, inline function definitions, keyword arguments, `!foreach`,
+JSON and side-effecting built-ins such as file or environment reads produce
+coverage diagnostics. Expansion shares the M4a depth, operation and generated
+byte budgets across a request. Failed expansion retains the commands that had
+already been recognized and marks the result partial. [Grant and budget tests](../../tests/pipeline-consumer/tests/input_permissions.rs) · [Preprocessor guide](https://plantuml.com/preprocessing)
 
 ## Component scope
 
 [Nested packages and component relations](examples/nested-packages.md) ·
 [Port ownership and cross-package relations](examples/component-ports.md) ·
 [Hidden and directed edge](examples/hidden-edge.md) ·
-[Partial recovery around a note](examples/component-note.md)
+[Component note and its target](examples/component-note.md)
 
 Queries cover component identities and aliases, package containment, ports, cross-package relations and hidden-edge direction. A local include or procedure can be traced to its authored source. Strict and recovering analysis distinguish malformed declarations, recognized but unsupported commands and unrecognized input. [Consumer tests and reproduction](../../tests/pipeline-consumer/README.md#plantuml-component-analysis-m2) · [Component fixtures](../../tests/pipeline-consumer/fixtures/m2)
 
-A component note can leave a partial model. Strict validation reports the unsupported command and recovery retains the surrounding declarations. [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml)
+Component notes resolve their attachments without creating inventory entries. [Note example](examples/component-note.md)
 
 
 ## C4 container scope

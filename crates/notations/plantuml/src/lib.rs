@@ -6,6 +6,7 @@ mod input;
 mod lower;
 mod preprocess;
 mod sequence_lower;
+mod shared;
 mod stdlib;
 mod styles;
 mod tim_expression;

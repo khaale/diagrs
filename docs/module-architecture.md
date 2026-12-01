@@ -12,18 +12,18 @@ The paths below are relative to the future workspace root. Each row represents o
 
 | Short name | Target directory | Key Rust modules and responsibility | Direct dependencies |
 |---|---|---|---|
-| core | `crates/diagrs-core/` | `source`, `diagnostic`, `analysis`, `family`. Source files, origins, block results and the contract for returning a typed family model. | — |
+| core | `crates/diagrs-core/` | `source`, `diagnostic`, `analysis`, `family`, `presentation`. Source files, origins, block results and contracts for family models and source-linked presentation data. | — |
 | structural | `crates/families/structural/` | `model`, `query`; optional `presentation` with structural view, measured graph, placed graph and default component renderer. | core; graphics for presentation |
 | sequence | `crates/families/sequence/` | `model`, `query`; optional `presentation` with interaction view, measured events, placed events and default sequence renderer. | core; graphics for presentation |
 | plantuml | `crates/notations/plantuml/` | `document`, `preprocess`, `ast`, `lower`, `styles`. Owns PlantUML syntax, expansion, family dispatch and style precedence. | core, structural, sequence as supported |
-| graphics | `crates/diagrs-graphics/` | `view`, `text`, `layout`, `scene`, `raster`, `export`. Shared presentation contracts, geometry, paint primitives, raster buffer and artifact types. | core |
+| graphics | `crates/diagrs-graphics/` | `view`, `text`, `theme`, `layout`, `scene`, `raster`, `export`. Shared presentation contracts, default visual roles, geometry, paint primitives, raster buffer and artifact types. | core |
 | elk | `crates/layouts/elk/` | Default structural layout adapter. Translates measured graphs and constraints to backend requests and returns root-space geometry. [ELK evaluation](../crates/layouts/elk/README.md) | structural with presentation, graphics |
 | sequence-layout | `crates/layouts/sequence/` | Places participant columns, messages, activation intervals and fragments. Default sequence engine. [M4 layout evidence](../crates/layouts/sequence/README.md) | sequence with presentation, graphics |
 | svg | `crates/formats/svg/` | Vector exporter. Writes scene primitives and placed text as SVG. | graphics |
 | png | `crates/formats/png/` | PNG encoder, raster export composition and default SVG-backed rasterizer. | graphics, svg for the default rasterizer |
 | diagrs | `crates/diagrs/` | `builder`, `analysis`, `render`. Public convenience API and composition root. Wires defaults and per-application overrides. | core; selected families, notations, graphics, engines and formats through features |
 
-At milestone 2, the analysis path uses core, structural, plantuml and optionally the diagrs facade. Sequence joins that path at milestone 4. An application can also depend directly on a notation or family crate. Both semantic family crates build with their presentation features disabled. The frontend resolves dialect-specific style precedence into source-linked presentation data accompanying the model. The presenter applies those properties to visible occurrences before measurement.
+At milestone 2, the analysis path uses core, structural, plantuml and optionally the diagrs facade. Sequence joins that path at milestone 4. An application can also depend directly on a notation or family crate. Both semantic family crates build with their presentation features disabled. The frontend resolves dialect-specific style precedence and visible labels into source-linked presentation data accompanying the model. The default presenters combine those properties with shared visual roles before measurement. Exporters consume the resulting scene.
 
 The arrows below point from a consumer to the package it imports. Optional imports from the facade are grouped in the table above.
 

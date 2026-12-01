@@ -3,9 +3,14 @@
 mod analysis;
 mod diagnostic;
 mod family;
+mod presentation;
 mod source;
 
 pub use analysis::{Block, Completeness, EngineRequest, Frontend};
 pub use diagnostic::{Diagnostic, DiagnosticKind};
 pub use family::Family;
+pub use presentation::{
+    Annotation, AnnotationKind, DocumentPresentation, ElementStyle, Sprite, StyleProperty, Styled,
+    TextReference, TextReferenceKind, VisualGroup,
+};
 pub use source::{ExpandedText, ExpansionSpan, Invocation, Origin, SourceFile, SourceSpan};

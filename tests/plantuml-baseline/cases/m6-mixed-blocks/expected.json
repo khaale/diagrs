@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M6, locally authored",
+    "source": "M6 mixed-blocks scenario",
+    "review": "A leading block comment contains fake boundaries. The middle sequence block has an incomplete activation. The last sequence block uses aliases independently of the first structural block."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "model": {
+          "components": {
+            "B": {
+              "name": "B"
+            }
+          }
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "rejected",
+        "line": 2,
+        "message": "Syntax Error? (Assumed diagram type: sequence)"
+      },
+      "facts": {}
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "messages": [
+            {
+              "source": "B",
+              "target": "A",
+              "label": "stays independent"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

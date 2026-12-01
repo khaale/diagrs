@@ -1,0 +1,234 @@
+# Theme and shared directives in a sequence diagram
+
+[PlantUML support matrix](../plantuml.md) · [Example index](README.md)
+
+Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.
+
+## Input
+
+Enabled input grants are `bundled_libraries`.
+
+[`input.puml`](../../../tests/plantuml-baseline/cases/m6-shared-sequence/input.puml)
+
+```plantuml
+@startuml shared-sequence
+!theme toy
+title **Billing** sequence
+skinparam participant {
+  BackgroundColor #f8fafc
+}
+<style>
+sequenceDiagram {
+  .critical {
+    BackgroundColor #d6ebfb
+  }
+}
+</style>
+hide footbox
+box "Billing boundary"
+participant "Billing service" as Billing <<critical>> [[https://example.invalid/billing Runbook]]
+participant Ledger
+end box
+!pragma teoz true
+Billing -> Ledger : **post**
+note over Billing, Ledger : See [[https://example.invalid/ops operations guide]].
+@enduml
+```
+
+Bundled input files are [`<stdlib>/themes/puml-theme-toy.puml`](../../../crates/notations/plantuml/stdlib/themes/puml-theme-toy.puml).
+
+## Diagrs output
+
+**Block 1 · Preview** (`sequence` layout)
+
+![Theme and shared directives in a sequence diagram, block 1](m6-shared-sequence-block-1.svg)
+
+<details>
+<summary>Verified analysis observations</summary>
+
+## Observed diagrs analysis
+
+- Block 1 is **Complete** with `diagrs.sequence` and 0 diagnostic(s).
+
+Source locations use zero-based UTF-8 byte ranges with an exclusive end.
+
+### Block 1 status
+
+```json
+{
+  "completeness": "Complete"
+}
+```
+
+### Reviewed declarations
+
+[Reviewed corpus facts](../../../tests/plantuml-baseline/cases/m6-shared-sequence/expected.json)
+
+```json
+{
+  "participants": {
+    "Billing": {
+      "name": "Billing service"
+    },
+    "Ledger": {
+      "name": "Ledger"
+    }
+  }
+}
+```
+
+### Only the theme uses the resolver
+
+```json
+[
+  {
+    "bundled_library": "themes/toy"
+  }
+]
+```
+
+### Effective element styling
+
+```json
+{
+  "Billing": {
+    "fill": {
+      "value": [
+        214,
+        235,
+        251
+      ]
+    },
+    "stroke": {
+      "value": [
+        69,
+        70,
+        69
+      ],
+      "source_span": {
+        "file": "<stdlib>/themes/puml-theme-toy.puml"
+      }
+    }
+  },
+  "Ledger": {
+    "fill": {
+      "value": [
+        248,
+        250,
+        252
+      ]
+    },
+    "stroke": {
+      "value": [
+        69,
+        70,
+        69
+      ],
+      "source_span": {
+        "file": "<stdlib>/themes/puml-theme-toy.puml"
+      }
+    }
+  }
+}
+```
+
+### Theme canvas
+
+```json
+{
+  "value": [
+    221,
+    221,
+    221
+  ],
+  "source_span": {
+    "file": "<stdlib>/themes/puml-theme-toy.puml"
+  }
+}
+```
+
+### Group membership
+
+```json
+[
+  {
+    "label": "Billing boundary",
+    "members": [
+      "Billing",
+      "Ledger"
+    ]
+  }
+]
+```
+
+### Annotations and relationships to their targets
+
+```json
+[
+  {
+    "kind": "Title",
+    "text": "**Billing** sequence",
+    "targets": []
+  },
+  {
+    "kind": "Note",
+    "placement": "over",
+    "targets": [
+      "Billing",
+      "Ledger"
+    ]
+  }
+]
+```
+
+### Located markup and links
+
+```json
+[
+  {
+    "kind": "Markup",
+    "text": "**"
+  },
+  {
+    "kind": "Markup",
+    "text": "**"
+  },
+  {
+    "kind": "Link",
+    "owner": "Billing",
+    "target": "https://example.invalid/billing",
+    "label": "Runbook",
+    "source_span": {
+      "file": "input.puml",
+      "start_byte": 289,
+      "end_byte": 332
+    }
+  },
+  {
+    "kind": "Markup",
+    "text": "**"
+  },
+  {
+    "kind": "Markup",
+    "text": "**"
+  },
+  {
+    "kind": "Link",
+    "target": "https://example.invalid/ops",
+    "label": "operations guide",
+    "source_span": {
+      "file": "input.puml",
+      "start_byte": 439,
+      "end_byte": 487
+    }
+  }
+]
+```
+
+</details>
+
+## Upstream comparison
+
+The [recorded Java PlantUML 1.2026.2 syntax oracle](../../../tests/plantuml-baseline/cases/m6-shared-sequence/expected.json) checked the upstream fixture. The diagrs observations above were generated independently.
+
+- Block 1 accepted as `SEQUENCE`.

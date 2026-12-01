@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M6, locally authored",
+    "source": "M6 shared-component scenario",
+    "review": "The Java SVG shows a #DDDDDD canvas, a #D6EBFB billing element, a #F8FAFC ledger element, an association to each hyperlink, and a document title and note."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "model": {
+          "components": {
+            "Billing": {
+              "name": "Billing service"
+            },
+            "Ledger": {
+              "name": "Ledger"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

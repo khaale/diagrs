@@ -1,0 +1,6 @@
+@startuml
+!theme billing from ./
+component "Payment API <$mark>" as API
+component Ledger
+API --> Ledger : **record**
+@enduml

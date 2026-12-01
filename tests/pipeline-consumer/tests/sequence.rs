@@ -399,11 +399,15 @@ fn bracketed_message_label_does_not_turn_an_external_arrow_into_a_component() {
 }
 
 #[test]
-fn unsupported_note_contents_do_not_supply_family_evidence() {
+fn note_contents_do_not_supply_family_evidence() {
     let (_, blocks) = analyze("@startuml\nhnote over A\ncomponent X\nend hnote\nA -> B\n@enduml\n");
     let block = &blocks[0];
     assert_eq!(block.family_key(), Some(Sequence::KEY));
-    assert_eq!(block.completeness(), Completeness::Partial);
+    assert_eq!(block.completeness(), Completeness::Complete);
+    let presentation = block
+        .presentation::<diagrs::sequence::Presentation>()
+        .unwrap();
+    assert_eq!(presentation.document.annotations[0].text, "component X");
     let model = block.model::<Sequence>().unwrap();
     assert_eq!(
         model

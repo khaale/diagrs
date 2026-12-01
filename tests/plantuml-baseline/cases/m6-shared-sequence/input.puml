@@ -1,0 +1,22 @@
+@startuml shared-sequence
+!theme toy
+title **Billing** sequence
+skinparam participant {
+  BackgroundColor #f8fafc
+}
+<style>
+sequenceDiagram {
+  .critical {
+    BackgroundColor #d6ebfb
+  }
+}
+</style>
+hide footbox
+box "Billing boundary"
+participant "Billing service" as Billing <<critical>> [[https://example.invalid/billing Runbook]]
+participant Ledger
+end box
+!pragma teoz true
+Billing -> Ledger : **post**
+note over Billing, Ledger : See [[https://example.invalid/ops operations guide]].
+@enduml

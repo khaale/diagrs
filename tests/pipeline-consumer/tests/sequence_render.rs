@@ -258,13 +258,13 @@ fn fragments_enclose_parallel_events_and_activation_and_export_placed_text() {
     let middle_bar_x = (bar.origin.x + bar.size.width / 2.0) as u32;
     assert_eq!(
         pixel(middle_bar_x, bar.origin.y as u32 + 4),
-        &[255, 255, 255, 255]
+        &[174, 218, 227, 255]
     );
     assert!(
         (label_at.y as u32..(label_at.y + label.size.height).ceil() as u32).any(|y| (label_at.x
             as u32
             ..(label_at.x + label.size.width).ceil() as u32)
-            .any(|x| pixel(x, y)[3] > 0))
+            .any(|x| pixel(x, y) == [30, 42, 57, 255]))
     );
 }
 

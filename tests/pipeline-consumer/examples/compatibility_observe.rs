@@ -48,7 +48,10 @@ impl IncludeResolver for Resolver {
             }
             ResourceTarget::Url(url) => {
                 requests.push(json!({"url": url}));
-                Err(ResourceError::Denied)
+                self.local
+                    .get(&PathBuf::from(url))
+                    .cloned()
+                    .ok_or(ResourceError::Denied)
             }
         }
     }
@@ -71,8 +74,16 @@ fn options(grants: &[Value]) -> InputOptions {
 }
 
 #[cfg(all(feature = "render", feature = "sequence-render"))]
-fn render(app: &mut Application, blocks: &[Block]) -> Result<Vec<Value>, String> {
-    use diagrs::{graphics::Font, svg::Svg};
+fn render(
+    app: &mut Application,
+    blocks: &[Block],
+    png_blocks: &[Value],
+) -> Result<Vec<Value>, String> {
+    use diagrs::{
+        graphics::{ExportOptions, Exporter, Font},
+        png::Png,
+        svg::Svg,
+    };
 
     let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice())
         .map_err(|error| format!("{error:?}"))?;
@@ -92,13 +103,23 @@ fn render(app: &mut Application, blocks: &[Block]) -> Result<Vec<Value>, String>
                 .map_err(|error| format!("SVG block {}: {error:?}", index + 1))?;
             let svg =
                 std::str::from_utf8(&rendered.artifact.bytes).map_err(|error| error.to_string())?;
-            Ok(json!({"engine": rendered.prepared.engine, "svg": svg}))
+            let mut output = json!({"engine": rendered.prepared.engine, "svg": svg});
+            if png_blocks
+                .iter()
+                .any(|block| block.as_u64() == Some(index as u64 + 1))
+            {
+                let png = Png::default()
+                    .export(&rendered.prepared.scene, &ExportOptions::default())
+                    .map_err(|error| format!("PNG block {}: {error:?}", index + 1))?;
+                output["png"] = json!(png.bytes);
+            }
+            Ok(output)
         })
         .collect()
 }
 
 #[cfg(not(all(feature = "render", feature = "sequence-render")))]
-fn render(_: &mut Application, _: &[Block]) -> Result<Vec<Value>, String> {
+fn render(_: &mut Application, _: &[Block], _: &[Value]) -> Result<Vec<Value>, String> {
     Err("SVG output requires the consumer rendering features".into())
 }
 
@@ -148,11 +169,19 @@ fn observe(request: &Value) -> Result<Value, String> {
         })
         .collect();
     let previews = if request["with_svg"] == true {
-        render(&mut app, &blocks)?
+        render(
+            &mut app,
+            &blocks,
+            request["png_blocks"].as_array().map_or(&[], Vec::as_slice),
+        )?
     } else {
         Vec::new()
     };
+    let comments: Vec<_> = document.comments().iter().map(|comment| {
+        json!({"text": source.slice(comment), "span": plantuml_observation::span(comment)})
+    }).collect();
     Ok(json!({
+        "comments": comments,
         "blocks": observations, "block_count": blocks.len(),
         "resource_requests": requests, "bundled_sources": bundled, "previews": previews,
     }))

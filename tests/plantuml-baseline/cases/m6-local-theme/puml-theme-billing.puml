@@ -1,0 +1,6 @@
+!$enabled = %not(%variable_exists("$billingDisabled"))
+!if $enabled
+  !include themes/detail.iuml
+!else
+  skinparam componentBackgroundColor #ff0000
+!endif

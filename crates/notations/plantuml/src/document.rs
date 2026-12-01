@@ -5,6 +5,7 @@ pub struct Document {
     pub(crate) source: SourceFile,
     pub(crate) blocks: Vec<AuthoredBlock>,
     pub(crate) diagnostics: Vec<Diagnostic>,
+    comments: Vec<SourceSpan>,
 }
 
 pub struct AuthoredBlock {
@@ -13,7 +14,18 @@ pub struct AuthoredBlock {
     pub(crate) diagnostics: Vec<Diagnostic>,
 }
 
+impl AuthoredBlock {
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        &self.diagnostics
+    }
+}
+
 impl Document {
+    /// Authored comment fragments in source order, including block delimiters.
+    pub fn comments(&self) -> &[SourceSpan] {
+        &self.comments
+    }
+
     pub fn source(&self) -> &SourceFile {
         &self.source
     }
@@ -31,10 +43,26 @@ impl Document {
             source: source.clone(),
             blocks: Vec::new(),
             diagnostics: Vec::new(),
+            comments: Vec::new(),
         };
         let mut start = None;
-        for (line, span, next) in lines(source, source.full_span()) {
-            match line.split_whitespace().next() {
+        let mut in_comment = false;
+        let mut next = 0;
+        for raw in source.text().split_inclusive('\n') {
+            let start_offset = next;
+            next += raw.len();
+            let command = command_range(raw, &mut in_comment, |range| {
+                document.comments.push(
+                    source
+                        .span(start_offset + range.start..start_offset + range.end)
+                        .unwrap(),
+                );
+            });
+            let Some(range) = command else { continue };
+            let span = source
+                .span(start_offset + range.start..start_offset + range.end)
+                .unwrap();
+            match raw[range].split_whitespace().next() {
                 Some("@startuml") => {
                     if let Some((opening, body)) = start {
                         document.push_unclosed(opening, body, span.bytes().start);
@@ -93,32 +121,71 @@ pub(crate) fn lines(
         .filter_map(move |raw| {
             let start = offset;
             offset += raw.len();
-            let range = command_range(raw, &mut in_comment)?;
+            let range = command_range(raw, &mut in_comment, |_| {})?;
             let span = source.span(start + range.start..start + range.end).unwrap();
             Some((&raw[range], span, offset))
         })
 }
 
-fn command_range(raw: &str, in_comment: &mut bool) -> Option<std::ops::Range<usize>> {
-    let line = raw.trim();
-    if *in_comment {
-        *in_comment = !line.ends_with("'/");
-        return None;
-    }
-    let mut start = raw.len() - raw.trim_start().len();
-    let command = if let Some(comment) = line.strip_prefix("/'") {
-        let Some((_, rest)) = comment.split_once("'/") else {
+fn command_range(
+    raw: &str,
+    in_comment: &mut bool,
+    mut comment: impl FnMut(std::ops::Range<usize>),
+) -> Option<std::ops::Range<usize>> {
+    let line = raw.trim_end();
+    let mut start = line.len() - line.trim_start().len();
+    let mut end = line.len();
+    let mut has_command = false;
+    let mut quote = None;
+    let mut tim = line[start..].starts_with('!');
+    let mut cursor = if *in_comment { 0 } else { start };
+    while cursor < line.len() {
+        let tail = &line[cursor..];
+        if *in_comment {
+            let close = tail.find("'/").map(|offset| cursor + offset + 2);
+            let stop = close.unwrap_or(line.len());
+            comment(cursor..stop);
+            *in_comment = close.is_none();
+            cursor = stop;
+            if !has_command {
+                start = cursor + line[cursor..].len() - line[cursor..].trim_start().len();
+                cursor = start;
+                tim = line[start..].starts_with('!');
+            }
+        } else if quote.is_none() && tail.starts_with("/'") {
+            if has_command {
+                end = end.min(cursor);
+            }
             *in_comment = true;
+            if let Some(close) = tail[2..].find("'/") {
+                let stop = cursor + close + 4;
+                comment(cursor..stop);
+                cursor = stop;
+                *in_comment = false;
+                if !has_command {
+                    start = cursor + line[cursor..].len() - line[cursor..].trim_start().len();
+                    cursor = start;
+                    tim = line[start..].starts_with('!');
+                }
+            } else {
+                comment(cursor..line.len());
+                break;
+            }
+        } else if !has_command && tail.starts_with('\'') {
+            comment(cursor..line.len());
             return None;
-        };
-        let command = rest.trim_start();
-        start += line.len() - command.len();
-        command
-    } else if line.ends_with("'/") {
-        line.rsplit_once("/'")
-            .map_or(line, |(command, _)| command.trim_end())
-    } else {
-        line
-    };
-    (!command.is_empty() && !command.starts_with('\'')).then_some(start..start + command.len())
+        } else if quote.is_some() && tail.starts_with('\\') {
+            cursor += tail.chars().take(2).map(char::len_utf8).sum::<usize>();
+        } else {
+            let ch = tail.chars().next().unwrap();
+            if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() && (ch == '"' || (tim && ch == '\'')) {
+                quote = Some(ch);
+            }
+            has_command |= !ch.is_whitespace();
+            cursor += ch.len_utf8();
+        }
+    }
+    (has_command && start < end).then(|| start..start + line[start..end].trim_end().len())
 }

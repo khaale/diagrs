@@ -12,6 +12,12 @@ impl IncludeResolver for BundledLibraries {
         let ResourceTarget::BundledLibrary(name) = request.target else {
             return Err(ResourceError::NotFound);
         };
+        if name == "themes/toy" {
+            return Ok(SourceFile::new(
+                "<stdlib>/themes/puml-theme-toy.puml",
+                include_str!("../stdlib/themes/puml-theme-toy.puml"),
+            ));
+        }
         let (path, text) = match name {
             "C4/C4" => ("C4.puml", include_str!("../stdlib/c4/C4.puml")),
             "C4/C4_Context" => (

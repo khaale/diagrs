@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-mixed-blocks",
+  "title": "Block boundaries, comments and recovery",
+  "description": "An authored comment contains fake markers. A partial sequence sits between independent structural and sequence diagrams.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-mixed-blocks/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-mixed-blocks/expected.json",
+  "previews": [
+    {
+      "engine": "elk"
+    },
+    {
+      "engine": "sequence"
+    },
+    {
+      "engine": "sequence"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Opened blocks",
+      "at": "/block_count",
+      "equals": 3
+    },
+    {
+      "label": "Comment with a fake opening marker",
+      "at": "/comments/2/text",
+      "equals": "@startuml ignored"
+    },
+    {
+      "label": "Comment after the first command",
+      "at": "/comments/5/text",
+      "equals": "/' trailing comment '/"
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Quoted text retains literal delimiters",
+      "at": "/blocks/1/model/components/A/name",
+      "equals": "Literal /' quote '/"
+    },
+    {
+      "label": "Hidden component remains queryable",
+      "at": "/blocks/1/presentation/hidden",
+      "equals": [
+        "B"
+      ]
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Located malformed command",
+      "at": "/blocks/2/diagnostics",
+      "matches": [
+        {
+          "kind": "Syntax",
+          "command": "activate",
+          "source_span": {
+            "file": "input.puml"
+          }
+        }
+      ]
+    },
+    {
+      "label": "Block 3 status",
+      "at": "/blocks/3",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Independent message",
+      "at": "/blocks/3/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/m6-mixed-blocks/expected.json",
+        "at": "/blocks/2/facts/model"
+      }
+    }
+  ]
+}

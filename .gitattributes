@@ -1,0 +1,2 @@
+# Preserve the pinned upstream theme's original metadata whitespace.
+crates/notations/plantuml/stdlib/themes/puml-theme-toy.puml whitespace=-trailing-space
