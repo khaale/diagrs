@@ -542,10 +542,19 @@ impl Layouter<'_> {
                             .iter()
                             .rev()
                             .find(|sprite| sprite.name == *name)
-                            .and_then(Sprite::pixels)
-                            .map(|pixels| {
+                            .and_then(|sprite| {
+                                if let Some(image) = &sprite.image {
+                                    let (w, h) = image.dimensions();
+                                    return Some((
+                                        f64::from(w),
+                                        f64::from(h),
+                                        *scale,
+                                        FragmentPaint::Image(image.clone(), IconTint::Original),
+                                    ));
+                                }
+                                let pixels = sprite.pixels()?;
                                 let (w, h) = pixels.dimensions();
-                                (w as f64, h as f64, *scale, FragmentPaint::Sprite(pixels))
+                                Some((w as f64, h as f64, *scale, FragmentPaint::Sprite(pixels)))
                             }),
                         _ => None,
                     };

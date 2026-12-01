@@ -31,7 +31,7 @@ try {
 
   const richFixtures = [
     ["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"],
-    ...["chip.png", "chip.jpg", "chip.gif", "image-attributes.puml", "resources.puml", "linked-card.puml"]
+    ...["chip.png", "chip.jpg", "chip.gif", "chip-vector.svg", "image-attributes.puml", "resources.puml", "artwork.puml", "linked-card.puml"]
       .map((file) => [file, file]),
   ];
   for (const [source, target] of richFixtures) {
@@ -78,6 +78,7 @@ try {
     rich: nativeRichSvg("rich-mixed.puml"),
     resources: nativeRichSvg("resources.puml", "--allow-local", "."),
     imageAttributes: nativeRichSvg("image-attributes.puml", "--allow-local", "."),
+    artwork: nativeRichSvg("artwork.puml", "--allow-local", "."),
   };
   const module = "/node_modules/diagrs-wasm/";
   const staticFiles = new Map([

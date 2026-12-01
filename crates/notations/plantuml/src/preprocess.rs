@@ -223,6 +223,7 @@ struct Expander<'a> {
     text: String,
     entries: Vec<(Range<usize>, Origin, Option<Diagnostic>)>,
     diagnostics: Vec<Diagnostic>,
+    sprite_payload: Option<&'static str>,
 }
 
 impl<'a> Expander<'a> {
@@ -246,6 +247,7 @@ impl<'a> Expander<'a> {
             text: String::new(),
             entries: Vec::new(),
             diagnostics: Vec::new(),
+            sprite_payload: None,
         }
     }
 
@@ -350,6 +352,10 @@ impl<'a> Expander<'a> {
         mut input: impl FnMut(usize) -> Option<Result<BodyLine, Origin>>,
     ) {
         while let Some(line) = self.next_line(depth, &mut input) {
+            if crate::sprites::literal_line(&mut self.sprite_payload, &line.text) {
+                self.emit(line, None);
+                continue;
+            }
             let (keyword, signature) = block_directive(&line.text);
             let Some(end) = compound_end(keyword) else {
                 self.expand_line(line, depth);
@@ -458,8 +464,13 @@ impl<'a> Expander<'a> {
         mut body: Option<&mut Vec<BodyLine>>,
     ) -> Option<BodyLine> {
         let mut ends = vec![end];
+        let mut artwork = None;
         while let Some(item) = self.next_line(depth, input) {
-            let (keyword, argument) = block_directive(&item.text);
+            let (keyword, argument) = if crate::sprites::literal_line(&mut artwork, &item.text) {
+                ("", "")
+            } else {
+                block_directive(&item.text)
+            };
             if ends.last() == Some(&keyword) {
                 ends.pop();
                 if ends.is_empty() {
@@ -703,6 +714,7 @@ impl<'a> Expander<'a> {
             })
             .collect();
         let mut body = procedure.body.iter();
+        let mut artwork = None;
         self.expand_lines(depth + 1, |bytes| {
             let item = body.next()?;
             let mut origin = item.origin.clone();
@@ -712,12 +724,15 @@ impl<'a> Expander<'a> {
                 definition: origin.authored.clone(),
                 includes: line.origin.includes.clone(),
             });
-            Some(
-                match substitute(&item.text, &values, bytes.saturating_sub(1)) {
-                    Some(text) if bytes > 0 => Ok(BodyLine { text, origin }),
-                    _ => Err(origin),
-                },
-            )
+            let text = if crate::sprites::literal_line(&mut artwork, &item.text) {
+                (item.text.len() < bytes).then(|| item.text.clone())
+            } else {
+                substitute(&item.text, &values, bytes.saturating_sub(1))
+            };
+            Some(match text {
+                Some(text) if bytes > 0 => Ok(BodyLine { text, origin }),
+                _ => Err(origin),
+            })
         });
     }
 

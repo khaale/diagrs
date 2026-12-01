@@ -112,8 +112,13 @@ impl Expander<'_> {
         let mut cursor = 0;
         while let Some(line) = body.get(cursor) {
             self.charge(line, depth)?;
-            let (keyword, argument) = block_directive(&line.text);
             cursor += 1;
+            if !function && crate::sprites::literal_line(&mut self.sprite_payload, &line.text) {
+                self.charge_bytes(line.text.len() + 1, line)?;
+                self.emit(line.clone(), None);
+                continue;
+            }
+            let (keyword, argument) = block_directive(&line.text);
             if let Some(end) = compound_end(keyword) {
                 let (nested, after) = block_contents(&body[cursor..], end)
                     .ok_or_else(|| error(line, DiagnosticKind::Syntax, "Missing TIM block end"))?;
@@ -307,7 +312,11 @@ impl Expander<'_> {
         let mut take = self.condition(condition, line, scope, depth)?;
         let mut start = 0;
         let mut nested = Vec::new();
+        let mut artwork = None;
         for (index, item) in body.iter().enumerate() {
+            if crate::sprites::literal_line(&mut artwork, &item.text) {
+                continue;
+            }
             let (keyword, argument) = block_directive(&item.text);
             if nested.is_empty() && matches!(keyword, "!elseif" | "!else") {
                 if take {
@@ -565,7 +574,11 @@ fn parameters(procedure: &Procedure, arguments: Vec<Value>) -> Scope {
 
 fn block_contents<'a>(body: &'a [BodyLine], end: &str) -> Option<(&'a [BodyLine], usize)> {
     let mut nested = Vec::new();
+    let mut artwork = None;
     for (index, line) in body.iter().enumerate() {
+        if crate::sprites::literal_line(&mut artwork, &line.text) {
+            continue;
+        }
         let (keyword, _) = block_directive(&line.text);
         if nested.is_empty() && keyword == end {
             return Some((&body[..index], index + 1));

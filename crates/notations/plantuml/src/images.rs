@@ -76,10 +76,8 @@ struct Loader<'a> {
 impl Loader<'_> {
     fn presentation<Id>(&mut self, document: &mut DocumentPresentation<Id>) {
         for sprite in &mut document.sprites {
-            if sprite.format.ends_with('z') {
-                if let Err(diagnostic) = crate::sprites::lower_compressed(sprite, self.budget) {
-                    self.diagnostics.push(diagnostic);
-                }
+            if let Err(diagnostic) = crate::sprites::lower(sprite, self.budget) {
+                self.diagnostics.push(diagnostic);
             }
         }
         for note in &mut document.annotations {
@@ -237,6 +235,18 @@ fn decode(bytes: Vec<u8>) -> Result<ImageSnapshot, DecodeError> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return decode_png(bytes);
     }
+    if bytes
+        .strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(&bytes)
+        .iter()
+        .find(|byte| !byte.is_ascii_whitespace())
+        == Some(&b'<')
+    {
+        return ImageSnapshot::svg(&bytes).ok_or((
+            DiagnosticKind::Unsupported,
+            "Invalid, oversized or unsupported SVG snapshot",
+        ));
+    }
     let (width, height, rgba) = if bytes.starts_with(&[0xff, 0xd8]) {
         decode_jpeg(&bytes)?
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
@@ -244,18 +254,23 @@ fn decode(bytes: Vec<u8>) -> Result<ImageSnapshot, DecodeError> {
     } else {
         return Err((
             DiagnosticKind::Unsupported,
-            "Expected a PNG, JPEG or GIF snapshot",
+            "Expected a PNG, JPEG, GIF or SVG snapshot",
         ));
     };
     // Both scene exporters already consume the same inert PNG representation.
+    rgba_snapshot(width, height, &rgba)
+        .ok_or((DiagnosticKind::Unsupported, "Cannot encode decoded image"))
+}
+
+pub(crate) fn rgba_snapshot(width: u32, height: u32, rgba: &[u8]) -> Option<ImageSnapshot> {
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder
         .write_header()
-        .and_then(|mut writer| writer.write_image_data(&rgba))
-        .map_err(|_| (DiagnosticKind::Unsupported, "Cannot encode decoded image"))?;
-    Ok(ImageSnapshot::png(png, width, height))
+        .and_then(|mut writer| writer.write_image_data(rgba))
+        .ok()?;
+    Some(ImageSnapshot::png(png, width, height))
 }
 
 fn decode_png(bytes: Vec<u8>) -> Result<ImageSnapshot, DecodeError> {

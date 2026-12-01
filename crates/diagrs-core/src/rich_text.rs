@@ -164,12 +164,16 @@ pub enum IconTint {
     Color([u8; 3]),
 }
 
-/// An inert raster snapshot in PNG form, validated or normalized by its producer.
+#[path = "snapshot_svg.rs"]
+mod snapshot_svg;
+
+/// An inert image snapshot with intrinsic pixel dimensions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageSnapshot {
     bytes: Arc<[u8]>,
     width: u32,
     height: u32,
+    mime: &'static str,
 }
 
 impl ImageSnapshot {
@@ -179,7 +183,23 @@ impl ImageSnapshot {
             bytes: bytes.into(),
             width,
             height,
+            mime: "image/png",
         }
+    }
+
+    /// Validate and canonicalize a self-contained SVG restricted to basic shapes.
+    pub fn svg(bytes: &[u8]) -> Option<Self> {
+        let (bytes, width, height) = snapshot_svg::canonical(bytes)?;
+        Some(Self {
+            bytes: bytes.into_bytes().into(),
+            width,
+            height,
+            mime: "image/svg+xml",
+        })
+    }
+
+    pub fn mime_type(&self) -> &'static str {
+        self.mime
     }
 
     pub fn bytes(&self) -> &[u8] {

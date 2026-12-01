@@ -16,7 +16,7 @@ NAMESPACE = {"s": "http://www.w3.org/2000/svg"}
 XLINK = "{http://www.w3.org/1999/xlink}href"
 CASES = (
     "mixed", "component", "legacy", "document", "multiline", "tables",
-    "resources", "permutations", "image-attributes",
+    "resources", "permutations", "image-attributes", "artwork",
 )
 
 
@@ -117,6 +117,11 @@ def verify_java(name, doc):
     elif name == "image-attributes":
         assert not elements(doc, "image")
         assert sum((e.text or "") == "(Cannot\u00a0decode)" for e in elements(doc, "text")) == 3
+    elif name == "artwork":
+        sizes = [(e.get("width"), e.get("height")) for e in elements(doc, "image")]
+        assert {("13", "16"), ("12", "9"), ("16", "12"), ("18", "12")} <= set(sizes)
+        assert any(e.get("fill") == "#FFB000" for e in elements(doc, "ellipse"))
+        assert has_link("https://example.test/guide")
 
 
 def verify_diagrs(name, doc):
@@ -132,6 +137,7 @@ def verify_diagrs(name, doc):
                          "outside</font>", "SpaceColor", "SpaceFont", "Second", "Third</i>",
                          "<b nonsense>Invalid</b>", "Recovered"],
         "image-attributes": ["Alignment", "Following line"],
+        "artwork": ["Publisher", "Snapshot", "Palette", "Inline shapes", "Guide"],
     }
     for value in wanted[name]:
         assert content(doc, "title", value) is not None
@@ -175,6 +181,12 @@ def verify_diagrs(name, doc):
               for e in images]
         assert ys[0] < ys[1] < ys[2]
         assert abs(ys[1] - (ys[0] + ys[2]) / 2) <= 0.001
+    if name == "artwork":
+        images = {(e.get("width"), e.get("height")): e.get(XLINK) for e in elements(doc, "image")}
+        assert images["16", "12"].startswith("data:image/svg+xml;base64,")
+        assert images["24", "20"].startswith("data:image/svg+xml;base64,")
+        assert images["18", "12"].startswith("data:image/png;base64,")
+        assert len([e for e in elements(doc, "rect") if e.get("opacity")]) > 25
 
 
 def wrapper(context, payload):

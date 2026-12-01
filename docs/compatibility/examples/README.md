@@ -16,6 +16,7 @@ Each example pairs the public diagrs API with a pinned upstream renderer. See th
 - [Component note and its target](component-note.md)
 - [Port ownership and cross-package relations](component-ports.md)
 - [Component style precedence](component-styles.md)
+- [Creole vector snapshots and sprite encodings](creole-artwork.md)
 - [Creole authored backgrounds on colored materials](creole-background.md)
 - [Creole component, title and attached table note](creole-component.md)
 - [Standalone Creole document](creole-document.md)

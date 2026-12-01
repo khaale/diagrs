@@ -371,8 +371,10 @@ name = "diagrs-core"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "roxmltree",
  "serde",
  "serde_json",
+ "svgtypes",
 ]
 
 [[package]]
