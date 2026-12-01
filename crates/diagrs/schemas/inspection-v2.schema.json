@@ -242,7 +242,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": {"const": "plantuml_ast"},
-        "diagram_kind": {"enum": ["component", "sequence", "other_structural", "activity", "state", "timing", "unknown"]},
+        "diagram_kind": {"enum": ["component", "sequence", "other_structural", "class", "object", "use_case", "deployment", "activity", "state", "timing", "unknown"]},
         "nodes": {
           "type": "array",
           "items": {
@@ -334,8 +334,43 @@
         }
       ]
     },
+    "structuralUmlCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "declaration_kind", "name", "alias", "opens_body"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "interface", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name", "type_name"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["attribute", "operation"]}, "name": {"type": "string"}, "type_name": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "field"}, "name": {"type": "string"}, "value": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "left", "right", "arrow", "label"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "relation"}, "left": {"type": "string"}, "right": {"type": "string"}, "arrow": {"type": "string"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "close_body"}}
+        }
+      ]
+    },
     "plantumlNode": {
       "oneOf": [
+        {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "structural_uml"},"command": {"$ref": "#/$defs/structuralUmlCommand"}}},
         {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "activity"},"command": {"$ref": "#/$defs/activityCommand"}}},
         {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "state"},"command": {"$ref": "#/$defs/stateCommand"}}},
         {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "timing"},"command": {"$ref": "#/$defs/timingCommand"}}},

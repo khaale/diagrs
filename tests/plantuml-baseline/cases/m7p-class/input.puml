@@ -1,0 +1,12 @@
+@startuml
+class "Account" as ACCOUNT {
+  currency: Currency
+}
+class "Savings account" as SAVINGS
+interface "Auditable" as AUDIT {
+  audit()
+}
+ACCOUNT <|-- SAVINGS
+ACCOUNT ..|> AUDIT
+ACCOUNT -- AUDIT : records
+@enduml

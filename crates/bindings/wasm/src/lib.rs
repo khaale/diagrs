@@ -12,6 +12,7 @@ use diagrs::{
     sequence,
     state::StateMachine,
     structural,
+    structural::uml::{class::Class, deployment::Deployment, object::Object, use_case::UseCase},
     timing::Timing,
     Application,
 };
@@ -86,6 +87,10 @@ fn application(options: &str) -> Result<Application, JsError> {
     app.register_family::<StateMachine>()
         .map_err(JsError::new)?;
     app.register_family::<Timing>().map_err(JsError::new)?;
+    app.register_family::<Class>().map_err(JsError::new)?;
+    app.register_family::<Object>().map_err(JsError::new)?;
+    app.register_family::<UseCase>().map_err(JsError::new)?;
+    app.register_family::<Deployment>().map_err(JsError::new)?;
     Ok(app)
 }
 

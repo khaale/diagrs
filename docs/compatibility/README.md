@@ -13,8 +13,8 @@ exports, diagnostics and verified public API observations.
 
 ## Portable PlantUML inspection
 
-The component and sequence subsets above expose AST and model inspection through
-their registered frontend and family projectors. Both wire versions are exercised
+The component, sequence, structural UML and behavioral UML subsets expose AST
+and model inspection through their registered frontend and family projectors. Both wire versions are exercised
 by the [native CLI acceptance suite](../../tests/portable-inspection/verify_native.py)
 and the [browser consumer](../../tests/browser-consumer/). V2 records per-block
 projection availability alongside the authored byte range and diagnostics.

@@ -41,7 +41,10 @@ launching a GUI. File and pipe support is bounded by the linked Rust
 component and sequence libraries. For the supported Activity, State and
 Timing subsets, syntax checking succeeds and stdin syntax reports the
 recognized type. Rendering reports a missing presenter. The comparison suite exercises the
-listed workflows on its specific fixtures.
+listed workflows on its specific fixtures. The M7p standalone fixtures also
+verify stdin syntax types and entity counts for Class, Object, Use Case and
+Deployment. Deployment counts exclude nodes that contain other declarations.
+An empty node group counts as an entity in the shim and as a group in Java.
 
 ## Source policy
 

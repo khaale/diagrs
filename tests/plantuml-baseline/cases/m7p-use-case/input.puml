@@ -1,0 +1,11 @@
+@startuml
+actor Customer as CUSTOMER
+rectangle "Checkout system" as CHECKOUT {
+  usecase Pay as PAY
+  usecase "Verify card" as VERIFY
+  usecase "Send receipt" as RECEIPT
+}
+CUSTOMER -- PAY
+PAY ..> VERIFY : <<include>>
+PAY <.. RECEIPT : <<extend>>
+@enduml

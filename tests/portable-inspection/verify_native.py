@@ -57,7 +57,9 @@ def main(binary):
     info = json.loads(call("capabilities").stdout)
     assert info["notations"] == ["plantuml"]
     assert info["families"] == [
-        "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing"
+        "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing",
+        "diagrs.structural.class", "diagrs.structural.object",
+        "diagrs.structural.use-case", "diagrs.structural.deployment",
     ]
     assert info["layouts"] == {"diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"]}
     assert info["exporters"] == ["svg", "png"]
@@ -207,6 +209,23 @@ def main(binary):
     complete_activity = b"@startuml\nstart\n:Review;\nstop\n@enduml\n"
     assert not call("check", *INPUT, "-", source=complete_activity).stderr
     assert b"MissingPresenter" in call("render", *INPUT, "--format", "svg", "-", source=complete_activity, expect=3).stderr
+
+    uml_cases = FIXTURES.parent / "plantuml-baseline/cases"
+    mixed_uml = (uml_cases / "m7p-mixed/input.puml").read_bytes()
+    model = inspect("model", "-", source=mixed_uml, version=2)["blocks"]
+    ast = inspect("ast", "-", source=mixed_uml, version=2)["blocks"]
+    legacy = inspect("model", "-", source=mixed_uml)["blocks"]
+    for i, (kind, key) in enumerate((
+        ("class", "class"), ("object", "object"),
+        ("use_case", "use-case"), ("deployment", "deployment"),
+    )):
+        assert model[i]["family"] == f"diagrs.structural.{key}"
+        assert model[i]["data"]["payload"]["kind"] == ast[i]["data"]["diagram_kind"] == kind
+        assert model[i]["projection"] == {"status": "available", "schema_id": "urn:diagrs-structural:uml:1"}
+        assert legacy[i]["family"] == model[i]["family"] and legacy[i]["data"] is None
+    assert model[0]["completeness"] == "partial"
+    assert all(block["completeness"] == "complete" for block in model[1:])
+    assert not call("check", *INPUT, str(uml_cases / "m7p-class/input.puml")).stderr
 
     with tempfile.TemporaryDirectory() as output:
         directory = Path(output)

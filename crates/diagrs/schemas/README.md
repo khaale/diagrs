@@ -19,6 +19,13 @@ commands use recovery nodes and their text and origin remain available.
 Behavioral model data is null in v1. The block still reports its family,
 completeness and analysis diagnostics.
 
+V2 adds `structural_uml` AST commands for Class, Object, Use Case and
+Deployment blocks. Their model payloads use the
+[structural UML extension schema](../../families/structural/src/uml/structural-uml-v1.schema.json)
+with ID `urn:diagrs-structural:uml:1`. V1 uses the existing `other_structural`
+diagram kind and recovery nodes for the new syntax. Model data is null, with
+family identity, analysis diagnostics and completeness still available.
+
 The CLI and browser continue to default to v1. Both published schemas now
 accept the `opt` AST tag and the `optional` sequence event tag. Validate
 payloads containing these tags with the updated schema for the selected

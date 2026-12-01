@@ -32,6 +32,12 @@ impl Ast<'_> {
             DiagramKind::Activity | DiagramKind::State | DiagramKind::Timing => {
                 return crate::behavioral::lower(self);
             }
+            DiagramKind::Class
+            | DiagramKind::Object
+            | DiagramKind::UseCase
+            | DiagramKind::Deployment => {
+                return crate::structural_uml::lower(self);
+            }
             DiagramKind::OtherStructural => (
                 Some(Structural::KEY),
                 DiagnosticKind::Unsupported,

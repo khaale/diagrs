@@ -42,6 +42,10 @@ export async function initialize(module) {
           { family: "diagrs.activity", diagram: "activity", engines: [] },
           { family: "diagrs.state", diagram: "state", engines: [] },
           { family: "diagrs.timing", diagram: "timing", engines: [] },
+          { family: "diagrs.structural.class", diagram: "class", engines: [] },
+          { family: "diagrs.structural.object", diagram: "object", engines: [] },
+          { family: "diagrs.structural.use-case", diagram: "use_case", engines: [] },
+          { family: "diagrs.structural.deployment", diagram: "deployment", engines: [] },
         ],
         formats: ["svg", "png"],
       };

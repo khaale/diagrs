@@ -23,9 +23,11 @@ try {
     copyFileSync(join(root, "tests/portable-inspection", fixture), join(temp, "fixtures", fixture));
   }
 
-  fixtures.push("m8-mixed.puml");
-  copyFileSync(join(root, "tests/plantuml-baseline/cases/m8-mixed/input.puml"),
-    join(temp, "fixtures/m8-mixed.puml"));
+  for (const name of ["m8-mixed", "m7p-mixed"]) {
+    fixtures.push(`${name}.puml`);
+    copyFileSync(join(root, `tests/plantuml-baseline/cases/${name}/input.puml`),
+      join(temp, `fixtures/${name}.puml`));
+  }
 
   execFileSync("npm", ["ci", "--ignore-scripts"], { cwd: temp, stdio: "inherit" });
   execFileSync("npm", ["install", "--no-save", "--ignore-scripts", tarball], {
@@ -53,7 +55,7 @@ try {
       "-p", "diagrs-cli", "--", "inspect", "--notation", "plantuml", "--view", view,
       "--schema-version", String(version), file,
     ], { cwd: join(temp, "fixtures"), encoding: "utf8" }));
-    for (const [name, file] of [["shared", "shared.puml"], ["behavioral", "m8-mixed.puml"]]) {
+    for (const [name, file] of [["shared", "shared.puml"], ["behavioral", "m8-mixed.puml"], ["structuralUml", "m7p-mixed.puml"]]) {
       native[`${name}V${version}`] = { ast: inspect("ast", file), model: inspect("model", file) };
     }
   }
@@ -117,7 +119,10 @@ try {
       assert.deepEqual(result.capabilities.formats, ["svg", "png"]);
       assert.deepEqual(
         result.capabilities.families.map(({ family }) => family),
-        ["diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing"],
+        [
+          "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing",
+          "diagrs.structural.class", "diagrs.structural.object", "diagrs.structural.use-case", "diagrs.structural.deployment",
+        ],
       );
       assert(result.capabilities.families.slice(2).every(({ engines }) => !engines.length));
       assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence"]);

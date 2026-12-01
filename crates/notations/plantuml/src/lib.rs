@@ -10,6 +10,7 @@ mod preprocess;
 mod sequence_lower;
 mod shared;
 mod stdlib;
+pub mod structural_uml;
 mod styles;
 mod tim_expression;
 

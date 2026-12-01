@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M7p",
+    "source": "input.puml",
+    "review": "Customer is associated with Pay in the Checkout system. Pay includes Verify card, and Send receipt extends Pay."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "DESCRIPTION"},
+      "facts": {"model": {
+        "elements": {
+          "CHECKOUT": {"kind": "boundary", "name": "Checkout system", "parent": null},
+          "CUSTOMER": {"kind": "actor", "name": "Customer", "parent": null},
+          "PAY": {"kind": "use_case", "name": "Pay", "parent": "CHECKOUT"},
+          "RECEIPT": {"kind": "use_case", "name": "Send receipt", "parent": "CHECKOUT"},
+          "VERIFY": {"kind": "use_case", "name": "Verify card", "parent": "CHECKOUT"}
+        },
+        "relations": [
+          {"kind": "association", "from": "CUSTOMER", "to": "PAY", "label": null},
+          {"kind": "extend", "from": "RECEIPT", "to": "PAY", "label": null},
+          {"kind": "include", "from": "PAY", "to": "VERIFY", "label": null}
+        ]
+      }}
+    }
+  ]
+}

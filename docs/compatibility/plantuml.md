@@ -1,6 +1,6 @@
 # PlantUML input support
 
-**Component, sequence, C4 container, Activity, State and Timing inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
+**Component, Sequence, C4 Container, Class, Object, Use Case, Deployment, Activity, State and Timing inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
@@ -15,14 +15,38 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | Diagram type | Syntax | Analysis |
 |---|---|---|
 | [Sequence](#sequence-scope) | Partial | Partial |
-| Use case | Planned | Planned |
-| Class | Planned | Planned |
-| Object | Planned | Planned |
+| [Use case](#structural-uml-scope) | Partial | Partial |
+| [Class](#structural-uml-scope) | Partial | Partial |
+| [Object](#structural-uml-scope) | Partial | Partial |
 | [Activity (including legacy syntax)](#behavioral-uml-scope) | Partial | Partial |
 | [Component](#component-scope) | Partial | Partial |
-| Deployment | Planned | Planned |
+| [Deployment](#structural-uml-scope) | Partial | Partial |
 | [State](#behavioral-uml-scope) | Partial | Partial |
 | [Timing](#behavioral-uml-scope) | Partial | Partial |
+
+## Structural UML scope
+
+The [M7p change](../../openspec/changes/lower-plantuml-structural-uml/proposal.md)
+uses the pinned Java oracle for input acceptance. Java labels the Class and Object
+fixtures `CLASS` and the Use Case and Deployment fixtures `DESCRIPTION`.
+Diagrs reports four distinct model families. The [analysis-only consumer tests](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs)
+compare the four projections against independently built [M7m models and facts](../../tests/pipeline-consumer/fixtures/m7m/README.md)
+and verify the authored UTF-8 byte ranges of syntax and facts.
+
+| Type | Verified subset | Open input gaps |
+|---|---|---|
+| Class | Explicit classes and interfaces, aliases, simple attributes with optional type, no-argument operations, inheritance, realization and labeled associations. [Class fixture](../../tests/plantuml-baseline/cases/m7p-class/input.puml) | Enums, abstract classes, class packages, visibility and generic or parameterized members, multiplicities and decorated arrows, and implicit classifiers. An interface declaration alone follows component detection. |
+| Object | Explicit objects, aliases, named field values including an empty value, and labeled solid links. [Object fixture](../../tests/plantuml-baseline/cases/m7p-object/input.puml) | Map and JSON objects, implicit objects, class and object declarations in one model, and decorated links. |
+| Use Case | Actors, explicit use cases, brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use case fixture](../../tests/plantuml-baseline/cases/m7p-use-case/input.puml) | Shorthand and implicit declarations, flat rectangles and nested boundaries, actor generalization and styled arrows. Actor-only input is ambiguous with Sequence. |
+| Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment fixture](../../tests/plantuml-baseline/cases/m7p-deployment/input.puml) | Additional deployment shapes, implicit endpoints, styled connectors and mixed inventories with other diagram types. |
+
+The [mixed fixture](../../tests/plantuml-baseline/cases/m7p-mixed/input.puml)
+checks named block ranges and isolates recovery from a Java-valid enum and an implicit
+endpoint. Other declarations, relations and sibling blocks remain queryable. The
+consumer also checks include and invocation origins. Portable inspection v2 exposes
+typed syntax and the structural UML model extension. In v1, structural UML
+commands appear as recovery entries with text and origins, and model data is null.
+The four families support analysis and have no renderers.
 
 ## Behavioral UML scope
 
