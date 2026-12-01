@@ -1,6 +1,6 @@
 use diagrs_core::{
-    Annotation, Diagnostic, DiagnosticKind, DocumentPresentation, Hyperlink, InlineLink, Sprite,
-    TextReference, TextReferenceKind,
+    Annotation, AnnotationKind, Diagnostic, DiagnosticKind, DocumentPresentation, Hyperlink,
+    InlineLink, Sprite, StyleProperty, TextReference, TextReferenceKind,
 };
 
 use crate::ast::{shared::Command, Ast, NodeKind};
@@ -11,6 +11,8 @@ pub(crate) fn collect<Id>(
     presentation: &mut DocumentPresentation<Id>,
     resolve: impl Fn(&str) -> Option<Id>,
     diagnostics: &mut Vec<Diagnostic>,
+    styles: &[StyleProperty],
+    diagram: &str,
 ) {
     enum Payload {
         Annotation(usize),
@@ -46,6 +48,19 @@ pub(crate) fn collect<Id>(
                         placement: placement.clone(),
                         text: text.clone(),
                         display: String::new(),
+                        style: crate::styles::resolve(
+                            styles,
+                            diagram,
+                            match kind {
+                                AnnotationKind::Title => "title",
+                                AnnotationKind::Caption => "caption",
+                                AnnotationKind::Header => "header",
+                                AnnotationKind::Footer => "footer",
+                                AnnotationKind::Legend => "legend",
+                                AnnotationKind::Note => "note",
+                            },
+                            &[],
+                        ),
                         links: Vec::new(),
                         targets,
                         origin: origin.clone(),

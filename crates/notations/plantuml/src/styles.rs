@@ -37,7 +37,7 @@ pub(crate) fn resolve(
     roles: &[String],
 ) -> ElementStyle {
     let mut result = ElementStyle::default();
-    let mut priorities = [None; 6];
+    let mut priorities = [None; 7];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
             continue;
@@ -55,6 +55,18 @@ pub(crate) fn resolve(
                 priority,
                 rule,
                 font_size,
+            ),
+            "roundcorner" => apply(
+                &mut result.corner_radius,
+                &mut priorities[6],
+                priority,
+                rule,
+                |value| {
+                    value
+                        .parse::<u16>()
+                        .ok()
+                        .map(|pixels| f64::from(pixels) / 2.0)
+                },
             ),
             "stereotypefontcolor" => apply(
                 &mut result.stereotype_text,
@@ -148,6 +160,7 @@ fn skin(
             "linecolor",
             "fontcolor",
             "fontsize",
+            "roundcorner",
             "color",
         ];
         let property = PROPERTIES
@@ -161,7 +174,13 @@ fn skin(
             (0, *property)
         } else if !kind.is_empty() && applies_to(prefix, diagram, kind) {
             (16, *property)
-        } else if matches!(prefix, "" | "default") && matches!(*property, "fontcolor" | "fontsize")
+        } else if (prefix.is_empty() && *property == "roundcorner")
+            || (matches!(prefix, "" | "default")
+                && matches!(*property, "fontcolor" | "fontsize")
+                && !matches!(
+                    kind,
+                    "title" | "header" | "caption" | "footer" | "legend" | "box"
+                ))
         {
             (0, *property)
         } else {

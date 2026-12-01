@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "m6-shared-sequence",
   "title": "Theme and shared directives in a sequence diagram",
-  "description": "The participant header shows «critical» above Billing service. Its HTTPS link uses the link color. The note spans the Billing and Ledger lifelines and contains a separately clickable link to the operations guide.",
+  "description": "The Toy sequence box has a centered title. Billing keeps its normal participant styling inside a clickable SVG card. The green folded note spans the Billing and Ledger lifelines and contains a separate inline link to the operations guide.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/m6-shared-sequence/input.puml"
@@ -25,15 +25,15 @@
         "labels": [
           {
             "text": "Billing boundary",
-            "fill": "#1e2a39"
+            "fill": "#000000"
           },
           {
             "text": "«critical»",
-            "fill": "#004c9e"
+            "fill": "#ffffff"
           },
           {
             "text": "Billing service",
-            "fill": "#004c9e"
+            "fill": "#ffffff"
           },
           {
             "text": "Ledger",
@@ -45,7 +45,7 @@
           },
           {
             "text": "See ",
-            "fill": "#1e2a39"
+            "fill": "#454645"
           },
           {
             "text": "operations guide",
@@ -53,11 +53,11 @@
           },
           {
             "text": ".",
-            "fill": "#1e2a39"
+            "fill": "#454645"
           },
           {
             "text": "Billing sequence",
-            "fill": "#1e2a39"
+            "fill": "#000000"
           }
         ]
       },
