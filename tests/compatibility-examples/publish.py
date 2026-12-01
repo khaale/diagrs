@@ -20,13 +20,17 @@ from xml.etree import ElementTree
 from jsonschema import Draft202012Validator, ValidationError
 
 sys.dont_write_bytecode = True
+import bpmn_oracle
 import upstream
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DOCS = ROOT / "docs/compatibility"
 OUTPUT = DOCS / "examples"
-EXAMPLE = "compatibility_observe"
+OBSERVERS = {
+    "plantuml": ("pipeline-consumer", "compatibility_observe", "render,sequence-render"),
+    "bpmn": ("bpmn-consumer", "bpmn_compatibility_observe", "render"),
+}
 
 
 def load_baseline():
@@ -93,8 +97,6 @@ def project(expected, actual):
 def load_case(path):
     case = read_json(path)
     SCHEMA.validate(case)
-    if case["version"] != 1 or case["notation"] != "plantuml":
-        raise ValueError("the available runner handles version 1 PlantUML cases")
     if case["id"] != path.stem:
         raise ValueError("case ID must match its filename")
     names = set()
@@ -117,11 +119,12 @@ def load_case(path):
     return case
 
 
-def build(with_svg):
-    command = ["cargo", "build", "--locked", "-p", "pipeline-consumer", "--example", EXAMPLE,
+def build(notation, with_svg):
+    package, example, features = OBSERVERS[notation]
+    command = ["cargo", "build", "--locked", "-p", package, "--example", example,
                "--message-format=json"]
     if with_svg:
-        command.extend(["--features", "render,sequence-render"])
+        command.extend(["--features", features])
     result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE)
     executable = None
     for line in result.stdout.splitlines():
@@ -129,7 +132,7 @@ def build(with_svg):
         if message["reason"] == "compiler-message":
             print(message["message"]["rendered"] or message["message"]["message"],
                   file=sys.stderr, end="")
-        if message["reason"] == "compiler-artifact" and message["target"]["name"] == EXAMPLE:
+        if message["reason"] == "compiler-artifact" and message["target"]["name"] == example:
             executable = message["executable"]
     result.check_returncode()
     if not executable:
@@ -173,6 +176,8 @@ def run_case(executable, case, with_svg):
         "with_svg": with_svg,
         "png_blocks": [index for index, preview in enumerate(case["previews"], 1) if preview.get("png")],
     }
+    if case["notation"] == "bpmn":
+        request["view"] = case["previews"][0].get("view")
     result = subprocess.run([executable], input=json.dumps(request).encode(), capture_output=True)
     if result.returncode:
         raise ValueError(f"consumer exited {result.returncode}: {result.stderr.decode().strip()}")
@@ -257,9 +262,11 @@ def describe_diagnostic(diagnostic):
 
 
 def markdown(case, observed, verified, references, diagrs_version, references_use_snapshots):
+    is_bpmn = case["notation"] == "bpmn"
+    matrix = "[BPMN support matrix](../bpmn.md)" if is_bpmn else "[PlantUML support matrix](../plantuml.md)"
     parts = [
         f"# {case['title']}",
-        "[PlantUML support matrix](../plantuml.md) · [Example index](README.md)",
+        f"{matrix} · [Example index](README.md)",
         case["description"],
         "## Input",
     ]
@@ -275,25 +282,31 @@ def markdown(case, observed, verified, references, diagrs_version, references_us
     if bundled := case.get("bundled_sources"):
         links = ", ".join(f"[`{entry['name']}`]({link(entry['file'])})" for entry in bundled)
         parts.append(f"Bundled input files are {links}.")
-    parts.extend([
-        "## Rendered comparison",
-        f"See [reference provenance]({upstream.MANIFEST}) for fixture digests, "
-        "the pinned JAR and rendering environment. The two renderers can use "
-        "different orientations and geometry.",
-    ])
+    parts.append("## Rendered comparison")
+    if is_bpmn:
+        parts.append(f"See [bpmn-js reference provenance]({bpmn_oracle.MANIFEST}) for fixture digests, "
+                     "the pinned viewer bundle and browser environment.")
+    else:
+        parts.append(f"See [reference provenance]({upstream.MANIFEST}) for fixture digests, "
+                     "the pinned JAR and rendering environment. The two renderers can use "
+                     "different orientations and geometry.")
     for index, preview in enumerate(observed["previews"], 1):
         block = observed["blocks"][str(index)]
         partial = block["completeness"] != "Complete"
         reference = references[index - 1]
         parts += [
             f"### Block {index}",
-            f"**Java PlantUML {upstream.VERSION} ({upstream.BUILD})**",
+            (f"**bpmn-js {bpmn_oracle.VERSION}**" if is_bpmn
+             else f"**Java PlantUML {upstream.VERSION} ({upstream.BUILD})**"),
         ]
         if references_use_snapshots:
             parts.append("Offline reference using the declared URL snapshots.")
         if reference["status"] == "accepted":
-            name = upstream.asset_name(case, index)
-            parts.append(f"[![Java PlantUML, {case['title']}, block {index}]({name})]({name})")
+            name = bpmn_oracle.asset_name(case, index) if is_bpmn else upstream.asset_name(case, index)
+            renderer = "bpmn-js" if is_bpmn else "Java PlantUML"
+            parts.append(f"[![{renderer}, {case['title']}, block {index}]({name})]({name})")
+        elif is_bpmn:
+            parts.append(f"No image. bpmn-js reported `{reference['message']}`.")
         else:
             parts.append(f"No image. Java PlantUML rejected the input at oracle line "
                          f"{reference['line']}. {reference['message']}")
@@ -303,7 +316,8 @@ def markdown(case, observed, verified, references, diagrs_version, references_us
             name = image_name(case, index)
             caption = "Partial preview" if partial else "Preview"
             parts += [
-                f"{caption} (`{preview['engine']}` layout)",
+                (f"{caption} of diagram `{preview['diagram_id']}`, plane `{preview['plane_id']}`."
+                 if is_bpmn else f"{caption} (`{preview['engine']}` layout)"),
                 f"[![diagrs, {case['title']}, block {index}]({name})]({name})",
             ]
             if "png" in preview:
@@ -316,6 +330,8 @@ def markdown(case, observed, verified, references, diagrs_version, references_us
                 parts.append("The SVG shows the surviving model. See diagnostics below.")
         elif preview["unavailable"] == "no-render-pipeline":
             parts.append("No image. This family has no rendering pipeline.")
+        elif preview["unavailable"] == "no-authored-view":
+            parts.append(f"No image. {preview['message']}")
         else:
             parts.append("No image. Analysis returned no family model.")
         if block["diagnostics"]:
@@ -356,11 +372,12 @@ def java_outcome(index, result):
 def index_markdown(cases):
     entries = "\n".join(f"- [{case['title']}]({case['id']}.md)" for case in cases)
     return (
-        "# PlantUML compatibility examples\n\n"
+        "# Compatibility examples\n\n"
         "[View all previews side by side](index.html).\n\n"
-        "Each example pairs the public diagrs API with pinned Java PlantUML per block. "
-        f"See the [reference provenance]({upstream.MANIFEST}) and the [support matrix](../plantuml.md) "
-        "for the scope of each claim and the [case format and commands]"
+        "Each example pairs the public diagrs API with a pinned upstream renderer. "
+        f"See the PlantUML [support matrix](../plantuml.md) and [reference provenance]({upstream.MANIFEST}), "
+        f"or the BPMN [support matrix](../bpmn.md) and [reference provenance]({bpmn_oracle.MANIFEST}). "
+        "See the [case format and commands]"
         "(../../../tests/compatibility-examples/README.md) to reproduce the pages.\n\n"
         f"{entries}\n"
     )
@@ -371,29 +388,36 @@ def gallery_case(case, observed, references, reference_assets, diagrs_version):
     case_id = case["id"]
     search = escape(" ".join([case_id, case["title"], case["description"]]).lower())
     source = source_file(case["input"]["name"], case["input"]["file"])["text"]
+    is_bpmn = case["notation"] == "bpmn"
+    source_label = "BPMN XML" if is_bpmn else "PlantUML"
     parts = [
         f'<article id="{case_id}" data-search="{search}"><h2><a href="#{case_id}">{title}</a></h2>',
         f'<p>{escape(case["description"])}</p>',
-        f'<details><summary>PlantUML source</summary><pre><code>{escape(source)}</code></pre></details>',
+        f'<details><summary>{source_label} source</summary><pre><code>{escape(source)}</code></pre></details>',
     ]
     for index, (preview, reference) in enumerate(zip(observed["previews"], references, strict=True), 1):
         block = observed["blocks"][str(index)]
         parts.append(f'<section class="sheet"><h3><span class="print-title">{title} · </span>'
                      f'Block {index}</h3><div class="pair">')
-        renderers = ["PlantUML"]
+        renderers = ["bpmn-js" if is_bpmn else "PlantUML"]
         if "elk" in reference:
             renderers.append("PlantUML · ELK")
-        images = {name: data for name, data in reference_assets.items()
-                  if name in (upstream.asset_name(case, index), upstream.elk_asset_name(case, index))}
+        asset_names = ((bpmn_oracle.asset_name(case, index),) if is_bpmn else
+                       (upstream.asset_name(case, index), upstream.elk_asset_name(case, index)))
+        images = {name: data for name, data in reference_assets.items() if name in asset_names}
         if "svg" in preview:
             images[image_name(case, index)] = preview["svg"]
-        sizes = {name: tuple(map(float, ElementTree.fromstring(data).attrib["viewBox"].split()[2:]))
-                 for name, data in images.items()}
+        sizes = {name: bpmn_oracle.svg_dimensions(data) for name, data in images.items()}
         for renderer in [*renderers, "diagrs"]:
-            version = diagrs_version if renderer == "diagrs" else upstream.VERSION
+            version = {"diagrs": diagrs_version, "bpmn-js": bpmn_oracle.VERSION}.get(renderer, upstream.VERSION)
             image = None
             status = ""
-            if renderer == "PlantUML":
+            if renderer == "bpmn-js":
+                if reference["status"] == "accepted":
+                    image = bpmn_oracle.asset_name(case, index)
+                else:
+                    status = f'bpmn-js reported “{reference["message"]}”.'
+            elif renderer == "PlantUML":
                 if reference["status"] == "accepted":
                     image = upstream.asset_name(case, index)
                 else:
@@ -412,6 +436,8 @@ def gallery_case(case, observed, references, reference_assets, diagrs_version):
                 status = "Partial preview" if block["completeness"] != "Complete" else ""
             elif preview["unavailable"] == "no-render-pipeline":
                 status = "No rendering pipeline for this family."
+            elif preview["unavailable"] == "no-authored-view":
+                status = preview["message"]
             else:
                 status = "Analysis returned no family model."
             parts.append(f'<figure><figcaption><strong>{renderer}</strong> {escape(version)}')
@@ -463,6 +489,10 @@ def main():
     mode.add_argument("--analysis-only", action="store_true", help="verify observations without rendering or writing")
     mode.add_argument("--refresh-upstream", type=Path, metavar="JAR", help="render and record pinned Java SVGs")
     mode.add_argument("--verify-upstream", type=Path, metavar="JAR", help="replay and compare pinned Java evidence")
+    mode.add_argument("--refresh-bpmn", type=Path, nargs=2, metavar=("CHROME", "BUNDLE"),
+                      help="render and record pinned bpmn-js previews")
+    mode.add_argument("--verify-bpmn", type=Path, nargs=2, metavar=("CHROME", "BUNDLE"),
+                      help="replay and compare pinned bpmn-js previews")
     parser.add_argument("--case", action="append", help="refresh a named case (repeatable)")
     args = parser.parse_args()
     if args.case and args.refresh_upstream is None:
@@ -479,7 +509,32 @@ def main():
     for case_id in args.case or []:
         if case_id not in cases:
             parser.error(f"unknown case {case_id!r}")
-    selected = list(cases.values())
+    plantuml_cases = {key: case for key, case in cases.items() if case["notation"] == "plantuml"}
+    bpmn_cases = [case for case in cases.values() if case["notation"] == "bpmn"]
+    if args.case and any(key not in plantuml_cases for key in args.case):
+        parser.error("--case requires a PlantUML case")
+    selected = list(plantuml_cases.values()) if args.verify_upstream else list(cases.values())
+
+    bpmn_manifest = None
+    bpmn_assets = {}
+    if args.refresh_bpmn or args.verify_bpmn:
+        bpmn_manifest, bpmn_assets = bpmn_oracle.capture(
+            *(path.resolve() for path in (args.refresh_bpmn or args.verify_bpmn)),
+            bpmn_cases, fixture_path,
+        )
+        if args.verify_bpmn:
+            if bpmn_manifest != read_json(OUTPUT / bpmn_oracle.MANIFEST) or any(
+                data != (OUTPUT / name).read_bytes() for name, data in bpmn_assets.items()
+            ):
+                raise ValueError("bpmn-js replay differs from the recorded results")
+            print(f"Verified {len(bpmn_cases)} bpmn-js cases.")
+            return
+    elif not args.analysis_only and not args.verify_upstream:
+        bpmn_manifest = read_json(OUTPUT / bpmn_oracle.MANIFEST)
+        if (bpmn_manifest["schema_version"] != 1 or bpmn_manifest["renderer"] != bpmn_oracle.RENDERER
+                or bpmn_manifest["cases"].keys() != {case["id"] for case in bpmn_cases}
+                or not all(bpmn_manifest["toolchain"].get(key) for key in ("browser", "platform"))):
+            raise ValueError("missing or stale bpmn-js evidence; refresh bpmn-js previews")
 
     manifest_path = OUTPUT / upstream.MANIFEST
     jar = args.refresh_upstream or args.verify_upstream
@@ -498,11 +553,13 @@ def main():
             manifest = previous
     elif not args.analysis_only:
         manifest = load_manifest(manifest_path)
-        if manifest["cases"].keys() != cases.keys():
+        if manifest["cases"].keys() != plantuml_cases.keys():
             raise ValueError("missing or surplus upstream cases; refresh the Java PlantUML previews")
 
     with_svg = not args.analysis_only and not args.verify_upstream
-    executable = None if args.verify_upstream else build(with_svg)
+    executables = {} if args.verify_upstream else {
+        notation: build(notation, with_svg) for notation in dict.fromkeys(case["notation"] for case in selected)
+    }
     if with_svg:
         cargo = (ROOT / "crates/diagrs/Cargo.toml").read_text(encoding="utf-8")
         diagrs_version = re.search(r'^version = "([^"]+)"$', cargo, re.MULTILINE)[1]
@@ -511,9 +568,24 @@ def main():
     gallery = []
     for case in selected:
         try:
-            if not args.analysis_only:
+            is_bpmn = case["notation"] == "bpmn"
+            uses_snapshots = False
+            if with_svg and is_bpmn:
+                entry = bpmn_manifest["cases"][case["id"]]
+                if args.refresh_bpmn:
+                    references = entry["results"]
+                    names = (bpmn_oracle.asset_name(case, index)
+                             for index in range(1, len(references) + 1))
+                    assets = {name: bpmn_assets[name] for name in names if name in bpmn_assets}
+                else:
+                    references, assets = bpmn_oracle.recorded_assets(
+                        OUTPUT, case, bpmn_oracle.facts(case, fixture_path), entry
+                    )
+                outputs.update(assets)
+            elif not args.analysis_only:
                 facts, blocks = upstream.prepare_case(case, BASELINE, fixture_path)
                 case_id = case["id"]
+                uses_snapshots = "url_transport" in facts
                 if args.refresh_upstream and (not args.case or case_id in args.case):
                     references, assets = upstream.render_case(java, case, facts, blocks, fixture_path)
                     manifest["cases"][case_id] = {**facts, "results": references}
@@ -527,13 +599,13 @@ def main():
                             raise ValueError("Java replay differs from the recorded results")
                         continue
                 outputs.update(assets)
-            observed, verified = run_case(executable, case, with_svg)
+            observed, verified = run_case(executables[case["notation"]], case, with_svg)
             if with_svg:
                 has_pair = any("svg" in preview and ref["status"] == "accepted"
                                for preview, ref in zip(observed["previews"], references, strict=True))
                 gallery.append((not has_pair, case["title"], gallery_case(case, observed, references, assets, diagrs_version)))
                 outputs[f"{case['id']}.md"] = markdown(
-                    case, observed, verified, references, diagrs_version, "url_transport" in facts
+                    case, observed, verified, references, diagrs_version, uses_snapshots
                 )
                 for index, preview in enumerate(observed["previews"], 1):
                     if "svg" in preview:
@@ -545,6 +617,7 @@ def main():
             raise ValueError(f"{case['id']}: {error}") from error
     if with_svg:
         outputs[upstream.MANIFEST] = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        outputs[bpmn_oracle.MANIFEST] = json.dumps(bpmn_manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
         outputs["README.md"] = index_markdown(selected)
         options = "".join(f'<option value="{c["id"]}">{escape(c["title"])}</option>' for c in selected)
         template = Template((HERE / "gallery.html").read_text(encoding="utf-8"))

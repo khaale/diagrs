@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "notation": "bpmn",
+  "id": "bpmn-branching-two-planes",
+  "title": "BPMN · Intake alternate view",
+  "description": "Select Intake_Diagram_Alternate to show wider spacing for the same process, authored in a coordinate frame with negative and fractional values.",
+  "input": {
+    "name": "branching-two-planes.bpmn",
+    "file": "tests/bpmn-consumer/fixtures/branching-two-planes.bpmn"
+  },
+  "previews": [
+    {
+      "engine": "authored",
+      "view": "Intake_Diagram_Alternate",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Process identity and flow endpoints",
+      "at": "/blocks/1/model",
+      "equals": {
+        "processes": [
+          "Intake"
+        ],
+        "nodes": [
+          {
+            "id": "Start",
+            "kind": "start_event"
+          },
+          {
+            "id": "Review",
+            "kind": "task"
+          },
+          {
+            "id": "Decision",
+            "kind": "exclusive_gateway"
+          },
+          {
+            "id": "Accepted",
+            "kind": "end_event"
+          },
+          {
+            "id": "Rejected",
+            "kind": "end_event"
+          }
+        ],
+        "flows": [
+          {
+            "id": "Begin",
+            "source": "Start",
+            "target": "Review"
+          },
+          {
+            "id": "Evaluate",
+            "source": "Review",
+            "target": "Decision"
+          },
+          {
+            "id": "Yes",
+            "source": "Decision",
+            "target": "Accepted"
+          },
+          {
+            "id": "No",
+            "source": "Decision",
+            "target": "Rejected"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Authored diagram and plane inventory in document order",
+      "at": "/blocks/1/planes",
+      "equals": [
+        {
+          "diagram_id": "Intake_Diagram",
+          "plane_id": "Intake_Plane"
+        },
+        {
+          "diagram_id": "Intake_Diagram_Alternate",
+          "plane_id": "Intake_Plane_Alternate"
+        }
+      ]
+    }
+  ]
+}

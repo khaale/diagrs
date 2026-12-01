@@ -17,7 +17,9 @@ the first analysis slice, including lanes and collaboration.
 | Analysis with no DI | Supported | The [DI-free counterpart](../../tests/bpmn-consumer/fixtures/branching-no-di.bpmn) has the same portable process payload and supplies no authored view. |
 | Namespace-aware parsing and recovery | Supported subset | [Substituted prefixes](../../tests/bpmn-consumer/fixtures/branching-prefixes.bpmn) and a default model namespace preserve process facts. An alternate local QName prefix resolves through `targetNamespace`. Both AST and facts retain UTF-8 byte ranges. The [dangling target](../../tests/bpmn-consumer/fixtures/branching-dangling.bpmn) produces a diagnostic on the reference value and preserves the valid graph and DI. |
 | Portable inspection | Supported in v2 | The separate Rust consumer registers both crates and validates the envelope, source ranges and family and frontend payload schemas. A separately built process model uses the same family projection. |
-| SVG and PNG output | Planned | [Authored-plane rendering](../../openspec/changes/render-bpmn-di/proposal.md) owns comparison with the pinned bpmn-js viewer and visual evidence. |
+| Authored-plane rendering | Supported | The public Rust pipeline renders start and end events, tasks, an exclusive gateway and directed sequence flows to SVG and PNG. The [branching comparison](examples/bpmn-branching.md) uses the unchanged modeler export. |
+| Select a view | Supported | The first plane is the default. Select a diagram or plane by ID, including the [alternate view](examples/bpmn-branching-two-planes.md). An unknown ID reports the available IDs. |
+| Rendering with no DI | Unsupported | Analysis still returns the process. The render request identifies the missing BPMN DI in the [no-DI comparison](examples/bpmn-branching-no-di.md). |
 
 The supported process subset contains top-level processes with generic tasks,
 start and end events, exclusive gateways and sequence flows. References are
@@ -65,3 +67,31 @@ The `bpmn-consumer` package demonstrates this registration. From the workspace
 root, `cargo test -p bpmn-consumer` checks the matrix and
 `cargo tree -p bpmn-consumer --edges normal` shows the analysis dependency
 graph with no PlantUML, graphics, layout or exporter crates.
+
+## Authored rendering evidence
+
+The [unified gallery](examples/index.html#bpmn-branching) compares diagrs with
+[bpmn-js 18.31.1](examples/bpmn-js-previews.json) at the same scale within each
+pair. Use **Print / Save PDF** for the A3 landscape layout. The default and
+alternate planes keep their shape bounds and three-point Yes and No routes.
+The alternate keeps its wider spacing, fractional positions and negative
+coordinates, with a common canvas translation. Both renderers show the gateway
+X and the authored French labels, including `Oui` and `Non`. Diagrs uses
+embedded Golos Text glyph outlines in the gallery. The viewer uses Arial
+with a browser font fallback. Stroke weights, arrowheads, label baselines
+and outer margins vary between the two renderers. bpmn-js rounds route
+turns, while diagrs draws straight segments through the waypoints. The
+lower route crosses the authored gateway label area in both previews.
+
+To compose the public Rust API, enable the facade's `process-render` feature
+and the desired `svg` or `png` exporter. Register `diagrs_bpmn::Bpmn` and
+`diagrs::process_pipeline(font)` on an `Application`. Call `render` for the
+first authored plane or `render_view` with a diagram or plane ID. Scene
+occurrence IDs resolve to the selected plane's ordered DI entries and semantic
+origins through `ProcessView`. The [public consumer checks](../../tests/bpmn-consumer/tests/render.rs)
+verify both formats, including decoded PNG pixels, occurrence IDs, source
+ranges, label bounds, routes and view diagnostics.
+
+The [analysis consumer](../../tests/bpmn-consumer/tests/analysis.rs) also runs
+without renderer features. Automatic layout, execution semantics and vendor
+extensions are outside this slice.

@@ -1,0 +1,54 @@
+{
+  "cases": {
+    "bpmn-branching": {
+      "fixture": "tests/bpmn-consumer/fixtures/branching.bpmn",
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "3c9321e9a4949ec19999503f75b9acd62498427f5bbb31a0d6f1be662261dc69"
+        }
+      ],
+      "sha256": "3e2966495c922d290967d52aecd0ccb128aef9c5661464948bfb429e4f3ac218",
+      "views": [
+        null
+      ]
+    },
+    "bpmn-branching-no-di": {
+      "fixture": "tests/bpmn-consumer/fixtures/branching-no-di.bpmn",
+      "results": [
+        {
+          "message": "no diagram to display",
+          "status": "unavailable"
+        }
+      ],
+      "sha256": "cc2471cdcbcc959c4d56401a0402f1491a91e136d16758c1fe1de3754bb030b0",
+      "views": [
+        null
+      ]
+    },
+    "bpmn-branching-two-planes": {
+      "fixture": "tests/bpmn-consumer/fixtures/branching-two-planes.bpmn",
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "a7ff7b9ba1702891f4e2dd4a5b384b21c599c0198e4d2e3e2ede3cf9b3346130"
+        }
+      ],
+      "sha256": "1ccbc8e4cdcf9f01271406e25f3ba0bb6f55d51b9f3b1a4e5486df9de31688b1",
+      "views": [
+        "Intake_Diagram_Alternate"
+      ]
+    }
+  },
+  "renderer": {
+    "bundle_sha256": "3e86176f1be59ab1d7fb052d4bf458b93af598e7e80f2c7742ad37da98bf4733",
+    "name": "bpmn-js",
+    "package": "https://registry.npmjs.org/bpmn-js/-/bpmn-js-18.31.1.tgz",
+    "version": "18.31.1"
+  },
+  "schema_version": 1,
+  "toolchain": {
+    "browser": "Google Chrome 159.0.8154.33",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O"
+  }
+}

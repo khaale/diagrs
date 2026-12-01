@@ -155,6 +155,7 @@ dependencies = [
  "diagrs-bpmn",
  "diagrs-process",
  "jsonschema",
+ "png",
  "serde_json",
 ]
 
@@ -314,6 +315,7 @@ dependencies = [
  "diagrs-graphics",
  "diagrs-plantuml",
  "diagrs-png",
+ "diagrs-process",
  "diagrs-sequence",
  "diagrs-sequence-layout",
  "diagrs-structural",
@@ -439,6 +441,7 @@ name = "diagrs-process"
 version = "0.1.0"
 dependencies = [
  "diagrs-core",
+ "diagrs-graphics",
  "serde_json",
 ]
 

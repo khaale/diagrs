@@ -57,6 +57,7 @@ pub struct RenderOptions<'a> {
 pub enum RenderErrorKind {
     MissingPresenter,
     IncompatibleFamily,
+    View { message: String },
     MissingEngine { requested: Option<String> },
     Layout { engine: String, message: String },
     Export(ExportError),
@@ -150,11 +151,21 @@ impl Application {
         block: &Block,
         options: RenderOptions<'_>,
     ) -> Result<Prepared, RenderError> {
+        self.prepare_view(block, None, options)
+    }
+
+    /// Build a scene for an explicit authored view, or use the presenter's default.
+    pub fn prepare_view(
+        &self,
+        block: &Block,
+        view_id: Option<&str>,
+        options: RenderOptions<'_>,
+    ) -> Result<Prepared, RenderError> {
         block
             .family_key()
             .and_then(|key| self.pipelines.get(key))
             .ok_or_else(|| RenderError::new(block, None, RenderErrorKind::MissingPresenter))?
-            .prepare(block, options)
+            .prepare(block, view_id, options)
     }
 
     /// Renders an existing analysis block with an optional one-call engine selection.
@@ -182,7 +193,19 @@ impl Application {
         exporter: &dyn Exporter,
         export_options: &ExportOptions<'_>,
     ) -> Result<Rendered, RenderError> {
-        let prepared = self.prepare(block, options)?;
+        self.render_view(block, None, options, exporter, export_options)
+    }
+
+    /// Render a selected authored view with the supplied layout and export options.
+    pub fn render_view(
+        &self,
+        block: &Block,
+        view_id: Option<&str>,
+        options: RenderOptions<'_>,
+        exporter: &dyn Exporter,
+        export_options: &ExportOptions<'_>,
+    ) -> Result<Rendered, RenderError> {
+        let prepared = self.prepare_view(block, view_id, options)?;
         let artifact = exporter
             .export(&prepared.scene, export_options)
             .map_err(|error| RenderError::new(block, None, RenderErrorKind::Export(error)))?;
@@ -216,12 +239,35 @@ pub fn sequence_pipeline(
     pipeline
 }
 
+/// Configures the process presenter with the authored-plane placement adapter.
+#[cfg(feature = "process-render")]
+pub fn process_pipeline(
+    font: diagrs_graphics::Font,
+) -> RenderPipeline<diagrs_process::presentation::ProcessPresenter> {
+    use diagrs_process::presentation::{AuthoredPlacement, ProcessPresenter};
+
+    let mut pipeline = RenderPipeline::new(ProcessPresenter::new(font));
+    pipeline.register_engine("authored", AuthoredPlacement);
+    pipeline.set_library_engine("authored");
+    pipeline
+}
+
 pub(crate) trait ErasedPipeline: Send + Sync {
-    fn prepare(&self, block: &Block, options: RenderOptions<'_>) -> Result<Prepared, RenderError>;
+    fn prepare(
+        &self,
+        block: &Block,
+        view_id: Option<&str>,
+        options: RenderOptions<'_>,
+    ) -> Result<Prepared, RenderError>;
 }
 
 impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
-    fn prepare(&self, block: &Block, options: RenderOptions<'_>) -> Result<Prepared, RenderError> {
+    fn prepare(
+        &self,
+        block: &Block,
+        view_id: Option<&str>,
+        options: RenderOptions<'_>,
+    ) -> Result<Prepared, RenderError> {
         let model = block
             .model::<P::Family>()
             .ok_or_else(|| RenderError::new(block, None, RenderErrorKind::IncompatibleFamily))?;
@@ -261,7 +307,10 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
             .layout
             .validate(engine.capabilities())
             .map_err(located)?;
-        let view = self.presenter.view_with_source(model, block);
+        let view = self
+            .presenter
+            .select_view(model, block, view_id)
+            .map_err(|message| RenderError::new(block, None, RenderErrorKind::View { message }))?;
         let mut measured = self.presenter.measure(&view);
         let mut output = engine.place(&measured, options.layout).map_err(located)?;
         let widths = engine.label_widths(&output.placement);

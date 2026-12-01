@@ -25,6 +25,21 @@ pub trait Presenter: Send + Sync {
         self.view(model)
     }
 
+    /// Builds the default view or selects an authored view by its identifier.
+    fn select_view(
+        &self,
+        model: &<Self::Family as Family>::Model,
+        block: &Block,
+        view_id: Option<&str>,
+    ) -> Result<Self::View, String> {
+        if let Some(id) = view_id {
+            return Err(format!(
+                "This presenter does not support selecting view {id:?}"
+            ));
+        }
+        Ok(self.view_with_source(model, block))
+    }
+
     fn measure(&self, view: &Self::View) -> Self::Measured;
     /// Recompute a compatible measured view when the engine selects label widths.
     fn measure_with_widths(

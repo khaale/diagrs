@@ -9,6 +9,7 @@ plantuml = ["dep:diagrs-plantuml"]
 render = ["dep:diagrs-graphics"]
 structural-render = ["render", "diagrs-structural/presentation", "dep:diagrs-elk"]
 sequence-render = ["render", "diagrs-sequence/presentation", "dep:diagrs-sequence-layout"]
+process-render = ["render", "dep:diagrs-process", "diagrs-process/presentation"]
 svg = ["render", "dep:diagrs-svg"]
 png = ["render", "dep:diagrs-png"]
 
@@ -21,6 +22,7 @@ diagrs-structural = { path = "../families/structural" }
 diagrs-elk = { path = "../layouts/elk", optional = true }
 diagrs-svg = { path = "../formats/svg", optional = true }
 diagrs-png = { path = "../formats/png", optional = true }
+diagrs-process = { path = "../families/process", optional = true }
 diagrs-sequence = { path = "../families/sequence" }
 diagrs-sequence-layout = { path = "../layouts/sequence", optional = true }
 serde = { version = "1", features = ["derive"] }
