@@ -1,6 +1,6 @@
 # PlantUML frontend evaluation
 
-**Decision proposed:** use Java PlantUML as the dialect oracle. Retain both Rust candidates for targeted reuse. The tested revisions each lose information needed by a validator or layout adapter.
+The [architecture](architecture.md) adopts Java PlantUML as the dialect oracle. Both Rust frontends remain candidates for targeted reuse. The tested revisions each lose information needed by a validator or layout adapter.
 
 ## Local reference checkouts
 

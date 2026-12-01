@@ -1,6 +1,6 @@
 # Diagram library architecture
 
-**Design draft.** PlantUML is the first input language. The compatibility target is to accept existing documents unchanged and preserve the meaning of their constructs. The layout engine may choose different coordinates. Java PlantUML 1.2026.2 is the current comparison baseline. The first release's target version and supported families remain open.
+PlantUML is the first input language. The compatibility target is to accept existing documents unchanged and preserve the meaning of their constructs. The layout engine may choose different coordinates. Java PlantUML 1.2026.2 is the current comparison baseline. The first release's target version and supported families remain open.
 
 ## Representations and consumers
 
@@ -17,7 +17,7 @@ Each notation exposes its own AST. Notations that express the same diagram famil
 
 ## What specifies each representation?
 
-**Proposed policy.** Specify the observable contract at each boundary. Use a concrete grammar for text that people author, an abstract syntax and invariants for trees and graphs, and a versioned encoding for artifacts exchanged between tools. Internal stages can be specified and tested before committing to a file format.
+**Accepted decision.** Specify the observable contract at each boundary. Use a concrete grammar for text that people author, an abstract syntax and invariants for trees and graphs, and a versioned encoding for artifacts exchanged between tools. Internal stages can be specified and tested before committing to a file format.
 
 | Boundary | Authority and form of specification |
 |---|---|
@@ -28,9 +28,7 @@ Each notation exposes its own AST. Notations that express the same diagram famil
 | View → layout → geometry | Specify the public graph and sequence inputs, constraint strengths, units, coordinate frames and output invariants. Use the documented ELK JSON format at the ELK adapter boundary. It already represents children, ports, labels, endpoint references and routed edge sections. [ELK JSON](https://eclipse.dev/elk/documentation/tooldevelopers/graphdatastructure/jsonformat.html) |
 | Scene → exported artifact | Define the scene's paint order, transforms, text placement and source associations. Follow the published SVG and PNG formats for the artifacts. [SVG](https://www.w3.org/TR/SVG2/) · [PNG](https://www.w3.org/TR/png-3/) |
 
-For machine-readable fixtures, start with the authored input and a small JSON document containing expected facts. Apply JSON Schema to the shape of the expectation file. Check cross-object invariants separately, such as a port's owner, an edge's resolved target or the branch containing a message. The fixture schema can evolve independently of a future public AST or model export. [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
-
-For example, the input `A -[hidden]right-> B` exercises several distinct contracts. The notation AST preserves both modifiers, semantic analysis resolves A and B, the view contributes a preferred left-to-right ordering, and the scene emits no visible edge stroke. This case can be reviewed and tested without prescribing exact coordinates or the in-memory layout of Rust structs.
+Each boundary specification records the input and output types, the information preserved by the transformation, and at least one example that a consumer can check. The hidden-edge fixture below illustrates this convention.
 
 ### Following a reference through the pipeline
 
@@ -48,7 +46,18 @@ The proposed first export path is Scene → SVG → PNG rasterization. Rust modu
 
 ## Compatibility fixtures
 
-Each case records its upstream origin and revision, Java version, unchanged input files including relative includes, expected Java outcome and the semantic assertions under test. Multi-diagram sources need expectations per block. Prefer small assertions that survive changes to internal representations.
+**Accepted fixture format.** Store the authored input files with their relative include paths and a JSON document of expected facts. Record the case origin, upstream revision where applicable, Java version, expected acceptance or diagnostic, and assertions for each diagram block. JSON Schema describes the structure of the expectation document. Stage-specific checks verify cross-object facts such as a port's owner or the branch containing a message. The exact JSON field names and first schema version remain open. [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
+
+For a component diagram declaring `A` and `B` with the command `A -[hidden]right-> B`, record these expectations:
+
+| Stage | Expected fact |
+|---|---|
+| Notation AST | The relationship carries both the hidden modifier and the rightward direction hint. Its source range identifies the command. |
+| Semantic model | The source resolves to component A and the target to component B. A validator can identify the relationship as hidden. |
+| View and layout input | The view passes the preference to place A to the left of B to the graph layout engine. |
+| Scene | The relationship contributes zero visible edge strokes. |
+
+These assertions let a validator detect loss of the hidden link even when both components render correctly. The case comes from the [frontend evaluation](reference-audit.md).
 
 | Fixture group | Example assertion |
 |---|---|
