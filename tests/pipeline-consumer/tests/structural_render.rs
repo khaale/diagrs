@@ -221,6 +221,11 @@ fn elk_places_nested_ports_and_shared_text_exports() {
         panic!("expected one edge")
     };
     let route = &placed.edges[&edge.id];
+    assert_eq!(
+        route.route.len(),
+        4,
+        "the fixed-side ports use one clear cross-container channel"
+    );
     let mut endpoint_bounds = Vec::new();
     for (id, x_side, point) in [
         (edge.from, Side::East, route.route.first()),
@@ -1522,6 +1527,15 @@ fn structural_edge_labels_have_clearance_and_only_authored_backing() {
         let placed = placement(&prepared);
         let view = view(&prepared);
         for edge in &view.edges {
+            let route = &placed.edges[&edge.id].route;
+            match edge.label.as_deref() {
+                Some("record") => {
+                    assert_eq!(route.len(), 2);
+                    assert_eq!(route[0].x, route[1].x);
+                }
+                Some("authorize payment") => assert!(route.len() <= 6),
+                _ => panic!("unexpected edge"),
+            }
             let item = prepared.scene.items.iter().find_map(|item| match &item.paint {
                 Paint::Text { origin, text, .. } if item.occurrence == Some(edge.id) => Some((*origin, text)),
                 _ => None,
@@ -1532,6 +1546,18 @@ fn structural_edge_labels_have_clearance_and_only_authored_backing() {
             });
             assert_eq!(backing, expected);
             let max = item.0.offset(Point { x: item.1.size.width, y: item.1.size.height });
+            for container in view.nodes.iter().filter(|node| {
+                view.nodes.iter().any(|child| child.parent == Some(node.id))
+            }) {
+                let bounds = placed.nodes[&container.id].bounds;
+                let right = bounds.origin.x + bounds.size.width;
+                let bottom = bounds.origin.y + bounds.size.height;
+                let crosses_vertical = max.y > bounds.origin.y && item.0.y < bottom
+                    && [bounds.origin.x, right].iter().any(|&x| item.0.x < x && x < max.x);
+                let crosses_horizontal = max.x > bounds.origin.x && item.0.x < right
+                    && [bounds.origin.y, bottom].iter().any(|&y| item.0.y < y && y < max.y);
+                assert!(!crosses_vertical && !crosses_horizontal, "edge label crosses a container border");
+            }
             for geom in placed.edges.values() {
                 for segment in geom.route.windows(2) {
                     let [a, b] = [segment[0], segment[1]];
@@ -1700,4 +1726,145 @@ fn compound_layers_stay_compact_and_rank_spacing_remains_overridable() {
         .route
         .windows(2)
         .all(|pair| (pair[0].x - pair[1].x).abs() < 1e-5 || (pair[0].y - pair[1].y).abs() < 1e-5));
+}
+
+#[test]
+fn dense_architecture_routes_clear_cards_and_headings_without_shared_strokes() {
+    // Reference budgets were measured from the unmodified aaedb37 SVG, in
+    // declaration order. Count only the shaft and round its length to 0.1 px.
+    let budgets = [
+        (8, 509.5),
+        (10, 1021.7),
+        (10, 1153.9),
+        (10, 1060.3),
+        (8, 719.2),
+        (8, 754.9),
+        (10, 614.8),
+        (2, 154.7),
+        (10, 754.1),
+        (0, 22.0),
+        (2, 27.0),
+        (2, 34.8),
+        (6, 460.1),
+    ];
+    let source = SourceFile::new(
+        "architecture.puml",
+        include_str!("../../plantuml-baseline/cases/project-puml-architecture/input.puml"),
+    );
+    let block = diagrs::plantuml::Document::scan(&source)
+        .expand(0, &|_: &std::path::Path, _: &std::path::Path| None)
+        .unwrap()
+        .analyze();
+    assert_eq!(
+        block.diagnostics().len(),
+        1,
+        "the unrelated packageStyle diagnostic remains"
+    );
+    let presenter = StructuralPresenter::new(font());
+    let structural = presenter.view_with_source(block.model::<Structural>().unwrap(), &block);
+    let measured = presenter.measure(&structural);
+    let placed = Elk::default()
+        .place(&measured, LayoutOptions::default())
+        .unwrap()
+        .placement;
+    assert_eq!(placed.edges.len(), budgets.len());
+
+    let mut segments: Vec<(Point, Point)> = Vec::new();
+    let mut total_bends = 0;
+    let mut total_length = 0.0;
+    for (edge, (bend_budget, length_budget)) in measured.edges.iter().zip(budgets) {
+        let route = &placed.edges[&edge.id].route;
+        let from = placed.nodes[&edge.from].bounds;
+        let to = placed.nodes[&edge.to].bounds;
+        assert!((route[0].y - from.origin.y - from.size.height).abs() < 1e-5);
+        assert!((route.last().unwrap().y - to.origin.y).abs() < 1e-5);
+
+        let mut length = 0.0;
+        let mut directions = Vec::new();
+        for pair in route.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            assert!(dx.abs() < 1e-5 || dy.abs() < 1e-5);
+            if dx.abs() + dy.abs() < 1e-5 {
+                continue;
+            }
+            length += dx.abs() + dy.abs();
+            directions.push(if dx.abs() > dy.abs() {
+                (true, dx.is_sign_positive())
+            } else {
+                (false, dy.is_sign_positive())
+            });
+            for node in &measured.nodes {
+                let placed_node = &placed.nodes[&node.id];
+                let intersects = |rect: Rect| {
+                    a.x.max(b.x) > rect.origin.x + 1e-5
+                        && a.x.min(b.x) < rect.origin.x + rect.size.width - 1e-5
+                        && a.y.max(b.y) > rect.origin.y + 1e-5
+                        && a.y.min(b.y) < rect.origin.y + rect.size.height - 1e-5
+                };
+                if measured
+                    .nodes
+                    .iter()
+                    .any(|child| child.parent == Some(node.id))
+                {
+                    for (&origin, label) in placed_node.labels.iter().zip(&node.labels) {
+                        assert!(
+                            !intersects(Rect {
+                                origin,
+                                size: label.size
+                            }),
+                            "route {:?} enters a package heading",
+                            edge.id
+                        );
+                    }
+                } else if node.id != edge.from && node.id != edge.to {
+                    assert!(
+                        !intersects(placed_node.bounds),
+                        "route {:?} enters an unrelated card",
+                        edge.id
+                    );
+                }
+            }
+            segments.push((a, b));
+        }
+        let bends = directions
+            .windows(2)
+            .filter(|pair| pair[0].0 != pair[1].0)
+            .count();
+        assert!(directions
+            .windows(2)
+            .all(|pair| pair[0].0 != pair[1].0 || pair[0].1 == pair[1].1));
+        assert!(
+            bends <= bend_budget && length <= length_budget + 0.1,
+            "route {:?} regressed to {bends} bends and {length:.1} px",
+            edge.id
+        );
+        total_bends += bends;
+        total_length += length;
+    }
+    assert!(total_bends <= 35 && total_length < 4000.0);
+
+    let overlap = |a: f64, b: f64, c: f64, d: f64| a.max(b).min(c.max(d)) - a.min(b).max(c.min(d));
+    for (index, &(a, b)) in segments.iter().enumerate() {
+        for &(c, d) in &segments[..index] {
+            if (a.x - b.x).abs() < 1e-5 && (c.x - d.x).abs() < 1e-5 && (a.x - c.x).abs() < 1e-5 {
+                assert!(overlap(a.y, b.y, c.y, d.y) < 1e-5);
+            }
+            if (a.y - b.y).abs() < 1e-5 && (c.y - d.y).abs() < 1e-5 && (a.y - c.y).abs() < 1e-5 {
+                assert!(overlap(a.x, b.x, c.x, d.x) < 1e-5);
+            }
+        }
+    }
+    let scene = presenter.paint_measured(&structural, &measured, &placed);
+    assert!(
+        !scene.items.iter().any(|item| matches!(
+            item.paint,
+            Paint::Path {
+                fill: Some(_),
+                stroke: None,
+                ..
+            }
+        )),
+        "crossings between unrelated edges must not create junction markers"
+    );
 }

@@ -15,6 +15,8 @@ use diagrs_structural::{
 };
 use serde_json::{json, Value};
 
+mod routing;
+
 /// Application defaults in logical pixels. A call may override either spacing.
 pub struct Elk {
     pub rank_spacing: f64,
@@ -400,6 +402,7 @@ impl<'a> Geometry<'a> {
                 .transpose()?;
             placement.edges.insert(edge.id, PlacedEdge { route, label });
         }
+        routing::refine(graph, &mut placement);
         Ok(LayoutOutput {
             placement,
             warnings,

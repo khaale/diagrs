@@ -46,7 +46,8 @@
   ],
   "previews": [
     {
-      "engine": "elk"
+      "engine": "elk",
+      "png": true
     }
   ]
 }

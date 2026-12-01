@@ -57,6 +57,8 @@ Preview (`elk` layout)
 
 [![diagrs, Component style precedence, block 1](component-styles-block-1.svg)](component-styles-block-1.svg)
 
+[PNG export](component-styles-block-1.png)
+
 <details>
 <summary>Verified analysis observations</summary>
 

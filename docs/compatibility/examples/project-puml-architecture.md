@@ -80,6 +80,8 @@ Partial preview (`elk` layout)
 
 [![diagrs, Project architecture inventory, block 1](project-puml-architecture-block-1.svg)](project-puml-architecture-block-1.svg)
 
+[PNG export](project-puml-architecture-block-1.png)
+
 The SVG shows the surviving model. See diagnostics below.
 
 - `Unsupported` at `input.puml:130..158`. Unsupported structural shape skin parameter. Authored command `skinparam packageStyle frame`.
