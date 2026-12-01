@@ -2,6 +2,19 @@
 
 The proposed first deliverable is a Rust library that reads an existing PlantUML component diagram and exposes enough information for an architecture repository to check its component catalog. The same diagram then exercises layout and export. Sequence diagrams provide a second family with different semantics. The [architecture](architecture.md) defines the representation contracts. The [frontend evaluation](reference-audit.md) records the current evidence for reuse.
 
+## OpenSpec change proposals
+
+| Milestone | Change | Implementation dependency |
+|---|---|---|
+| 1 | [PlantUML compatibility baseline](../openspec/changes/establish-plantuml-baseline/proposal.md) | First change |
+| 2 | [Component analysis](../openspec/changes/analyze-plantuml-components/proposal.md) | Baseline and parser reuse decision |
+| 3 | [Component layout and export](../openspec/changes/render-component-diagrams/proposal.md) | Component analysis |
+| 4 | [Sequence analysis and rendering](../openspec/changes/support-plantuml-sequences/proposal.md) | Analysis uses the source API from milestone 2. Rendering also uses the scene and exporters from milestone 3. |
+| 5 | [PlantUML conformance coverage](../openspec/changes/expand-plantuml-conformance/proposal.md) | Corpus work starts after milestone 1. Release claims use evidence from the implemented families. |
+| Optional | [Mermaid sequence frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from milestone 4 |
+
+## Milestones
+
 | Milestone | Work | Completion criterion |
 |---|---|---|
 | 1. Establish the compatibility baseline | Choose the target Java PlantUML release. Promote a small set of reproducible cases into the project with their includes, provenance and independently reviewed JSON expectations. Use the existing parser evaluation to decide which parts to reuse, adapt or implement. | From a clean checkout, the same inputs reproduce the expected Java acceptance or rejection. The fixtures specify the semantic facts that exposed the candidate gaps, including nested packages, a hidden directional link and the origin of a macro-generated component. |

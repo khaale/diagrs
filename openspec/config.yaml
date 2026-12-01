@@ -1,0 +1,7 @@
+schema: spec-driven
+
+context: |
+  Write project documentation and OpenSpec artifacts in English.
+  diagrs is a Rust diagram analysis and rendering library. PlantUML is the first frontend.
+  Consult docs/architecture.md for representation contracts and docs/roadmap.md for milestones.
+  docs/reference-audit.md records parser evaluation evidence. Local references/ checkouts are Git-ignored.
