@@ -1,0 +1,20 @@
+## ADDED Requirements
+
+### Requirement: Compare equivalent inputs visually
+
+Generated gallery pages SHALL pair each block's diagrs result with the pinned upstream result for that block. Each side SHALL identify its renderer and show the actual image when available. Diagnostics or unavailable resources SHALL be described at the affected block.
+
+#### Scenario: C4 reference
+
+- **WHEN** a reader opens the C4 case
+- **THEN** the page shows the current diagrs SVG and the SVG produced from the same source by pinned Java PlantUML, with a working full-size link to each.
+
+#### Scenario: Missing diagrs model
+
+- **WHEN** the upstream renderer successfully draws a block for which diagrs cannot produce a model
+- **THEN** the reference image is visible and the diagrs side identifies the missing result.
+
+#### Scenario: Drift
+
+- **WHEN** fixture bytes, a required resource or the checked-in reference artifact no longer match their recorded evidence
+- **THEN** verification fails for the affected case.
