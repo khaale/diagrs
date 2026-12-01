@@ -24,8 +24,9 @@ Open `sequence.svg` to see the rendered diagram. Run `target/debug/diagrs capabi
 ## CI builds
 
 The [Test and build workflow](.github/workflows/ci.yml) runs the locked workspace
-tests and builds all three native commands. Download the artifact for your
-target from the workflow run. Each archive contains `diagrs`, `plantuml`,
+tests on Linux for pushes and pull requests. A manual run or a version tag
+matching `v*` also builds all three native commands after the Linux tests pass.
+Download the artifact for your target from the workflow run within seven days. Each archive contains `diagrs`, `plantuml`,
 `mmdc`, their usage guides and the inspection schemas. Linux x86-64 and
 macOS (Apple Silicon and Intel) use `.tar.gz`. Windows x86-64 uses `.zip`.
 The commands are under `bin/` after extraction.

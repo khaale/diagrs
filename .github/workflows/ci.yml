@@ -2,6 +2,8 @@ name: Test and build
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -12,7 +14,23 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  test:
+    name: Linux workspace tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust
+        run: |
+          rustup default stable
+          rustup component add rustfmt
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Test workspace
+        run: cargo test --locked --workspace --all-features
+
   native:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -33,11 +51,6 @@ jobs:
         run: |
           rustup default stable
           rustup target add ${{ matrix.target }}
-      - name: Check formatting
-        if: runner.os == 'Linux'
-        run: cargo fmt --all --check
-      - name: Test workspace
-        run: cargo test --locked --workspace --all-features
       - name: Build native commands
         run: cargo build --locked --release --target ${{ matrix.target }} -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli
       - name: Package native commands
@@ -48,3 +61,4 @@ jobs:
           path: target/dist/diagrs-${{ matrix.target }}.*
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
