@@ -69,6 +69,7 @@ struct Columns {
     centers: HashMap<OccurrenceId, f64>,
     left_rail: f64,
     right_rail: f64,
+    header_top: f64,
     header_bottom: f64,
     width: f64,
 }
@@ -147,6 +148,29 @@ impl Columns {
                 .fold(x, |x, &(left, distance)| x.max(positions[left] + distance));
             positions.push(x);
         }
+        // Widen the gaps where a box title extends past its participant columns.
+        let mut box_sides = vec![(0.0_f64, 0.0_f64); count];
+        for group in &input.boxes {
+            let first = participant_index(&indices, group.first)?;
+            let last = participant_index(&indices, group.last)?;
+            let first_left = positions[first] - half_widths[first];
+            let last_right = positions[last] + half_widths[last];
+            let (left, right) = group.horizontal_bounds(first_left, last_right);
+            box_sides[first].0 = box_sides[first].0.max(first_left - left);
+            box_sides[last].1 = box_sides[last].1.max(right - last_right);
+        }
+        let mut offset = 0.0;
+        for index in 1..count {
+            let (left, right) = (box_sides[index].0, box_sides[index - 1].1);
+            let room = positions[index] + offset
+                - positions[index - 1]
+                - half_widths[index]
+                - half_widths[index - 1];
+            if left + right > 0.0 {
+                offset += (left + right + 2.0 - room).max(0.0);
+            }
+            positions[index] += offset;
+        }
         let right_rail = positions.last().map_or(rail_margin, |last| {
             let index = count - 1;
             last + half_widths[index]
@@ -163,6 +187,18 @@ impl Columns {
         let width = (right_rail + rail_margin)
             .max(branch_width)
             .max(2.0 * rail_margin + 56.0);
+        let (mut extra_left, mut extra_right, mut header_top) = (0.0_f64, 0.0_f64, MARGIN);
+        for group in &input.boxes {
+            let first = participant_index(&indices, group.first)?;
+            let last = participant_index(&indices, group.last)?;
+            let (left, right) = group.horizontal_bounds(
+                positions[first] - half_widths[first],
+                positions[last] + half_widths[last],
+            );
+            extra_left = extra_left.max(1.0 - left);
+            extra_right = extra_right.max(right + 1.0 - width);
+            header_top = header_top.max(group.heading_clearance() + 1.0);
+        }
         let header_height = input
             .participants
             .iter()
@@ -174,12 +210,13 @@ impl Columns {
                 .participants
                 .iter()
                 .map(|participant| participant.id)
-                .zip(positions)
+                .zip(positions.into_iter().map(|x| x + extra_left))
                 .collect(),
-            left_rail: rail_margin,
-            right_rail: width - rail_margin,
-            width,
-            header_bottom: MARGIN + header_height,
+            left_rail: rail_margin + extra_left,
+            right_rail: width - rail_margin + extra_left,
+            width: width + extra_left + extra_right,
+            header_top,
+            header_bottom: header_top + header_height,
         })
     }
 
@@ -432,14 +469,16 @@ impl Layout<'_> {
             let id = participant.id;
             let x = self.columns.center(id)?;
             let width = (participant.label.size.width + 2.0 * INSET).max(56.0);
+            let header_top = self.columns.header_top;
             let header_bottom = self.columns.header_bottom;
             self.placed.participants.insert(
                 id,
                 PlacedParticipant {
-                    header: rect(x - width / 2.0, MARGIN, x + width / 2.0, header_bottom),
+                    header: rect(x - width / 2.0, header_top, x + width / 2.0, header_bottom),
                     label: Point {
                         x: x - participant.label.size.width / 2.0,
-                        y: MARGIN + (header_bottom - MARGIN - participant.label.size.height) / 2.0,
+                        y: header_top
+                            + (header_bottom - header_top - participant.label.size.height) / 2.0,
                     },
                     lifeline: [
                         Point {

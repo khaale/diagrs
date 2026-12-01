@@ -1,4 +1,4 @@
-use diagrs_core::{Annotation, AnnotationKind, Hyperlink};
+use diagrs_core::{Annotation, AnnotationKind, ElementStyle, Hyperlink};
 
 use crate::{
     Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point, Rect,
@@ -19,6 +19,7 @@ pub struct NoteTarget {
     pub bounds: Rect,
 }
 
+/// Paint an inline hyperlink with the shared text styling.
 pub fn paint_link(
     scene: &mut Scene,
     id: OccurrenceId,
@@ -29,6 +30,19 @@ pub fn paint_link(
     scene
         .items
         .push(link_item(Some(id), origin, text.clone(), link));
+}
+
+/// Make the painted object clickable without changing its appearance.
+pub fn link_object(scene: &mut Scene, start: usize, id: OccurrenceId, link: &Hyperlink) {
+    let items = scene.items.split_off(start);
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::Link {
+            destination: link.destination.clone(),
+            label: link.label.clone(),
+            items,
+        },
+    });
 }
 
 fn text_item(
@@ -88,16 +102,21 @@ struct AnnotationLabel {
 
 impl AnnotationLabel {
     fn new<Id>(annotation: &Annotation<Id>, font: &Font, id: Option<OccurrenceId>) -> Self {
-        let size = if annotation.kind == AnnotationKind::Title {
-            21.0
-        } else {
-            LightTheme::LABEL_SIZE
-        };
-        let text = font.measure(&annotation.display, size, ANNOTATION_WRAP);
+        let size = annotation_size(annotation);
+        let ink = annotation.style.text.as_ref().map_or_else(
+            || match annotation.kind {
+                AnnotationKind::Header | AnnotationKind::Footer => Color(136, 136, 136),
+                AnnotationKind::Note => LightTheme::INK,
+                _ => Color::BLACK,
+            },
+            |value| value.value.into(),
+        );
+        let bold = annotation.kind == AnnotationKind::Title;
+        let text = font.measure_styled(&annotation.display, size, ANNOTATION_WRAP, bold, false);
         if annotation.links.is_empty() || text.lines.is_empty() {
             return Self {
                 size: text.size,
-                items: vec![text_item(id, Point::default(), text, LightTheme::INK)],
+                items: vec![text_item(id, Point::default(), text, ink)],
             };
         }
 
@@ -116,7 +135,7 @@ impl AnnotationLabel {
                 if chunk.is_empty() {
                     return;
                 }
-                let measured = font.measure(chunk, size, f64::INFINITY);
+                let measured = font.measure_styled(chunk, size, f64::INFINITY, bold, false);
                 let origin = Point {
                     x,
                     y: row as f64 * advance,
@@ -124,7 +143,7 @@ impl AnnotationLabel {
                 x += measured.size.width;
                 items.push(match link {
                     Some(link) => link_item(id, origin, measured, link),
-                    None => text_item(id, origin, measured, LightTheme::INK),
+                    None => text_item(id, origin, measured, ink),
                 });
             };
             for (offset, ch) in line.text.char_indices() {
@@ -241,11 +260,99 @@ fn translate(scene: &mut Scene, offset: Point) {
     }
 }
 
+fn annotation_size<Id>(annotation: &Annotation<Id>) -> f64 {
+    annotation.style.font_size.as_ref().map_or(
+        match annotation.kind {
+            AnnotationKind::Header | AnnotationKind::Footer => 10.0,
+            AnnotationKind::Note => LightTheme::LABEL_SIZE,
+            _ => 14.0,
+        },
+        |value| value.value,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct NotePaint {
+    fill: Color,
+    border: Color,
+    folded: bool,
+}
+
+impl NotePaint {
+    fn new(style: &ElementStyle, default_fill: Color) -> Self {
+        Self {
+            fill: style
+                .fill
+                .as_ref()
+                .map_or(default_fill, |value| value.value.into()),
+            border: style
+                .stroke
+                .as_ref()
+                .map_or(LightTheme::LINE, |value| value.value.into()),
+            folded: style.fill.is_some()
+                || style.stroke.is_some()
+                || style.text.is_some()
+                || style.font_size.is_some(),
+        }
+    }
+
+    fn draw(self, items: &mut Vec<Item>, id: Option<OccurrenceId>, bounds: Rect) {
+        if !self.folded {
+            items.push(box_item(id, bounds, self.fill, self.border));
+            return;
+        }
+        let Point { x, y } = bounds.origin;
+        let (right, lower) = (right(bounds), bottom(bounds));
+        let fold = 9.0_f64
+            .min(bounds.size.width / 2.0)
+            .min(bounds.size.height / 2.0);
+        let top_fold = Point { x: right - fold, y };
+        let tip = Point {
+            x: right,
+            y: y + fold,
+        };
+        items.push(Item {
+            occurrence: id,
+            paint: Paint::Path {
+                commands: vec![
+                    PathCommand::Move(bounds.origin),
+                    PathCommand::Line(top_fold),
+                    PathCommand::Line(tip),
+                    PathCommand::Line(Point { x: right, y: lower }),
+                    PathCommand::Line(Point { x, y: lower }),
+                    PathCommand::Close,
+                ],
+                fill: Some(self.fill),
+                stroke: Some(self.border),
+            },
+        });
+        items.push(Item {
+            occurrence: id,
+            paint: Paint::Path {
+                commands: vec![
+                    PathCommand::Move(top_fold),
+                    PathCommand::Line(Point {
+                        x: top_fold.x,
+                        y: tip.y,
+                    }),
+                    PathCommand::Line(tip),
+                ],
+                fill: None,
+                stroke: Some(self.border),
+            },
+        });
+    }
+}
+
 /// Height to reserve for one note row before laying out its diagram.
 pub fn note_height<Id>(annotation: &Annotation<Id>, font: &Font) -> f64 {
-    font.measure(&annotation.display, LightTheme::LABEL_SIZE, ANNOTATION_WRAP)
-        .size
-        .height
+    font.measure(
+        &annotation.display,
+        annotation_size(annotation),
+        ANNOTATION_WRAP,
+    )
+    .size
+    .height
         + NOTE_PADDING_Y
 }
 
@@ -288,6 +395,7 @@ pub fn annotate<Id: Copy>(
                 anchor,
                 &annotation.placement,
                 label,
+                NotePaint::new(&annotation.style, NOTE_FILL),
                 obstacles
                     .iter()
                     .copied()
@@ -315,9 +423,9 @@ pub fn annotate<Id: Copy>(
             annotation.kind,
             AnnotationKind::Title | AnnotationKind::Header
         ) {
-            above.push((label, annotation.kind));
+            above.push((label, annotation));
         } else {
-            below.push((label, annotation.kind));
+            below.push((label, annotation));
         }
     }
 
@@ -329,32 +437,76 @@ pub fn annotate<Id: Copy>(
             y: -extent.origin.y,
         },
     );
-    let mut width = scene.size.width;
+    above.sort_by_key(|(_, annotation)| annotation.kind != AnnotationKind::Header);
+    below.sort_by_key(|(_, annotation)| match annotation.kind {
+        AnnotationKind::Legend => 1,
+        AnnotationKind::Caption => 2,
+        AnnotationKind::Footer => 3,
+        _ => 0,
+    });
+    let width = above
+        .iter()
+        .chain(&below)
+        .map(|(label, _)| label.size.width + 2.0 * INSET)
+        .fold(scene.size.width, f64::max);
     let mut y = 0.0;
     let mut bands = Vec::new();
     for (items, above_diagram) in [(above, true), (below, false)] {
         if !above_diagram {
             y += scene.size.height;
         }
-        for (label, kind) in items {
+        for (label, annotation) in items {
             let origin = Point {
-                x: INSET,
+                x: band_x(annotation, width, label.size.width),
                 y: y + INSET,
             };
-            width = width.max(label.size.width + 2.0 * INSET);
             y += label.size.height + 2.0 * INSET;
-            if matches!(kind, AnnotationKind::Note | AnnotationKind::Legend) {
+            if matches!(
+                annotation.kind,
+                AnnotationKind::Note | AnnotationKind::Legend
+            ) {
+                let bounds = Rect {
+                    origin: origin.offset(Point { x: -5.0, y: -4.0 }),
+                    size: Size {
+                        width: label.size.width + 10.0,
+                        height: label.size.height + 8.0,
+                    },
+                };
+                if annotation.kind == AnnotationKind::Legend {
+                    let style = &annotation.style;
+                    bands.push(Item {
+                        occurrence: None,
+                        paint: Paint::frame(
+                            bounds,
+                            style
+                                .corner_radius
+                                .as_ref()
+                                .map_or(7.5, |value| value.value),
+                            style.fill.as_ref().map(|value| value.value.into()),
+                            style
+                                .stroke
+                                .as_ref()
+                                .map_or(Color::BLACK, |value| value.value.into()),
+                        ),
+                    });
+                } else {
+                    let paint = NotePaint::new(&annotation.style, LightTheme::GROUP);
+                    if paint.folded {
+                        paint.draw(&mut bands, None, bounds);
+                    } else {
+                        bands.push(box_item(None, bounds, LightTheme::GROUP, LightTheme::GROUP));
+                    }
+                }
+            } else if let Some(fill) = &annotation.style.fill {
+                let fill = fill.value.into();
                 bands.push(box_item(
                     None,
                     Rect {
-                        origin: origin.offset(Point { x: -5.0, y: -4.0 }),
-                        size: Size {
-                            width: label.size.width + 10.0,
-                            height: label.size.height + 8.0,
-                        },
+                        origin,
+                        size: label.size,
                     },
-                    LightTheme::GROUP,
-                    LightTheme::GROUP,
+                    fill,
+                    fill,
                 ));
             }
             bands.push(label.place(origin));
@@ -367,12 +519,30 @@ pub fn annotate<Id: Copy>(
     scene.size = Size { width, height: y };
 }
 
+fn band_x<Id>(annotation: &Annotation<Id>, width: f64, text_width: f64) -> f64 {
+    if annotation.kind == AnnotationKind::Note {
+        return INSET;
+    }
+    let alignment = annotation
+        .placement
+        .split_whitespace()
+        .map(str::to_ascii_lowercase)
+        .find(|token| matches!(token.as_str(), "left" | "center" | "right"));
+    match alignment.as_deref() {
+        Some("left") => INSET,
+        Some("right") => width - INSET - text_width,
+        None if annotation.kind == AnnotationKind::Header => width - INSET - text_width,
+        _ => (width - text_width) / 2.0,
+    }
+}
+
 fn paint_note(
     scene: &mut Scene,
     id: OccurrenceId,
     anchor: Rect,
     side: &str,
     label: AnnotationLabel,
+    appearance: NotePaint,
     obstacles: impl Iterator<Item = Rect> + Clone,
 ) -> Rect {
     let over = side == "over";
@@ -493,7 +663,7 @@ fn paint_note(
                     PathCommand::Line(end),
                 ],
                 fill: None,
-                stroke: Some(LightTheme::LINE),
+                stroke: Some(appearance.border),
             },
         });
         scene.items.push(box_item(
@@ -505,13 +675,11 @@ fn paint_note(
                     height: 3.0,
                 },
             },
-            LightTheme::LINE,
-            LightTheme::LINE,
+            appearance.border,
+            appearance.border,
         ));
     }
-    scene
-        .items
-        .push(box_item(Some(id), bounds, NOTE_FILL, LightTheme::LINE));
+    appearance.draw(&mut scene.items, Some(id), bounds);
     scene
         .items
         .push(label.place(bounds.origin.offset(Point { x: 8.0, y: 6.0 })));

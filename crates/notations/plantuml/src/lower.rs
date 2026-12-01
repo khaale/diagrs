@@ -291,6 +291,8 @@ impl<'a> Lowerer<'a> {
             &mut self.presentation.document,
             |name| self.names.get(name).map(|named| named.id),
             &mut self.diagnostics,
+            &self.presentation.styles,
+            "componentdiagram",
         );
         Block::new::<Structural>(self.expanded.source.clone(), self.model)
             .with_presentation(self.presentation)

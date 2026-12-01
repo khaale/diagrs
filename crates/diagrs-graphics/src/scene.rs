@@ -89,6 +89,34 @@ pub enum Paint {
     },
 }
 
+impl Paint {
+    /// A frame with an optional fill and rounded corners.
+    pub fn frame(bounds: Rect, radius: f64, fill: Option<Color>, stroke: Color) -> Self {
+        let radius = radius
+            .min(bounds.size.width / 2.0)
+            .min(bounds.size.height / 2.0);
+        let point = |x, y| bounds.origin.offset(Point { x, y });
+        let Size { width, height } = bounds.size;
+        let commands = vec![
+            PathCommand::Move(point(radius, 0.0)),
+            PathCommand::Line(point(width - radius, 0.0)),
+            PathCommand::Quad(point(width, 0.0), point(width, radius)),
+            PathCommand::Line(point(width, height - radius)),
+            PathCommand::Quad(point(width, height), point(width - radius, height)),
+            PathCommand::Line(point(radius, height)),
+            PathCommand::Quad(point(0.0, height), point(0.0, height - radius)),
+            PathCommand::Line(point(0.0, radius)),
+            PathCommand::Quad(point(0.0, 0.0), point(radius, 0.0)),
+            PathCommand::Close,
+        ];
+        Self::Path {
+            commands,
+            fill,
+            stroke: Some(stroke),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Item {
     pub occurrence: Option<OccurrenceId>,
