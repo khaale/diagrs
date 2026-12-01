@@ -9,12 +9,15 @@ import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
+from html.parser import HTMLParser
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
 import sys
-from urllib.parse import quote
+from tempfile import TemporaryDirectory
+from urllib.parse import quote, unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 from xml.etree import ElementTree
 
@@ -390,26 +393,46 @@ def snapshot(results, catalog, output):
     return evidence
 
 
-def gallery(results, evidence, catalog):
+def gallery(results, evidence, catalog, revision, renderer, include_audit=False):
     panels = [
         '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-        '<title>PlantUML acceptance evidence</title><style>body{font:16px system-ui;margin:2rem;color:#253346}',
-        'section{padding:1rem 0;border-top:1px solid #ccd5dc}.pair{display:flex;flex-wrap:wrap;gap:1rem}',
-        'figure{box-sizing:border-box;margin:0;padding:1rem;border:1px solid #ccd5dc;flex:1 1 24rem;min-width:0}',
-        'img{display:block;max-width:100%;height:auto}pre{overflow:auto}figcaption{margin-bottom:1rem}</style>',
+        '<title>PlantUML acceptance evidence</title><style>body{font:16px system-ui;margin:2rem;color:#253346;overflow-wrap:anywhere}',
+        'section{padding:1rem 0;border-top:1px solid #ccd5dc}',
+        '.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}',
+        '@media(max-width:50rem){body{margin:1rem}.pair{grid-template-columns:minmax(0,1fr)}}',
+        'figure{box-sizing:border-box;margin:0;padding:1rem;border:1px solid #ccd5dc;min-width:0;',
+        'display:grid;grid-template-rows:subgrid;grid-row:span 2}',
+        '.viewport{overflow:auto;max-height:70vh;background:#f6f8fa}',
+        '.viewport img{display:block;width:min(var(--native-width),var(--fit-width),var(--fit-height));height:auto}',
+        '#native-size:checked ~ main img{width:var(--native-width)}',
+        'pre{overflow:auto}figcaption{line-height:1.55;margin-bottom:1rem}details{margin:.5rem 0}</style>',
         '<h1>PlantUML acceptance evidence</h1>',
-        '<p><a href="report.json">Full observations</a> · <a href="snapshot.json">Compact evidence</a></p>',
+        '<p><a href="report.json">Full observations</a> · <a href="snapshot.json">Compact evidence</a>'
+        + (' · <a href="visual-audit/index.html">Native-scale visual audit</a>' if include_audit else '') + '</p>',
+        f'<p>Recorded diagrs checkout revision <code>{escape(revision)}</code></p>',
+        '<p>Both previews in a pair share the same scale. Open an image to view its original SVG. '
+        'Analysis completeness describes parser and model coverage. Inspect the SVGs for visual fidelity.</p>',
+        '<input type="checkbox" id="native-size"> <label for="native-size">Native size (1 SVG px per CSS px)</label>',
+        '<main>',
     ]
 
-    def panel(case_id, label, rendered_preview):
+    def panel(case_id, label, rendered_preview, bounds, analysis=None):
         result = [f'<figure><figcaption><strong>{escape(label)}</strong>']
+        if analysis is not None:
+            family = analysis["family"] or "no family model"
+            result.append(f'<br>Analysis: {escape(analysis["completeness"].lower())} · {escape(family)}')
         if image := rendered_preview.get("image"):
             width, height = rendered_preview["native_size"]
-            result.append(f' · {width:g} × {height:g} px</figcaption><a href="{case_id}/{image}">'
-                          f'<img src="{case_id}/{image}" loading="lazy" alt="{escape(label)}"></a>')
+            max_width, max_height = bounds
+            style = (f"--native-width:{width}px;--fit-width:{100 * width / max_width:.8f}%;"
+                     f"--fit-height:{70 * width / max_height:.8f}vh;aspect-ratio:{width}/{height}")
+            href = quote(f"{case_id}/{image}")
+            result.append(f'<br>Preview: rendered · {width:g} × {height:g} px</figcaption>'
+                          f'<div class="viewport"><a href="{href}"><img src="{href}" loading="lazy" '
+                          f'style="{style}" alt="{escape(label)}"></a></div>')
         else:
             message = rendered_preview.get("message", rendered_preview.get("unavailable", "No image"))
-            result.append(f'</figcaption><p>{escape(message)}</p>')
+            result.append(f'<br>Preview: unavailable</figcaption><p>{escape(message)}</p>')
         result.append('</figure>')
         return result
 
@@ -421,16 +444,26 @@ def gallery(results, evidence, catalog):
             panels.append(f'<a href="{escape(origin)}">Pinned source</a> · ')
         panels.append(f'<a href="{case_id}/input.puml">Exact input</a></p>')
         java = case["java"]
-        label = f'Java PlantUML {upstream.VERSION} ({upstream.BUILD}) · {java.get("layout", "syntax")}'
+        layout = {"ELK": "ELK", "source-default": "source settings"}.get(java.get("layout"), "syntax")
+        label = f'Java PlantUML {renderer["version"]} ({renderer["build"]}) · {layout}'
         if conventional := java.get("conventional_image"):
             panels.append(f'<p><a href="{case_id}/{conventional}">Java source-settings SVG</a></p>')
         for run, compact in zip(case["diagrs"], evidence[case_id]["diagrs"], strict=True):
-            panels.append(f'<h3>{escape(run["id"])}</h3>')
+            grants = ", ".join(run.get("grants", [])) or "none"
+            panels.append(f'<h3>{escape(run["id"].capitalize())} profile</h3>'
+                          f'<p>Enabled input grants: <code>{escape(grants)}</code></p>')
             if elk := java.get("elk"):
                 panels.append(f'<p>Java ELK failed. {escape(elk["message"])}</p>')
+            preview = run["preview"]
+            dimensions = [p["native_size"] for p in (java, preview) if "image" in p]
+            if any(not all(math.isfinite(n) and n > 0 for n in size) for size in dimensions):
+                raise ValueError(f"{case_id}: invalid native preview dimensions")
+            bounds = [max(axis) for axis in zip(*dimensions)] if dimensions else None
+            engine = preview.get("engine")
+            diagrs_label = f'diagrs · {engine.upper() if engine == "elk" else engine}' if engine else "diagrs"
             panels.append('<div class="pair">')
-            panels.extend(panel(case_id, label, java))
-            panels.extend(panel(case_id, f'diagrs · {run["family"]} · {run["completeness"]}', run["preview"]))
+            panels.extend(panel(case_id, label, java, bounds))
+            panels.extend(panel(case_id, diagrs_label, preview, bounds, analysis=run))
             panels.append('</div>')
             for alias, kind in external.get(case_id, {}).get("focus", {}).items():
                 actual = compact["model"]["focus"].get(alias, {})
@@ -444,12 +477,44 @@ def gallery(results, evidence, catalog):
                 panels.append('<p>diagrs inferred X from the relation. The authored glyph is absent.</p>')
             if java.get("type") == "DESCRIPTION" and run["family"] != "diagrs.structural":
                 panels.append('<p>Family mismatch. Structural routing comparisons are unavailable.</p>')
+            if diagnostics := run.get("diagnostics"):
+                messages = "".join(f'<li>{escape(d["kind"])} · {escape(d["message"])}</li>' for d in diagnostics)
+                panels.append(f'<details><summary>Analysis diagnostics ({len(diagnostics)})</summary>'
+                              f'<ul>{messages}</ul></details>')
             panels.append(f'<p><a href="{case_id}/{run["id"]}-observation.json">Analysis and diagnostics</a></p>')
             panels.append('<details><summary>Java and diagrs evidence</summary><pre>'
                           + escape(json.dumps({"java": evidence[case_id]["java"], "diagrs": compact},
                                               ensure_ascii=False, indent=2)) + '</pre></details>')
         panels.append('</section>')
+    panels.append('</main>')
     return "\n".join(panels) + "\n"
+
+
+class GalleryLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.targets = set()
+
+    def handle_starttag(self, tag, attrs):
+        self.targets.update(value for key, value in attrs if key in {"href", "src"} and value)
+
+
+def write_gallery(output, report, evidence, catalog):
+    html = gallery(report["cases"], evidence["cases"], catalog, report["diagrs_revision"], report["renderer"],
+                   include_audit=(output / "visual-audit/index.html").is_file())
+    links = GalleryLinks()
+    links.feed(html)
+    for target in sorted(links.targets):
+        url = urlsplit(target)
+        if url.scheme or url.netloc:
+            continue
+        path = (output / unquote(url.path)).resolve()
+        if not path.is_relative_to(output) or not path.is_file():
+            raise ValueError(f"invalid or missing gallery asset: {target}")
+    with TemporaryDirectory(dir=output) as directory:
+        page = Path(directory) / "index.html"
+        page.write_text(html, encoding="utf-8")
+        page.replace(output / "index.html")
 
 
 def write_json(path, data):
@@ -466,14 +531,32 @@ def local_directory(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jar", required=True, type=Path)
-    parser.add_argument("--output", required=True, type=Path, help="empty directory outside the checkout")
+    parser.add_argument("--jar", type=Path)
+    parser.add_argument("--output", type=Path, help="empty directory outside the checkout")
+    parser.add_argument("--rebuild-html", type=Path, metavar="DIRECTORY",
+                        help="replace only HTML from a recorded report and snapshot")
     parser.add_argument("--cache", type=Path, help="external sources directory (SHA-256.puml names)")
     parser.add_argument("--fetch", action="store_true", help="download only the catalog's pinned sources")
     parser.add_argument("--suite", choices=["all", "external", "shapes"], default="all")
     parser.add_argument("--stress", action="store_true", help="include the enterprise fixture")
     parser.add_argument("--check", action="store_true", help="compare selected observations with the reviewed snapshot")
     args = parser.parse_args()
+    catalog = publish.read_json(CATALOG)
+    if args.rebuild_html:
+        if any((args.jar, args.output, args.cache, args.fetch, args.stress, args.check, args.suite != "all")):
+            parser.error("--rebuild-html must be used on its own")
+        output = args.rebuild_html.resolve()
+        if output.is_relative_to(publish.ROOT):
+            parser.error("--rebuild-html requires a local gallery outside the checkout")
+        report = publish.read_json(output / "report.json")
+        evidence = publish.read_json(output / "snapshot.json")
+        if any(report[key] != evidence[key] for key in ("renderer", "toolchain", "diagrs_revision")):
+            raise ValueError("the report and snapshot describe different captures")
+        write_gallery(output, report, evidence, catalog)
+        print(f"Rebuilt {output / 'index.html'}")
+        return
+    if args.jar is None or args.output is None:
+        parser.error("--jar and --output are required for replay")
     if args.suite != "shapes" and args.cache is None:
         parser.error("--cache is required for external cases")
     if args.suite == "shapes" and (args.fetch or args.stress):
@@ -482,7 +565,6 @@ def main():
     if any(output.iterdir()):
         parser.error("--output must be empty")
     java = publish.BASELINE.java_command(args.jar.resolve())
-    catalog = publish.read_json(CATALOG)
     entries = []
     if args.suite != "shapes":
         cache = local_directory(args.cache)
@@ -512,9 +594,10 @@ def main():
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=publish.ROOT, text=True).strip()
     marks = {"renderer": identity, "toolchain": upstream.toolchain(java),
              "diagrs_revision": revision, "cases": evidence}
-    write_json(output / "report.json", {**marks, "cases": results})
+    report = {**marks, "cases": results}
+    write_json(output / "report.json", report)
     write_json(output / "snapshot.json", marks)
-    (output / "index.html").write_text(gallery(results, evidence, catalog), encoding="utf-8")
+    write_gallery(output, report, marks, catalog)
     if args.check:
         expected = publish.read_json(BASELINE)
         if expected["renderer"] != identity or expected["toolchain"] != marks["toolchain"]:

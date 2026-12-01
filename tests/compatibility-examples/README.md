@@ -209,6 +209,14 @@ snapshot contains measured facts and hashes.
 
 Open the output's `index.html` for full-size SVGs, native dimensions,
 diagnostics and links to the full family model and presentation observations.
+Each pair uses a common fit scale. Enable **Native size** to inspect both
+images at 1× in scrollable panes. The analysis status describes parser and
+model coverage. The preview status reports whether an image was produced.
+
+To update the presentation of a recorded capture, run the same script with
+`--rebuild-html /path/to/capture`. The command verifies its local links and
+replaces `index.html` using the recorded reports and existing SVGs.
+
 The [reviewed snapshot](acceptance-baseline.json) records per-run family,
 completeness, kinds, focused glyph evidence, membership counts, relations,
 diagnostics, style evidence, grants and dimensions. The full local report
