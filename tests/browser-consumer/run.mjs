@@ -23,6 +23,10 @@ try {
     copyFileSync(join(root, "tests/portable-inspection", fixture), join(temp, "fixtures", fixture));
   }
 
+  fixtures.push("m8-mixed.puml");
+  copyFileSync(join(root, "tests/plantuml-baseline/cases/m8-mixed/input.puml"),
+    join(temp, "fixtures/m8-mixed.puml"));
+
   execFileSync("npm", ["ci", "--ignore-scripts"], { cwd: temp, stdio: "inherit" });
   execFileSync("npm", ["install", "--no-save", "--ignore-scripts", tarball], {
     cwd: temp,
@@ -44,12 +48,14 @@ try {
   ], { cwd: root, encoding: "utf8" }));
 
   for (const version of [1, 2]) {
-    const inspect = (view) => JSON.parse(execFileSync("cargo", [
+    const inspect = (view, file) => JSON.parse(execFileSync("cargo", [
       "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
       "-p", "diagrs-cli", "--", "inspect", "--notation", "plantuml", "--view", view,
-      "--schema-version", String(version), "shared.puml",
+      "--schema-version", String(version), file,
     ], { cwd: join(temp, "fixtures"), encoding: "utf8" }));
-    native[`sharedV${version}`] = { ast: inspect("ast"), model: inspect("model") };
+    for (const [name, file] of [["shared", "shared.puml"], ["behavioral", "m8-mixed.puml"]]) {
+      native[`${name}V${version}`] = { ast: inspect("ast", file), model: inspect("model", file) };
+    }
   }
 
   const module = "/node_modules/diagrs-wasm/";
@@ -111,8 +117,9 @@ try {
       assert.deepEqual(result.capabilities.formats, ["svg", "png"]);
       assert.deepEqual(
         result.capabilities.families.map(({ family }) => family),
-        native.mixed.model.blocks.map(({ family }) => family),
+        ["diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing"],
       );
+      assert(result.capabilities.families.slice(2).every(({ engines }) => !engines.length));
       assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence"]);
       assert.deepEqual(result.png.map(({ engine }) => engine), ["elk", "sequence"]);
       for (const [index, dimensions] of result.svg.entries()) {

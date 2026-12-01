@@ -167,3 +167,20 @@ application snapshots and run independently of Java. In a separate loopback
 syntax check the pinned Java executable fetched the outer file and reported
 `cannot include nested/child.iuml`. Diagrs resolves the child against the
 resolver's canonical URL as specified by the M6 application contract.
+
+### Behavioral UML
+
+The `activity-flow`, `state-transitions`, `timing-events` and `m8-mixed`
+cases use unchanged authored inputs. Java verifies acceptance and block
+types. [Rust consumer tests](../pipeline-consumer/tests/behavioral.rs) compare
+the source-reviewed flow, transition and timing facts, verify byte ranges,
+and exercise the same portable projectors with independently built models.
+The mixed input includes Java-valid fork and relative time commands for
+recovery coverage and ambiguous arrows for family recognition.
+
+```sh
+for case in activity-flow state-transitions timing-events m8-mixed; do
+  baseline oracle "$case" || break
+done
+cargo test --locked -p pipeline-consumer --no-default-features --test behavioral
+```

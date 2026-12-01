@@ -91,7 +91,7 @@ pub struct PayloadSchema(SchemaKind);
 
 enum SchemaKind {
     BuiltIn {
-        v1: &'static str,
+        v1: Option<&'static str>,
         v2: &'static str,
     },
     Extension {
@@ -141,12 +141,19 @@ impl PayloadSchema {
     pub fn built_in(v1: &'static str, v2: &'static str) -> Result<Self, String> {
         valid_schema_uri(v1, true)?;
         valid_schema_uri(v2, true)?;
-        Ok(Self(SchemaKind::BuiltIn { v1, v2 }))
+        Ok(Self(SchemaKind::BuiltIn { v1: Some(v1), v2 }))
+    }
+
+    /// Reserved for built-in payloads introduced after the frozen v1 schema.
+    #[doc(hidden)]
+    pub fn built_in_v2(v2: &'static str) -> Result<Self, String> {
+        valid_schema_uri(v2, true)?;
+        Ok(Self(SchemaKind::BuiltIn { v1: None, v2 }))
     }
 
     pub fn id(&self, version: InspectionVersion) -> Option<&str> {
         match (&self.0, version) {
-            (SchemaKind::BuiltIn { v1, .. }, InspectionVersion::V1) => Some(v1),
+            (SchemaKind::BuiltIn { v1, .. }, InspectionVersion::V1) => *v1,
             (SchemaKind::BuiltIn { v2, .. }, InspectionVersion::V2) => Some(v2),
             (SchemaKind::Extension { id, .. }, InspectionVersion::V2) => Some(id),
             (SchemaKind::Extension { .. }, InspectionVersion::V1) => None,

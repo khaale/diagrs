@@ -12,7 +12,12 @@ V2 adds typed PlantUML `shared` AST nodes for annotations, sprites and text
 bodies, skin parameters, visibility, orientation, groups, and links.
 Structural and sequence declarations expose the authored `color` token
 (`null` when absent). Sequence declarations also expose `stereotypes`.
-The model projection has the same fields in both versions.
+The structural and sequence model projections have the same fields in both
+versions. V2 also adds PlantUML Activity, State and Timing commands and
+their corresponding family model projections. In v1, behavioral AST
+commands use recovery nodes and their text and origin remain available.
+Behavioral model data is null in v1. The block still reports its family,
+completeness and analysis diagnostics.
 
 The CLI and browser continue to default to v1. Both published schemas now
 accept the `opt` AST tag and the `optional` sequence event tag. Validate
@@ -41,6 +46,12 @@ participant endpoints refer to participant IDs. Each branch lists its direct
 event IDs in authored order. Alternative and optional fragments reference
 their branches in order, with nested events reachable through those branches.
 IDs describe a particular analysis snapshot.
+
+Activity flows point to node indices and carry both their authored origin
+and an optional branch-label origin. State parents and scoped endpoints
+point to state indices. Timing events point to lifeline indices and carry
+both the authored command origin and the timestamp origin. Portable times
+are integer ticks in the exact JSON number range shared with JavaScript.
 
 An AST contains PlantUML commands after input expansion, including recovery
 nodes. The corresponding source range might describe a definition or an

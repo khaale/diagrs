@@ -1,8 +1,8 @@
-# Style declarations in an unsupported activity diagram
+# Activity analysis with style declarations
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The AST retains the reviewed style rules. The activity model and effective action fills are absent.
+The AST retains style rules and the Activity model exposes control flow. Effective action fills and rendering are outside the verified scope.
 
 ## Input
 
@@ -48,28 +48,18 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 **Java PlantUML 1.2026.2 (bb8550d)**
 
-[![Java PlantUML, Style declarations in an unsupported activity diagram, block 1](activity-style-block-1-upstream.svg)](activity-style-block-1-upstream.svg)
+[![Java PlantUML, Activity analysis with style declarations, block 1](activity-style-block-1-upstream.svg)](activity-style-block-1-upstream.svg)
 
 **diagrs 0.1.0**
 
-No image. Analysis returned no family model.
-
-- `Unrecognized` at `input.puml:0..350`. Could not identify the diagram family.
-- `Unrecognized` at `input.puml:244..249`. Unrecognized PlantUML command. Authored command `start`.
-- `Unrecognized` at `input.puml:250..267`. Unrecognized PlantUML command. Authored command `:Receive request;`.
-- `Unrecognized` at `input.puml:268..290`. Unrecognized PlantUML command. Authored command `if (ready?) then (yes)`.
-- `Unrecognized` at `input.puml:293..305`. Unrecognized PlantUML command. Authored command `:Ship order;`.
-- `Unsupported` at `input.puml:306..315`. Recognized command outside the component subset. Authored command `else (no)`.
-- `Unrecognized` at `input.puml:318..331`. Unrecognized PlantUML command. Authored command `:Queue retry;`.
-- `Unrecognized` at `input.puml:332..337`. Unrecognized PlantUML command. Authored command `endif`.
-- `Unrecognized` at `input.puml:338..342`. Unrecognized PlantUML command. Authored command `stop`.
+No image. This family has no rendering pipeline.
 
 <details>
 <summary>Verified analysis observations</summary>
 
 ## Observed diagrs analysis
 
-- Block 1 is **Partial** with no family model and 9 diagnostic(s).
+- Block 1 is **Complete** with `diagrs.activity` and 0 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
@@ -83,7 +73,9 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 ```json
 {
-  "completeness": "Partial"
+  "completeness": "Complete",
+  "family": "diagrs.activity",
+  "diagnostics": []
 }
 ```
 
@@ -112,24 +104,15 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 }
 ```
 
-### Family model
-
-```json
-null
-```
-
-### Located coverage diagnostic
+### Reviewed Activity actions
 
 ```json
 {
-  "kind": "Unrecognized",
-  "message": "Unrecognized PlantUML command",
-  "source_span": {
-    "file": "input.puml",
-    "start_byte": 250,
-    "end_byte": 267
-  },
-  "command": ":Receive request;"
+  "actions": [
+    "Receive request",
+    "Ship order",
+    "Queue retry"
+  ]
 }
 ```
 

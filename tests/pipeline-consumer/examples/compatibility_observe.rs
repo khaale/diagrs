@@ -7,12 +7,15 @@ use std::{
 };
 
 use diagrs::{
+    activity::Activity,
     plantuml::{
         BundledLibraries, Document, IncludeResolver, InputOptions, InputPermissions, PlantUml,
         ResourceError, ResourceRequest, ResourceTarget, NOTATION,
     },
     sequence::Sequence,
+    state::StateMachine,
     structural::Structural,
+    timing::Timing,
     Application, Block, SourceFile,
 };
 use serde_json::{json, Map, Value};
@@ -95,12 +98,16 @@ fn render(
         .iter()
         .enumerate()
         .map(|(index, block)| {
-            if block.family_key().is_none() {
+            if !block.has_model() {
                 return Ok(json!({"unavailable": "no-family-model"}));
             }
-            let rendered = app
-                .render(block, None, &Svg)
-                .map_err(|error| format!("SVG block {}: {error:?}", index + 1))?;
+            let rendered = match app.render(block, None, &Svg) {
+                Ok(rendered) => rendered,
+                Err(error) if error.kind == diagrs::RenderErrorKind::MissingPresenter => {
+                    return Ok(json!({"unavailable": "no-render-pipeline"}));
+                }
+                Err(error) => return Err(format!("SVG block {}: {error:?}", index + 1)),
+            };
             let svg =
                 std::str::from_utf8(&rendered.artifact.bytes).map_err(|error| error.to_string())?;
             let mut output = json!({"engine": rendered.prepared.engine, "svg": svg});
@@ -141,6 +148,9 @@ fn observe(request: &Value) -> Result<Value, String> {
     app.register_frontend(NOTATION, PlantUml::with_options(resolver.clone(), options));
     app.register_family::<Structural>().unwrap();
     app.register_family::<Sequence>().unwrap();
+    app.register_family::<Activity>().unwrap();
+    app.register_family::<StateMachine>().unwrap();
+    app.register_family::<Timing>().unwrap();
     let blocks = app
         .analyze(NOTATION, &source)
         .map_err(|error| format!("{error:?}"))?;

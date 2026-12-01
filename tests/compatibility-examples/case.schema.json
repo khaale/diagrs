@@ -51,7 +51,7 @@
           },
           {
             "type": "object", "additionalProperties": false, "required": ["unavailable"],
-            "properties": { "unavailable": { "const": "no-family-model" } }
+            "properties": { "unavailable": { "enum": ["no-family-model", "no-render-pipeline"] } }
           }
         ]
       }

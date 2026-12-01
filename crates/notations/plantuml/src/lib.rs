@@ -1,6 +1,7 @@
-//! PlantUML component and sequence analysis with inspectable authored and expanded syntax.
+//! PlantUML analysis with inspectable authored and expanded syntax.
 
 pub mod ast;
+mod behavioral;
 mod document;
 mod input;
 mod inspection;

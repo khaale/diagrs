@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use super::{InspectionVersion, InspectionView, SCHEMA, SCHEMA_V2};
 
 struct Identity {
-    v1: &'static str,
+    v1: Option<&'static str>,
     v2: &'static str,
     definition: &'static str,
     view: InspectionView,
@@ -16,25 +16,46 @@ struct Identity {
 // uses its own schema instead of adding an entry here.
 const BUILT_IN: &[Identity] = &[
     Identity {
-        v1: "urn:diagrs:plantuml-ast:1",
+        v1: Some("urn:diagrs:plantuml-ast:1"),
         v2: "urn:diagrs:plantuml-ast:2",
         definition: "plantumlAst",
         view: InspectionView::Ast,
         family: None,
     },
     Identity {
-        v1: "urn:diagrs:structural:1",
+        v1: Some("urn:diagrs:structural:1"),
         v2: "urn:diagrs:structural:1",
         definition: "structural",
         view: InspectionView::Model,
         family: Some("diagrs.structural"),
     },
     Identity {
-        v1: "urn:diagrs:sequence:1",
+        v1: Some("urn:diagrs:sequence:1"),
         v2: "urn:diagrs:sequence:1",
         definition: "sequence",
         view: InspectionView::Model,
         family: Some("diagrs.sequence"),
+    },
+    Identity {
+        v1: None,
+        v2: "urn:diagrs:timing:1",
+        definition: "timing",
+        view: InspectionView::Model,
+        family: Some("diagrs.timing"),
+    },
+    Identity {
+        v1: None,
+        v2: "urn:diagrs:state:1",
+        definition: "state",
+        view: InspectionView::Model,
+        family: Some("diagrs.state"),
+    },
+    Identity {
+        v1: None,
+        v2: "urn:diagrs:activity:1",
+        definition: "activity",
+        view: InspectionView::Model,
+        family: Some("diagrs.activity"),
     },
 ];
 
@@ -84,9 +105,9 @@ fn contracts(version: InspectionVersion) -> Contracts {
     .expect("embedded inspection schema");
     BUILT_IN
         .iter()
-        .map(|identity| {
+        .filter_map(|identity| {
             let id = match version {
-                InspectionVersion::V1 => identity.v1,
+                InspectionVersion::V1 => identity.v1?,
                 InspectionVersion::V2 => identity.v2,
             };
             let schema = json!({
@@ -94,13 +115,13 @@ fn contracts(version: InspectionVersion) -> Contracts {
                 "$ref": format!("#/$defs/{}", identity.definition),
             });
             let validator = jsonschema::draft202012::new(&schema).expect("built-in payload schema");
-            (
+            Some((
                 id,
                 Contract {
                     identity,
                     validator,
                 },
-            )
+            ))
         })
         .collect()
 }

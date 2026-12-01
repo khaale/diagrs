@@ -29,6 +29,9 @@ impl Ast<'_> {
         let (family, kind, message) = match self.diagram_kind() {
             DiagramKind::Component => return Lowerer::new(expanded).lower(self),
             DiagramKind::Sequence => return crate::sequence_lower::lower(self),
+            DiagramKind::Activity | DiagramKind::State | DiagramKind::Timing => {
+                return crate::behavioral::lower(self);
+            }
             DiagramKind::OtherStructural => (
                 Some(Structural::KEY),
                 DiagnosticKind::Unsupported,

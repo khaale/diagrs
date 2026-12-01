@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M8",
+    "source": "input.puml",
+    "review": "The condition follows Review. Its yes path ships and its no path revises. Both rejoin before Record, and Record reaches the end. The legacy arrows label the same exits."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "ACTIVITY"},
+      "facts": {"model": {
+        "actions": ["Review", "Ship", "Revise", "Record"],
+        "decision": "approved?",
+        "branches": [["yes", "Ship"], ["no", "Revise"]],
+        "joins": [["Ship", "Revise", "Record"]]
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "ACTIVITY"},
+      "facts": {"model": {
+        "actions": ["Review", "Ship", "Revise", "Record"],
+        "decision": "approved?",
+        "branches": [["yes", "Ship"], ["no", "Revise"]],
+        "joins": [["Ship", "Revise", "Record"]]
+      }}
+    }
+  ]
+}

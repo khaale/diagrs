@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use diagrs::{
+    activity::{Activity, NodeKind},
     plantuml::{
         BundledLibraries, Document, IncludeResolver, InputOptions, InputPermissions, PlantUml,
         ResourceError, ResourceRequest, ResourceTarget, NOTATION,
@@ -29,6 +30,7 @@ fn app(resolver: impl IncludeResolver + 'static, permissions: InputPermissions) 
     );
     app.register_family::<Structural>().unwrap();
     app.register_family::<Sequence>().unwrap();
+    app.register_family::<Activity>().unwrap();
     app
 }
 
@@ -262,12 +264,12 @@ fn nested_bundled_destination_remains_under_resolver_control() {
 }
 
 #[test]
-fn supported_block_stays_complete_next_to_valid_unsupported_activity() {
+fn sequence_and_activity_keep_independent_models() {
     let source = SourceFile::new("input.puml", MIXED);
     let blocks = app(BundledLibraries, InputPermissions::default())
         .analyze(NOTATION, &source)
         .unwrap();
-    let [covered, unsupported] = blocks.as_slice() else {
+    let [covered, activity] = blocks.as_slice() else {
         panic!("expected two blocks")
     };
     covered.validate_strict().unwrap();
@@ -293,9 +295,18 @@ fn supported_block_stays_complete_next_to_valid_unsupported_activity() {
         "B"
     );
     assert_eq!(message.label.as_deref(), Some("request"));
-    assert!(unsupported.validate_strict().is_err());
-    assert!(unsupported.model::<Sequence>().is_none());
-    assert!(unsupported.model::<Structural>().is_none());
+    activity.validate_strict().unwrap();
+    let model = activity.model::<Activity>().unwrap();
+    assert_eq!(
+        model.nodes[1].kind,
+        NodeKind::Action("Process request".to_owned())
+    );
+    assert_eq!(
+        source.slice(model.nodes[1].origin.location()),
+        Some(":Process request;")
+    );
+    assert!(activity.model::<Sequence>().is_none());
+    assert!(activity.model::<Structural>().is_none());
 }
 
 #[test]

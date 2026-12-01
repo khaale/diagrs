@@ -305,6 +305,8 @@ def markdown(case, observed, verified, references, diagrs_version, references_us
                 parts.append("</details>")
             if partial:
                 parts.append("The SVG shows the surviving model. See diagnostics below.")
+        elif preview["unavailable"] == "no-render-pipeline":
+            parts.append("No image. This family has no rendering pipeline.")
         else:
             parts.append("No image. Analysis returned no family model.")
         if block["diagnostics"]:

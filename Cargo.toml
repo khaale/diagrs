@@ -8,6 +8,7 @@ members = [
     "crates/apps/mermaid-cli",
     "crates/families/structural",
     "crates/families/sequence",
+    "crates/families/behavioral",
     "crates/notations/plantuml",
     "crates/notations/mermaid",
     "crates/layouts/elk",

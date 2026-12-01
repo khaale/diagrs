@@ -39,6 +39,9 @@ export async function initialize(module) {
         families: [
           { family: "diagrs.structural", diagram: "component", engines: ["elk"] },
           { family: "diagrs.sequence", diagram: "sequence", engines: ["sequence"] },
+          { family: "diagrs.activity", diagram: "activity", engines: [] },
+          { family: "diagrs.state", diagram: "state", engines: [] },
+          { family: "diagrs.timing", diagram: "timing", engines: [] },
         ],
         formats: ["svg", "png"],
       };

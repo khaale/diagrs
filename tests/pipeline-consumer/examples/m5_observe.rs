@@ -81,6 +81,7 @@ fn main() {
     app.register_frontend(NOTATION, PlantUml::with_options(resolver, options));
     app.register_family::<Structural>().unwrap();
     app.register_family::<Sequence>().unwrap();
+    app.register_family::<diagrs::activity::Activity>().unwrap();
     let document = Document::scan(&source);
     let blocks: Map<_, _> = app
         .analyze(NOTATION, &source)

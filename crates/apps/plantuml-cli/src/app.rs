@@ -1,14 +1,17 @@
 use std::io;
 
 use diagrs::{
+    activity::Activity,
     graphics::{Color, ExportOptions, Font, Item, Paint, Point, Scene, Size},
     plantuml::{InputOptions, InputPermissions, PlantUml, NOTATION},
     png::Png,
     sequence::Sequence,
     sequence_pipeline,
+    state::StateMachine,
     structural::{ElementKind, Structural},
     structural_pipeline,
     svg::Svg,
+    timing::Timing,
     Application, Block, Diagnostic, DiagnosticKind, Family, RenderOptions, SourceFile,
 };
 
@@ -35,6 +38,9 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
     );
     app.register_family::<Structural>().unwrap();
     app.register_family::<Sequence>().unwrap();
+    app.register_family::<Activity>().unwrap();
+    app.register_family::<StateMachine>().unwrap();
+    app.register_family::<Timing>().unwrap();
     app.register_pipeline(structural_pipeline(font.clone()))
         .unwrap();
     app.register_pipeline(sequence_pipeline(font.clone()))
@@ -50,6 +56,15 @@ pub fn syntax_summary(block: &Block) -> Option<String> {
             "SEQUENCE\n({} participants)\n",
             model.participants.len()
         ));
+    }
+    if block.model::<Activity>().is_some() {
+        return Some("ACTIVITY\n".to_owned());
+    }
+    if block.model::<StateMachine>().is_some() {
+        return Some("STATE\n".to_owned());
+    }
+    if block.model::<Timing>().is_some() {
+        return Some("TIMING\n".to_owned());
     }
     block.model::<Structural>().map(|model| {
         let entities = model

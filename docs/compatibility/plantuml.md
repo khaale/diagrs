@@ -1,6 +1,6 @@
 # PlantUML input support
 
-**Component, sequence and C4 container inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
+**Component, sequence, C4 container, Activity, State and Timing inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
@@ -18,11 +18,31 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | Use case | Planned | Planned |
 | Class | Planned | Planned |
 | Object | Planned | Planned |
-| Activity (including legacy syntax) | Planned | Planned |
+| [Activity (including legacy syntax)](#behavioral-uml-scope) | Partial | Partial |
 | [Component](#component-scope) | Partial | Partial |
 | Deployment | Planned | Planned |
-| State | Planned | Planned |
-| Timing | Planned | Planned |
+| [State](#behavioral-uml-scope) | Partial | Partial |
+| [Timing](#behavioral-uml-scope) | Partial | Partial |
+
+## Behavioral UML scope
+
+The behavioral models are available to analysis-only Rust consumers. The
+native CLI and browser expose typed AST and model data in inspection v2.
+Behavioral rendering is unavailable. The [pinned Java oracle](../../tests/plantuml-baseline/README.md)
+checks fixture acceptance. The [consumer tests](../../tests/pipeline-consumer/tests/behavioral.rs)
+compare authored semantic expectations, source origins and independent model projections.
+
+| Type | Verified subset | Open input gaps |
+|---|---|---|
+| Activity | Current `start`, `:action;`, `if/then/else/endif` and `stop`; legacy `(*)` and chained arrows to quoted actions, with labeled branches and a merge. [Equivalent flows](../../tests/plantuml-baseline/cases/activity-flow/expected.json) | Fork/join and split, loops and break, switch/elseif, goto and labels, early termination, swimlanes and groups, connectors, styled arrows and actions, multiline or list actions, and shared presentation. Legacy open gaps include aliases, explicit named sources, synchronization bars, and directional arrows. [Current guide](https://plantuml.com/activity-diagram-beta) · [Legacy guide](https://plantuml.com/activity-diagram-legacy) |
+| State | Composite declarations, same-scope directed transitions, implicit states, and initial/final endpoints. Transitions expose event, guard and action in authored order. [Nested state fixture](../../tests/plantuml-baseline/cases/state-transitions/expected.json) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, state descriptions, rich arrow forms and styling, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
+| Timing | Robust and concise lifelines, explicit nonnegative integer timestamps, named changes and same-time messages. Events sort by timestamp and preserve authored order at a shared time. [Timing fixture](../../tests/plantuml-baseline/cases/timing-events/expected.json) | Relative, negative, decimal and date times, anchors and participant-oriented time, clock/binary/analog lifelines, hidden or compound states, messages with different endpoint times, signal annotations, constraints, highlighted periods, scaling, time axis controls and presentation. [Timing guide](https://plantuml.com/timing-diagram) |
+
+The [mixed fixture](../../tests/plantuml-baseline/cases/m8-mixed/expected.json)
+checks recognition of State boundary arrows, Activity, Timing, a sequence with
+activations, and bracketed component references. Its fork and relative time
+remain located recovery diagnostics. Timing events after an unsupported time
+are skipped until a new explicit timestamp establishes the time.
 
 ## Non-UML diagrams
 

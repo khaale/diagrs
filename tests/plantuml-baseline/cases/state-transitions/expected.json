@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M8",
+    "source": "input.puml",
+    "review": "Session contains Idle and Active. Its initial transition enters Idle, open moves to Active subject to allowed and performs audit, and close ends Session."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [{
+    "java": {"status": "accepted", "type": "STATE"},
+    "facts": {"model": {
+      "containment": {"Session": ["Idle", "Active"]},
+      "transitions": [
+        ["Session initial", "Idle", null, null, null],
+        ["Idle", "Active", "open", "allowed", "audit"],
+        ["Active", "Session final", "close", null, null]
+      ]
+    }}
+  }]
+}

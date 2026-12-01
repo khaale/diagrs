@@ -56,7 +56,9 @@ def main(binary):
 
     info = json.loads(call("capabilities").stdout)
     assert info["notations"] == ["plantuml"]
-    assert info["families"] == ["diagrs.structural", "diagrs.sequence"]
+    assert info["families"] == [
+        "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing"
+    ]
     assert info["layouts"] == {"diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"]}
     assert info["exporters"] == ["svg", "png"]
     assert info["inspection_schema_version"] == 1
@@ -68,7 +70,7 @@ def main(binary):
     assert mixed["source_id"] == "<stdin>" and not mixed["diagnostics"]
     structural, sequence = mixed["blocks"]
     assert [block["id"] for block in (structural, sequence)] == [1, 2]
-    assert [block["family"] for block in (structural, sequence)] == info["families"]
+    assert [block["family"] for block in (structural, sequence)] == info["families"][:2]
     assert [block["completeness"] for block in (structural, sequence)] == ["complete"] * 2
     sources = {"<stdin>": MIXED}
     for block in (structural, sequence):
@@ -185,6 +187,26 @@ def main(binary):
             assert v2 == legacy
         else:
             assert [b["source"] for b in v2["blocks"]] == [b["source"] for b in legacy["blocks"]]
+
+    behavioral = (FIXTURES.parent / "plantuml-baseline/cases/m8-mixed/input.puml").read_bytes()
+    model = inspect("model", "-", source=behavioral, version=2)["blocks"]
+    assert [block["family"] for block in model] == [
+        "diagrs.state", "diagrs.activity", "diagrs.timing", "diagrs.sequence", "diagrs.structural"
+    ]
+    assert [block["completeness"] for block in model] == [
+        "complete", "partial", "partial", "complete", "complete"
+    ]
+    assert [block["projection"]["schema_id"] for block in model[:3]] == [
+        "urn:diagrs:state:1", "urn:diagrs:activity:1", "urn:diagrs:timing:1"
+    ]
+    ast = inspect("ast", "-", source=behavioral, version=2)["blocks"]
+    for block, family in zip(ast[:3], ("state", "activity", "timing"), strict=True):
+        assert block["data"]["diagram_kind"] == family
+        assert block["data"]["nodes"][0]["syntax"]["kind"] == family
+    assert all(block["data"] is None for block in inspect("model", "-", source=behavioral)["blocks"][:3])
+    complete_activity = b"@startuml\nstart\n:Review;\nstop\n@enduml\n"
+    assert not call("check", *INPUT, "-", source=complete_activity).stderr
+    assert b"MissingPresenter" in call("render", *INPUT, "--format", "svg", "-", source=complete_activity, expect=3).stderr
 
     with tempfile.TemporaryDirectory() as output:
         directory = Path(output)
