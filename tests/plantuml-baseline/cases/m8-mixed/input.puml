@@ -1,0 +1,41 @@
+@startuml
+[*] --> Idle
+Idle --> Running
+@enduml
+
+@startuml
+start
+:Before;
+fork
+  :First;
+fork again
+  :Second;
+end fork
+:After;
+stop
+@enduml
+
+@startuml
+robust "Client" as C
+@0
+C is Idle
+@+5
+C is Waiting
+@20
+C is Done
+@enduml
+
+@startuml
+state -> robust : request --> [*]
+activate robust
+alt success
+  robust --> state : accepted
+else busy
+  robust --> state : retry
+end
+deactivate robust
+@enduml
+
+@startuml
+[Gateway] --> [Receiver]
+@enduml

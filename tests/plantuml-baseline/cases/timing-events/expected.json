@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M8",
+    "source": "input.puml",
+    "review": "At the shared time 10 the Client enters Waiting and sends request to Server. Both lifelines have named states at time 0 and change again at 20."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [{
+    "java": {"status": "accepted", "type": "TIMING"},
+    "facts": {"model": {
+      "changes": {"Client": [[0, "Idle"], [10, "Waiting"], [20, "Done"]], "Server": [[0, "Ready"], [20, "Busy"]]},
+      "messages": [[10, "Client", "Server", "request"]]
+    }}
+  }]
+}

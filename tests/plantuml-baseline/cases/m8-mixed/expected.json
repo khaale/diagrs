@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M8",
+    "source": "input.puml",
+    "review": "The unadorned arrows belong to different families. The valid fork and relative time are outside the implemented subset. The sequence keywords used as participants leave its activation and ordered alternatives intact."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"model": {"transitions": ["initial to Idle", "Idle to Running"]}}},
+    {"java": {"status": "accepted", "type": "ACTIVITY"}, "facts": {"model": {"actions": ["Before", "First", "Second", "After"]}}},
+    {"java": {"status": "accepted", "type": "TIMING"}, "facts": {"model": {"changes": [[0, "Idle"], [20, "Done"]]}}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"model": {"participants": ["state", "robust"], "messages": ["request --> [*]", "accepted", "retry"]}}},
+    {"java": {"status": "accepted", "type": "DESCRIPTION"}, "facts": {"model": {"components": ["Gateway", "Receiver"]}}}
+  ]
+}

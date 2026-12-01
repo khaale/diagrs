@@ -1,0 +1,22 @@
+@startuml
+start
+:Review;
+if (approved?) then (yes)
+  :Ship;
+else (no)
+  :Revise;
+endif
+:Record;
+stop
+@enduml
+
+@startuml
+(*) --> "Review"
+if "approved?" then
+  -->[yes] "Ship"
+else
+  -->[no] "Revise"
+endif
+--> "Record"
+--> (*)
+@enduml

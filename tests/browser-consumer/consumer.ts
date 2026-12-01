@@ -90,8 +90,8 @@ async function exercise() {
     "Unexpected inspection capabilities");
   assert(capabilities.inspection_schema_versions.join(",") === "1,2", "Missing schema versions");
 
-  const [mixed, partial, invalid, definitions, shared] = await Promise.all([
-    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"), source("shared.puml"),
+  const [mixed, partial, invalid, definitions, shared, behavioral] = await Promise.all([
+    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"), source("shared.puml"), source("m8-mixed.puml"),
   ]);
   const input = { files: { [definitions.id]: definitions.text } };
   const enabled = { ...input, permissions: { localFiles: true } };
@@ -102,6 +102,10 @@ async function exercise() {
     granted: { ast: app.inspect(partial, enabled, "ast"), model: app.inspect(partial, enabled) },
     sharedV1: { ast: app.inspect(shared, undefined, "ast", 1), model: app.inspect(shared) },
     sharedV2: { ast: app.inspect(shared, undefined, "ast", 2), model: app.inspect(shared, undefined, undefined, 2) },
+    behavioralV1: { ast: app.inspect(behavioral, undefined, "ast"), model: app.inspect(behavioral) },
+    behavioralV2: {
+      ast: app.inspect(behavioral, undefined, "ast", 2), model: app.inspect(behavioral, undefined, undefined, 2),
+    },
   };
 
   for (const version of capabilities.inspection_schema_versions) {
@@ -136,6 +140,13 @@ async function exercise() {
     "Missing v1 fallback for shared syntax");
   expectThrow(() => Reflect.apply(app.inspect, app, [shared, undefined, "ast", 2 ** 32 + 2]),
     "Accepted a schema version that truncates at the WASM boundary");
+
+  const [state, activity, timing] = snapshots.behavioralV2.model.blocks.map(({ data }) => data);
+  assert(state?.kind === "state" && state.transitions[0].from.kind === "initial", "Expected an initial state transition");
+  assert(activity?.kind === "activity" && activity.nodes[1].fact.kind === "action", "Expected a recovered activity");
+  assert(timing?.kind === "timing" && timing.events[1].time === 20, "Expected a recovered timing event");
+  assert(snapshots.behavioralV1.model.blocks.slice(0, 3).every(({ data }) => data === null),
+    "Expected closed v1 model projections");
 
   const v2 = (source: Source, options?: Parameters<typeof app.inspect>[1]) => ({
     astV2: app.inspect(source, options, "ast", 2),

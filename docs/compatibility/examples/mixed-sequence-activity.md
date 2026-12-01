@@ -1,8 +1,8 @@
-# Mixed document with an unsupported activity block
+# Mixed sequence and activity document
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The sequence block is complete. The activity block yields diagnostics and has no activity model.
+Both blocks expose complete analysis models. The sequence has a rendering pipeline.
 
 ## Input
 
@@ -29,28 +29,23 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 **Java PlantUML 1.2026.2 (bb8550d)**
 
-[![Java PlantUML, Mixed document with an unsupported activity block, block 1](mixed-sequence-activity-block-1-upstream.svg)](mixed-sequence-activity-block-1-upstream.svg)
+[![Java PlantUML, Mixed sequence and activity document, block 1](mixed-sequence-activity-block-1-upstream.svg)](mixed-sequence-activity-block-1-upstream.svg)
 
 **diagrs 0.1.0**
 
 Preview (`sequence` layout)
 
-[![diagrs, Mixed document with an unsupported activity block, block 1](mixed-sequence-activity-block-1.svg)](mixed-sequence-activity-block-1.svg)
+[![diagrs, Mixed sequence and activity document, block 1](mixed-sequence-activity-block-1.svg)](mixed-sequence-activity-block-1.svg)
 
 ### Block 2
 
 **Java PlantUML 1.2026.2 (bb8550d)**
 
-[![Java PlantUML, Mixed document with an unsupported activity block, block 2](mixed-sequence-activity-block-2-upstream.svg)](mixed-sequence-activity-block-2-upstream.svg)
+[![Java PlantUML, Mixed sequence and activity document, block 2](mixed-sequence-activity-block-2-upstream.svg)](mixed-sequence-activity-block-2-upstream.svg)
 
 **diagrs 0.1.0**
 
-No image. Analysis returned no family model.
-
-- `Unrecognized` at `input.puml:35..81`. Could not identify the diagram family.
-- `Unrecognized` at `input.puml:45..50`. Unrecognized PlantUML command. Authored command `start`.
-- `Unrecognized` at `input.puml:51..68`. Unrecognized PlantUML command. Authored command `:Process request;`.
-- `Unrecognized` at `input.puml:69..73`. Unrecognized PlantUML command. Authored command `stop`.
+No image. This family has no rendering pipeline.
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -59,7 +54,7 @@ No image. Analysis returned no family model.
 
 - Block 1 is **Complete** with `diagrs.sequence` and 0 diagnostic(s).
 
-- Block 2 is **Partial** with no family model and 4 diagnostic(s).
+- Block 2 is **Complete** with `diagrs.activity` and 0 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
@@ -82,7 +77,9 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 ```json
 {
-  "completeness": "Partial"
+  "completeness": "Complete",
+  "family": "diagrs.activity",
+  "diagnostics": []
 }
 ```
 
@@ -104,24 +101,15 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 }
 ```
 
-### Activity family model
+### Reviewed Activity actions
 
-```json
-null
-```
-
-### Located coverage diagnostic
+[Reviewed corpus facts](../../../tests/plantuml-baseline/cases/mixed-sequence-activity/expected.json)
 
 ```json
 {
-  "kind": "Unrecognized",
-  "message": "Unrecognized PlantUML command",
-  "source_span": {
-    "file": "input.puml",
-    "start_byte": 51,
-    "end_byte": 68
-  },
-  "command": ":Process request;"
+  "actions": [
+    "Process request"
+  ]
 }
 ```
 

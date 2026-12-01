@@ -1,0 +1,8 @@
+[package]
+name = "diagrs-behavioral"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+diagrs-core = { path = "../../diagrs-core" }
+serde_json = "1"

@@ -2,8 +2,8 @@
   "version": 1,
   "notation": "plantuml",
   "id": "activity-style",
-  "title": "Style declarations in an unsupported activity diagram",
-  "description": "The AST retains the reviewed style rules. The activity model and effective action fills are absent.",
+  "title": "Activity analysis with style declarations",
+  "description": "The AST retains style rules and the Activity model exposes control flow. Effective action fills and rendering are outside the verified scope.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/activity-style/input.puml"
@@ -19,7 +19,9 @@
       "label": "Block 1 status",
       "at": "/blocks/1",
       "matches": {
-        "completeness": "Partial"
+        "completeness": "Complete",
+        "family": "diagrs.activity",
+        "diagnostics": []
       }
     },
     {
@@ -31,28 +33,20 @@
       }
     },
     {
-      "label": "Family model",
+      "label": "Reviewed Activity actions",
       "at": "/blocks/1/model",
-      "equals": null
-    },
-    {
-      "at": "/blocks/1/diagnostics/2",
-      "label": "Located coverage diagnostic",
       "matches": {
-        "kind": "Unrecognized",
-        "message": "Unrecognized PlantUML command",
-        "source_span": {
-          "file": "input.puml",
-          "start_byte": 250,
-          "end_byte": 267
-        },
-        "command": ":Receive request;"
+        "actions": [
+          "Receive request",
+          "Ship order",
+          "Queue retry"
+        ]
       }
     }
   ],
   "previews": [
     {
-      "unavailable": "no-family-model"
+      "unavailable": "no-render-pipeline"
     }
   ]
 }

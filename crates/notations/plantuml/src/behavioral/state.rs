@@ -1,0 +1,247 @@
+use std::collections::{HashMap, HashSet};
+
+use diagrs_behavioral::state::{Endpoint, Model, State, StateId, StateMachine, Transition};
+use diagrs_core::{Block, Diagnostic, DiagnosticKind};
+
+use super::{declaration, identifier, keyword, located, nonempty, quoted};
+use crate::ast::{Ast, NodeKind};
+
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Command {
+    State {
+        name: String,
+        alias: Option<String>,
+        composite: bool,
+    },
+    Close,
+    Transition {
+        from: String,
+        to: String,
+        event: Option<String>,
+        guard: Option<String>,
+        action: Option<String>,
+    },
+}
+
+pub(super) fn recognizes(line: &str) -> bool {
+    if declaration(line, "state").is_some() {
+        return true;
+    }
+    let ends = line.split_once(':').map_or(line, |(ends, _)| ends);
+    arrow(ends).is_some_and(|(left, right, _)| left == "[*]" || right == "[*]")
+}
+
+pub(crate) fn parse(line: &str) -> Option<Command> {
+    if line == "}" {
+        return Some(Command::Close);
+    }
+    if let Some(rest) = declaration(line, "state") {
+        let composite = rest.ends_with('{');
+        let rest = rest.strip_suffix('{').unwrap_or(rest).trim_end();
+        let (name, alias) = if let Some((name, tail)) = quoted(rest) {
+            let alias = if tail.is_empty() {
+                None
+            } else {
+                Some(identifier(keyword(tail, "as")?)?.to_owned())
+            };
+            (name, alias)
+        } else {
+            (identifier(rest)?, None)
+        };
+        return Some(Command::State {
+            name: name.to_owned(),
+            alias,
+            composite,
+        });
+    }
+    let (ends, label) = line.split_once(':').unwrap_or((line, ""));
+    let (left, right, reverse) = arrow(ends)?;
+    let (from, to) = if reverse {
+        (right, left)
+    } else {
+        (left, right)
+    };
+    for endpoint in [from, to] {
+        if endpoint != "[*]" {
+            identifier(endpoint)?;
+        }
+    }
+    if from == "[*]" && to == "[*]" {
+        return None;
+    }
+    let (trigger, action) = label
+        .split_once('/')
+        .map_or((label, None), |(trigger, action)| {
+            (trigger, nonempty(action).map(str::to_owned))
+        });
+    let (event, guard) = if let Some((event, guard)) = trigger.split_once('[') {
+        (
+            event,
+            Some(nonempty(guard.trim_end().strip_suffix(']')?)?.to_owned()),
+        )
+    } else {
+        (trigger, None)
+    };
+    Some(Command::Transition {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        event: nonempty(event).map(str::to_owned),
+        guard,
+        action,
+    })
+}
+
+fn arrow(ends: &str) -> Option<(&str, &str, bool)> {
+    ["-->", "->", "<--", "<-"].into_iter().find_map(|arrow| {
+        ends.split_once(arrow)
+            .map(|(left, right)| (left.trim(), right.trim(), arrow.starts_with('<')))
+    })
+}
+
+pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
+    let mut model = Model::default();
+    let mut names = HashMap::new();
+    let mut scopes = Vec::<StateId>::new();
+    let mut edges = Vec::new();
+    let mut opaque = 0;
+    for node in ast.nodes() {
+        let origin = ast.expanded.origin(&node.span).unwrap();
+        if opaque > 0 {
+            let line = ast.expanded.text().slice(&node.span).unwrap();
+            opaque += i32::from(line.ends_with('{')) - i32::from(line == "}");
+            continue;
+        }
+        let parent = scopes.last().copied();
+        match &node.kind {
+            NodeKind::State(Command::State {
+                name,
+                alias,
+                composite,
+            }) => {
+                let key = (parent, alias.as_deref().unwrap_or(name).to_owned());
+                let id = StateId(model.states.len());
+                let fresh =
+                    if let std::collections::hash_map::Entry::Vacant(slot) = names.entry(key) {
+                        slot.insert(id);
+                        model.states.push(State {
+                            name: name.clone(),
+                            alias: alias.clone(),
+                            parent,
+                            implicit: false,
+                            origin: origin.clone(),
+                        });
+                        true
+                    } else {
+                        diagnostics.push(located(
+                            origin,
+                            DiagnosticKind::Unsupported,
+                            "Repeated state declaration",
+                        ));
+                        false
+                    };
+                if *composite {
+                    if fresh {
+                        scopes.push(id);
+                    } else {
+                        opaque = 1;
+                    }
+                }
+            }
+            NodeKind::State(Command::Close) => {
+                if scopes.pop().is_none() {
+                    diagnostics.push(located(
+                        origin,
+                        DiagnosticKind::Syntax,
+                        "Unexpected state closing brace",
+                    ));
+                }
+            }
+            NodeKind::State(command @ Command::Transition { .. }) => {
+                edges.push((parent, command, origin));
+            }
+            NodeKind::Recovery { .. }
+                if ast
+                    .expanded
+                    .text()
+                    .slice(&node.span)
+                    .unwrap()
+                    .ends_with('{') =>
+            {
+                opaque = 1;
+            }
+            _ => {}
+        }
+    }
+    for id in scopes {
+        diagnostics.push(located(
+            &model.states[id.0].origin,
+            DiagnosticKind::Syntax,
+            "Unclosed composite state",
+        ));
+    }
+
+    // PlantUML transitions may introduce implicit states. An explicit name
+    // declared anywhere in the block takes precedence over an implicit one.
+    let mut declared_elsewhere = HashSet::new();
+    for (_, name) in names.keys() {
+        declared_elsewhere.insert(name.clone());
+    }
+    for (scope, command, origin) in edges {
+        let Command::Transition {
+            from,
+            to,
+            event,
+            guard,
+            action,
+        } = command
+        else {
+            unreachable!()
+        };
+        let mut resolve = |name: &str, initial| {
+            if name == "[*]" {
+                return Some(if initial {
+                    Endpoint::Initial(scope)
+                } else {
+                    Endpoint::Final(scope)
+                });
+            }
+            let key = (scope, name.to_owned());
+            if let Some(id) = names.get(&key) {
+                return Some(Endpoint::State(*id));
+            }
+            if declared_elsewhere.contains(name) {
+                diagnostics.push(located(
+                    origin,
+                    DiagnosticKind::Resolution,
+                    format!("State {name} has a different composite scope"),
+                ));
+                return None;
+            }
+            let id = StateId(model.states.len());
+            declared_elsewhere.insert(name.to_owned());
+            names.insert(key, id);
+            model.states.push(State {
+                name: name.to_owned(),
+                alias: None,
+                parent: scope,
+                implicit: true,
+                origin: origin.clone(),
+            });
+            Some(Endpoint::State(id))
+        };
+        let from = resolve(from, true);
+        let to = resolve(to, false);
+        if let (Some(from), Some(to)) = (from, to) {
+            model.transitions.push(Transition {
+                from,
+                to,
+                event: event.clone(),
+                guard: guard.clone(),
+                action: action.clone(),
+                origin: origin.clone(),
+            });
+        }
+    }
+    Block::new::<StateMachine>(ast.expanded.source().clone(), model)
+}

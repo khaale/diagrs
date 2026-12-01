@@ -2,6 +2,7 @@ use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
 
 use crate::ExpandedBlock;
 
+pub use crate::behavioral::{activity, state, timing};
 pub mod sequence;
 pub mod shared;
 
@@ -34,6 +35,9 @@ pub enum DiagramKind {
     Component,
     Sequence,
     OtherStructural,
+    Activity,
+    State,
+    Timing,
     Unknown,
 }
 
@@ -46,6 +50,9 @@ pub enum NodeKind {
     Declaration(Declaration),
     Sequence(sequence::Command),
     Shared(shared::Command),
+    Activity(activity::Command),
+    State(state::Command),
+    Timing(timing::Command),
     CloseContainer,
     Relation(Arrow),
     LayoutRequest(String),
@@ -131,6 +138,10 @@ impl ExpandedBlock {
         let mut opaque_depth = 0;
         let mut nodes = Vec::new();
         let mut evidence = FamilyEvidence::default();
+        let mut behavioral = crate::behavioral::Evidence::default();
+        // Shared/style commands and expansion diagnostics keep their nodes
+        // when a family reparses the commands selected below.
+        let mut family_commands = Vec::new();
         for entry in self.origin_map() {
             let line = self.text.slice(&entry.expanded).unwrap();
             let result = if let Some(diagnostic) = &entry.diagnostic {
@@ -138,6 +149,7 @@ impl ExpandedBlock {
                     diagnostic: diagnostic.clone(),
                 })
             } else if opaque_depth > 0 {
+                family_commands.push(nodes.len());
                 opaque_depth += brace_delta(line);
                 Err((Unsupported, "Content of an unsupported command block"))
             } else if let Some(selectors) = &mut style {
@@ -153,6 +165,10 @@ impl ExpandedBlock {
                 Ok(NodeKind::StyleStart)
             } else {
                 let item = command(line);
+                if !matches!(item, Ok(NodeKind::LayoutRequest(_))) {
+                    family_commands.push(nodes.len());
+                    behavioral.observe(line);
+                }
                 if (item.is_err() || line.starts_with('['))
                     && sequence::is_supported_message(self, &entry.expanded, line)
                 {
@@ -161,7 +177,16 @@ impl ExpandedBlock {
                     evidence.observe(line, item.as_ref().ok());
                 }
                 if let Err((kind, _)) = item {
-                    if kind != DiagnosticKind::Unrecognized && line.ends_with('{') {
+                    if kind != DiagnosticKind::Unrecognized
+                        && line.ends_with('{')
+                        && !matches!(
+                            state::parse(line),
+                            Some(state::Command::State {
+                                composite: true,
+                                ..
+                            })
+                        )
+                    {
                         opaque_depth = 1;
                     }
                 }
@@ -214,8 +239,26 @@ impl ExpandedBlock {
                 });
             }
         }
-        let family = evidence.diagram_kind();
-        if family == DiagramKind::Sequence {
+        let family = behavioral
+            .diagram_kind()
+            .unwrap_or_else(|| evidence.diagram_kind());
+        if matches!(
+            family,
+            DiagramKind::Activity | DiagramKind::State | DiagramKind::Timing
+        ) {
+            for index in family_commands {
+                let node = &mut nodes[index];
+                let line = self.text.slice(&node.span).unwrap();
+                node.kind =
+                    crate::behavioral::parse(family, line).unwrap_or_else(|| NodeKind::Recovery {
+                        diagnostic: Diagnostic::located(
+                            Unsupported,
+                            "Unsupported behavioral command",
+                            self.origin(&node.span).unwrap().location().clone(),
+                        ),
+                    });
+            }
+        } else if family == DiagramKind::Sequence {
             nodes = sequence::parse(self, nodes);
         }
         Ast {

@@ -38,7 +38,9 @@ the frontend's comment boundaries. Java's specialized semantic error records, su
 declared outside an element, remain outside the verified syntax protocol.
 These cases produce a located Rust diagnostic. Standalone invocation with no operands reports no input instead of
 launching a GUI. File and pipe support is bounded by the linked Rust
-component and sequence libraries. The comparison suite exercises the
+component and sequence libraries. For the supported Activity, State and
+Timing subsets, syntax checking succeeds and stdin syntax reports the
+recognized type. Rendering reports a missing presenter. The comparison suite exercises the
 listed workflows on its specific fixtures.
 
 ## Source policy

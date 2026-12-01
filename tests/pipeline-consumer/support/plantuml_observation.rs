@@ -1,5 +1,6 @@
 //! Public PlantUML queries shared by the corpus observer and published examples.
 use diagrs::{
+    activity::{Activity, NodeKind as ActivityFact},
     plantuml::{
         ast::{sequence::Command, NodeKind, Visibility},
         ExpandedBlock,
@@ -78,6 +79,17 @@ pub fn observe(block: &Block, expanded: &ExpandedBlock) -> Value {
                 "hidden": hidden,
             });
         }
+    }
+    if let Some(model) = block.model::<Activity>() {
+        let actions: Vec<_> = model
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.kind {
+                ActivityFact::Action(label) => Some(label),
+                _ => None,
+            })
+            .collect();
+        observation["model"] = json!({"actions": actions});
     }
     observation["expansion"]["includes"] = json!(observe_includes(expanded));
     observation["ast"] = observe_ast(expanded);

@@ -11,6 +11,7 @@ svg = ["render", "dep:diagrs-svg"]
 png = ["render", "dep:diagrs-png"]
 
 [dependencies]
+diagrs-behavioral = { path = "../families/behavioral" }
 diagrs-core = { path = "../diagrs-core" }
 diagrs-graphics = { path = "../diagrs-graphics", optional = true }
 diagrs-plantuml = { path = "../notations/plantuml" }

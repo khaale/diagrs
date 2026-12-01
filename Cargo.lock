@@ -285,6 +285,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 name = "diagrs"
 version = "0.1.0"
 dependencies = [
+ "diagrs-behavioral",
  "diagrs-core",
  "diagrs-elk",
  "diagrs-graphics",
@@ -296,6 +297,14 @@ dependencies = [
  "diagrs-svg",
  "jsonschema",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "diagrs-behavioral"
+version = "0.1.0"
+dependencies = [
+ "diagrs-core",
  "serde_json",
 ]
 
@@ -343,9 +352,11 @@ dependencies = [
 name = "diagrs-plantuml"
 version = "0.1.0"
 dependencies = [
+ "diagrs-behavioral",
  "diagrs-core",
  "diagrs-sequence",
  "diagrs-structural",
+ "serde",
  "serde_json",
  "svgtypes",
  "url",
