@@ -14,10 +14,11 @@ context. JPEG and GIF snapshots and compressed grayscale sprites have paired
 evidence. The pinned Java Creole parser reports a decode error for the reviewed
 `valign` and `vspace` permutations, which diagrs handles as an extension.
 Bounded SVG shape snapshots, packed grayscale, palette color, and inline SVG
-sprites have paired evidence. Sequence delay captions and ordinary return
-labels share the rich-text path. General SVG, file-based sprite declarations,
-colored or parallel returns, and text positions without a family presenter
-remain partial. See
+sprites have paired evidence. Root-scoped file sprites use the granted image
+snapshot path. Sequence delay captions and ordinary, colored and parallel
+return labels share the rich-text path. General SVG, WebP and archive-backed
+sprites, unsupported sequence lifetime combinations, and text positions
+without a family presenter remain partial. See
 [PlantUML Creole compatibility](../../../docs/compatibility/plantuml-creole.md).
 
 ## 3. Conformance

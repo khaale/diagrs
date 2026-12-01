@@ -13,7 +13,9 @@ bodies, skin parameters, visibility, orientation, groups, and links.
 Structural and sequence declarations expose the authored `color` token
 (`null` when absent). Sequence declarations also expose `stereotypes`.
 Sequence `delay` and `return` nodes expose their authored labels in v2.
-V1 retains their command text and origin through recovery nodes. Delays
+An authored return may also carry a `color` and a `parallel` marker. Colored
+message nodes expose the authored `color` in v2. V1 retains delay and
+return command text and origin through recovery nodes. Delays
 are presentation rows. Lowered returns are messages in both model versions.
 The structural and sequence model projections have the same fields in both
 versions. V2 also adds PlantUML Activity, State and Timing commands and

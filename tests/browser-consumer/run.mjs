@@ -31,7 +31,8 @@ try {
 
   const richFixtures = [
     ["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"],
-    ...["chip.png", "chip.jpg", "chip.gif", "chip-vector.svg", "image-attributes.puml", "resources.puml", "artwork.puml", "delay-return.puml", "linked-card.puml"]
+    ...["chip.png", "chip.jpg", "chip.gif", "chip-vector.svg", "image-attributes.puml",
+      "resources.puml", "artwork.puml", "file-sprites.puml", "delay-return.puml", "colored-returns.puml", "linked-card.puml"]
       .map((file) => [file, file]),
   ];
   for (const [source, target] of richFixtures) {
@@ -59,6 +60,8 @@ try {
 
   let nativeResourceAst;
   let nativeDelayAst;
+  let nativeSpriteAst;
+  let nativeReturnAst;
   for (const version of [1, 2]) {
     const inspect = (view, file) => JSON.parse(execFileSync("cargo", [
       "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
@@ -71,6 +74,8 @@ try {
     if (version === 2) {
       nativeResourceAst = inspect("ast", "resources.puml");
       nativeDelayAst = inspect("ast", "delay-return.puml");
+      nativeSpriteAst = inspect("ast", "file-sprites.puml");
+      nativeReturnAst = inspect("ast", "colored-returns.puml");
     }
   }
 
@@ -84,6 +89,9 @@ try {
     imageAttributes: nativeRichSvg("image-attributes.puml", "--allow-local", "."),
     artwork: nativeRichSvg("artwork.puml", "--allow-local", "."),
     delayReturn: nativeRichSvg("delay-return.puml"),
+    fileSpriteSequence: nativeRichSvg("file-sprites.puml", "--allow-local", ".", "--block", "1"),
+    fileSpriteStructural: nativeRichSvg("file-sprites.puml", "--allow-local", ".", "--block", "2"),
+    coloredReturn: nativeRichSvg("colored-returns.puml"),
   };
   const module = "/node_modules/diagrs-wasm/";
   const staticFiles = new Map([
@@ -139,6 +147,10 @@ try {
       assert.deepEqual(result.resourceAst, nativeResourceAst, "Compressed sprite v2 AST diverged from native");
       assert(validators[1](result.delayAst), JSON.stringify(validators[1].errors));
       assert.deepEqual(result.delayAst, nativeDelayAst, "Delay and return v2 AST diverged from native");
+      assert(validators[1](result.spriteAst), JSON.stringify(validators[1].errors));
+      assert.deepEqual(result.spriteAst, nativeSpriteAst, "File sprite v2 AST diverged from native");
+      assert(validators[1](result.returnAst), JSON.stringify(validators[1].errors));
+      assert.deepEqual(result.returnAst, nativeReturnAst, "Colored return v2 AST diverged from native");
 
       for (const snapshots of [result.snapshots, result.snapshotsV2]) {
         for (const [fixture, views] of Object.entries(snapshots)) {

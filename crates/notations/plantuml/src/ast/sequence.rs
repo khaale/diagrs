@@ -14,7 +14,11 @@ pub enum Command {
         label: Option<String>,
         label_span: Option<ExpansionSpan>,
     },
-    Return(Option<String>),
+    Return {
+        label: Option<String>,
+        color: Option<String>,
+        parallel: bool,
+    },
     Activation {
         participant: String,
         kind: ActivationKind,
@@ -48,6 +52,7 @@ pub struct Message {
     pub right: Endpoint,
     pub arrow: String,
     pub arrow_span: ExpansionSpan,
+    pub color: Option<String>,
     pub points_left: bool,
     pub line: LineStyle,
     pub head: ArrowHead,
@@ -176,6 +181,27 @@ fn command(
     if let Some(Ok(message)) = candidate {
         return Ok(Command::Message(message));
     }
+    let (parallel, return_line) = line
+        .strip_prefix('&')
+        .map_or((false, line), |tail| (true, tail.trim_start()));
+    if return_line
+        .get(..6)
+        .is_some_and(|word| word.eq_ignore_ascii_case("return"))
+        && (return_line.len() == 6 || return_line[6..].starts_with(char::is_whitespace))
+    {
+        let body = return_line[6..].trim_start();
+        let (color, label) = body
+            .split_once(char::is_whitespace)
+            .filter(|(token, _)| token.strip_prefix('#').is_some_and(color_word))
+            .map_or((None, body), |(color, label)| {
+                (Some(color.to_owned()), label.trim_start())
+            });
+        return Ok(Command::Return {
+            label: nonempty(label),
+            color,
+            parallel,
+        });
+    }
     let rest = line[keyword.len()..].trim_start();
     if let Some(kind) = participant_kind(keyword) {
         return declaration(kind, rest).map(Command::Participant);
@@ -196,12 +222,6 @@ fn command(
         "alt" => Ok(Command::Alt(nonempty(rest))),
         "opt" => Ok(Command::Opt(nonempty(rest))),
         "else" => Ok(Command::Else(nonempty(rest))),
-        "return" => {
-            if rest.starts_with('#') && rest.split_once(char::is_whitespace).is_some() {
-                return Err((Unsupported, "Return arrow colors are unsupported"));
-            }
-            Ok(Command::Return(nonempty(rest)))
-        }
         "end" if rest.is_empty() => Ok(Command::End),
         "!pragma" if is_teoz(line) => {
             let value = rest.split_whitespace().nth(1).unwrap_or_default();
@@ -243,6 +263,13 @@ fn command(
 
 fn nonempty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn color_word(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 pub(super) fn is_participant_keyword(keyword: &str) -> bool {
@@ -351,9 +378,13 @@ fn message_parts(line: &str) -> Option<MessageParts<'_>> {
         let (name, tail) = named(input).ok()?;
         (Endpoint::Named(name), tail)
     };
+    let points_left = arrow_input.starts_with('<');
     let body = arrow_input.trim_start_matches('<');
-    let body = body.strip_prefix('-')?;
-    if !(body.starts_with(['-', '>', '[', '/', '\\']) || arrow_input.starts_with('<')) {
+    if !(points_left && body.starts_with("[#")
+        || body
+            .strip_prefix('-')
+            .is_some_and(|tail| points_left || tail.starts_with(['-', '>', '[', '/', '\\'])))
+    {
         return None;
     }
     Some(MessageParts {
@@ -372,13 +403,29 @@ fn message(
     let arrow_input = parts.arrow_input;
     let left_heads = arrow_input.len() - arrow_input.trim_start_matches('<').len();
     let shaft = &arrow_input[left_heads..];
-    let dashes = shaft.len() - shaft.trim_start_matches('-').len();
-    let head = &shaft[dashes..];
+    let leading_dashes = shaft.len() - shaft.trim_start_matches('-').len();
+    let after_dashes = &shaft[leading_dashes..];
+    let (color, head) = if let Some(color) = after_dashes.strip_prefix("[#") {
+        let (color, head) = color
+            .split_once(']')
+            .filter(|(color, _)| color_word(color))
+            .ok_or((Unsupported, "Unsupported sequence arrow color"))?;
+        (Some(format!("#{color}")), head)
+    } else {
+        (None, after_dashes)
+    };
+    let trailing_dashes = head.len() - head.trim_start_matches('-').len();
+    let head = &head[trailing_dashes..];
     let right_heads = head.len() - head.trim_start_matches('>').len();
-    if !matches!((left_heads, right_heads), (1 | 2, 0) | (0, 1 | 2)) || dashes > 2 {
+    let dashes = leading_dashes + trailing_dashes;
+    if !matches!((left_heads, right_heads), (1 | 2, 0) | (0, 1 | 2))
+        || dashes == 0
+        || leading_dashes > 2
+        || trailing_dashes > 2
+    {
         return Err((Unsupported, "Unsupported sequence arrow"));
     }
-    let arrow_bytes = left_heads + dashes + right_heads;
+    let arrow_bytes = arrow_input.len() - head.len() + right_heads;
     let tail = &arrow_input[arrow_bytes..];
     let (right, tail, right_external) = if let Some(tail) = tail.strip_prefix(']') {
         (Endpoint::External(Side::Right), tail.trim_start(), true)
@@ -425,6 +472,7 @@ fn message(
         right,
         arrow: expanded.text.slice(&arrow_span).unwrap().to_owned(),
         arrow_span,
+        color,
         points_left: left_heads > 0,
         line: if dashes == 1 {
             LineStyle::Solid

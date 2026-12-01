@@ -208,6 +208,52 @@ def verify_diagrs(name, doc):
         assert any("C" in e.get("d", "") and e.get("stroke") != "none" for e in elements(doc, "path"))
 
 
+def verify_file_sprites(reference, native, block):
+    labels = [("Raster", "Vector"), ("Catalog", "Delivery", "Transfer")][block - 1]
+    for label in labels:
+        assert content(reference, "text", label).get("font-weight") == "bold"
+        assert content(native, "title", label) is not None
+    expected_count = [4, 3][block - 1]
+    assert len(elements(reference, "image")) == expected_count
+    images = elements(native, "image")
+    assert len(images) == expected_count
+    assert [(e.get("width"), e.get("height")) for e in images] == [
+        ("16", "12"), ("16", "12"), *[("8", "6")] * (expected_count - 2),
+    ]
+    assert sum(e.get(XLINK).startswith("data:image/svg+xml;base64,") for e in images) == [2, 1][block - 1]
+
+
+def native_return_rows(doc, stroke):
+    paths = elements(doc, "path")
+    call, = [
+        e for e in paths if e.get("stroke") == "#465b73" and e.get("fill") == "none"
+        and e.get("d", "").count("L") == 1
+    ]
+    reply, = [e for e in paths if e.get("stroke") == stroke and e.get("fill") == "none"]
+    return tuple(float(path.get("d").split()[1]) for path in (call, reply))
+
+
+def verify_colored_returns(reference, native, teoz):
+    reply = content(reference, "text", "Reply")
+    assert reply.get("font-weight") == "bold"
+    assert content(reference, "text", "Ready").get("font-style") == "italic"
+    checkpoint = content(reference, "text", "checkpoint")
+    assert (reply.get("y") == checkpoint.get("y")) == teoz
+    java_dashes = [
+        e.get("style").split(";")[0] for e in elements(reference, "line")
+        if "stroke-dasharray:2,2" in e.get("style", "")
+    ]
+    assert java_dashes == ["stroke:#FF00FF", "stroke:#0066CC", "stroke:#0066CC"]
+    paths = elements(native, "path")
+    magenta = [e for e in paths if e.get("stroke") == "#ff00ff"]
+    assert [e.get("fill") for e in magenta] == ["none", "#ff00ff"]
+    assert magenta[0].get("d").count("M") > 2
+    assert len([e for e in paths if e.get("fill") == "#0066cc"]) == 3
+    checkpoint_y, reply_y = native_return_rows(native, "#ff00ff")
+    assert (checkpoint_y == reply_y) == teoz
+    assert any(e.get("href") == "https://example.test/guide" for e in elements(native, "a"))
+
+
 def wrapper(context, payload):
     """Cover both appendices with original list and rule payloads."""
     wrapped = {
@@ -328,6 +374,36 @@ def main():
         for suffix, data in [("upstream.svg", upstream), ("diagrs.svg", native), ("diagrs.png", png)]:
             (args.output / f"{name}-{suffix}").write_bytes(data)
         print(f"{name}: Java SVG and diagrs SVG/PNG verified", flush=True)
+    sprites = (HERE / "file-sprites.puml").read_text().split("@enduml")[:-1]
+    returns = (HERE / "colored-returns.puml").read_bytes()
+    extra_cases = [
+        (f"file-sprites-{block}", (body.strip() + "\n@enduml\n").encode(),
+         ["--block", str(block), "file-sprites.puml"], None,
+         lambda reference, native, block=block: verify_file_sprites(reference, native, block))
+        for block, body in enumerate(sprites, 1)
+    ] + [
+        (f"colored-returns-{mode}", source, ["-"], source,
+         lambda reference, native, mode=mode: verify_colored_returns(reference, native, mode == "teoz"))
+        for mode, source in [("teoz", returns), ("classic", returns.replace(b"teoz true", b"teoz false"))]
+    ]
+    for key, source, flags, stdin, verify in extra_cases:
+        upstream = run(java + ["-tsvg", "-pipe"], source).stdout
+        native = run(cli + ["--format", "svg", *flags], stdin).stdout
+        verify(parsed(upstream), parsed(native))
+        png = run(cli + ["--format", "png", *flags], stdin).stdout
+        assert png.startswith(b"\x89PNG\r\n\x1a\n")
+        for suffix, data in [("upstream.svg", upstream), ("diagrs.svg", native), ("diagrs.png", png)]:
+            (args.output / f"{key}-{suffix}").write_bytes(data)
+        print(f"{key}: Java SVG and diagrs SVG/PNG verified", flush=True)
+    for row in ("note over B : **Note**", "... //wait// ..."):
+        source = (f"@startuml\n!pragma teoz true\nA -> B ++ : call\n{row}\n"
+                  "&return #red **Ready**\n@enduml\n").encode()
+        reference = parsed(run(java + ["-tsvg", "-pipe"], source).stdout)
+        assert float(content(reference, "text", "call").get("y")) < float(content(reference, "text", "Ready").get("y"))
+        native = parsed(run(cli + ["--format", "svg", "-"], source).stdout)
+        call_y, return_y = native_return_rows(native, "#ff0000")
+        assert call_y < return_y
+    print("Positioned note and delay boundaries keep Teoz returns on separate rows", flush=True)
     background = (HERE / "background.puml").read_text()
     for block, body in enumerate(background.split("@enduml")[:-1], 1):
         key = f"background-{block}"

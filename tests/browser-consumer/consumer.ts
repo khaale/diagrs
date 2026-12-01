@@ -341,16 +341,16 @@ async function exercise() {
   ]);
   const resourceAst = app.inspect(resourcesSource, undefined, "ast", 2);
   assert(resourceAst.blocks[0].projection.status === "available", "Compressed sprite v2 AST was rejected");
-  const imageSnapshots = { images: { "chip.jpg": jpeg, "chip.gif": gif, "chip-vector.svg": vector } };
+  const imageSnapshots = { images: { "chip.png": chip, "chip.jpg": jpeg, "chip.gif": gif, "chip-vector.svg": vector } };
   const deniedResources = rendered(app.render(resourcesSource, 1, imageSnapshots));
   assert(deniedResources.diagnostics.filter(({ kind }) => kind === "policy_denied").length === 4,
     "Unpermitted JPEG/GIF did not report all four uses");
   const resourceOptions = { ...imageSnapshots, permissions: { localFiles: true } };
-  const resourceSignature = async (src: Source) => {
-    const result = rendered(app.render(src, 1, resourceOptions));
+  const resourceSignature = async (src: Source, block = 1) => {
+    const result = rendered(app.render(src, block, resourceOptions));
     assert(result.diagnostics.length === 0 && result.artifact.format === "svg", "Resource SVG failed");
     const signature = richSignature(result.artifact.text);
-    const raster = await decodePng(app.render(src, 1, resourceOptions, { format: "png" }));
+    const raster = await decodePng(app.render(src, block, resourceOptions, { format: "png" }));
     assert(raster.width === Math.ceil(signature.bounds[2]) && raster.height === Math.ceil(signature.bounds[3]),
       "Resource PNG and SVG bounds differ");
     return signature;
@@ -363,6 +363,26 @@ async function exercise() {
   const artwork = await resourceSignature(artworkSource);
   assert(artwork.images.filter(({data}) => data?.startsWith("data:image/svg+xml;base64,")).length === 2,
     "Missing validated SVG artwork snapshots");
+  const spriteSource = await source("file-sprites.puml");
+  const spriteAst = app.inspect(spriteSource, undefined, "ast", 2);
+  const deniedSprites = rendered(app.render(spriteSource, 1, { ...imageSnapshots, permissions: { urls: true } }));
+  assert(deniedSprites.diagnostics.filter(({ kind }) => kind === "policy_denied").length === 2,
+    "File sprite declarations must require the local grant");
+  const fileSpriteSequence = await resourceSignature(spriteSource);
+  const fileSpriteStructural = await resourceSignature(spriteSource, 2);
+  assert(fileSpriteSequence.images.length === 4 && fileSpriteStructural.images.length === 3,
+    "File sprites failed to render scaled and repeated references");
+  const returnSource = await source("colored-returns.puml");
+  const returnAst = app.inspect(returnSource, undefined, "ast", 2);
+  const colored = rendered(app.render(returnSource, 1));
+  assert(colored.diagnostics.length === 0 && colored.artifact.format === "svg", "Colored returns failed");
+  const coloredReturn = richSignature(colored.artifact.text);
+  const coloredPaths = new DOMParser().parseFromString(colored.artifact.text, "image/svg+xml");
+  assert(coloredPaths.querySelector('[stroke="#ff00ff"]') && coloredPaths.querySelector('[fill="#ff00ff"]'),
+    "Color must paint both the return line and arrowhead");
+  const coloredPng = await decodePng(app.render(returnSource, 1, undefined, { format: "png" }));
+  assert(coloredPng.width === Math.ceil(coloredReturn.bounds[2]) && coloredPng.height === Math.ceil(coloredReturn.bounds[3]),
+    "Colored return PNG and SVG bounds differ");
   const delaySource = await source("delay-return.puml");
   const delayAst = app.inspect(delaySource, undefined, "ast", 2);
   assert(delayAst.blocks[0].projection.status === "available", "Delay and return v2 AST was rejected");
@@ -396,7 +416,7 @@ async function exercise() {
   assert(frame?.querySelector('rect[fill="#add8e6"]'), "Object link must wrap the normal card");
   assert(inline?.querySelector('rect[pointer-events="all"]') && !inline.closest('a a'), "Inline link must remain independently clickable");
   return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, artwork, resourceAst,
-    delayReturn, delayAst };
+    delayReturn, delayAst, spriteAst, fileSpriteSequence, fileSpriteStructural, returnAst, coloredReturn };
 }
 
 Object.assign(window, { outcome: exercise() });

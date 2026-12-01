@@ -976,15 +976,20 @@ impl Presenter for SequencePresenter {
             {
                 continue;
             }
+            let stroke = view
+                .presentation
+                .message_strokes
+                .get(&event)
+                .map_or(LightTheme::LINE, |color| color.value.into());
             path(
                 &mut scene,
                 id,
                 &placed.route,
                 message.line == LineStyle::Dashed,
                 false,
-                LightTheme::LINE,
+                stroke,
             );
-            arrowhead(&mut scene, id, &placed.route, message.head);
+            arrowhead(&mut scene, id, &placed.route, message.head, stroke);
             let Some(MeasuredEvent::Message(measured_message)) = measured.events.get(&id) else {
                 continue;
             };
@@ -1161,7 +1166,7 @@ fn vertical_spans(start: f64, end: f64, gaps: &[Rect]) -> Vec<(f64, f64, bool)> 
     spans
 }
 
-fn arrowhead(scene: &mut Scene, id: OccurrenceId, route: &[Point], head: ArrowHead) {
+fn arrowhead(scene: &mut Scene, id: OccurrenceId, route: &[Point], head: ArrowHead, color: Color) {
     let [.., previous, tip] = route else { return };
     let dx = tip.x - previous.x;
     let dy = tip.y - previous.y;
@@ -1190,6 +1195,6 @@ fn arrowhead(scene: &mut Scene, id: OccurrenceId, route: &[Point], head: ArrowHe
         ],
         false,
         head == ArrowHead::Filled,
-        LightTheme::LINE,
+        color,
     );
 }

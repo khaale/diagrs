@@ -326,6 +326,25 @@
         "sha256": "ec5d19fe0fadd6ee3a6be71f5ebbfadf40765096e39c1f7af6d0c4bc52e78edc"
       }
     },
+    "creole-colored-returns": {
+      "block_sha256": [
+        "7884d842904cccc6ffe7a70d3cbf4016189ac9f60d1fca6c386899e53589fa39"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "73af7f57531c8403ec76a49424482d551452e2c124899e88947026927bd8b4a8",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/colored-returns.puml",
+        "name": "input.puml",
+        "sha256": "7884d842904cccc6ffe7a70d3cbf4016189ac9f60d1fca6c386899e53589fa39"
+      }
+    },
     "creole-component": {
       "block_sha256": [
         "9c3d7dd92b9adeba81b28aeac08b5a3d30ba6ad37bb8f0faf259ab2d318a01f4"
@@ -396,6 +415,52 @@
         "file": "tests/rich-text/document.puml",
         "name": "input.puml",
         "sha256": "6ab447b8b6b098f72a615c174425128feaa979fc34065f6d08df750cb4f16645"
+      }
+    },
+    "creole-file-sprites": {
+      "block_sha256": [
+        "9a66c117e7dd1e491ea493d1ea249f0b2ac5ed108d319757d686a7df6ea55374",
+        "1fcfd546ac31ee622ecd2230dae1e176881034a6fb74be0887bfec6ded654bc6"
+      ],
+      "diagrs_bundled_sources": [],
+      "image_resources": [
+        {
+          "file": "tests/rich-text/chip.png",
+          "name": "chip.png",
+          "sha256": "114d697ad078223e374d8fbfcaf31144521f8a4e90c8230943c7824b4c1dd674"
+        },
+        {
+          "file": "tests/rich-text/chip-vector.svg",
+          "name": "chip-vector.svg",
+          "sha256": "f9199f8c2fa233bc088a73e0f6173e35f8f491ae5f28ae54cf64c817398c5df3"
+        },
+        {
+          "file": "tests/rich-text/chip.jpg",
+          "name": "chip.jpg",
+          "sha256": "ed8cc6454c6308322b3d03d32057c4cc1925c193396d14dbfba8e9eefcbe8970"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "b84b756f08a91a203ea62b8f11de2ff7928cf3be31f4a4e19cc70777432ba11e",
+          "type": "SEQUENCE"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "df7fbb13eda7b70f4830609fbf1c661476cc3fc00f4a4f374855f8d5736ae894"
+          },
+          "status": "accepted",
+          "svg_sha256": "94fd20c9846ecdaf97b6b75eb765efa4bf4171ed4cb80cd731bd7db6aa123028",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/file-sprites.puml",
+        "name": "input.puml",
+        "sha256": "d7be291654e232e4a80bd235858913731960ce02f212e8d4f398040636a74ccf"
       }
     },
     "creole-image-attributes": {

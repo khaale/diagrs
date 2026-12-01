@@ -65,6 +65,7 @@ pub struct Presentation {
     pub box_style: diagrs_core::ElementStyle,
     pub participant_labels: std::collections::HashMap<ParticipantId, String>,
     pub message_background: Option<diagrs_core::Styled<[u8; 3]>>,
+    pub message_strokes: std::collections::BTreeMap<EventId, diagrs_core::Styled<[u8; 3]>>,
     pub event_labels: std::collections::HashMap<EventId, String>,
     pub branch_labels: std::collections::HashMap<BranchId, String>,
     pub hidden: std::collections::HashSet<ParticipantId>,

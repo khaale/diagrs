@@ -544,6 +544,7 @@
               ]
             },
             "arrow": {"type": "string"},
+            "color": {"type": "string"},
             "points_left": {"type": "boolean"},
             "line": {"enum": ["solid", "dashed"]},
             "head": {"enum": ["filled", "open"]},
@@ -578,7 +579,18 @@
           "type": "object",
           "required": ["kind", "label"],
           "additionalProperties": false,
-          "properties": {"kind": {"enum": ["delay", "return"]}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {"kind": {"const": "delay"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "return"},
+            "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+            "color": {"type": "string"},
+            "parallel": {"const": true}
+          }
         },
         {
           "type": "object",

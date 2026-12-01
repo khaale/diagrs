@@ -1,0 +1,13 @@
+@startuml
+!pragma teoz true
+participant Client as A
+participant Broker as B
+participant Worker as C
+participant Monitor as D
+B <[#0066cc]- A ++ : start
+B -[#008800]> C ++ : delegate
+D -> A : checkpoint
+& return #magenta **Reply** [[https://example.test/guide Guide]]
+return //Ready//
+return **Follow-up**
+@enduml

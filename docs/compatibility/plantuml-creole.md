@@ -1,7 +1,7 @@
 # PlantUML Creole compatibility
 
 **Partial.** The executable inventory compares component names and relations,
-sequence participants, messages and guards, shared title, note and legend
+sequence participants, messages, returns and guards, shared title, note and legend
 content, and standalone Creole with Java PlantUML 1.2026.2 (bb8550d).
 The [guide probes](../../tests/rich-text/guide-probes.json) record expected
 Java runs and applicable positions alongside the paired fixtures. The two
@@ -27,7 +27,8 @@ defines the inventory.
 | Legacy HTML-like forms | Legacy, component, background, permutations | Font, size, foreground, background, decoration colors, subscript and superscript. Ordered, reversed and spaced font attributes are covered. Same-tag nesting stops at the first closing tag. Crossed or invalid tags preserve literal text and later siblings. Authored backgrounds remain scoped to marked runs. Font family names resolve against explicit faces. |
 | Image URL and scale | Component, raster resources, image attributes, artwork, offline HTTPS probe | Local and caller-supplied URL snapshots require their respective grants. PNG, JPEG, GIF, and self-contained SVG shapes contribute bounded dimensions. SVG snapshots have a 128 KiB input cap, dimensions up to 1024 px, and limits on XML depth, node count and geometry complexity. The supported shapes use solid paints and bounded transforms. Scripts, stylesheets, links, fonts, DTDs, image references, and general SVG features such as filters and gradients are rejected. Java displays a decode error for the tested `valign` and `vspace` permutations. diagrs supports these as an extension. The CLI and WASM resolver refuse URL resources. |
 | OpenIconic | Legacy and catalog tests | Inline icons, tint, scale and catalog commands. An unrecognized name produces no visible icon. |
-| Sprites | Component and C4 previews, raster resources, artwork | Simple, packed 4-/8-level, and compressed 4-/8-/16-level grayscale sprites, 4096-color palette rows, and inline SVG shapes. Intrinsic color and SVG sprites retain their authored colors. File-based sprite declarations, general SVG artwork and additional unverified palette or dimension behavior remain partial. |
+| Sprites | Component and C4 previews, raster resources, artwork, local file sprites | Simple, packed 4-/8-level, and compressed 4-/8-/16-level grayscale sprites, 4096-color palette rows, and inline SVG shapes. Sequence and component fixtures use unquoted relative PNG, JPEG and bounded SVG files with the local grant. File sprites use the same decoder as inline images, including GIF, and retain intrinsic color and declaration origins. Java also accepts WebP, absolute paths and ZIP entries. diagrs supports root-scoped relative files and leaves WebP, archive entries, bundled sprite-file names and general SVG outside this subset. URLs are unavailable for file sprite declarations in both renderers. |
+| Delay and return labels | Sequence delays and colored returns | Rich captions and return labels retain authored ranges. Returns accept opaque CSS color names and three- or six-digit hexadecimal colors, retain simple bracketed call colors when no override is given, and preserve the linked label when the arrow color changes. In Teoz, an internal `& return` shares a row with the preceding message unless a positioned note or delay intervenes. Classic uses a separate row. PlantUML-specific color aliases such as `#business` and translucent colors remain unsupported. Concurrent groups other than Teoz message rows and unsupported external activation forms remain partial. |
 | Appendices, lists and horizontal lines | [26 pinned Java observations](../../tests/rich-text/appendix-expected.json) | Activity, class, component/deployment/use case, Gantt, object, MindMap, nwdiag, note, sequence, state and WBS. Component, note and sequence also run through diagrs. Other contexts serve as upstream evidence for their own frontend changes. |
 | Creole on Creole | Standalone document | `@startcreole` supports block and inline rich documents. Width and assets follow the same text service. |
 
@@ -45,6 +46,8 @@ defines the inventory.
 - [Image alignment and the pinned Java limitation](examples/creole-image-attributes.md)
 - [Vector snapshots and sprite encodings](examples/creole-artwork.md)
 - [Sequence delays and rich return labels](examples/creole-delay-return.md)
+- [Local file sprites in sequence and structural blocks](examples/creole-file-sprites.md)
+- [Colored and parallel returns](examples/creole-colored-returns.md)
 
 ## Reproduce
 

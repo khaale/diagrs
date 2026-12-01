@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-file-sprites",
+  "title": "Creole sprites from local image files",
+  "description": "Sequence messages and notes, structural cards and relation labels reuse bounded color artwork from explicitly granted raster and SVG files.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/file-sprites.puml"
+  },
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true,
+      "svg_facts": {
+        "links": ["https://example.test/guide"]
+      }
+    },
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 2
+    },
+    {
+      "label": "Sequence analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.sequence",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Structural analysis",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "One image read per declaration",
+      "at": "/resource_requests",
+      "equals": [
+        {"image": "chip.png"},
+        {"image": "chip-vector.svg"},
+        {"image": "chip.jpg"},
+        {"image": "chip-vector.svg"}
+      ]
+    }
+  ],
+  "image_resources": [
+    {"name": "chip.png", "file": "tests/rich-text/chip.png"},
+    {"name": "chip-vector.svg", "file": "tests/rich-text/chip-vector.svg"},
+    {"name": "chip.jpg", "file": "tests/rich-text/chip.jpg"}
+  ],
+  "permissions": ["local_files"]
+}

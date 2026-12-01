@@ -52,7 +52,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                                 .insert(participant, rich);
                         }
                     }
-                    syntax::Command::Message(message) => {
+                    syntax::Command::Message(message) if lowerer.model.events.len() > event.0 => {
                         if let Some(text) = &message.label {
                             let rich = label(text, true, false);
                             if crate::creole::styled(&rich, text) {
@@ -60,7 +60,9 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                             }
                         }
                     }
-                    syntax::Command::Return(Some(text)) if lowerer.model.events.len() > event.0 => {
+                    syntax::Command::Return {
+                        label: Some(text), ..
+                    } if lowerer.model.events.len() > event.0 => {
                         let rich = label(text, true, false);
                         if crate::creole::styled(&rich, text) {
                             lowerer.presentation.rich_events.insert(event, rich);
@@ -117,6 +119,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                         .presentation
                         .note_positions
                         .insert(annotation_index, position);
+                    lowerer.note_since_message = true;
                 }
                 annotation_index += 1;
             }
@@ -294,6 +297,7 @@ struct Lowerer {
     fragments: Vec<(EventId, BranchId)>,
     active: HashMap<ParticipantId, Vec<ActivationId>>,
     last_message: Option<EventId>,
+    note_since_message: bool,
     return_message: Option<EventId>,
     return_activations: BTreeMap<ActivationId, EventId>,
     delayed: bool,
@@ -315,7 +319,13 @@ impl Lowerer {
         match command {
             Command::Participant(declaration) => self.declare(declaration, origin),
             Command::Message(message) => self.message(message, origin),
-            Command::Return(label) => self.return_message(label, origin),
+            Command::Return {
+                label,
+                color,
+                parallel,
+            } => {
+                self.return_message(label.as_deref(), color.as_deref(), *parallel, origin);
+            }
             Command::Delay { .. } => {
                 self.last_message = None;
                 self.delayed = true;
@@ -478,6 +488,14 @@ impl Lowerer {
     }
 
     fn message(&mut self, message: &syntax::Message, origin: &Origin) {
+        if let Some(color) = &message.color {
+            let Some(stroke) = self.message_stroke(color, origin) else {
+                return;
+            };
+            self.presentation
+                .message_strokes
+                .insert(EventId(self.model.events.len()), stroke);
+        }
         let left = self.endpoint(&message.left, origin);
         let right = self.endpoint(&message.right, origin);
         let (source, target) = if message.points_left {
@@ -514,7 +532,13 @@ impl Lowerer {
         );
     }
 
-    fn return_message(&mut self, label: &Option<String>, origin: &Origin) {
+    fn return_message(
+        &mut self,
+        label: Option<&str>,
+        color: Option<&str>,
+        parallel: bool,
+        origin: &Origin,
+    ) {
         let activated = self
             .return_activations
             .last_key_value()
@@ -530,6 +554,19 @@ impl Lowerer {
             self.problem(DiagnosticKind::Resolution, "Nowhere to return to", origin);
             return;
         }
+        let color = match color {
+            Some(color) => {
+                let Some(stroke) = self.message_stroke(color, origin) else {
+                    return;
+                };
+                Some(stroke)
+            }
+            None => self.presentation.message_strokes.get(&call).cloned(),
+        };
+        let event = EventId(self.model.events.len());
+        if let Some(color) = color {
+            self.presentation.message_strokes.insert(event, color);
+        }
         let changes = activated
             .and_then(|_| source.participant())
             .map(|participant| ActivationChange {
@@ -542,15 +579,35 @@ impl Lowerer {
             Message {
                 source,
                 target,
-                label: label.as_ref().map(|text| text.replace(r"\n", "\n")),
+                label: label.map(|text| text.replace(r"\n", "\n")),
                 head,
                 line: LineStyle::Dashed,
                 changes,
                 parallel: None,
             },
-            false,
+            parallel
+                && self.teoz
+                && self.last_message.is_some()
+                && !self.note_since_message
+                && source.participant().is_some()
+                && target.participant().is_some(),
             origin,
         );
+    }
+
+    fn message_stroke(&mut self, color: &str, origin: &Origin) -> Option<Styled<[u8; 3]>> {
+        if let Some(value) = crate::styles::rgb(color) {
+            return Some(Styled {
+                value,
+                origin: origin.clone(),
+            });
+        }
+        self.problem(
+            DiagnosticKind::Unsupported,
+            &format!("Unsupported sequence arrow color '{color}'"),
+            origin,
+        );
+        None
     }
 
     fn add_message(&mut self, message: Message, parallel: bool, origin: &Origin) {
@@ -570,6 +627,7 @@ impl Lowerer {
             }
         }
         self.last_message = Some(id);
+        self.note_since_message = false;
         self.return_message = Some(id);
         self.delayed = false;
         self.lifetime_anchor = Some(LifetimeAnchor::Message(endpoints));

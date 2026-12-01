@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-colored-returns",
+  "title": "Creole colored and parallel returns",
+  "description": "A Teoz checkpoint and colored reply share a row. Nested returns unwind their active calls, retain or override arrow colors, and carry styled, source-linked labels.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/colored-returns.puml"
+  },
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true,
+      "svg_facts": {
+        "links": [
+          "https://example.test/guide"
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.sequence",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

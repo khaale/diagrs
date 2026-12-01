@@ -63,7 +63,7 @@ fn node_kind(node: &NodeKind, version: InspectionVersion, origin: Option<&Origin
             }
             value
         }
-        NodeKind::Sequence(seq::Command::Delay { .. } | seq::Command::Return(_))
+        NodeKind::Sequence(seq::Command::Delay { .. } | seq::Command::Return { .. })
             if version == InspectionVersion::V1 =>
         {
             let diagnostic = Diagnostic {
@@ -212,15 +212,34 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
             }
             value
         }
-        seq::Command::Message(item) => json!({
-            "kind": "message", "left": sequence_endpoint(&item.left), "right": sequence_endpoint(&item.right),
-            "arrow": item.arrow, "points_left": item.points_left, "line": model::line(item.line),
-            "head": model::head(item.head), "parallel": item.parallel_marker.is_some(),
-            "changes": item.changes.iter().copied().map(model::activation_kind).collect::<Vec<_>>(),
-            "label": item.label,
-        }),
+        seq::Command::Message(item) => {
+            let mut value = json!({
+                "kind": "message", "left": sequence_endpoint(&item.left), "right": sequence_endpoint(&item.right),
+                "arrow": item.arrow, "points_left": item.points_left, "line": model::line(item.line),
+                "head": model::head(item.head), "parallel": item.parallel_marker.is_some(),
+                "changes": item.changes.iter().copied().map(model::activation_kind).collect::<Vec<_>>(),
+                "label": item.label,
+            });
+            if let (InspectionVersion::V2, Some(color)) = (version, &item.color) {
+                value["color"] = json!(color);
+            }
+            value
+        }
         seq::Command::Delay { label, .. } => json!({"kind": "delay", "label": label}),
-        seq::Command::Return(label) => json!({"kind": "return", "label": label}),
+        seq::Command::Return {
+            label,
+            color,
+            parallel,
+        } => {
+            let mut value = json!({"kind": "return", "label": label});
+            if let Some(color) = color {
+                value["color"] = json!(color);
+            }
+            if *parallel {
+                value["parallel"] = json!(true);
+            }
+            value
+        }
         seq::Command::Activation { participant, kind } => json!({
             "kind": "activation", "participant": participant, "activation_kind": model::activation_kind(*kind),
         }),
