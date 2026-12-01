@@ -11,7 +11,7 @@ Users need to know which existing documents they can use unchanged and what a co
 
 ### New Capabilities
 
-- `plantuml-coverage-reporting` — Explain the tested scope and known gaps of dialect support for each release.
+- `notations/plantuml/coverage-reporting` — Explain the tested scope and known gaps of dialect support for each release.
 
 ### Modified Capabilities
 

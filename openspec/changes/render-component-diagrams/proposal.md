@@ -12,9 +12,9 @@ The component inventory now planned for analysis should also produce readable, i
 
 ### New Capabilities
 
-- `layout-engine-selection` — Allow applications to configure, select and supply family-specific layout implementations through the library.
-- `structural-layout` — Place structural views with hierarchical containers, constrained ports and cross-boundary routes.
-- `diagram-export` — Render placed diagrams to vector and raster artifacts using shared text geometry and computed styles.
+- `core/layout/engine-selection` — Allow applications to configure, select and supply family-specific layout implementations through the library.
+- `core/layout/structural` — Place structural views with hierarchical containers, constrained ports and cross-boundary routes.
+- `formats/svg-png-export` — Render placed diagrams to vector and raster artifacts using shared text geometry and computed styles.
 
 ### Modified Capabilities
 

@@ -11,7 +11,7 @@ An optional second input notation can demonstrate that the sequence API, rendere
 
 ### New Capabilities
 
-- `mermaid-sequence-input` — Analyze Mermaid sequence source through the shared sequence model while preserving notation-specific syntax.
+- `notations/mermaid/sequence-input` — Analyze Mermaid sequence source through the shared sequence model while preserving notation-specific syntax.
 
 ### Modified Capabilities
 

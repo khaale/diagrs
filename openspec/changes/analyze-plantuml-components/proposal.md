@@ -12,8 +12,8 @@ An architecture repository needs a reliable inventory from unchanged PlantUML do
 
 ### New Capabilities
 
-- `plantuml-source-analysis` — Expose typed PlantUML syntax and navigable source origins to analysis clients.
-- `structural-model` — Provide queryable identities, containment and resolved relationships for structural diagrams.
+- `notations/plantuml/source-analysis` — Expose typed PlantUML syntax and navigable source origins to analysis clients.
+- `core/model/structural` — Provide queryable identities, containment and resolved relationships for structural diagrams.
 
 ### Modified Capabilities
 

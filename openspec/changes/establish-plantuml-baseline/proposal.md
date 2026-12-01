@@ -12,7 +12,7 @@ The local audit uncovered valid diagrams rejected by one candidate and successfu
 
 ### New Capabilities
 
-- `plantuml-compatibility-fixtures` — Define reproducible compatibility cases for checking dialect acceptance and expected semantic facts.
+- `notations/plantuml/compatibility-fixtures` — Define reproducible compatibility cases for checking dialect acceptance and expected semantic facts.
 
 ### Modified Capabilities
 

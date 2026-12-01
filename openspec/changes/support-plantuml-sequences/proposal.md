@@ -11,8 +11,8 @@ Sequence diagrams exercise event ordering, branches and lifetimes. They need a q
 
 ### New Capabilities
 
-- `sequence-model` — Expose ordered interactions, participant identities and branching structure independently of notation and rendering.
-- `sequence-layout` — Place sequence events, lifelines and enclosing fragments through the public family layout contract.
+- `core/model/sequence` — Expose ordered interactions, participant identities and branching structure independently of notation and rendering.
+- `core/layout/sequence` — Place sequence events, lifelines and enclosing fragments through the public family layout contract.
 
 ### Modified Capabilities
 
