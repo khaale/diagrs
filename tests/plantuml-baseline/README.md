@@ -189,15 +189,23 @@ cargo test --locked -p pipeline-consumer --no-default-features --test behavioral
 
 The `m7p-class`, `m7p-object`, `m7p-use-case` and `m7p-deployment` cases
 pair unchanged PlantUML input with [M7m's facts and independent models](../pipeline-consumer/fixtures/m7m/README.md).
-The `m7p-mixed` case includes Java-valid syntax outside the supported
-subset to verify recovery and block-local source ranges. Java reports
+The `m7p-mixed` case includes a Java-valid implicit endpoint to verify
+recovery and block-local source ranges. Java reports
 `CLASS` for both Class and Object and `DESCRIPTION` for Use Case and
 Deployment. The [Rust consumer](../pipeline-consumer/tests/plantuml_structural_uml.rs)
 checks the four distinct family identities, typed facts, source navigation
 and v1 and v2 inspection without presentation features.
 
+The `class-details` case adds reviewed literal, classifier, visibility and
+signature facts and Java-accepted generic and default parameters for recovery coverage.
+At `1a0f1a2`, the mixed-fixture consumer verified four unsupported diagnostics
+on the enum declaration, its two literals and the closing brace (byte ranges
+`76..90`, `93..96`, `99..102` and `103..104`). It also verified a resolution
+diagnostic on `Child --> Missing` (`133..150`). The updated consumer asserts
+the enum inventory and the surviving resolution diagnostic.
+
 ```sh
-for case in m7p-class m7p-object m7p-use-case m7p-deployment m7p-mixed; do
+for case in m7p-class m7p-object m7p-use-case m7p-deployment m7p-mixed class-details; do
   baseline oracle "$case" || break
 done
 cargo test --locked -p pipeline-consumer --no-default-features --test plantuml_structural_uml

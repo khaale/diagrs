@@ -79,6 +79,30 @@ impl ExpandedBlock {
     pub fn authored_slice(&self, span: &SourceSpan) -> Option<&str> {
         self.files.iter().find_map(|file| file.slice(span))
     }
+
+    /// Narrows an origin when the expanded command still matches its source.
+    /// Transformed commands retain their full authored and invocation ranges.
+    pub(crate) fn subcommand_origins(
+        &self,
+        span: &ExpansionSpan,
+    ) -> impl Fn(Range<usize>) -> Origin + '_ {
+        let origin = self.origin(span).expect("expanded command origin");
+        let expanded = self.text.slice(span).expect("expanded command text");
+        let authored_file = self
+            .files
+            .iter()
+            .find(|file| file.slice(&origin.authored) == Some(expanded));
+        move |bytes| {
+            let mut origin = origin.clone();
+            if let Some(file) = authored_file {
+                let start = origin.authored.bytes().start;
+                origin.authored = file
+                    .span(start + bytes.start..start + bytes.end)
+                    .expect("subcommand within authored command");
+            }
+            origin
+        }
+    }
 }
 
 impl Document {

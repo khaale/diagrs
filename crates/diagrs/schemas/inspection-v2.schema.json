@@ -334,19 +334,39 @@
         }
       ]
     },
+    "classParameter": {
+      "type": "object",
+      "required": ["name", "type_name", "origin"],
+      "properties": {"name": {"type": "string"}, "type_name": {"type": "string"}, "origin": {"$ref": "#/$defs/origin"}},
+      "additionalProperties": false
+    },
     "structuralUmlCommand": {
       "oneOf": [
         {
           "type": "object",
           "required": ["kind", "declaration_kind", "name", "alias", "opens_body"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "interface", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}}
+          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "abstract_class", "interface", "enum", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}}
         },
         {
           "type": "object",
           "required": ["kind", "name", "type_name"],
           "additionalProperties": false,
-          "properties": {"kind": {"enum": ["attribute", "operation"]}, "name": {"type": "string"}, "type_name": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {
+            "kind": {"enum": ["attribute", "operation"]},
+            "name": {"type": "string"},
+            "type_name": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+            "visibility": {"enum": ["public", "private", "protected", "package"]},
+            "parameters": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/classParameter"}}
+          },
+          "if": {"properties": {"kind": {"const": "attribute"}}},
+          "then": {"properties": {"parameters": false}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "enum_literal"}, "name": {"type": "string"}}
         },
         {
           "type": "object",

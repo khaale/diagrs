@@ -18,7 +18,7 @@ while documented input gaps remain.
 
 | Work area | Next coverage | Tracking |
 |---|---|---|
-| Class | Enum literals, abstract classifiers, visibility and typed operation parameters | [Implementation change](../../openspec/changes/expand-plantuml-class-input/proposal.md). Packages, generics, multiplicities and implicit declarations follow. |
+| Class | Packages, generics, multiplicities and implicit declarations | Input backlog after [classifier and signature coverage](#structural-uml-scope). |
 | Creole and sprites | Legacy image attributes, permitted image formats, compressed sprites and remaining guide examples | [Open tasks 1.1 and 2.1](../../openspec/changes/support-rich-text-and-plantuml-creole/tasks.md) |
 | Sequence and Component | Further fragment operators and lifetimes, decorated arrows and endpoint resolution | Input backlog. The current frame-width and component-routing fixes concern presentation. |
 | Object, Use Case and Deployment | Map objects and decorated links, shorthand actors/use cases and nested boundaries, deployment shapes and implicit endpoints | Input backlog by family; see the structural scope below. |
@@ -56,18 +56,29 @@ and verify the authored UTF-8 byte ranges of syntax and facts.
 
 | Type | Verified subset | Open input gaps |
 |---|---|---|
-| Class | Explicit classes and interfaces, aliases, simple attributes with optional type, no-argument operations, inheritance, realization and labeled associations. [Class fixture](../../tests/plantuml-baseline/cases/m7p-class/input.puml) | Enums, abstract classes, class packages, visibility and generic or parameterized members, multiplicities and decorated arrows, and implicit classifiers. An interface declaration alone follows component detection. |
+| Class | Explicit classes, interfaces, `abstract class` and `enum` declarations, aliases, one bare enum literal per line, simple attributes with optional type, and member visibility (`+`, `-`, `#`, `~`). Operations accept ordered named parameters in `name : Type` or `Type name` form and an optional `: Result`. The subset includes inheritance, realization and labeled associations. [M7p input](../../tests/plantuml-baseline/cases/m7p-class/input.puml) · [Classifier and signature input](../../tests/plantuml-baseline/cases/class-details/input.puml) | Class packages, decorated enum literals, generic and other complex signature types, parameter defaults, multiplicities and decorated arrows, and implicit classifiers. An interface declaration alone follows component detection. |
 | Object | Explicit objects, aliases, named field values including an empty value, and labeled solid links. [Object fixture](../../tests/plantuml-baseline/cases/m7p-object/input.puml) | Map and JSON objects, implicit objects, class and object declarations in one model, and decorated links. |
 | Use Case | Actors, explicit use cases, brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use case fixture](../../tests/plantuml-baseline/cases/m7p-use-case/input.puml) | Shorthand and implicit declarations, flat rectangles and nested boundaries, actor generalization and styled arrows. Actor-only input is ambiguous with Sequence. |
 | Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment fixture](../../tests/plantuml-baseline/cases/m7p-deployment/input.puml) | Additional deployment shapes, implicit endpoints, styled connectors and mixed inventories with other diagram types. |
 
-The [mixed fixture](../../tests/plantuml-baseline/cases/m7p-mixed/input.puml)
-checks named block ranges and isolates recovery from a Java-valid enum and an implicit
-endpoint. Other declarations, relations and sibling blocks remain queryable. The
-consumer also checks include and invocation origins. Portable inspection v2 exposes
+In [`expand-plantuml-class-input`](../../openspec/changes/expand-plantuml-class-input/proposal.md),
+Java 1.2026.2 accepts all three [classifier and recovery blocks](../../tests/plantuml-baseline/cases/class-details/expected.json).
+The [graphics-free consumer checks](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs)
+compare direct queries and v2 payloads with the reviewed facts and UTF-8 source
+ranges. The recovery cases diagnose a generic parameter and a quoted parameter
+default containing a brace. The following operation remains available in both
+an abstract class and an interface declared before the first class. The
+[mixed fixture](../../tests/plantuml-baseline/cases/m7p-mixed/input.puml)
+now exposes `Options`, `One` and `Two` while retaining the implicit-endpoint
+diagnostic and the seven block identities and ranges. The consumer also checks
+include and invocation origins. Portable inspection v2 exposes
 typed syntax and the structural UML model extension. In v1, structural UML
 commands appear as recovery entries with text and origins, and model data is null.
 The four families support analysis and have no renderers.
+
+Run the [pinned Java oracle](../../tests/plantuml-baseline/README.md#structural-uml)
+and `cargo test --locked -p pipeline-consumer --no-default-features --test plantuml_structural_uml`
+to reproduce these checks.
 
 ## Behavioral UML scope
 

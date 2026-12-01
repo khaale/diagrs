@@ -16,6 +16,8 @@ const OBJECT: &str = include_str!("../../plantuml-baseline/cases/m7p-object/inpu
 const USE_CASE: &str = include_str!("../../plantuml-baseline/cases/m7p-use-case/input.puml");
 const DEPLOYMENT: &str = include_str!("../../plantuml-baseline/cases/m7p-deployment/input.puml");
 const MIXED: &str = include_str!("../../plantuml-baseline/cases/m7p-mixed/input.puml");
+const CLASS_DETAILS: &str = include_str!("../../plantuml-baseline/cases/class-details/input.puml");
+const CLASS_FACTS: &str = include_str!("../../plantuml-baseline/cases/class-details/expected.json");
 
 fn application(frontend: plantuml::PlantUml) -> Application {
     let mut app = Application::new();
@@ -45,6 +47,136 @@ fn slice<'a>(source: &'a SourceFile, span: &Value) -> &'a str {
     let start = span["start"].as_u64().unwrap() as usize;
     let end = span["end"].as_u64().unwrap() as usize;
     &source.text()[start..end]
+}
+
+#[test]
+fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
+    use diagrs::{DiagnosticKind, Frontend};
+
+    let source = SourceFile::new("class-details.puml", CLASS_DETAILS);
+    let expected: Value = serde_json::from_str(CLASS_FACTS).unwrap();
+    let direct = plantuml::PlantUml::default().analyze(&source).unwrap();
+    let app = application(plantuml::PlantUml::default());
+    let model = inspect(&app, &source, InspectionView::Model);
+    let ast = inspect(&app, &source, InspectionView::Ast);
+    let schema = jsonschema::draft202012::new(&serde_json::from_str(SCHEMA_V2).unwrap()).unwrap();
+    schema.validate(&model).unwrap();
+    schema.validate(&ast).unwrap();
+    let payload_schema = jsonschema::draft202012::new(
+        &serde_json::from_str(include_str!(
+            "../../../crates/families/structural/src/uml/structural-uml-v1.schema.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+
+    assert_eq!(direct.len(), expected["blocks"].as_array().unwrap().len());
+    for (index, block) in direct.iter().enumerate() {
+        let expected = &expected["blocks"][index]["facts"]["model"];
+        let (completeness, strict) = if index == 0 {
+            ("complete", true)
+        } else {
+            ("partial", false)
+        };
+        assert_eq!(block.validate_strict().is_ok(), strict);
+        let model = &model["blocks"][index];
+        let ast = &ast["blocks"][index];
+        assert_eq!(model["family"], class::Class::KEY);
+        assert_eq!(ast["family"], class::Class::KEY);
+        assert_eq!(ast["data"]["diagram_kind"], "class");
+        assert_eq!(model["completeness"], completeness);
+        assert_eq!(ast["completeness"], completeness);
+        assert_eq!(model["diagnostics"], ast["diagnostics"]);
+        assert_eq!(model["projection"]["status"], "available");
+        let payload = &model["data"]["payload"];
+        payload_schema.validate(payload).unwrap();
+        let typed = block.model::<class::Class>().unwrap();
+        let graph = typed.graph();
+        let elements = payload["elements"].as_array().unwrap();
+        assert_eq!(graph.elements().len(), elements.len());
+        let classifiers: Vec<_> = graph
+            .elements()
+            .iter()
+            .zip(elements)
+            .map(|(item, portable)| {
+                let kind = match item.kind {
+                    class::ClassifierKind::Class => "class",
+                    class::ClassifierKind::AbstractClass => "abstract_class",
+                    class::ClassifierKind::Enum => "enum",
+                    class::ClassifierKind::Interface => "interface",
+                };
+                let authored = source.slice(&item.origin.authored).unwrap();
+                assert_eq!(portable["kind"], kind);
+                assert_eq!(portable["name"], item.name);
+                assert_eq!(slice(&source, &portable["origin"]["authored"]), authored);
+                json!({"kind": kind, "name": item.name, "source": authored})
+            })
+            .collect();
+        assert_eq!(json!(classifiers), expected["classifiers"]);
+        if index == 0 {
+            let [inheritance] = graph.relations() else {
+                panic!("expected one inheritance")
+            };
+            assert_eq!(inheritance.kind, class::RelationKind::Inheritance);
+            assert_eq!(graph.element(inheritance.from).unwrap().name, "Concrete");
+            assert_eq!(graph.element(inheritance.to).unwrap().name, "Contract");
+        }
+
+        let members = payload["members"].as_array().unwrap();
+        assert_eq!(typed.members().len(), members.len());
+        let nodes = ast["data"]["nodes"].as_array().unwrap();
+        let facts: Vec<_> = typed.members().iter().zip(members).map(|(member, portable)| {
+            let owner = graph.element(member.owner).unwrap();
+            assert_eq!(elements[portable["owner"].as_u64().unwrap() as usize]["name"], owner.name);
+            let authored = source.slice(&member.origin.authored).unwrap();
+            let node = nodes.iter().find(|node| node["text"] == authored).unwrap();
+            let command = &node["syntax"]["command"];
+            let kind = match member.kind {
+                class::MemberKind::EnumLiteral => "enum_literal",
+                class::MemberKind::Attribute => "attribute",
+                class::MemberKind::Operation => "operation",
+            };
+            let visibility = member.visibility.map(|value| match value {
+                class::Visibility::Private => "private",
+                class::Visibility::Protected => "protected",
+                class::Visibility::Package => "package",
+                class::Visibility::Public => "public",
+            });
+            for projection in [portable, command] {
+                assert_eq!(projection["kind"], kind);
+                assert_eq!(projection["name"], member.name);
+                assert_eq!(projection["type_name"], json!(member.type_name));
+                assert_eq!(projection["visibility"], json!(visibility));
+            }
+            assert_eq!(slice(&source, &portable["origin"]["authored"]), authored);
+            assert_eq!(node["origin"], portable["origin"]);
+            assert_eq!(command["parameters"], portable["parameters"]);
+            let parameters = portable["parameters"].as_array().map(Vec::as_slice).unwrap_or_default();
+            assert_eq!(parameters.len(), member.parameters.len());
+            let parameters: Vec<_> = member.parameters.iter().zip(parameters).map(|(parameter, value)| {
+                let authored = source.slice(&parameter.origin.authored).unwrap();
+                assert_eq!(value["name"], parameter.name);
+                assert_eq!(value["type_name"], parameter.type_name);
+                assert_eq!(slice(&source, &value["origin"]["authored"]), authored);
+                json!({"name": parameter.name, "type_name": parameter.type_name, "source": authored})
+            }).collect();
+            json!({
+                "owner": owner.name, "kind": kind, "name": member.name,
+                "type_name": member.type_name, "visibility": visibility,
+                "parameters": parameters, "source": authored
+            })
+        }).collect();
+        assert_eq!(json!(facts), expected["members"]);
+        let diagnostics: Vec<_> = block.diagnostics().iter().map(|diagnostic| {
+            assert_eq!(diagnostic.kind, DiagnosticKind::Unsupported);
+            json!({"kind": "unsupported", "source": source.slice(diagnostic.source.as_ref().unwrap()).unwrap()})
+        }).collect();
+        assert_eq!(json!(diagnostics), expected["diagnostics"]);
+        let projected: Vec<_> = model["diagnostics"].as_array().unwrap().iter().map(|diagnostic| {
+            json!({"kind": diagnostic["kind"], "source": slice(&source, &diagnostic["source"])})
+        }).collect();
+        assert_eq!(json!(projected), expected["diagnostics"]);
+    }
 }
 
 #[test]
@@ -226,19 +358,23 @@ fn mixed_document_recovers_one_block_and_keeps_later_ranges_and_families() {
                 slice(&source, &item["source"])
             ))
             .collect::<Vec<_>>(),
-        [
-            ("unsupported", "enum Options {"),
-            ("unsupported", "One"),
-            ("unsupported", "Two"),
-            ("unsupported", "}"),
-            ("resolution", "Child --> Missing"),
-        ]
+        [("resolution", "Child --> Missing")]
     );
     let (typed, _) = app.analyze_recovering(plantuml::NOTATION, &source).unwrap();
     assert!(typed[0].validate_strict().is_err());
     let classes = typed[0].model::<class::Class>().unwrap();
     let graph = classes.graph();
-    assert_eq!(graph.elements().len(), 2);
+    assert_eq!(graph.elements().len(), 3);
+    let options = &graph.elements()[1];
+    assert_eq!(options.name, "Options");
+    assert_eq!(options.kind, class::ClassifierKind::Enum);
+    assert_eq!(
+        classes
+            .enum_literals_of(options.id)
+            .map(|literal| literal.name.as_str())
+            .collect::<Vec<_>>(),
+        ["One", "Two"]
+    );
     assert_eq!(graph.relations().len(), 1);
     let inheritance = &graph.relations()[0];
     assert_eq!(inheritance.kind, class::RelationKind::Inheritance);
@@ -269,12 +405,13 @@ fn expanded_declarations_keep_include_definition_and_invocation_origins() {
 
     let source = SourceFile::new(
         "input.puml",
-        "@startuml\n!include classes.iuml\n$add()\n@enduml\n",
+        "@startuml\n!include classes.iuml\n$add(\"String\")\n@enduml\n",
     );
     let definitions = SourceFile::new(
         "classes.iuml",
-        "!procedure $add()\nclass Café\n!endprocedure",
+        "!procedure $add($ty)\nclass Café {\nread(key : String)\nwrite(value : $ty)\n}\n!endprocedure",
     );
+    let authored = definitions.clone();
     let resolver = move |_: &Path, relative: &Path| {
         (relative == Path::new("classes.iuml")).then(|| definitions.clone())
     };
@@ -289,7 +426,7 @@ fn expanded_declarations_keep_include_definition_and_invocation_origins() {
     let app = application(plantuml::PlantUml::with_options(resolver, options));
     let ast = inspect(&app, &source, InspectionView::Ast);
     let node = &ast["blocks"][0]["data"]["nodes"][0];
-    assert_eq!(node["text"], "class Café");
+    assert_eq!(node["text"], "class Café {");
     let structure = inspect(&app, &source, InspectionView::Model);
     let block = &structure["blocks"][0];
     assert_eq!(block["completeness"], "complete");
@@ -300,16 +437,35 @@ fn expanded_declarations_keep_include_definition_and_invocation_origins() {
         slice(&source, &origin["includes"][0]),
         "!include classes.iuml"
     );
-    assert_eq!(slice(&source, &origin["location"]), "$add()");
+    assert_eq!(slice(&source, &origin["location"]), "$add(\"String\")");
     assert_eq!(origin["invocations"][0]["site"], origin["location"]);
     assert_eq!(
         origin["invocations"][0]["definition"]["source_id"],
         "classes.iuml"
     );
+    let members = block["data"]["payload"]["members"].as_array().unwrap();
+    assert_eq!(members.len(), 2);
+    for (index, (member, expected)) in members
+        .iter()
+        .zip(["key : String", "write(value : $ty)"])
+        .enumerate()
+    {
+        let parameter = &member["parameters"][0]["origin"];
+        assert_eq!(slice(&authored, &parameter["authored"]), expected);
+        for key in ["location", "includes"] {
+            assert_eq!(parameter[key], origin[key]);
+        }
+        assert_eq!(parameter["invocations"], member["origin"]["invocations"]);
+        assert_eq!(
+            parameter,
+            &ast["blocks"][0]["data"]["nodes"][index + 1]["syntax"]["command"]["parameters"][0]
+                ["origin"]
+        );
+    }
 }
 
 #[test]
-fn unsupported_class_body_and_invalid_alias_recover_without_changing_family() {
+fn enum_body_keywords_and_invalid_aliases_keep_class_family() {
     let source = SourceFile::new(
         "classes.puml",
         "@startuml\nenum Phase {\nstart\nstop\n}\nclass Base\nclass Broken as [alias]\nclass Bare as Alias\nclass Child\nChild --|> Base\n@enduml\n",
@@ -318,14 +474,22 @@ fn unsupported_class_body_and_invalid_alias_recover_without_changing_family() {
     let (blocks, _) = app.analyze_recovering(plantuml::NOTATION, &source).unwrap();
     let block = &blocks[0];
     assert!(block.validate_strict().is_err());
-    let graph = block.model::<class::Class>().unwrap().graph();
+    let model = block.model::<class::Class>().unwrap();
+    let graph = model.graph();
     assert_eq!(
         graph
             .elements()
             .iter()
             .map(|item| item.name.as_str())
             .collect::<Vec<_>>(),
-        ["Base", "Child"]
+        ["Phase", "Base", "Child"]
+    );
+    assert_eq!(
+        model
+            .enum_literals_of(graph.elements()[0].id)
+            .map(|literal| literal.name.as_str())
+            .collect::<Vec<_>>(),
+        ["start", "stop"]
     );
     assert_eq!(graph.relations()[0].kind, class::RelationKind::Inheritance);
     let diagnostics: Vec<_> = block
@@ -335,13 +499,6 @@ fn unsupported_class_body_and_invalid_alias_recover_without_changing_family() {
         .collect();
     assert_eq!(
         diagnostics,
-        [
-            "enum Phase {",
-            "start",
-            "stop",
-            "}",
-            "class Broken as [alias]",
-            "class Bare as Alias"
-        ]
+        ["class Broken as [alias]", "class Bare as Alias"]
     );
 }

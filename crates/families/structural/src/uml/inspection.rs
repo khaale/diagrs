@@ -49,18 +49,33 @@ pub(super) fn class(model: &class::Model, _: InspectionVersion) -> Value {
             let kind = match member.kind {
                 Attribute => "attribute",
                 Operation => "operation",
+                EnumLiteral => "enum_literal",
             };
-            json!({
+            let mut fact = json!({
                 "id": member.id.0, "owner": member.owner.0, "kind": kind,
                 "name": member.name, "type_name": member.type_name, "origin": origin(&member.origin),
-            })
+            });
+            if let Some(visibility) = member.visibility {
+                fact["visibility"] = json!(visibility.as_str());
+            }
+            if !member.parameters.is_empty() {
+                fact["parameters"] = Value::Array(
+                    member.parameters.iter().map(|parameter| json!({
+                        "name": parameter.name, "type_name": parameter.type_name,
+                        "origin": origin(&parameter.origin),
+                    })).collect(),
+                );
+            }
+            fact
         })
         .collect();
     json!({
         "kind": "class",
         "elements": elements(model.graph(), |kind| match kind {
             Class => "class",
+            AbstractClass => "abstract_class",
             Interface => "interface",
+            Enum => "enum",
         }),
         "relations": relations(model.graph(), |kind| match kind {
             Inheritance => "inheritance",

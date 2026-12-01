@@ -18,7 +18,9 @@ impl Family for Class {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ClassifierKind {
     Class,
+    AbstractClass,
     Interface,
+    Enum,
 }
 
 pub type ClassifierId = Id<ClassifierKind>;
@@ -27,9 +29,36 @@ pub type ClassifierId = Id<ClassifierKind>;
 pub enum MemberKind {
     Attribute,
     Operation,
+    EnumLiteral,
 }
 
 pub type MemberId = Id<MemberKind>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Visibility {
+    Public,
+    Private,
+    Protected,
+    Package,
+}
+
+impl Visibility {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Private => "private",
+            Self::Protected => "protected",
+            Self::Package => "package",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Parameter {
+    pub name: String,
+    pub type_name: String,
+    pub origin: Origin,
+}
 
 #[derive(Debug)]
 pub struct Member {
@@ -39,6 +68,9 @@ pub struct Member {
     pub name: String,
     /// Optional attribute type or operation return type as supplied by the frontend.
     pub type_name: Option<String>,
+    pub visibility: Option<Visibility>,
+    /// Ordered operation parameters. Other members have an empty list.
+    pub parameters: Vec<Parameter>,
     pub origin: Origin,
 }
 
@@ -81,6 +113,11 @@ impl Model {
             .filter(move |member| member.owner == owner)
     }
 
+    pub fn enum_literals_of(&self, owner: ClassifierId) -> impl Iterator<Item = &Member> {
+        self.members_of(owner)
+            .filter(|member| member.kind == MemberKind::EnumLiteral)
+    }
+
     pub fn add_classifier(
         &mut self,
         kind: ClassifierKind,
@@ -99,7 +136,12 @@ impl Model {
         type_name: Option<String>,
         origin: Origin,
     ) -> Option<MemberId> {
-        self.graph.element(owner)?;
+        let classifier = self.graph.element(owner)?;
+        if kind == MemberKind::EnumLiteral
+            && (classifier.kind != ClassifierKind::Enum || type_name.is_some())
+        {
+            return None;
+        }
         let id = Id::new(self.members.len());
         self.members.push(Member {
             id,
@@ -107,8 +149,38 @@ impl Model {
             kind,
             name,
             type_name,
+            visibility: None,
+            parameters: Vec::new(),
             origin,
         });
+        Some(id)
+    }
+
+    pub fn add_attribute(
+        &mut self,
+        owner: ClassifierId,
+        name: String,
+        type_name: Option<String>,
+        visibility: Option<Visibility>,
+        origin: Origin,
+    ) -> Option<MemberId> {
+        let id = self.add_member(owner, MemberKind::Attribute, name, type_name, origin)?;
+        self.members[id.0].visibility = visibility;
+        Some(id)
+    }
+
+    pub fn add_operation(
+        &mut self,
+        owner: ClassifierId,
+        name: String,
+        result_type: Option<String>,
+        visibility: Option<Visibility>,
+        parameters: Vec<Parameter>,
+        origin: Origin,
+    ) -> Option<MemberId> {
+        let id = self.add_member(owner, MemberKind::Operation, name, result_type, origin)?;
+        self.members[id.0].visibility = visibility;
+        self.members[id.0].parameters = parameters;
         Some(id)
     }
 
@@ -122,11 +194,13 @@ impl Model {
     ) -> Option<RelationId> {
         let source = self.graph.element(from)?.kind;
         let target = self.graph.element(to)?.kind;
+        let is_class = |kind| matches!(kind, ClassifierKind::Class | ClassifierKind::AbstractClass);
         let valid = match kind {
-            RelationKind::Inheritance => source == target,
-            RelationKind::Realization => {
-                source == ClassifierKind::Class && target == ClassifierKind::Interface
+            RelationKind::Inheritance => {
+                (is_class(source) && is_class(target))
+                    || (source == ClassifierKind::Interface && target == ClassifierKind::Interface)
             }
+            RelationKind::Realization => is_class(source) && target == ClassifierKind::Interface,
             RelationKind::Association | RelationKind::DirectedAssociation => true,
         };
         if !valid {

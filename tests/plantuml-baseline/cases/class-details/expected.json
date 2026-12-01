@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for expand-plantuml-class-input",
+    "source": "input.puml",
+    "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults used to exercise diagrs recovery with and without a preceding Class family anchor."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {
+        "classifiers": [
+          {"kind": "enum", "name": "Options", "source": "enum Options {"},
+          {"kind": "abstract_class", "name": "Contract", "source": "abstract class Contract {"},
+          {"kind": "class", "name": "Concrete", "source": "class Concrete"}
+        ],
+        "members": [
+          {"owner": "Options", "kind": "enum_literal", "name": "One", "type_name": null, "visibility": null, "parameters": [], "source": "One"},
+          {"owner": "Options", "kind": "enum_literal", "name": "Two", "type_name": null, "visibility": null, "parameters": [], "source": "Two"},
+          {"owner": "Contract", "kind": "attribute", "name": "count", "type_name": "Integer", "visibility": "private", "parameters": [], "source": "-count : Integer"},
+          {"owner": "Contract", "kind": "attribute", "name": "caption", "type_name": "String", "visibility": "protected", "parameters": [], "source": "#caption : String"},
+          {"owner": "Contract", "kind": "attribute", "name": "enabled", "type_name": "Boolean", "visibility": "package", "parameters": [], "source": "~enabled : Boolean"},
+          {"owner": "Contract", "kind": "operation", "name": "lookup", "type_name": "Result", "visibility": "public", "parameters": [
+            {"name": "key", "type_name": "String", "source": "key : String"},
+            {"name": "quantité", "type_name": "Integer", "source": "quantité : Integer"}
+          ], "source": "+lookup(key : String, quantité : Integer) : Result"},
+          {"owner": "Contract", "kind": "operation", "name": "reset", "type_name": null, "visibility": null, "parameters": [], "source": "reset()"}
+        ],
+        "diagnostics": []
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {
+        "classifiers": [
+          {"kind": "abstract_class", "name": "Catalog", "source": "abstract class Catalog {"}
+        ],
+        "members": [
+          {"owner": "Catalog", "kind": "operation", "name": "before", "type_name": null, "visibility": "public", "parameters": [], "source": "+before()"},
+          {"owner": "Catalog", "kind": "operation", "name": "after", "type_name": "Result", "visibility": "public", "parameters": [
+            {"name": "item", "type_name": "Item", "source": "Item item"}
+          ], "source": "+after(Item item) : Result"}
+        ],
+        "diagnostics": [
+          {"kind": "unsupported", "source": "+find(key : Map<String, Item>) : Item"},
+          {"kind": "unsupported", "source": "+broken(c : Char = '{')"}
+        ]
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {
+        "classifiers": [
+          {"kind": "interface", "name": "First", "source": "interface First {"},
+          {"kind": "abstract_class", "name": "Last", "source": "abstract class Last"}
+        ],
+        "members": [
+          {"owner": "First", "kind": "operation", "name": "before", "type_name": null, "visibility": "public", "parameters": [], "source": "+before()"},
+          {"owner": "First", "kind": "operation", "name": "after", "type_name": null, "visibility": "public", "parameters": [], "source": "+after()"}
+        ],
+        "diagnostics": [
+          {"kind": "unsupported", "source": "+broken(c : Char = '{')"}
+        ]
+      }}
+    }
+  ]
+}

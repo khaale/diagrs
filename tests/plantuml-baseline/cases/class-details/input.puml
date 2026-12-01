@@ -1,0 +1,33 @@
+@startuml inventory
+enum Options {
+  One
+  Two
+}
+abstract class Contract {
+  -count : Integer
+  #caption : String
+  ~enabled : Boolean
+  +lookup(key : String, quantité : Integer) : Result
+  reset()
+}
+class Concrete
+Concrete --|> Contract
+@enduml
+
+@startuml recovery
+abstract class Catalog {
+  +before()
+  +find(key : Map<String, Item>) : Item
+  +broken(c : Char = '{')
+  +after(Item item) : Result
+}
+@enduml
+
+@startuml interface-first
+interface First {
+  +before()
+  +broken(c : Char = '{')
+  +after()
+}
+abstract class Last
+@enduml
