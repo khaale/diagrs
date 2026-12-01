@@ -109,7 +109,8 @@ impl ExpandedBlock {
 }
 
 impl Document {
-    /// Expands a block with restrictive defaults.
+    /// Expands a UML or Creole block with restrictive defaults.
+    /// Files and JSON blocks are analyzed directly from the authored body.
     pub fn expand(&self, index: usize, resolver: &dyn IncludeResolver) -> Option<ExpandedBlock> {
         self.expand_with_options(index, resolver, InputOptions::default())
     }
@@ -120,7 +121,10 @@ impl Document {
         resolver: &dyn IncludeResolver,
         options: InputOptions,
     ) -> Option<ExpandedBlock> {
-        let block = self.blocks.get(index)?;
+        let block = self
+            .blocks
+            .get(index)
+            .filter(|block| !block.dialect.is_data())?;
         let mut budget = Budget::new(options.limits);
         Some(
             Expander::new(&self.source, resolver, options.permissions, &mut budget)
@@ -128,14 +132,17 @@ impl Document {
         )
     }
 
-    pub(crate) fn expand_all<'a, T>(
+    pub(crate) fn analyze_blocks<'a>(
         &'a self,
         resolver: &'a dyn IncludeResolver,
         options: InputOptions,
-        mut analyze: impl FnMut(ExpandedBlock, &mut Budget) -> T + 'a,
-    ) -> impl Iterator<Item = T> + 'a {
+        mut analyze: impl FnMut(ExpandedBlock, &mut Budget) -> diagrs_core::Block + 'a,
+    ) -> impl Iterator<Item = diagrs_core::Block> + 'a {
         let mut budget = Budget::new(options.limits);
         self.blocks.iter().map(move |block| {
+            if block.dialect.is_data() {
+                return crate::data::analyze(&self.source, block);
+            }
             let expanded = Expander::new(&self.source, resolver, options.permissions, &mut budget)
                 .expand(&self.source, block);
             analyze(expanded, &mut budget)
@@ -260,7 +267,7 @@ impl<'a> Expander<'a> {
 
     fn expand(mut self, source: &SourceFile, block: &AuthoredBlock) -> ExpandedBlock {
         self.diagnostics.extend(block.diagnostics.iter().cloned());
-        if block.creole {
+        if block.dialect == crate::Dialect::Creole {
             let mut start = block.body.bytes().start;
             for raw in source.slice(&block.body).unwrap().split_inclusive('\n') {
                 let text = raw.trim_end_matches(['\r', '\n']);
@@ -292,7 +299,7 @@ impl<'a> Expander<'a> {
             })
             .collect();
         ExpandedBlock {
-            creole: block.creole,
+            creole: block.dialect == crate::Dialect::Creole,
             source: block.span.clone(),
             text,
             files: self.files,

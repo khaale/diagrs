@@ -45,6 +45,11 @@ a missing presenter on render requests. The comparison suite exercises the
 listed workflows on its specific fixtures. The M7p standalone fixtures also
 verify stdin syntax types and entity counts for Class, Object, Use Case and
 Deployment. Deployment counts exclude nodes that contain other declarations.
+Files and JSON use their own closing markers in file and stdin modes and
+render in both formats. Valid blocks report `FILES (Files)` and `OTHER (Json)`
+in syntax mode. The diagrs shim reports malformed JSON with the ordinary
+located syntax-error record and exit 200. Java's syntax mode classifies that
+input as JSON and its renderer returns an error card.
 An empty node group counts as an entity in the shim and as a group in Java.
 
 ## Source policy

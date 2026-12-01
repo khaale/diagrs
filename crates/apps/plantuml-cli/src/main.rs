@@ -84,7 +84,10 @@ fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
         if input.read_line(&mut buffer)? == 0 {
             break;
         }
-        let possible_end = buffer[start..].contains("@enduml");
+        let line = &buffer[start..];
+        let possible_end = ["@enduml", "@endfiles", "@endjson"]
+            .into_iter()
+            .any(|tag| line.contains(tag));
         if !seen && start == 0 {
             buffer = files::without_bom(buffer);
         }
@@ -93,11 +96,7 @@ fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
         }
         let source = SourceFile::new(&path, buffer.as_str());
         let doc = Document::scan(&source);
-        if doc
-            .blocks()
-            .last()
-            .is_some_and(|last| last.body.bytes().end != last.span.bytes().end)
-        {
+        if doc.blocks().last().is_some_and(|last| last.is_closed()) {
             unavailable |= report_unsupported(&source, line_offset);
             failed |= process_stdin(
                 &source,
@@ -225,9 +224,10 @@ fn prepare_stdin(source: SourceFile) -> SourceFile {
             path,
             format!("@startuml\n{}\n@enduml\n", source.text().trim()),
         ),
-        Some(last) if last.body.bytes().end == last.span.bytes().end => {
-            SourceFile::new(path, format!("{}\n@enduml\n", source.text()))
-        }
+        Some(last) if !last.is_closed() => SourceFile::new(
+            path,
+            format!("{}\n{}\n", source.text(), last.dialect.closing()),
+        ),
         _ => source,
     }
 }
@@ -328,10 +328,10 @@ fn process_file(
     let mut reported_syntax = false;
     let document = Document::scan(&source);
     for (block_index, block) in blocks.into_iter().enumerate() {
-        if block
-            .diagnostics()
-            .iter()
-            .any(|diag| diag.message == "Missing @enduml")
+        if document
+            .blocks()
+            .get(block_index)
+            .is_some_and(|block| !block.is_closed())
         {
             continue;
         }

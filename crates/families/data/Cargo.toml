@@ -1,0 +1,12 @@
+[package]
+name = "diagrs-data"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+presentation = ["dep:diagrs-graphics"]
+
+[dependencies]
+diagrs-core = { path = "../../diagrs-core" }
+diagrs-graphics = { path = "../../diagrs-graphics", optional = true }
+serde_json = "1"

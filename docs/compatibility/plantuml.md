@@ -4,7 +4,7 @@
 
 **Component, Sequence, C4 Container, Class, Object, Use Case, Deployment, Activity, State and Timing inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
-Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
+Syntax describes the source forms diagrs parses. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
 The [HTML gallery](examples/index.html) pairs Java PlantUML and diagrs SVGs for
 the same source blocks. The [case pages](examples/README.md) record missing or
@@ -28,8 +28,10 @@ while documented input gaps remain.
 | Shared language | Inline comments, include selectors/subparts, additional bundled resources, style and skin parameters, pragmas, themes, notes and visibility selectors | Shared input backlog; start with an existing Java-accepted fixture that produces a located diagnostic, such as `packageStyle frame`. Respect the per-request grants for resource access. |
 | C4 library usage | Additional library calls, tags and legends through ordinary includes and bounded expansion | Extend the C4 fixture corpus and verify authored call origins. |
 
-Basic Files and JSON diagrams are also planned. General TIM execution and the remaining non-UML types marked Unsupported below are outside
-the agreed target. Bounded preprocessing needed by supported libraries remains in scope.
+The [Files and JSON subset](#files-and-json-scope) also has analysis and rendering pipelines.
+Bounded preprocessing needed by supported libraries remains in scope.
+General TIM execution and the non-UML types marked Unsupported remain outside
+the agreed target.
 
 ## UML diagrams
 
@@ -127,7 +129,7 @@ are skipped until a new explicit timestamp establishes the time.
 | Diagram type | Syntax | Analysis |
 |---|---|---|
 | [C4 container](#c4-container-scope) | Partial | Partial |
-| [JSON](../../openspec/changes/support-plantuml-files-and-json/proposal.md) | Planned | Planned |
+| [JSON](#files-and-json-scope) | Partial | Partial |
 | YAML | Unsupported | Unsupported |
 | EBNF | Unsupported | Unsupported |
 | Regex | Unsupported | Unsupported |
@@ -144,7 +146,27 @@ are skipped until a new explicit timestamp establishes the time.
 | Information Engineering | Unsupported | Unsupported |
 | Entity Relationship (Chen notation) | Unsupported | Unsupported |
 | Chart | Unsupported | Unsupported |
-| [Files (file tree)](../../openspec/changes/support-plantuml-files-and-json/proposal.md) | Planned | Planned |
+| [Files (file tree)](#files-and-json-scope) | Partial | Partial |
+
+## Files and JSON scope
+
+| Type | Verified subset | Open input gaps |
+|---|---|---|
+| Files | A slash-prefixed path per line. A trailing slash declares a directory. Directories merge by parent and name in first appearance order. Each file declaration has its own identity and authored segment location. Paths are literal diagram data. | Files notes and label markup. |
+| JSON | Strict JSON objects and arrays at the root, ordered members and items, typed scalars and empty containers. Repeated keys keep distinct occurrences. Number values retain their authored token and key/value locations use UTF-8 bytes. Nesting is limited to 128 value levels. | Highlights, styles and preprocessing. |
+| YAML | Future PlantUML adapter to the structured-data model. | YAML parsing and compatibility evaluation. |
+
+The facade's typed models are available in graphics-free builds. Portable v2
+adds model payloads for both families. V1 retains the block envelope and
+diagnostics with null data. The native CLI, PlantUML shim and packaged browser
+share an outline layout and export SVG and PNG. The paired examples verify
+[interleaved paths](examples/data-interleaved.md), [nested JSON](examples/data-nested.md),
+[a root array](examples/data-array.md) and [mixed recovery](examples/data-recovery.md).
+The pinned Java JAR classifies the malformed JSON and returns an error SVG.
+Diagrs returns a located diagnostic and renders the independently selected
+Files sibling. Run the [gallery checks](../../tests/compatibility-examples/README.md)
+and [packed browser consumer](../../tests/browser-consumer/README.md) to replay
+the comparisons.
 
 ## Sequence scope
 

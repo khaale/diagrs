@@ -3,6 +3,7 @@
 pub mod ast;
 mod behavioral;
 mod creole;
+mod data;
 mod document;
 mod icons;
 mod images;
@@ -20,7 +21,7 @@ mod tim_expression;
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};
 
-pub use document::{AuthoredBlock, Document};
+pub use document::{AuthoredBlock, Dialect, Document};
 pub use input::{
     ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, ResourceError,
     ResourceRequest, ResourceTarget,
@@ -72,12 +73,12 @@ impl Frontend for PlantUml {
         if document.blocks.is_empty() {
             return Err(Diagnostic::located(
                 DiagnosticKind::Unrecognized,
-                "No @startuml block found",
+                "No supported PlantUML block found",
                 source.full_span(),
             ));
         }
         Ok(document
-            .expand_all(&*self.resolver, self.options, |expanded, budget| {
+            .analyze_blocks(&*self.resolver, self.options, |expanded, budget| {
                 images::resolve(
                     expanded.parse().lower(),
                     &*self.resolver,
@@ -91,7 +92,7 @@ impl Frontend for PlantUml {
     fn inspect(&self, source: &SourceFile, retain_syntax: bool) -> (Vec<Block>, Vec<Diagnostic>) {
         let document = Document::scan(source);
         let blocks: Vec<_> = document
-            .expand_all(&*self.resolver, self.options, |expanded, budget| {
+            .analyze_blocks(&*self.resolver, self.options, |expanded, budget| {
                 let ast = expanded.parse();
                 let block = images::resolve(
                     ast.lower(),
@@ -115,7 +116,7 @@ impl Frontend for PlantUml {
         if blocks.is_empty() && diagnostics.is_empty() {
             diagnostics.push(Diagnostic::located(
                 DiagnosticKind::Unrecognized,
-                "No @startuml block found",
+                "No supported PlantUML block found",
                 source.full_span(),
             ));
         }

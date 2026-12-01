@@ -312,6 +312,7 @@ dependencies = [
  "diagrs-activity-layout",
  "diagrs-behavioral",
  "diagrs-core",
+ "diagrs-data",
  "diagrs-elk",
  "diagrs-graphics",
  "diagrs-plantuml",
@@ -378,6 +379,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagrs-data"
+version = "0.1.0"
+dependencies = [
+ "diagrs-core",
+ "diagrs-graphics",
+ "serde_json",
+]
+
+[[package]]
 name = "diagrs-elk"
 version = "0.1.0"
 dependencies = [
@@ -420,6 +430,7 @@ version = "0.1.0"
 dependencies = [
  "diagrs-behavioral",
  "diagrs-core",
+ "diagrs-data",
  "diagrs-sequence",
  "diagrs-structural",
  "flate2",

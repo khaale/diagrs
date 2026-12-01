@@ -11,6 +11,7 @@ use std::{
 use clap::Parser;
 use diagrs::{
     activity::Activity,
+    data::{Files, StructuredData},
     graphics::{ExportOptions, Font},
     inspection::{SUPPORTED_VERSIONS, VERSION},
     plantuml::PlantUml,
@@ -114,6 +115,8 @@ fn run(command: Command) -> Result<(), Failure> {
                 .map_err(Failure::pipeline)?;
             app.register_pipeline(diagrs::sequence_pipeline(font.clone()))
                 .map_err(Failure::pipeline)?;
+            app.register_data_pipelines(font.clone())
+                .map_err(Failure::pipeline)?;
             app.register_pipeline(diagrs::activity_pipeline(font))
                 .map_err(Failure::pipeline)?;
             app.register_exporter(Format::Svg.key(), diagrs::svg::Svg);
@@ -154,9 +157,12 @@ fn run(command: Command) -> Result<(), Failure> {
             "notations": [Notation::PlantUml.key()],
             "families": [
                 Structural::KEY, Sequence::KEY, Activity::KEY, StateMachine::KEY, Timing::KEY,
-                Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY,
+                Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY, Files::KEY, StructuredData::KEY,
             ],
-            "layouts": { Structural::KEY: ["elk"], Sequence::KEY: ["sequence"], Activity::KEY: ["activity"] },
+            "layouts": {
+                Structural::KEY: ["elk"], Sequence::KEY: ["sequence"], Activity::KEY: ["activity"],
+                Files::KEY: ["outline"], StructuredData::KEY: ["outline"],
+            },
             "exporters": [Format::Svg.key(), Format::Png.key()],
         })),
     }
@@ -176,6 +182,7 @@ fn analysis(input: Input) -> Result<(Application, &'static str, SourceFile), Fai
         .map_err(Failure::pipeline)?;
     app.register_family::<StateMachine>()
         .map_err(Failure::pipeline)?;
+    app.register_data_families().map_err(Failure::pipeline)?;
     app.register_family::<Timing>().map_err(Failure::pipeline)?;
     app.register_family::<Class>().map_err(Failure::pipeline)?;
     app.register_family::<Object>().map_err(Failure::pipeline)?;

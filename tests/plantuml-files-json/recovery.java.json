@@ -1,0 +1,22 @@
+{
+  "java_version": "1.2026.2",
+  "provenance": {
+    "origin": "Hand-authored diagrs fixture",
+    "source": "tests/plantuml-files-json/recovery.puml",
+    "review": "A trailing comma produces a located JSON diagnostic. The following Files block retains its own model and image. Java reports OTHER (Json) in syntax mode and renders its error card."
+  },
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "JSON"
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "FILES"
+      }
+    }
+  ]
+}

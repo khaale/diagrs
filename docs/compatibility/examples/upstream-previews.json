@@ -725,6 +725,125 @@
         "sha256": "b3494de3c6bca55d99e954522eb50bd3a94b18bfa2920b2b55899d4dfa9eaa9c"
       }
     },
+    "data-array": {
+      "block_sha256": [
+        "48f2e14f5ddccf17f0e831b8fbe08af06935fbe464064e5b9acce168303588ac"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "0f252fb33526cef3c54e018f00ef0c9f09146e9711814ff4be26424d51afcc58",
+          "type": "JSON"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-files-json/array.puml",
+        "name": "array.puml",
+        "sha256": "48f2e14f5ddccf17f0e831b8fbe08af06935fbe464064e5b9acce168303588ac"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-files-json/array.java.json",
+        "origin": {
+          "origin": "Hand-authored diagrs fixture",
+          "review": "Array items retain their positions. Both authored occurrences of the duplicate object key remain visible.",
+          "source": "tests/plantuml-files-json/array.puml"
+        },
+        "sha256": "12e48aa0f464009503073851f6474388351425bf3773c4f7d5f2a316ae195db2"
+      }
+    },
+    "data-interleaved": {
+      "block_sha256": [
+        "1cd1d647e19bc6ec21e559394d527772af410f87047450e36aa4998e41c72902"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "374431f65815a726dd122f1a270866e80c715c919eb24e60f2f9452e7a3c065e",
+          "type": "FILES"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-files-json/interleaved.puml",
+        "name": "interleaved.puml",
+        "sha256": "1cd1d647e19bc6ec21e559394d527772af410f87047450e36aa4998e41c72902"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-files-json/interleaved.java.json",
+        "origin": {
+          "origin": "Hand-authored diagrs fixture",
+          "review": "The renderer groups authored paths by directory in first appearance order. The two same.txt leaves remain distinct.",
+          "source": "tests/plantuml-files-json/interleaved.puml"
+        },
+        "sha256": "84b990af8cade02495707c23213feb846b00933da9c501484cb6ba792a5520e3"
+      }
+    },
+    "data-nested": {
+      "block_sha256": [
+        "81d38a7a0a289a86a0fcbb7c0cd826d64300717edff2b63d46a78c9b84677878"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "e6d8e6a094401c7ce89c0ab94120a8d1240681989e913e183fa3b31e380af61a",
+          "type": "JSON"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-files-json/nested.puml",
+        "name": "nested.puml",
+        "sha256": "81d38a7a0a289a86a0fcbb7c0cd826d64300717edff2b63d46a78c9b84677878"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-files-json/nested.java.json",
+        "origin": {
+          "origin": "Hand-authored diagrs fixture",
+          "review": "The diagram shows Unicode keys, an escaped string, ordered mixed array values and empty collections. Inspection keeps the exact number tokens.",
+          "source": "tests/plantuml-files-json/nested.puml"
+        },
+        "sha256": "72522fc778891a9dad09b857eea32d57549eea9bb2011d3775045a04fa42f63f"
+      }
+    },
+    "data-recovery": {
+      "block_sha256": [
+        "0efc46d8842eb1e7e5e9134013bbc6aadd4c29ec980f6c75ddd749f7c3f651f3",
+        "09c3e0610efa7fa1e11b970944f2fec049e050ca80410be2d4abfa8f253026a5"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "render_diagnostic": "Your data does not sound like JSON data",
+          "status": "accepted",
+          "svg_sha256": "1acae9ad27da35b28388e8cfa46a4769bcd1643afc165348bd93d0e1e04a6625",
+          "type": "JSON"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "8a25730b8ea3c07b7a59b9f96759905132e2598f7ffd58af4e1990ddfdba2423",
+          "type": "FILES"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-files-json/recovery.puml",
+        "name": "recovery.puml",
+        "sha256": "6863256f40bb6e49e848af9fd131db6890f09c343178cbc87e0d05f4c81b2f51"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-files-json/recovery.java.json",
+        "origin": {
+          "origin": "Hand-authored diagrs fixture",
+          "review": "A trailing comma produces a located JSON diagnostic. The following Files block retains its own model and image. Java reports OTHER (Json) in syntax mode and renders its error card.",
+          "source": "tests/plantuml-files-json/recovery.puml"
+        },
+        "sha256": "18da60af9beaabd9cf33cac741e465c8e3899765b08fe4c89fe766c1b2e7b79a"
+      }
+    },
     "hidden-edge": {
       "block_sha256": [
         "34bcbb812cbeed1a9e64525b8a109ea51dccb0b0e4d819d1ddc259da5a5efbae"

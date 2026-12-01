@@ -7,6 +7,7 @@ edition = "2021"
 default = ["plantuml"]
 plantuml = ["dep:diagrs-plantuml"]
 render = ["dep:diagrs-graphics"]
+data-render = ["render", "diagrs-data/presentation"]
 structural-render = ["render", "diagrs-structural/presentation", "dep:diagrs-elk"]
 activity-render = ["render", "diagrs-behavioral/presentation", "dep:diagrs-activity-layout"]
 sequence-render = ["render", "diagrs-sequence/presentation", "dep:diagrs-sequence-layout"]
@@ -18,6 +19,7 @@ png = ["render", "dep:diagrs-png"]
 diagrs-activity-layout = { path = "../layouts/activity", optional = true }
 diagrs-behavioral = { path = "../families/behavioral" }
 diagrs-core = { path = "../diagrs-core" }
+diagrs-data = { path = "../families/data" }
 diagrs-graphics = { path = "../diagrs-graphics", optional = true }
 diagrs-plantuml = { path = "../notations/plantuml", optional = true }
 diagrs-structural = { path = "../families/structural" }

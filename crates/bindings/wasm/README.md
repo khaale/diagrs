@@ -3,7 +3,9 @@
 `diagrs-wasm` is an ES module for applications that analyze and render PlantUML
 in the browser. It supports portable inspection v1 and v2 (AST and model), component
 diagrams with ELK Layered, sequence diagrams with the sequence engine, and
-Activity control flow with the Activity engine. Each engine exports SVG and PNG. The package embeds Golos Text in its WASM and
+Activity control flow with the Activity engine, and Files and JSON diagrams
+with the outline engine. Request model inspection v2 for typed Files and JSON
+payloads. Each engine exports SVG and PNG. The package embeds Golos Text in its WASM and
 renders glyph outlines, so images require no external fonts. See
 `capabilities()` and the [PlantUML support matrix](../../../docs/compatibility/plantuml.md)
 for scope.

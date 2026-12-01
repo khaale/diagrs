@@ -11,6 +11,7 @@ pub use builder::Application;
 pub use diagrs_activity_layout as activity_layout;
 pub use diagrs_behavioral::{activity, state, timing};
 pub use diagrs_core::*;
+pub use diagrs_data as data;
 #[cfg(feature = "structural-render")]
 pub use diagrs_elk as elk;
 #[cfg(feature = "render")]

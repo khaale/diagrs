@@ -8,6 +8,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 diagrs-behavioral = { path = "../../families/behavioral" }
 diagrs-core = { path = "../../diagrs-core" }
+diagrs-data = { path = "../../families/data" }
 diagrs-structural = { path = "../../families/structural" }
 diagrs-sequence = { path = "../../families/sequence" }
 svgtypes = "0.16"

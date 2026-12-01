@@ -74,6 +74,8 @@ pub fn render(
         .map_err(JsError::new)?;
     app.register_pipeline(diagrs::sequence_pipeline(font.clone()))
         .map_err(JsError::new)?;
+    app.register_data_pipelines(font.clone())
+        .map_err(JsError::new)?;
     app.register_pipeline(diagrs::activity_pipeline(font.clone()))
         .map_err(JsError::new)?;
     render::selected(&app, &source, block_id, decode(settings)?)
@@ -88,6 +90,7 @@ fn application(options: &str) -> Result<Application, JsError> {
     app.register_family::<Activity>().map_err(JsError::new)?;
     app.register_family::<StateMachine>()
         .map_err(JsError::new)?;
+    app.register_data_families().map_err(JsError::new)?;
     app.register_family::<Timing>().map_err(JsError::new)?;
     app.register_family::<Class>().map_err(JsError::new)?;
     app.register_family::<Object>().map_err(JsError::new)?;

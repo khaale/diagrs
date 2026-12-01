@@ -3,6 +3,7 @@ use std::io;
 use diagrs::{
     activity::Activity,
     activity_pipeline,
+    data::{Files, StructuredData},
     graphics::{Color, ExportOptions, Font, Item, Paint, Point, Scene, Size},
     plantuml::{InputOptions, InputPermissions, PlantUml, NOTATION},
     png::Png,
@@ -51,6 +52,7 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
         .unwrap();
     app.register_pipeline(sequence_pipeline(font.clone()))
         .unwrap();
+    app.register_data_pipelines(font.clone()).unwrap();
     app.register_pipeline(activity_pipeline(font.clone()))
         .unwrap();
     app.register_exporter("svg", Svg);
@@ -59,6 +61,12 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
 }
 
 pub fn syntax_summary(block: &Block) -> Option<String> {
+    if block.model::<Files>().is_some() {
+        return Some("FILES\n(Files)\n".to_owned());
+    }
+    if block.model::<StructuredData>().is_some() {
+        return Some("OTHER\n(Json)\n".to_owned());
+    }
     if let Some(model) = block.model::<Sequence>() {
         return Some(format!(
             "SEQUENCE\n({} participants)\n",
@@ -238,16 +246,12 @@ pub fn record(source: &SourceFile, block: &Block, diagnostic: &Diagnostic) -> (S
         .filter(|span| span.path() == source.path())
         .and_then(|span| line_at(source, span.bytes().start))
         .unwrap_or(opening + 1);
-    let family = if block.family_key() == Some(Sequence::KEY) {
-        " (Assumed diagram type: sequence)"
-    } else if block.family_key() == Some(Structural::KEY) {
-        " (Assumed diagram type: component)"
-    } else {
-        ""
+    let message = match block.family_key() {
+        Some(Sequence::KEY) => "Syntax Error? (Assumed diagram type: sequence)",
+        Some(Structural::KEY) => "Syntax Error? (Assumed diagram type: component)",
+        Some(Files::KEY | StructuredData::KEY) => &diagnostic.message,
+        _ => "Syntax Error?",
     };
     let relative = line.saturating_sub(opening).max(1);
-    (
-        format!("ERROR\n{relative}\nSyntax Error?{family}\n"),
-        line + 1,
-    )
+    (format!("ERROR\n{relative}\n{message}\n"), line + 1)
 }

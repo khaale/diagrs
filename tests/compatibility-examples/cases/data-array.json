@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "data-array",
+  "title": "JSON root array",
+  "description": "Array items retain their positions. Both authored occurrences of the duplicate object key remain visible.",
+  "input": {
+    "name": "array.puml",
+    "file": "tests/plantuml-files-json/array.puml"
+  },
+  "upstream": "tests/plantuml-files-json/array.java.json",
+  "previews": [
+    {
+      "engine": "outline",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "array",
+            "fill": "#223141"
+          },
+          {
+            "text": "[0]",
+            "fill": "#223141"
+          },
+          {
+            "text": "null",
+            "fill": "#6e3f87"
+          },
+          {
+            "text": "[1]",
+            "fill": "#223141"
+          },
+          {
+            "text": "object",
+            "fill": "#223141"
+          },
+          {
+            "text": "same",
+            "fill": "#223141"
+          },
+          {
+            "text": "1",
+            "fill": "#2353a3"
+          },
+          {
+            "text": "same",
+            "fill": "#223141"
+          },
+          {
+            "text": "2",
+            "fill": "#2353a3"
+          },
+          {
+            "text": "[2]",
+            "fill": "#223141"
+          },
+          {
+            "text": "array",
+            "fill": "#223141"
+          },
+          {
+            "text": "[0]",
+            "fill": "#223141"
+          },
+          {
+            "text": "\"first\"",
+            "fill": "#1a644f"
+          },
+          {
+            "text": "[1]",
+            "fill": "#223141"
+          },
+          {
+            "text": "\"second\"",
+            "fill": "#1a644f"
+          }
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Resource requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "family": "diagrs.structured-data",
+        "completeness": "Complete",
+        "diagnostics": [],
+        "projection": {
+          "status": "available",
+          "schema_id": "urn:diagrs:structured-data:1"
+        },
+        "model": {
+          "kind": "structured_data"
+        }
+      }
+    },
+    {
+      "label": "Root identity",
+      "at": "/blocks/1/model/root",
+      "equals": 7
+    },
+    {
+      "label": "Array order and repeated keys",
+      "at": "/blocks/1/model/values",
+      "matches": [
+        {
+          "id": 0,
+          "kind": "null",
+          "value": null
+        },
+        {
+          "id": 1,
+          "kind": "number",
+          "value": "1"
+        },
+        {
+          "id": 2,
+          "kind": "number",
+          "value": "2"
+        },
+        {
+          "id": 3,
+          "kind": "object",
+          "value": [
+            {
+              "key": "same",
+              "value": 1
+            },
+            {
+              "key": "same",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "kind": "string",
+          "value": "first"
+        },
+        {
+          "id": 5,
+          "kind": "string",
+          "value": "second"
+        },
+        {
+          "id": 6,
+          "kind": "array",
+          "value": [
+            4,
+            5
+          ]
+        },
+        {
+          "id": 7,
+          "kind": "array",
+          "value": [
+            0,
+            3,
+            6
+          ]
+        }
+      ]
+    }
+  ]
+}

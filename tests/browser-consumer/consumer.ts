@@ -125,6 +125,8 @@ async function exercise() {
   ]);
   const input = { files: { [definitions.id]: definitions.text } };
   const enabled = { ...input, permissions: { localFiles: true } };
+  const data = await Promise.all(["interleaved", "nested", "array", "recovery"]
+    .map((name) => source(`data-${name}.puml`)));
   const snapshots = {
     mixed: { ast: app.inspect(mixed, undefined, "ast"), model: app.inspect(mixed) },
     partial: { ast: app.inspect(partial, input, "ast"), model: app.inspect(partial, input) },
@@ -141,6 +143,25 @@ async function exercise() {
       ast: app.inspect(behavioral, undefined, "ast", 2), model: app.inspect(behavioral, undefined, undefined, 2),
     },
   };
+
+  const dataSnapshots = Object.fromEntries(data.flatMap((input) => [
+    [`${input.id}V1`, { ast: app.inspect(input, undefined, "ast", 1), model: app.inspect(input) }],
+    [`${input.id}V2`, { ast: app.inspect(input, undefined, "ast", 2), model: app.inspect(input, undefined, undefined, 2) }],
+  ]));
+  const [files, nestedJson, arrayJson, recovery] = data;
+  for (const [input, block, label] of [
+    [files, 1, "same.txt"], [nestedJson, 1, "clé"], [arrayJson, 1, "[2]"], [recovery, 2, "next.txt"],
+  ] as const) {
+    const svg = await displaySvg(app.render(input, block, undefined, { engine: "outline" }), label);
+    const png = await decodePng(app.render(input, block, undefined, { format: "png" }));
+    assert(svg.engine === "outline" && png.engine === svg.engine
+      && Math.abs(svg.width - png.width) <= 1 && Math.abs(svg.height - png.height) <= 1,
+      "Data SVG and PNG disagree");
+  }
+  const malformed = app.inspect(recovery, undefined, "model", 2).blocks[0];
+  assert(malformed.projection.status === "missing_model" && malformed.diagnostics[0].source
+    && authored(recovery, malformed.diagnostics[0].source) === "]"
+    && app.render(recovery, 1).status === "unavailable", "Malformed JSON lost its authored diagnosis");
 
   for (const version of capabilities.inspection_schema_versions) {
     const inspection = app.inspect(shared, undefined, "ast", version);
@@ -445,7 +466,7 @@ async function exercise() {
   const emojiPng = await decodePng(app.render(emojiSource, 1, undefined, { format: "png" }));
   assert(emojiPng.width === Math.ceil(unicodeEmoji.bounds[2]) && emojiPng.height === Math.ceil(unicodeEmoji.bounds[3]),
     "Literal emoji PNG and SVG bounds differ");
-  return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, artwork, resourceAst,
+  return { snapshots: { ...snapshots, ...dataSnapshots }, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, artwork, resourceAst,
     delayReturn, delayAst, spriteAst, fileSpriteSequence, fileSpriteStructural, returnAst, coloredReturn,
     webp, activityCreole, componentShapesCreole, unicodeEmoji };
 }

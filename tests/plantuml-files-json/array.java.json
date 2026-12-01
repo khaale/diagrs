@@ -1,0 +1,16 @@
+{
+  "java_version": "1.2026.2",
+  "provenance": {
+    "origin": "Hand-authored diagrs fixture",
+    "source": "tests/plantuml-files-json/array.puml",
+    "review": "Array items retain their positions. Both authored occurrences of the duplicate object key remain visible."
+  },
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "JSON"
+      }
+    }
+  ]
+}

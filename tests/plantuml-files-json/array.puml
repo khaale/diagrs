@@ -1,0 +1,3 @@
+@startjson
+[null, {"same": 1, "same": 2}, ["first", "second"]]
+@endjson

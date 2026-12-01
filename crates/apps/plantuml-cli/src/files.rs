@@ -12,7 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 
 use diagrs::{
     plantuml::{
-        BundledLibraries, Document, ExpansionLimits, IncludeResolver, ResourceError,
+        BundledLibraries, Dialect, Document, ExpansionLimits, IncludeResolver, ResourceError,
         ResourceRequest, ResourceTarget,
     },
     SourceFile, SourceSpan,
@@ -180,7 +180,7 @@ pub fn other_diagram(source: &SourceFile) -> Option<(usize, &str)> {
         if let Some(marker) = trimmed.split_whitespace().next().filter(|token| {
             token.strip_prefix("@start").is_some_and(|kind| {
                 !kind.is_empty()
-                    && kind != "uml"
+                    && supported_dialect(token).is_none()
                     && kind.bytes().all(|byte| byte.is_ascii_alphanumeric())
             })
         }) {
@@ -212,8 +212,15 @@ pub fn other_diagram(source: &SourceFile) -> Option<(usize, &str)> {
         })
 }
 
+fn supported_dialect(marker: &str) -> Option<Dialect> {
+    Dialect::from_opening(marker).filter(|dialect| *dialect != Dialect::Creole)
+}
+
 pub fn authored_name(opening: &str) -> Option<&str> {
-    let name = opening.lines().next()?.strip_prefix("@startuml")?.trim();
+    let first = opening.lines().next()?;
+    let marker = first.split_whitespace().next()?;
+    supported_dialect(marker)?;
+    let name = first[marker.len()..].trim();
     let name = name
         .strip_prefix('"')
         .and_then(|s| s.strip_suffix('"'))

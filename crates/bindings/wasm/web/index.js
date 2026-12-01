@@ -57,6 +57,8 @@ export async function initialize(module) {
           { family: "diagrs.structural.object", diagram: "object", engines: [] },
           { family: "diagrs.structural.use-case", diagram: "use_case", engines: [] },
           { family: "diagrs.structural.deployment", diagram: "deployment", engines: [] },
+          { family: "diagrs.files", diagram: "files", engines: ["outline"] },
+          { family: "diagrs.structured-data", diagram: "json", engines: ["outline"] },
         ],
         formats: ["svg", "png"],
       };

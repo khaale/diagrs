@@ -22,7 +22,7 @@
         "items": {
           "properties": {
             "data": {
-              "oneOf": [{"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/activity"}, {"$ref": "#/$defs/state"}, {"$ref": "#/$defs/timing"}, {"$ref": "#/$defs/extension"}, {"type": "null"}]
+              "oneOf": [{"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/activity"}, {"$ref": "#/$defs/state"}, {"$ref": "#/$defs/timing"}, {"$ref": "#/$defs/files"}, {"$ref": "#/$defs/structuredData"}, {"$ref": "#/$defs/extension"}, {"type": "null"}]
             }
           }
         }
@@ -102,7 +102,7 @@
         "data": {
           "oneOf": [
             {
-              "oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/activity"}, {"$ref": "#/$defs/state"}, {"$ref": "#/$defs/timing"}, {"$ref": "#/$defs/extension"}]
+              "oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/activity"}, {"$ref": "#/$defs/state"}, {"$ref": "#/$defs/timing"}, {"$ref": "#/$defs/files"}, {"$ref": "#/$defs/structuredData"}, {"$ref": "#/$defs/extension"}]
             },
             {"type": "null"}
           ]
@@ -147,6 +147,60 @@
       "properties": {
         "kind": {"const": "extension"},
         "payload": {}
+      }
+    },
+    "dataId": {"type": "integer", "minimum": 0},
+    "files": {
+      "type": "object",
+      "required": ["kind", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "files"},
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "parent", "kind", "name", "origin"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/dataId"},
+              "parent": {"oneOf": [{"$ref": "#/$defs/dataId"}, {"type": "null"}]},
+              "kind": {"enum": ["directory", "file"]},
+              "name": {"type": "string"},
+              "origin": {"$ref": "#/$defs/origin"}
+            }
+          }
+        }
+      }
+    },
+    "structuredData": {
+      "type": "object",
+      "required": ["kind", "root", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "structured_data"},
+        "root": {"$ref": "#/$defs/dataId"},
+        "values": {"type": "array", "items": {"$ref": "#/$defs/dataValue"}}
+      }
+    },
+    "dataValue": {
+      "oneOf": [
+        {"type": "object", "required": ["id", "kind", "value", "origin"], "additionalProperties": false, "properties": {"id": {"$ref": "#/$defs/dataId"}, "kind": {"const": "object"}, "value": {"type": "array", "items": {"$ref": "#/$defs/dataMember"}}, "origin": {"$ref": "#/$defs/origin"}}},
+        {"type": "object", "required": ["id", "kind", "value", "origin"], "additionalProperties": false, "properties": {"id": {"$ref": "#/$defs/dataId"}, "kind": {"const": "array"}, "value": {"type": "array", "items": {"$ref": "#/$defs/dataId"}}, "origin": {"$ref": "#/$defs/origin"}}},
+        {"type": "object", "required": ["id", "kind", "value", "origin"], "additionalProperties": false, "properties": {"id": {"$ref": "#/$defs/dataId"}, "kind": {"const": "string"}, "value": {"type": "string"}, "origin": {"$ref": "#/$defs/origin"}}},
+        {"type": "object", "required": ["id", "kind", "value", "origin"], "additionalProperties": false, "properties": {"id": {"$ref": "#/$defs/dataId"}, "kind": {"const": "number"}, "value": {"type": "string", "pattern": "^-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?$"}, "origin": {"$ref": "#/$defs/origin"}}},
+        {"type": "object", "required": ["id", "kind", "value", "origin"], "additionalProperties": false, "properties": {"id": {"$ref": "#/$defs/dataId"}, "kind": {"const": "boolean"}, "value": {"type": "boolean"}, "origin": {"$ref": "#/$defs/origin"}}},
+        {"type": "object", "required": ["id", "kind", "value", "origin"], "additionalProperties": false, "properties": {"id": {"$ref": "#/$defs/dataId"}, "kind": {"const": "null"}, "value": {"type": "null"}, "origin": {"$ref": "#/$defs/origin"}}}
+      ]
+    },
+    "dataMember": {
+      "type": "object",
+      "required": ["key", "key_origin", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string"},
+        "key_origin": {"$ref": "#/$defs/origin"},
+        "value": {"$ref": "#/$defs/dataId"}
       }
     },
     "activityCommand": {

@@ -38,11 +38,12 @@ def diagram_blocks(source):
     in_comment = False
     for number, line in enumerate(source.splitlines(keepends=True), 1):
         content = line.strip()
-        comment = in_comment or content.startswith((b"/'", b"'"))
-        if in_comment or content.startswith(b"/'"):
+        literal = current is not None and closing in (b"@endfiles", b"@endjson")
+        comment = not literal and (in_comment or content.startswith((b"/'", b"'")))
+        if not literal and (in_comment or content.startswith(b"/'")):
             in_comment = b"'/" not in (content if in_comment else content[2:])
         marker = content.split(None, 1)[0] if content and not comment else b""
-        if marker in (b"@startuml", b"@startcreole"):
+        if marker in (b"@startuml", b"@startcreole", b"@startfiles", b"@startjson"):
             if current is not None:
                 raise ValueError(f"line {number}: nested {marker.decode()}")
             current = []

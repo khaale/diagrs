@@ -14,14 +14,52 @@ pub struct Document {
     comments: Vec<SourceSpan>,
 }
 
+/// Dialect established by the authored block delimiters.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Dialect {
+    Uml,
+    Creole,
+    Files,
+    Json,
+}
+
+impl Dialect {
+    pub fn from_opening(marker: &str) -> Option<Self> {
+        match marker {
+            "@startuml" => Some(Self::Uml),
+            "@startcreole" => Some(Self::Creole),
+            "@startfiles" => Some(Self::Files),
+            "@startjson" => Some(Self::Json),
+            _ => None,
+        }
+    }
+
+    pub fn closing(self) -> &'static str {
+        match self {
+            Self::Uml => "@enduml",
+            Self::Creole => "@endcreole",
+            Self::Files => "@endfiles",
+            Self::Json => "@endjson",
+        }
+    }
+
+    pub(crate) fn is_data(self) -> bool {
+        matches!(self, Self::Files | Self::Json)
+    }
+}
+
 pub struct AuthoredBlock {
     pub span: SourceSpan,
     pub body: SourceSpan,
     pub(crate) diagnostics: Vec<Diagnostic>,
-    pub(crate) creole: bool,
+    pub dialect: Dialect,
 }
 
 impl AuthoredBlock {
+    pub fn is_closed(&self) -> bool {
+        self.body.bytes().end != self.span.bytes().end
+    }
+
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
     }
@@ -52,79 +90,84 @@ impl Document {
             diagnostics: Vec::new(),
             comments: Vec::new(),
         };
-        let mut start = None;
+        let mut start: Option<(usize, usize, Dialect)> = None;
         let mut in_comment = false;
         let mut next = 0;
         for raw in source.text().split_inclusive('\n') {
             let start_offset = next;
             next += raw.len();
-            let command = command_range(raw, &mut in_comment, |range| {
-                document.comments.push(
-                    source
-                        .span(start_offset + range.start..start_offset + range.end)
-                        .unwrap(),
-                );
-            });
+            let command = if start.is_some_and(|(_, _, dialect)| dialect.is_data()) {
+                // A data block owns its bytes. In particular, comment markers in
+                // path names or malformed JSON cannot hide later block delimiters.
+                let trimmed = raw.trim();
+                let leading = raw.len() - raw.trim_start().len();
+                (!trimmed.is_empty()).then_some(leading..leading + trimmed.len())
+            } else {
+                command_range(raw, &mut in_comment, |range| {
+                    document.comments.push(
+                        source
+                            .span(start_offset + range.start..start_offset + range.end)
+                            .unwrap(),
+                    );
+                })
+            };
             let Some(range) = command else { continue };
+            let Some(tag) = raw[range.clone()].split_whitespace().next() else {
+                continue;
+            };
             let span = source
                 .span(start_offset + range.start..start_offset + range.end)
                 .unwrap();
-            let text = &raw[range];
-            let marker = if uml_header(text).is_some() {
-                Some("@startuml")
+            let opening_tag = if uml_header(&raw[range]).is_some() {
+                "@startuml"
             } else {
-                text.split_whitespace().next()
+                tag
             };
-            match marker {
-                Some(tag @ ("@startuml" | "@startcreole")) => {
-                    if let Some((opening, body, creole)) = start {
-                        document.push_unclosed(opening, body, span.bytes().start, creole);
-                    }
-                    start = Some((span.bytes().start, next, tag == "@startcreole"));
+            if let Some(dialect) = Dialect::from_opening(opening_tag) {
+                if let Some((opening, body, previous)) = start {
+                    document.push_unclosed(opening, body, span.bytes().start, previous);
                 }
-                Some(tag @ ("@enduml" | "@endcreole")) => {
-                    if let Some((opening, body, creole)) =
-                        start.filter(|(_, _, creole)| *creole == (tag == "@endcreole"))
-                    {
-                        start = None;
-                        document.blocks.push(AuthoredBlock {
-                            span: source.span(opening..span.bytes().end).unwrap(),
-                            body: source.span(body..span.bytes().start).unwrap(),
-                            diagnostics: Vec::new(),
-                            creole,
-                        });
-                    } else {
-                        document.diagnostics.push(Diagnostic::located(
-                            DiagnosticKind::Syntax,
-                            format!("Unexpected {tag}"),
-                            span,
-                        ));
-                    }
+                if dialect.is_data() {
+                    in_comment = false;
                 }
-                _ => {}
+                start = Some((span.bytes().start, next, dialect));
+            } else if let Some((opening, body, dialect)) =
+                start.filter(|(_, _, dialect)| dialect.closing() == tag)
+            {
+                start = None;
+                document.blocks.push(AuthoredBlock {
+                    span: source.span(opening..span.bytes().end).unwrap(),
+                    body: source.span(body..span.bytes().start).unwrap(),
+                    diagnostics: Vec::new(),
+                    dialect,
+                });
+            } else if !start.is_some_and(|(_, _, dialect)| dialect.is_data())
+                && matches!(tag, "@enduml" | "@endcreole" | "@endfiles" | "@endjson")
+            {
+                document.diagnostics.push(Diagnostic::located(
+                    DiagnosticKind::Syntax,
+                    format!("Unexpected {tag}"),
+                    span,
+                ));
             }
         }
-        if let Some((opening, body, creole)) = start {
-            document.push_unclosed(opening, body, source.text().len(), creole);
+        if let Some((opening, body, dialect)) = start {
+            document.push_unclosed(opening, body, source.text().len(), dialect);
         }
         document
     }
 
-    fn push_unclosed(&mut self, opening: usize, body: usize, end: usize, creole: bool) {
+    fn push_unclosed(&mut self, opening: usize, body: usize, end: usize, dialect: Dialect) {
         let span = self.source.span(opening..end).unwrap();
         self.blocks.push(AuthoredBlock {
             span: span.clone(),
             body: self.source.span(body..end).unwrap(),
             diagnostics: vec![Diagnostic::located(
                 DiagnosticKind::Syntax,
-                if creole {
-                    "Missing @endcreole"
-                } else {
-                    "Missing @enduml"
-                },
+                format!("Missing {}", dialect.closing()),
                 span,
             )],
-            creole,
+            dialect,
         });
     }
 }

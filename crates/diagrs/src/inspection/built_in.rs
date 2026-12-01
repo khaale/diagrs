@@ -16,6 +16,20 @@ struct Identity {
 // uses its own schema instead of adding an entry here.
 const BUILT_IN: &[Identity] = &[
     Identity {
+        v1: None,
+        v2: "urn:diagrs:files:1",
+        definition: "files",
+        view: InspectionView::Model,
+        family: Some("diagrs.files"),
+    },
+    Identity {
+        v1: None,
+        v2: "urn:diagrs:structured-data:1",
+        definition: "structuredData",
+        view: InspectionView::Model,
+        family: Some("diagrs.structured-data"),
+    },
+    Identity {
         v1: Some("urn:diagrs:plantuml-ast:1"),
         v2: "urn:diagrs:plantuml-ast:2",
         definition: "plantumlAst",

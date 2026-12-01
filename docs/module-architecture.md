@@ -17,8 +17,9 @@ The paths below are relative to the future workspace root. Each row represents o
 | sequence | `crates/families/sequence/` | `model`, `query`; optional `presentation` with interaction view, measured events, placed events and default sequence renderer. | core; graphics for presentation |
 | behavioral | `crates/families/behavioral/` | `activity`, `state`, `timing`. Typed model queries and portable projections. Optional Activity view, measurement and scene mapping. | core; graphics for Activity presentation |
 | process | `crates/families/process/` | Process identities, typed flow queries and source-linked authored geometry. Optional `presentation` measures labels, applies authored placement and paints the selected plane. | core, graphics with `presentation` |
+| data | `crates/families/data/` | File trees, structured data and portable model projections. Optional outline presentation and placement. | core; graphics for presentation |
 | bpmn | `crates/notations/bpmn/` | Namespace-aware XML AST, lowering and BPMN DI extraction. | core, process |
-| plantuml | `crates/notations/plantuml/` | `document`, `preprocess`, `ast`, `lower`, `styles`. Owns PlantUML syntax, expansion, family dispatch and style precedence. | core, structural, sequence, behavioral |
+| plantuml | `crates/notations/plantuml/` | `document`, `preprocess`, `ast`, `lower`, `styles`. Owns PlantUML syntax, expansion, family dispatch and style precedence. | core, structural, sequence, behavioral, data |
 | graphics | `crates/diagrs-graphics/` | `view`, `text`, `theme`, `layout`, `scene`, `raster`, `export`. Shared presentation contracts, default visual roles, geometry, paint primitives, raster buffer and artifact types. | core |
 | elk | `crates/layouts/elk/` | Default structural layout adapter. Translates measured graphs and constraints to backend requests and returns root-space geometry. [ELK evaluation](../crates/layouts/elk/README.md) | structural with presentation, graphics |
 | sequence-layout | `crates/layouts/sequence/` | Places participant columns, messages, activation intervals and fragments. Default sequence engine. [M4 layout evidence](../crates/layouts/sequence/README.md) | sequence with presentation, graphics |
@@ -38,9 +39,13 @@ flowchart LR
     native["diagrs CLI"] --> facade
     js["Browser JS wrapper"] --> wasm["WASM binding"] --> facade
     facade --> puml["PlantUML frontend"]
+    facade --> data
     puml --> structural["Structural family"]
     puml --> sequence["Sequence family"]
     puml --> behavioral["Activity, State and Timing families"]
+    puml --> data["Files and structured-data families"]
+    data --> core
+    data -. presentation .-> graphics
     behavioral --> core
     structural --> core["Core analysis contracts"]
     sequence --> core
@@ -78,6 +83,12 @@ The existing SVG and PNG exporters consume the same scene.
 | Existing Mermaid CLI integrations (optional) | `crates/apps/mermaid-cli/` → `diagrs-mermaid-cli`, binary `mmdc` | Use the Mermaid frontend and the shared sequence pipeline for verified upstream commands. |
 
 Each entry point calls the public facade directly. The native CLI and JS wrapper share a versioned, serializable projection of block diagnostics, syntax and family facts. The facade owns the [portable inspection schemas](../crates/diagrs/schemas/README.md) and uses source IDs and half-open UTF-8 byte ranges. Rust callers retain their typed models. Each host owns its I/O, explicit permissions and resource resolver. Each shim has its own upstream oracle, invocation matrix and installation path. Installing the native CLI or JS package leaves the choice of installing a shim to the consumer.
+
+The PlantUML frontend parses standalone Files and JSON bodies directly from
+authored text. The data family crate owns the source-linked file tree and
+notation-independent structured-data model, their portable projections and
+the optional outline presenter and layout. The existing exporters consume the
+resulting scene.
 
 ### Extension points
 
