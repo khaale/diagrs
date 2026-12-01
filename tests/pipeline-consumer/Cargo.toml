@@ -1,0 +1,11 @@
+[package]
+name = "pipeline-consumer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+render = ["diagrs/render"]
+
+[dependencies]
+diagrs = { path = "../../crates/diagrs", default-features = false }

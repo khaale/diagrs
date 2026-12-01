@@ -1,0 +1,8 @@
+[workspace]
+members = [
+    "crates/diagrs-core",
+    "crates/diagrs-graphics",
+    "crates/diagrs",
+    "tests/pipeline-consumer",
+]
+resolver = "2"

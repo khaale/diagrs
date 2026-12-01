@@ -1,0 +1,3 @@
+node Café
+node Store
+Café -> Store

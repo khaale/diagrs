@@ -1,0 +1,11 @@
+[package]
+name = "diagrs"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+render = ["dep:diagrs-graphics"]
+
+[dependencies]
+diagrs-core = { path = "../diagrs-core" }
+diagrs-graphics = { path = "../diagrs-graphics", optional = true }
