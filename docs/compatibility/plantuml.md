@@ -4,6 +4,19 @@
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
+## Target through M5
+
+The roadmap targets **two diagram types, Component and Sequence**, plus **one C4 Container use case** within structural analysis. The compatibility target is unchanged PlantUML **1.2026.2** source for the cases below. The type and feature matrices further down record verified support at the stated revision.
+
+| Target scope | What a caller should be able to do by the end of M5 |
+|---|---|
+| Component diagrams | Query components and interfaces by identity and alias, traverse nested packages, resolve ports and cross-package relations, and trace declarations and edges to source. Preserve hidden directional links and their ordering hint. [Component analysis](../../openspec/changes/analyze-plantuml-components/tasks.md) · [Structural constraints](../../openspec/changes/render-component-diagrams/specs/core/layout/structural/spec.md) |
+| Sequence diagrams | Query declared and implicit participants, directed messages, source order within alternative branches, activation intervals, external endpoints and Teoz parallel groups. Locate each message in the authored source. [Sequence acceptance cases](../../openspec/changes/support-plantuml-sequences/tasks.md) |
+| C4 Container macros | Analyze an unchanged document using `!include <C4/C4_Container>`, `Person`, `Container` and `Rel`. Query roles, aliases, titles, endpoints and the relationship label, and navigate to each of the three macro calls. [C4 acceptance case](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/c4-container-input/spec.md) |
+| Shared language features | Resolve relative includes and the local procedures used in the fixtures, retain expansion origins, and resolve competing component style declarations. Analyze files with multiple diagram blocks and expose completeness and diagnostics per block. [Source and expansion cases](../../openspec/changes/analyze-plantuml-components/tasks.md) · [Style cases](../../openspec/changes/render-component-diagrams/tasks.md) · [Per-block evidence](../../openspec/changes/expand-plantuml-conformance/specs/notations/plantuml/coverage-reporting/spec.md) |
+
+Other diagram types, general TIM evaluation, arbitrary standard-library macros and themes are outside the M5 commitment. A release claim names the tested constructs and remaining gaps. To count a construct as covered, its unchanged fixture must produce the expected Java verdict and diagrs must pass the reviewed semantic assertions. M5 also requires a demonstrated Java-valid gap to pass those same assertions after the fix. [M5 acceptance tasks](../../openspec/changes/expand-plantuml-conformance/tasks.md)
+
 ## UML diagrams
 
 | Diagram type | Syntax | Analysis |
