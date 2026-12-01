@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def package(target):
+def package(target, smoke=False):
     windows = target.endswith("-windows-msvc")
     suffix = ".exe" if windows else ""
     build = ROOT / "target" / target / "release"
@@ -18,7 +18,8 @@ def package(target):
     bundle = {}
     for command in ("diagrs", "plantuml", "mmdc"):
         binary = build / f"{command}{suffix}"
-        subprocess.run([binary, "--version"], check=True)
+        if smoke:
+            subprocess.run([binary, "--version"], check=True)
         bundle[f"bin/{binary.name}"] = binary
 
     bundle["README.md"] = ROOT / "README.md"
@@ -59,4 +60,6 @@ def package(target):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", help="Native Rust target triple")
-    print(package(parser.parse_args().target), flush=True)
+    parser.add_argument("--smoke", action="store_true", help="Run each binary before archiving")
+    args = parser.parse_args()
+    print(package(args.target, smoke=args.smoke), flush=True)

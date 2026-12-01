@@ -30,35 +30,98 @@ jobs:
 
   native:
     needs: test
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     name: ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-          - runner: windows-2022
-            target: x86_64-pc-windows-msvc
-          - runner: macos-15
-            target: aarch64-apple-darwin
-          - runner: macos-15-intel
-            target: x86_64-apple-darwin
+          - target: x86_64-unknown-linux-gnu
+            toolchain: linux
+          - target: x86_64-pc-windows-msvc
+            toolchain: xwin
+          - target: aarch64-apple-darwin
+            toolchain: zig
+          - target: x86_64-apple-darwin
+            toolchain: zig
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up Rust
+        if: matrix.toolchain != 'zig'
         run: |
           rustup default stable
-          rustup target add ${{ matrix.target }}
-      - name: Build native commands
-        run: cargo build --locked --release --target ${{ matrix.target }} -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli
+          rustup target add "$TARGET"
+      - name: Build Linux commands
+        if: matrix.toolchain == 'linux'
+        run: cargo build --locked --release --target "$TARGET" -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli
+      - name: Cross-compile Windows commands
+        if: matrix.toolchain == 'xwin'
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
+          XWIN_ARCH: x86_64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm python3-venv
+          python3 -m venv "$RUNNER_TEMP/xwin"
+          "$RUNNER_TEMP/xwin/bin/pip" install cargo-xwin==0.24.2
+          export PATH="$RUNNER_TEMP/xwin/bin:$PATH"
+          cargo xwin build --locked --release --target "$TARGET" -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli
+      - name: Cross-compile macOS commands
+        if: matrix.toolchain == 'zig'
+        run: |
+          mkdir -p target
+          docker run --rm -e TARGET -e CARGO_INCREMENTAL -v "$PWD:/io" -w /io \
+            ghcr.io/rust-cross/cargo-zigbuild@sha256:84fe9183ba490e5b1fa812bf73212c81a7e2b3b39995dc9e139c7ac834b2ba34 \
+            sh -ec 'rustup target add "$TARGET"; cargo zigbuild --locked --release --target "$TARGET" -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli'
       - name: Package native commands
-        run: python .github/package-native.py ${{ matrix.target }}
+        run: |
+          smoke=()
+          if [[ "$TARGET" == x86_64-unknown-linux-gnu ]]; then
+            smoke=(--smoke)
+          fi
+          python3 .github/package-native.py "$TARGET" "${smoke[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: diagrs-${{ matrix.target }}
           path: target/dist/diagrs-${{ matrix.target }}.*
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
+
+  release-assets:
+    needs: native
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: diagrs-*
+          merge-multiple: true
+          path: dist
+      - name: Store archives on the tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          archives=(
+            dist/diagrs-x86_64-unknown-linux-gnu.tar.gz
+            dist/diagrs-x86_64-pc-windows-msvc.zip
+            dist/diagrs-aarch64-apple-darwin.tar.gz
+            dist/diagrs-x86_64-apple-darwin.tar.gz
+          )
+          for archive in "${archives[@]}"; do
+            test -s "$archive"
+          done
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create --verify-tag --draft --title "$TAG" --notes "" -- "$TAG"
+          fi
+          existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for archive in "${archives[@]}"; do
+            if ! grep -Fxq -- "${archive##*/}" <<< "$existing"; then
+              gh release upload -- "$TAG" "$archive"
+            fi
+          done
