@@ -2,6 +2,8 @@
 
 The proposed target through the PlantUML component and sequence milestones is **10 production crates**: two shared contract crates, two diagram families, one notation frontend, two layout engines, two output adapters and one facade. Create each crate when its first roadmap milestone needs it. Mermaid and the extension examples below are outside that count. This document describes the intended Cargo workspace.
 
+M5b adds an eleventh package to this baseline, the application crate `diagrs-plantuml-cli` in `crates/apps/plantuml-cli/`. It installs the executable `plantuml` and depends on the configured `diagrs` facade. The package owns argument decoding, filesystem and stream I/O, resource resolver configuration, output naming and process exit status. Library consumers can continue to build the analysis-only facade independently. [CLI compatibility contract](../openspec/changes/provide-plantuml-cli/design.md)
+
 M1a first exercises core, the facade and optional graphics from a separate Cargo workspace member at `tests/pipeline-consumer/`. That test package supplies its own notation, family and render adapters. M2 and M3 reuse it alongside the production packages to check that third-party extensions still work. See the [OpenSpec implementation order](roadmap.md#openspec-implementation-order).
 
 ## Active structure — packages, roles and dependencies
@@ -28,6 +30,7 @@ The arrows below point from a consumer to the package it imports. Optional impor
 ```mermaid
 flowchart LR
     app["Application"] --> facade["diagrs"]
+    cli["plantuml executable (M5b)"] --> facade
     facade --> puml["PlantUML frontend"]
     puml --> structural["Structural family"]
     puml --> sequence["Sequence family"]
@@ -62,6 +65,7 @@ flowchart LR
 
 | Request | Participating modules in execution order | Observable result |
 |---|---|---|
+| Run an existing PlantUML script | Shell → `plantuml` parses arguments and reads input → facade analyzes blocks → syntax result or registered presenter, layout and exporter → CLI writes streams or named files | The script receives the expected artifact, diagnostic and exit status for its invocation. |
 | Validate components against a catalog | Application → plantuml scans blocks and expands local includes using the supplied resolver → typed PlantUML AST → structural model → application's catalog matcher | One element per resolved identity. Missing matches point to declarations or macro invocations. Recovery can expose a partial inventory. Strict validation fails on lost meaning. The caller can stop after expansion or AST inspection. |
 | Render a nested component diagram | structural presenter builds the implicit view and resolves presentation data → shared text service measures labels → selected structural engine places the graph → structural presenter builds the scene → svg or png | A hidden directional edge affects placement and contributes zero painted strokes. Ports, labels and routes use one root frame. Both exports consume the same label breaks. |
 | Override a sequence engine for one call | plantuml lowers Teoz events → sequence presenter measures the view → diagrs selects the override → engine returns placed events → sequence presenter builds the scene → selected output | Both engines receive the same parallel group. The next call can use the application's sequence default. A future Mermaid frontend enters the same flow at the sequence model. |
