@@ -15,6 +15,23 @@
 
 Each notation exposes its own AST. Notations that express the same diagram family can share a semantic model. Each stage is independently callable so an application can inspect a document or query its model without loading fonts or running layout.
 
+## What specifies each representation?
+
+**Proposed policy.** Specify the observable contract at each boundary. Use a concrete grammar for text that people author, an abstract syntax and invariants for trees and graphs, and a versioned encoding for artifacts exchanged between tools. Internal stages can be specified and tested before committing to a file format.
+
+| Boundary | Authority and form of specification |
+|---|---|
+| PlantUML text → expanded commands | A pinned Java release, its language guide and its compatibility fixtures define the target. Document recognized syntax by family using short grammar productions where helpful. Separately specify expansion order, include resolution, ambiguous inputs and error behavior through worked examples. [PlantUML guide](https://plantuml.com/guide) |
+| Expanded commands → notation AST | diagrs owns the public abstract syntax. Specify node variants, child order, optional fields, recovery nodes and links to source. Define source ranges as half-open UTF-8 byte offsets within an identified file or expansion. An expansion map must support one authored invocation producing several commands. |
+| AST → family model | diagrs owns the model and the lowering rules. Specify identity scope, name resolution, containment, endpoint types and event ordering. Consult OMG UML for the meaning of UML constructs such as ports and combined fragments. The PlantUML frontend also handles dialect features and non-UML families. [OMG UML 2.5.1](https://www.omg.org/spec/UML/2.5.1/About-UML) |
+| Model → View | Borrow LikeC4's distinction between parsed, computed and laid-out views. Define diagrs rules for model identity versus view identity, source style precedence, visibility and layout hints. D2's progression from AST through resolved keys to graph and render target is a reference for assigning responsibilities. [LikeC4 view types](https://github.com/likec4/likec4/blob/9c5d75f87bec9df87dd0ebb6001c3e8caae9c5a4/packages/core/src/types/view.ts) · [D2 resolved IR](https://github.com/d2lang/d2/blob/605575967718641cd13baa8e360462be833bef7b/d2ir/d2ir.go) |
+| View → layout → geometry | Specify the public graph and sequence inputs, constraint strengths, units, coordinate frames and output invariants. Use the documented ELK JSON format at the ELK adapter boundary. It already represents children, ports, labels, endpoint references and routed edge sections. [ELK JSON](https://eclipse.dev/elk/documentation/tooldevelopers/graphdatastructure/jsonformat.html) |
+| Scene → exported artifact | Define the scene's paint order, transforms, text placement and source associations. Follow the published SVG and PNG formats for the artifacts. [SVG](https://www.w3.org/TR/SVG2/) · [PNG](https://www.w3.org/TR/png-3/) |
+
+For machine-readable fixtures, start with the authored input and a small JSON document containing expected facts. Apply JSON Schema to the shape of the expectation file. Check cross-object invariants separately, such as a port's owner, an edge's resolved target or the branch containing a message. The fixture schema can evolve independently of a future public AST or model export. [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
+
+For example, the input `A -[hidden]right-> B` exercises several distinct contracts. The notation AST preserves both modifiers, semantic analysis resolves A and B, the view contributes a preferred left-to-right ordering, and the scene emits no visible edge stroke. This case can be reviewed and tested without prescribing exact coordinates or the in-memory layout of Rust structs.
+
 ### Following a reference through the pipeline
 
 Suppose a procedure in an included file declares a component with alias `API` in package `Sales/Internal`. The main file contains `API --> Q`. An editor can select the procedure invocation in the source document. The expanded AST contains the declaration and the alias token in the arrow. The model contains an edge between two resolved elements and the explicit parent chain from the component to `Internal` to `Sales`. A tool can navigate from the edge to its line and from the generated component to its invocation and definition.
