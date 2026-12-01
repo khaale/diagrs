@@ -2096,3 +2096,70 @@ N1 --> N2
         }
     }
 }
+
+#[test]
+fn nested_hierarchical_port_order_failure_preserves_edges_on_retry() {
+    // Layer Sweep fails on this mix of edges from nested groups to outside
+    // interfaces and back into another nested group.
+    let (_, block) = analyze(
+        r#"@startuml
+component A
+package B {
+  component C
+  package D {
+    component E
+  }
+  package F {
+    component G
+    component H
+    component I
+  }
+  component J
+}
+package K {
+  package L {
+    component M
+  }
+}
+package N {
+  package O {
+    component P
+  }
+  component Q
+}
+interface R
+interface S
+interface T
+interface U
+M --> G
+M --> H
+M --> I
+C --> S
+D --> T
+F --> T
+E --> U
+C --> P
+D --> P
+F --> P
+@enduml"#,
+    );
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    assert_eq!(prepared.warnings.len(), 1);
+    assert!(prepared.warnings[0].message.contains("hierarchical ports"));
+    let placed = placement(&prepared);
+    assert_eq!(placed.edges.len(), 10);
+    for edge in &view(&prepared).edges {
+        let geometry = &placed.edges[&edge.id];
+        assert!(geometry.route.len() >= 2, "{:?}", edge.id);
+        for pair in geometry.route.windows(2) {
+            assert!(
+                (pair[0].x - pair[1].x).abs() <= ROUTE_EPS
+                    || (pair[0].y - pair[1].y).abs() <= ROUTE_EPS,
+                "{:?}",
+                edge.id
+            );
+        }
+    }
+}

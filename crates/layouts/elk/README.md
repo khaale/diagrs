@@ -177,6 +177,117 @@ crossings between the same two edges.
 The regenerated theme, style, port and nested-package previews match the
 previous native SVG and PNG files.
 
+## External compound routing evaluation
+
+The unchanged shop and services benchmarks preserve all 10 and 21 relation
+endpoint pairs. The analyzer recovers the shop storage endpoints as root
+components. The services database and queue aliases become root interfaces.
+PlantUML draws the authored database and queue shapes inside the data package.
+
+The adapter's captured JSON was replayed byte-for-byte in Java ELK 0.10.0
+and Rust `elk-layout` 0.12.3. On those shared inputs both produced the same
+route counts, lengths and crossing counts for these two fixtures. Java's
+nested output coordinates were converted to root coordinates before replaying
+both outputs through the same adapter. The raw comparison counts only
+intersections between orthogonal segments. The adapter orthogonalizes
+diagonal joins before running its route search.
+
+| Fixture | Raw orthogonal crossings, both backends | After adapter joins | After route refinement | PlantUML + ELK drawing |
+|---|---:|---:|---:|---:|
+| Shop | 6 | 11 | 7 | 0 |
+| Services | 36 | 64 | 33 | 2 |
+
+Restoring the data package membership alone, substituting the Java glyph
+envelopes alone, and making both changes altered viewport and shaft lengths.
+None changed the raw orthogonal crossing counts for these experiments.
+Those controls isolate containment and the storage-node footprint with the
+remaining measurements and ELK settings fixed. PlantUML's own graph
+construction, sizing and settings can still differ.
+
+The current candidate generator skips both titled fixtures. The services
+interfaces are an additional exclusion. The 141-edge Enterprise holdout
+exceeds the 32-edge retry cap. For comparison, a standalone experiment ran
+the existing eight placements on each small fixture with the eligibility
+exclusions lifted and kept the size cap. Both selectors saw the same
+placements and retained the baseline. The trade-off selector allowed 10%
+more bends or two additional bends, whichever was larger, and 5% more shaft
+length when a placement removed at least 20% of crossings and at least two
+crossings. Footprint, terminal, heading, label and unintended-contact
+checks still applied.
+
+| Experimental frontier | Crossings | Bends | Shaft length | Layout viewport |
+|---|---:|---:|---:|---:|
+| Shop, baseline | 7 | 20 | 2,164.3 px | 540.9 × 532.4 |
+| Shop, best alternative | 1 | 10 | 1,302.6 px | 562.7 × 498.8 |
+| Services, baseline | 33 | 54 | 8,777.8 px | 801.4 × 1,253.6 |
+| Services, shortest alternative | 21 | 48 | 6,988.6 px | 608.5 × 1,121.6 |
+| Services, fewest bends | 30 | 46 | 7,558.8 px | 608.5 × 1,126.6 |
+| Services, fewest crossings | 19 | 50 | 7,445.2 px | 608.5 × 1,152.6 |
+
+The services alternatives required a separate shape-aware check. Checking
+an interface's own terminal against its rectangle rejected legal circular
+attachments. Rechecking those segments against the measured circumference
+found no intrusion for the entries above. The experiment still rejected
+a candidate that crossed an edge label and another with an overlap.
+Both selectors had the same valid frontier. The shop alternative with the
+fewest crossings adds 170.4 px and four bends to Gateway → User Service.
+The services alternative with the fewest crossings adds four bends to
+Product Service → Cache and 131.6 px to User Service → Cache. Eight more
+routing trials per fixture varied processing order and crossing penalties.
+On the unchanged shop placement, ordering short routes first reached five
+crossings within strict budgets. A four-crossing candidate added two bends
+and 10 px but shared part of a shaft. Separately blocking overlaps kept a
+five-crossing candidate. The selector and its eligibility rules remain
+unchanged.
+
+The fixed-anchor search now indexes the existing blocked tracks and
+congestion costs on each bounded grid. The 60,000-grid-point limit and
+the track cost formula are unchanged. In a three-process native debug
+SVG timing run, the median Enterprise render fell from 17.699 s to
+1.858 s, with byte-identical SVG and the same 1,050 proper crossings.
+The benchmark's PlantUML + ELK drawing has 657 crossings on this holdout.
+Shop and services were also byte-identical. Their medians were 59 → 44 ms
+and 95 → 79 ms. The performance acceptance check used a 3 s median budget
+on the Enterprise holdout and byte-identical SVGs for all three.
+
+The ETL graph hit a hierarchical-port ordering failure on the same JSON in
+both backends. On native builds with panic unwinding, the adapter retries
+that specific error once with ELK crossing minimization disabled. The retry
+keeps the measured graph and options and reports a layout warning on
+success. Its output contains all 45 measured edges and has 272 crossings.
+The three-run median was 563 ms for a completed SVG. The underlying Rust
+panic hook can still emit its message to stderr during a recovered run.
+The browser's default Wasm target aborts on this panic before the retry.
+Other returned layout errors propagate.
+
+### Spring placement crossover
+
+The captured PlantUML layout call supplied 41 nodes and 40 labeled edges.
+The captured diagrs call supplied 37 nodes, 36 edges and 30 edge labels.
+Java and Rust placed the exact PlantUML input at 1,980 × 1,506 with 112 raw
+bendpoints and the same root node positions. Setting `SIMPLE` on its
+compound nodes gave 1,422 × 2,086 and 318 raw bendpoints in both engines.
+The diagrs `SIMPLE` input gave 1,246 × 2,000 in Java and 1,246 × 1,980 in
+Rust, with 278 raw bendpoints each. Removing the compound setting gave
+2,065 × 1,796 and 154 raw bendpoints in both.
+
+The default compound placement was evaluated as one offline candidate
+against the same diagrs measurements, adapter and output. Spring remains
+outside the automatic 32-item retry cap. The measurements below include
+every final shaft, including links without arrowheads.
+
+| Rust Spring profile | Final crossings | Bends | Total shaft length | Final SVG | Shaft intrusions into label clearance |
+|---|---:|---:|---:|---:|---:|
+| `SIMPLE` | 98 | 140 | 23,846.5 px | 1,422.7 × 2,107.4 | 4 |
+| Default placement | 95 | 88 | 28,710.0 px | 2,065.0 × 1,837.2 | 2 |
+
+Both profiles place all 30 measured edge labels. The final default candidate
+has unintended contacts and exceeds the width, area and length budgets.
+Median elapsed for three two-process native replays, including ELK layout,
+adapter routing and SVG export, was 425 ms for `SIMPLE` and 368 ms for
+default placement. The raw bendpoint drop is much larger than the final
+crossing improvement. The current placement rule remains in use.
+
 ## Native footprint
 
 The viewport and the sides and bottom of a compound container have a
