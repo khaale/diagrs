@@ -6,8 +6,8 @@ use diagrs::{
     elk::Elk,
     graphics::{
         Alpha, Artifact, Color, ExportError, ExportOptions, Exporter, Font, LayoutCapabilities,
-        LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Paint, PixelFormat, Pixels, Point,
-        Presenter, Rasterizer, Rect, Scene, Size, Strength,
+        LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Paint, PathCommand, PixelFormat,
+        Pixels, Point, Presenter, Rasterizer, Rect, Scene, Size, Strength,
     },
     png::Png,
     structural::{
@@ -970,4 +970,180 @@ fn self_loop_label_is_placed_beside_its_route() {
         .route
         .iter()
         .any(|point| (label.y - point.y).abs() <= size.height));
+}
+
+#[test]
+fn component_symbols_reserve_space_beside_visible_stereotypes() {
+    use diagrs::structural::ElementKind;
+
+    let source = r#"@startuml
+skinparam defaultTextAlignment center
+package Group {
+    component "Service" as A <<catalog.service>>
+    rectangle "Batch worker" as R <<service>>
+    interface "Ingress" as I
+}
+A --> [Implicit service]
+@enduml"#;
+    let (_, block) = analyze(source);
+    let mut app = Application::new();
+    let presenter = StructuralPresenter::new(font());
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let visible = view(&prepared);
+    let placed = placement(&prepared);
+    let measured = presenter.measure(visible);
+    for node in &visible.nodes {
+        let measurement = measured
+            .nodes
+            .iter()
+            .find(|item| item.id == node.id)
+            .unwrap();
+        let geometry = &placed.nodes[&node.id];
+        let boxes: Vec<_> = prepared
+            .scene
+            .items
+            .iter()
+            .filter_map(|item| match &item.paint {
+                Paint::Box { bounds, .. } if item.occurrence == Some(node.id) => Some(*bounds),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(boxes[0], geometry.bounds);
+        if node.kind == ElementKind::Component {
+            assert_eq!(boxes.len(), 4);
+            let symbol = measurement.component_symbol.unwrap();
+            let symbol_left =
+                geometry.bounds.origin.x + geometry.bounds.size.width - LABEL_INSET - symbol.width;
+            for (origin, label) in geometry.labels.iter().zip(&measurement.labels) {
+                assert!(origin.x + label.size.width < symbol_left);
+            }
+            assert!(boxes[1..].iter().all(|rect| rect.origin.x >= symbol_left));
+        } else {
+            assert_eq!(boxes.len(), 1);
+            assert!(measurement.component_symbol.is_none());
+        }
+    }
+
+    let labels = |block| {
+        let rendered = app.render(block, None, &Svg).unwrap();
+        let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+        let xml = roxmltree::Document::parse(svg).unwrap();
+        xml.descendants()
+            .filter(|item| item.has_tag_name("title"))
+            .filter_map(|item| item.text().map(str::to_owned))
+            .collect::<Vec<_>>()
+    };
+    assert!(labels(&block)
+        .windows(2)
+        .any(|pair| pair == ["«catalog.service»", "Service"]));
+    assert!(labels(&block)
+        .windows(2)
+        .any(|pair| pair == ["«service»", "Batch worker"]));
+    let (_, hidden) = analyze(&source.replace("@enduml", "hide stereotype\n@enduml"));
+    assert!(labels(&hidden).iter().all(|label| !label.starts_with('«')));
+    assert_eq!(
+        hidden
+            .model::<Structural>()
+            .unwrap()
+            .elements()
+            .iter()
+            .map(|elt| &elt.roles)
+            .collect::<Vec<_>>(),
+        block
+            .model::<Structural>()
+            .unwrap()
+            .elements()
+            .iter()
+            .map(|elt| &elt.roles)
+            .collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn gallery_port_labels_clear_routes_and_shared_stem_has_a_marker() {
+    let (_, block) = analyze(include_str!("../fixtures/m2/ports.puml"));
+    let presenter = StructuralPresenter::new(font());
+    let structural = presenter.view_with_source(block.model::<Structural>().unwrap(), &block);
+    let measured = presenter.measure(&structural);
+    let placed = Elk::default()
+        .place(&measured, LayoutOptions::default())
+        .unwrap()
+        .placement;
+    let scene = presenter.paint_measured(&structural, &measured, &placed);
+    let crosses = |rect: Rect, a: Point, b: Point| {
+        let min = rect.origin.offset(Point { x: -0.5, y: -0.5 });
+        let max = rect.origin.offset(Point {
+            x: rect.size.width + 0.5,
+            y: rect.size.height + 0.5,
+        });
+        a.x.min(b.x) <= max.x
+            && a.x.max(b.x) >= min.x
+            && a.y.min(b.y) <= max.y
+            && a.y.max(b.y) >= min.y
+    };
+    let events = measured
+        .ports
+        .iter()
+        .find(|port| port.label.lines[0].text == "Events")
+        .unwrap();
+    for port in &measured.ports {
+        let geometry = &placed.ports[&port.id];
+        let text = Rect {
+            origin: geometry.label,
+            size: port.label.size,
+        };
+        assert!(text.origin.x >= 0.0 && text.origin.y >= 0.0);
+        assert!(text.origin.x + text.size.width <= placed.size.width);
+        assert!(text.origin.y + text.size.height <= placed.size.height);
+        for edge in &measured.edges {
+            let route = &placed.edges[&edge.id].route;
+            if edge.from == port.id {
+                assert_eq!(route.first(), Some(&geometry.anchor));
+            }
+            if edge.to == port.id {
+                assert_eq!(route.last(), Some(&geometry.anchor));
+            }
+            assert!(
+                route
+                    .windows(2)
+                    .all(|pair| !crosses(text, pair[0], pair[1])),
+                "{:?} overlays a route",
+                port.label.lines[0].text
+            );
+        }
+    }
+    let marker = scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Path {
+                commands,
+                fill: Some(_),
+                stroke: None,
+            } if item.occurrence == Some(events.id) => Some(commands),
+            _ => None,
+        })
+        .expect("Events should mark the split in its two incident routes");
+    let [_, _, _, PathCommand::Line(bottom), PathCommand::Close] = marker.as_slice() else {
+        panic!("expected a junction marker");
+    };
+    let branch = Point {
+        x: bottom.x,
+        y: bottom.y - 3.0,
+    };
+    assert!(measured
+        .edges
+        .iter()
+        .filter(|edge| edge.to == events.id)
+        .all(
+            |edge| placed.edges[&edge.id].route.windows(2).any(|pair| crosses(
+                Rect {
+                    origin: branch,
+                    size: Size::default()
+                },
+                pair[0],
+                pair[1]
+            ))
+        ));
 }

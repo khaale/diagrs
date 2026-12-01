@@ -164,11 +164,7 @@ impl<'a> Input<'a> {
 
     fn node(&self, node: &MeasuredNode) -> Value {
         let children = self.children(Some(node.id));
-        let header = node
-            .labels
-            .iter()
-            .map(|label| label.size.height)
-            .sum::<f64>();
+        let header = node.header_height();
         let padding = format!(
             "[top={},left=20,bottom=20,right=20]",
             header + 2.0 * LABEL_INSET
@@ -281,7 +277,12 @@ impl<'a> Geometry<'a> {
                 .map(|label| {
                     let origin = if node.center_labels {
                         Point {
-                            x: bounds.origin.x + (bounds.size.width - label.size.width) / 2.0,
+                            x: cursor.x
+                                + (bounds.size.width
+                                    - LABEL_INSET
+                                    - node.label_right_inset()
+                                    - label.size.width)
+                                    / 2.0,
                             ..cursor
                         }
                     } else {

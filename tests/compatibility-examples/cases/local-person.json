@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "local-person",
   "title": "Local procedure named Person",
-  "description": "A local definition named Person expands to a rectangle with the service stereotype.",
+  "description": "A local definition named Person expands to a plain rectangle. The rendered label includes its authored service stereotype.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/local-person/input.puml"
@@ -49,7 +49,20 @@
   ],
   "previews": [
     {
-      "engine": "elk"
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "«service»",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Batch worker",
+            "fill": "#1e2a39"
+          }
+        ]
+      }
     }
   ]
 }

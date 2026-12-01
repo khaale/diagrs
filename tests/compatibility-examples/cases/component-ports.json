@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "component-ports",
   "title": "Port ownership and cross-package relations",
-  "description": "Input, output and bidirectional ports belong to Service. The edge from Billing service reaches Service's output port across package boundaries. Bracketed references reuse one implicit component in the component inventory.",
+  "description": "Input, output and bidirectional ports belong to Service. The edge from Billing service reaches Service's output port across package boundaries. Bracketed references reuse one implicit component. Both routes into Events retain their endpoint and show where they join.",
   "input": {
     "name": "input.puml",
     "file": "tests/pipeline-consumer/fixtures/m2/ports.puml"
@@ -57,7 +57,59 @@
   ],
   "previews": [
     {
-      "engine": "elk"
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Sales",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Internal",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "«catalog.service»",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Service",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Billing",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "«catalog.service»",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Billing service",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Implicit service",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Input",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Events",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Health",
+            "fill": "#1e2a39"
+          }
+        ],
+        "path_fills": [
+          "#465b73"
+        ]
+      }
     }
   ]
 }

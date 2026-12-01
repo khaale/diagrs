@@ -140,6 +140,27 @@ pub struct MeasuredNode {
     pub size: Size,
     pub labels: Vec<MeasuredLabel>,
     pub center_labels: bool,
+    /// Size of the UML symbol reserved in a gutter to the right of the label bands.
+    pub component_symbol: Option<Size>,
+}
+
+impl MeasuredNode {
+    pub fn label_right_inset(&self) -> f64 {
+        LABEL_INSET
+            + self
+                .component_symbol
+                .map_or(0.0, |symbol| symbol.width + SYMBOL_GAP)
+    }
+
+    pub fn header_height(&self) -> f64 {
+        let labels = self
+            .labels
+            .iter()
+            .map(|label| label.size.height)
+            .sum::<f64>();
+        self.component_symbol
+            .map_or(labels, |symbol| labels.max(symbol.height))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -297,7 +318,7 @@ impl StructuralPresenter {
                 let stereotype_text = properties.and_then(|style| style.stereotype_text.as_ref());
                 let show_stereotype = presentation
                     .and_then(|data| data.show_stereotypes)
-                    .unwrap_or(stereotype_size.is_some() || stereotype_text.is_some());
+                    .unwrap_or(true);
                 let stereotype = (show_stereotype
                     && !element.roles.is_empty()
                     && matches!(
@@ -461,11 +482,8 @@ impl StructuralPresenter {
             size: placed.size,
             ..Scene::default()
         };
-        let labels: HashMap<_, _> = measured
-            .nodes
-            .iter()
-            .map(|node| (node.id, &node.labels))
-            .collect();
+        let measured_nodes: HashMap<_, _> =
+            measured.nodes.iter().map(|node| (node.id, node)).collect();
         let edge_labels: HashMap<_, _> = measured
             .edges
             .iter()
@@ -479,8 +497,11 @@ impl StructuralPresenter {
         for node in &view.nodes {
             if let Some(geometry) = placed.nodes.get(&node.id) {
                 draw_box(&mut scene, node, geometry.bounds);
-                if let Some(texts) = labels.get(&node.id) {
-                    for (&origin, label) in geometry.labels.iter().zip(*texts) {
+                if let Some(measured) = measured_nodes.get(&node.id) {
+                    if let Some(size) = measured.component_symbol {
+                        draw_component_symbol(&mut scene, node, geometry.bounds, size);
+                    }
+                    for (&origin, label) in geometry.labels.iter().zip(&measured.labels) {
                         match &label.content {
                             LabelContent::Text(text, color) => {
                                 draw_text(
@@ -508,6 +529,7 @@ impl StructuralPresenter {
                 }
             }
         }
+        draw_port_junctions(&mut scene, view, placed);
         for node in &view.nodes {
             if let Some(geometry) = placed.ports.get(&node.id) {
                 draw_box(&mut scene, node, geometry.bounds);
@@ -635,22 +657,27 @@ impl Presenter for StructuralPresenter {
                     label: label.clone(),
                 });
             } else {
-                let size = Size {
-                    width: labels
+                let component_symbol =
+                    (node.kind == ElementKind::Component).then_some(COMPONENT_SYMBOL);
+                let mut measured = MeasuredNode {
+                    id: node.id,
+                    parent: node.parent,
+                    size: Size::default(),
+                    labels,
+                    center_labels: view.center_labels,
+                    component_symbol,
+                };
+                measured.size = Size {
+                    width: measured
+                        .labels
                         .iter()
                         .map(|label| label.size.width)
                         .fold(0.0, f64::max)
-                        + 2.0 * LABEL_INSET,
-                    height: labels.iter().map(|label| label.size.height).sum::<f64>()
-                        + 2.0 * LABEL_INSET,
+                        + LABEL_INSET
+                        + measured.label_right_inset(),
+                    height: measured.header_height() + 2.0 * LABEL_INSET,
                 };
-                result.nodes.push(MeasuredNode {
-                    id: node.id,
-                    parent: node.parent,
-                    size,
-                    labels,
-                    center_labels: view.center_labels,
-                });
+                result.nodes.push(measured);
             }
         }
         for (index, group) in view.groups.iter().enumerate() {
@@ -677,6 +704,7 @@ impl Presenter for StructuralPresenter {
                 size: Size::default(),
                 labels: Vec::new(),
                 center_labels: false,
+                component_symbol: None,
             });
         }
         result.edges = view
@@ -708,6 +736,57 @@ impl Presenter for StructuralPresenter {
         placed: &PlacedGraph,
     ) -> Scene {
         self.paint_measured(view, measured, placed)
+    }
+}
+
+const COMPONENT_SYMBOL: Size = Size {
+    width: 17.0,
+    height: 12.0,
+};
+const SYMBOL_GAP: f64 = 8.0;
+
+fn draw_component_symbol(scene: &mut Scene, node: &ViewNode, bounds: Rect, size: Size) {
+    let origin = bounds.origin.offset(Point {
+        x: bounds.size.width - LABEL_INSET - size.width,
+        y: LABEL_INSET,
+    });
+    let tab_width = 5.0;
+    let tab_height = 2.5;
+    let left = tab_width / 2.0;
+    for (offset, size) in [
+        (
+            Point { x: left, y: 0.0 },
+            Size {
+                width: size.width - left,
+                height: size.height,
+            },
+        ),
+        (
+            Point { x: 0.0, y: 2.5 },
+            Size {
+                width: tab_width,
+                height: tab_height,
+            },
+        ),
+        (
+            Point {
+                x: 0.0,
+                y: size.height - tab_height - 2.5,
+            },
+            Size {
+                width: tab_width,
+                height: tab_height,
+            },
+        ),
+    ] {
+        draw_box(
+            scene,
+            node,
+            Rect {
+                origin: origin.offset(offset),
+                size,
+            },
+        );
     }
 }
 
@@ -841,4 +920,98 @@ fn arrow(commands: &mut Vec<PathCommand>, mut points: impl Iterator<Item = Point
         PathCommand::Line(tip),
         PathCommand::Line(second),
     ]);
+}
+
+fn draw_port_junctions(scene: &mut Scene, view: &View, placed: &PlacedGraph) {
+    let mut stems: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for edge in view.edges.iter().filter(|edge| !edge.hidden) {
+        let Some(geometry) = placed.edges.get(&edge.id) else {
+            continue;
+        };
+        if placed.ports.contains_key(&edge.from) {
+            stems
+                .entry(edge.from)
+                .or_default()
+                .push((geometry.route.clone(), edge.stroke));
+        }
+        if placed.ports.contains_key(&edge.to) {
+            stems
+                .entry(edge.to)
+                .or_default()
+                .push((geometry.route.iter().rev().copied().collect(), edge.stroke));
+        }
+    }
+    for (id, routes) in stems {
+        let port = &placed.ports[&id];
+        let clearance = port.bounds.size.width.max(port.bounds.size.height) / 2.0 + JUNCTION_RADIUS;
+        let mut drawn = Vec::new();
+        for (index, (left, color)) in routes.iter().enumerate() {
+            for (right, _) in &routes[..index] {
+                if let Some(point) = shared_stem_end(left, right, port.anchor) {
+                    if distance(point, port.anchor) > clearance
+                        && !drawn
+                            .iter()
+                            .any(|&old| distance(point, old) <= JUNCTION_EPSILON)
+                    {
+                        drawn.push(point);
+                        let offset = |x, y| point.offset(Point { x, y });
+                        let r = JUNCTION_RADIUS;
+                        scene.items.push(Item {
+                            occurrence: Some(id),
+                            paint: Paint::Path {
+                                commands: vec![
+                                    PathCommand::Move(offset(-r, 0.0)),
+                                    PathCommand::Line(offset(0.0, -r)),
+                                    PathCommand::Line(offset(r, 0.0)),
+                                    PathCommand::Line(offset(0.0, r)),
+                                    PathCommand::Close,
+                                ],
+                                fill: Some(*color),
+                                stroke: None,
+                            },
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+const JUNCTION_RADIUS: f64 = 3.0;
+const JUNCTION_EPSILON: f64 = 1e-5;
+
+fn distance(a: Point, b: Point) -> f64 {
+    (a.x - b.x).hypot(a.y - b.y)
+}
+
+/// Walk the two polylines outward from their shared port. Ignore extra
+/// subdivisions of the same straight segment when looking for a split.
+fn shared_stem_end(left: &[Point], right: &[Point], anchor: Point) -> Option<Point> {
+    let mut left = left.iter().copied().peekable();
+    let mut right = right.iter().copied().peekable();
+    let mut cursor = anchor;
+    loop {
+        while left
+            .next_if(|&point| distance(point, cursor) <= JUNCTION_EPSILON)
+            .is_some()
+        {}
+        while right
+            .next_if(|&point| distance(point, cursor) <= JUNCTION_EPSILON)
+            .is_some()
+        {}
+        let a = *left.peek()?;
+        let b = *right.peek()?;
+        let a_distance = distance(a, cursor);
+        let b_distance = distance(b, cursor);
+        let (ax, ay) = ((a.x - cursor.x) / a_distance, (a.y - cursor.y) / a_distance);
+        let (bx, by) = ((b.x - cursor.x) / b_distance, (b.y - cursor.y) / b_distance);
+        if (ax - bx).hypot(ay - by) > JUNCTION_EPSILON {
+            return (distance(cursor, anchor) > JUNCTION_EPSILON).then_some(cursor);
+        }
+        cursor = if a_distance < b_distance {
+            left.next()?
+        } else {
+            right.next()?
+        };
+    }
 }

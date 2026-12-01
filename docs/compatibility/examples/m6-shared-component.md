@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.
+Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview shows the critical stereotype above Billing service with the winning style exposed by analysis.
 
 ## Input
 
@@ -62,6 +62,60 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Theme and shared directives in a component diagram, block 1](m6-shared-component-block-1.svg)](m6-shared-component-block-1.svg)
+
+[PNG export](m6-shared-component-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "«critical»",
+      "fill": "#243447"
+    },
+    {
+      "text": "Billing service",
+      "fill": "#243447"
+    },
+    {
+      "text": "Ledger",
+      "fill": "#243447"
+    },
+    {
+      "text": "post",
+      "fill": "#454645"
+    },
+    {
+      "text": "Billing components",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Architecture",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Customer-facing systems",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Internal documentation",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "This diagram shows the live integration.",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Read the operations guide.",
+      "fill": "#1e2a39"
+    }
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>
