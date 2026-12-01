@@ -4,13 +4,14 @@ use diagrs_core::{Sprite, SpritePixels};
 use diagrs_graphics::{MeasuredText, Point, Size};
 
 use super::{LabelContent, MeasuredLabel, PositionedLabel};
-use crate::InlineSprite;
+use crate::{InlineSprite, LabelAlignment};
 
 pub(super) fn measure(
     text: &str,
     references: &[InlineSprite],
     sprites: &[Sprite],
     wrap_width: f64,
+    alignment: LabelAlignment,
     measure_text: impl Fn(&str, f64) -> MeasuredText,
 ) -> MeasuredLabel {
     let mut previous_end = 0;
@@ -33,7 +34,9 @@ pub(super) fn measure(
         })
         .collect();
     if objects.is_empty() {
-        return measure_text(text, wrap_width).into();
+        let mut measured = measure_text(text, wrap_width);
+        super::align_text_lines(&mut measured, alignment);
+        return measured.into();
     }
 
     let measure_text = |text: &str| measure_text(text, f64::INFINITY);
@@ -41,13 +44,20 @@ pub(super) fn measure(
     let text_baseline = strut.lines[0].baseline;
     let mut labels = Vec::new();
     let mut size = Size::default();
+    let mut rows = Vec::new();
+    let mut place = |line: Line<'_>| {
+        let start = labels.len();
+        let width = line.width;
+        line.place(text_baseline, strut.size.height, &mut labels, &mut size);
+        rows.push((start..labels.len(), width));
+    };
     let mut start = 0;
     for paragraph in text.split('\n') {
         let end = start + paragraph.len();
         let line = |range| line_parts(text, range, &objects, &measure_text);
         let full = line(start..end);
         if full.width <= wrap_width {
-            full.place(text_baseline, strut.size.height, &mut labels, &mut size);
+            place(full);
         } else {
             let mut line_start = start;
             let mut line_end = start;
@@ -58,26 +68,22 @@ pub(super) fn measure(
                     if line_start == line_end {
                         line_start = cursor;
                     } else if line(line_start..word_end).width > wrap_width {
-                        line(line_start..line_end).place(
-                            text_baseline,
-                            strut.size.height,
-                            &mut labels,
-                            &mut size,
-                        );
+                        place(line(line_start..line_end));
                         line_start = cursor;
                     }
                     line_end = word_end;
                 }
                 cursor += chunk.len();
             }
-            line(line_start..line_end).place(
-                text_baseline,
-                strut.size.height,
-                &mut labels,
-                &mut size,
-            );
+            place(line(line_start..line_end));
         }
         start = end + 1;
+    }
+    for (range, width) in rows {
+        let offset = alignment.offset(size.width, width);
+        for label in &mut labels[range] {
+            label.offset.x += offset;
+        }
     }
     MeasuredLabel {
         size,

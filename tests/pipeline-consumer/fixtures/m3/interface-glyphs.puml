@@ -1,0 +1,10 @@
+@startuml
+!pragma layout elk
+component Controller
+component Explicit
+interface Declared
+Controller --> Explicit
+Controller --> Declared
+Controller --> Implicit
+Controller --> [Bracketed]
+@enduml

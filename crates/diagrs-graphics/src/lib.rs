@@ -9,7 +9,9 @@ mod text;
 mod theme;
 mod view;
 
-pub use annotation::{annotate, link_object, note_height, paint_link, NoteTarget};
+pub use annotation::{
+    annotate, link_object, note_height, paint_aligned_link, paint_link, NoteTarget,
+};
 pub use export::{Artifact, ExportError, ExportOptions, Exporter};
 pub use layout::{
     LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Strength,
