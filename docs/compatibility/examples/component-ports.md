@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Input, output and bidirectional ports belong to Service. The edge from Billing service reaches Service's output port across package boundaries. Bracketed references reuse one implicit component in the component inventory.
+Input, output and bidirectional ports belong to Service. The edge from Billing service reaches Service's output port across package boundaries. Bracketed references reuse one implicit component. Both routes into Events retain their endpoint and show where they join.
 
 ## Input
 
@@ -47,6 +47,67 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Port ownership and cross-package relations, block 1](component-ports-block-1.svg)](component-ports-block-1.svg)
+
+[PNG export](component-ports-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Sales",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Internal",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "«catalog.service»",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Service",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Billing",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "«catalog.service»",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Billing service",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Implicit service",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Input",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Events",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Health",
+      "fill": "#1e2a39"
+    }
+  ],
+  "path_fills": [
+    "#465b73"
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

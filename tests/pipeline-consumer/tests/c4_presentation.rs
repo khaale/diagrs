@@ -271,7 +271,7 @@ fn same_name_procedure_has_its_authored_presentation() {
         .filter(|n| n.has_tag_name("title"))
         .filter_map(|n| n.text())
         .collect();
-    assert_eq!(labels, ["Batch worker"]);
+    assert_eq!(labels, ["«service»", "Batch worker"]);
     assert!(!rendered
         .prepared
         .scene

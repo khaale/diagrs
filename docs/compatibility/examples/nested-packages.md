@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The model preserves package nesting, component aliases, a stereotype and a cross-package relation with a Cyrillic label.
+The model preserves package nesting, component aliases, a stereotype and a cross-package relation with a Cyrillic label. Both components display UML symbols and the service stereotype appears above its title.
 
 ## Input
 
@@ -39,6 +39,48 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Nested component packages, block 1](nested-packages-block-1.svg)](nested-packages-block-1.svg)
+
+[PNG export](nested-packages-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Sales",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Internal",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "«service»",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Сервис заказов",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Billing",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Очередь",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "передаёт заказ",
+      "fill": "#1e2a39"
+    }
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

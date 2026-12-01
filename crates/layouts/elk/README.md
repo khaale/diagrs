@@ -39,6 +39,12 @@ influence edge orientation during placement. The adapter checks every hint
 against the result and reports unmet constraints with their source origins.
 This keeps conflicts and hints on the other axis visible to callers.
 
+The [paired component-ports example](../../../docs/compatibility/examples/component-ports.md)
+exercises the native-size result. The measured text boxes for Input, Events
+and Health clear the route strokes and fit within the canvas. Two routes to
+Events share a final stem. The structural presenter marks the branch point
+in the scene and keeps both placed routes and their exact port anchors.
+
 ```sh
 cargo test --locked -p pipeline-consumer --features render --test structural_render
 ```

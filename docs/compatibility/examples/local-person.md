@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-A local definition named Person expands to a rectangle with the service stereotype.
+A local definition named Person expands to a plain rectangle. The rendered label includes its authored service stereotype.
 
 ## Input
 
@@ -40,6 +40,28 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Local procedure named Person, block 1](local-person-block-1.svg)](local-person-block-1.svg)
+
+[PNG export](local-person-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "«service»",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Batch worker",
+      "fill": "#1e2a39"
+    }
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

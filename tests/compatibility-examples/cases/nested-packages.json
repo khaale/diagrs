@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "nested-packages",
   "title": "Nested component packages",
-  "description": "The model preserves package nesting, component aliases, a stereotype and a cross-package relation with a Cyrillic label.",
+  "description": "The model preserves package nesting, component aliases, a stereotype and a cross-package relation with a Cyrillic label. Both components display UML symbols and the service stereotype appears above its title.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/nested-packages/input.puml"
@@ -34,7 +34,40 @@
   ],
   "previews": [
     {
-      "engine": "elk"
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Sales",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Internal",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "«service»",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Сервис заказов",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Billing",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Очередь",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "передаёт заказ",
+            "fill": "#1e2a39"
+          }
+        ]
+      }
     }
   ]
 }
