@@ -1,0 +1,4 @@
+@startuml
+participant Alice
+this is deliberately invalid plantuml !?!
+@enduml

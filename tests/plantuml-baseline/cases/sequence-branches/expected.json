@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs reference audit, locally authored",
+    "source": "references/check/cases/sequence.puml",
+    "review": "Read participants and messages in authored order within alt and else, including the activation and deactivation on the first branch."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "C": {
+              "name": "Клиент"
+            },
+            "S": {
+              "name": "Сервис"
+            }
+          },
+          "branches": {
+            "есть заказ": {
+              "messages": [
+                {
+                  "source": "C",
+                  "target": "S",
+                  "label": "найти",
+                  "activates": "S"
+                },
+                {
+                  "source": "S",
+                  "target": "C",
+                  "label": "найден",
+                  "deactivates": "S"
+                }
+              ]
+            },
+            "пусто": {
+              "messages": [
+                {
+                  "source": "C",
+                  "target": "C",
+                  "label": "создать"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

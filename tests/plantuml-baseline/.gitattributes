@@ -1,0 +1,3 @@
+# Fixture expectations refer to the original source bytes.
+*.puml -text
+*.iuml -text

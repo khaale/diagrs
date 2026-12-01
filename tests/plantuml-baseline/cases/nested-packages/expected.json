@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs reference audit, locally authored",
+    "source": "references/check/cases/component.puml",
+    "review": "Read the authored braces, component aliases, stereotype and dependency label."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "model": {
+          "groups": {
+            "Sales": {
+              "parent": null
+            },
+            "Internal": {
+              "parent": "Sales"
+            },
+            "Billing": {
+              "parent": null
+            }
+          },
+          "components": {
+            "API": {
+              "parent": "Internal",
+              "name": "Сервис заказов",
+              "stereotype": "service"
+            },
+            "Q": {
+              "parent": "Billing",
+              "name": "Очередь"
+            }
+          },
+          "edges": {
+            "API -> Q": {
+              "source": "API",
+              "target": "Q",
+              "label": "передаёт заказ"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+@startuml
+<style>
+componentDiagram {
+  component {
+    BackgroundColor #ddeeff
+  }
+}
+</style>
+component A
+component B
+A -[hidden]right-> B
+@enduml

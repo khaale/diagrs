@@ -46,3 +46,64 @@ python3 references/check/run.py
 ```
 
 Open `references/check/results/summary.tsv` for acceptance and the adjacent per-case dumps for ASTs, normalized models and diagnostics. The ignored harness is local research material. The planned compatibility suite should use selected cases with independently reviewed semantic expectations.
+
+## M1 parser reuse decision
+
+Use `puml` as the first source for targeted extraction of PlantUML command
+parsing and preprocessing. Use `plantuml-little` as a reference for component
+containment, typed ports, expanded input behavior and sequence cases. Keep
+both complete crates in conformance tooling and build the production frontend
+against diagrs-owned contracts.
+
+| Evidence | `puml` at e38e45d | `plantuml-little` at 0449077 |
+|---|---|---|
+| Containment | The component model carries `Sales::Internal::API` and lists the top-level groups `Sales` and `Billing`. The intended parent chain needs explicit container identities captured before the package commands are flattened. Port direction is stored as member text. | The component model preserves the `Sales` → `Internal` → `API` chain. The upstream port example preserves the port kinds, owner and links. |
+| Hidden direction and style | The AST carries the style block, `hidden: true` and the `right` hint. The normalized model retains the hidden edge, `Right` and the background color. | The parsed component model has A and B, an empty links list and no stylesheet field for the same source. |
+| Expansion origins | The procedure yields `BILL` and `GW → BILL`. The internal preprocessor returns expanded text and a map used for diagnostic remapping. The public success paths `parse_with_pipeline_result_options` and `preprocess_with_pipeline_result_options` return the AST or text and diagnostics. The map associates a generated span with a single original span and optional diagnostic source. | File-aware preprocessing returns a string. The parser reports an expanded line for `BILL` (1) and for the first C4 entity (825 in a six-line input). The consumer needs a map from each generated command to authored file spans for the invocation, definition and include chain. |
+| Recovery | The invalid sequence command survives as `UnsupportedSyntax` and produces a warning in the normalized model. Java rejects the block. The recovery node is a useful input to a per-block completeness diagnostic. | The same input returns a sequence containing Alice and zero events. The invalid command is lost, so the returned sequence cannot establish completeness. |
+
+The five [baseline cases](../tests/plantuml-baseline/README.md) were also rerun
+against the two analysis probes. Both returned success on all five, including
+the rejected Java case. This is consistent with the distinction between
+recovering a model and preserving its meaning. The wider audit above still
+provides the coverage evidence for each pinned revision.
+
+### Analysis-only consumer dependency evidence
+
+The probes were separate Cargo consumers with default features disabled.
+The `puml` probe used no additional features. The `plantuml-little` probe
+selected `metrics-ttf-parser` to satisfy its required metrics backend and
+`semantic-serde` to dump the model, with `serde_json` as a probe dependency.
+The resolved normal and build graphs were captured with Cargo 1.99.0 on
+`aarch64-apple-darwin` using each probe's lockfile. Checkout path prefixes
+were shortened for readability.
+
+| Probe | Resolved dependency tree and drawing boundary |
+|---|---|
+| `puml` 0.2.6 | The direct dependencies are flate2, serde, serde_json, winnow and yaml-rust2. The CLI's resvg, tiny-skia, image and svg2pdf are absent. The library still compiles internal layout, text measurement, scene and render modules. Its normalized model imports drawing types such as `render::graph_layout::EdgeRouting` and `scene::TextOverflowPolicy`. [Resolved tree](../tests/plantuml-baseline/evidence/puml.tree.txt) |
+| `plantuml-little` 1.2026.2-5 | The graph contains `supramark-font-metrics → ttf-parser` and the native layout dependency `graphviz-anywhere`. The library also compiles its layout and SVG rendering modules. Disabling default features removes the CLI and remote fetch features, while a metrics implementation is still required. [Resolved tree](../tests/plantuml-baseline/evidence/little.tree.txt) |
+
+From the original research workspace, reproduce the graphs with these commands.
+
+```sh
+cargo +1.99.0 tree --locked -e normal,build --manifest-path references/check/puml/Cargo.toml
+cargo +1.99.0 tree --locked -e normal,build --manifest-path references/check/little/Cargo.toml
+```
+
+### Frontend boundary for M2
+
+Evaluate extraction of `puml`'s standalone command parsing and preprocessing
+logic (MIT) inside `crates/notations/plantuml/`. Adapt recognition before
+normalization so authored package blocks, aliases, hidden modifiers, direction
+hints and recovery nodes reach the diagrs AST. Extend or replace the
+preprocessor map to carry all authored origins and use the application's
+include resolver. The statement adapter should lower to the structural family
+model and carry source-linked presentation data. Measurement, view realization
+and layout stay with the presentation and layout packages.
+
+Use `plantuml-little` for differential checks of containment, ports and
+sequence semantics. Any later code reuse would first require extracting its
+parser, preprocessor and types away from mandatory metrics and Graphviz,
+then adding the missing provenance and recovery contracts. The analysis-only
+consumer should depend on the frontend and family model without either
+candidate's drawing pipeline.

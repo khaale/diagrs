@@ -1,0 +1,6 @@
+@startuml
+!include defs.iuml
+$endpoint(BILL)
+component "Шлюз" as GW
+GW --> BILL : запрос
+@enduml

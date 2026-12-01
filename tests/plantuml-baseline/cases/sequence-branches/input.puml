@@ -1,0 +1,10 @@
+@startuml
+participant "Клиент" as C
+participant "Сервис" as S
+alt есть заказ
+  C -> S ++ : найти
+  S --> C -- : найден
+else пусто
+  C -> C : создать
+end
+@enduml

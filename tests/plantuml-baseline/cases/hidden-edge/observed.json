@@ -1,0 +1,30 @@
+{
+  "blocks": {
+    "1": {
+      "ast": {
+        "edges": {
+          "A -> B": {
+            "hidden": true,
+            "direction_hint": "right",
+            "source_span": {"file": "input.puml", "start_byte": 118, "end_byte": 138}
+          }
+        }
+      },
+      "model": {
+        "edges": {
+          "A -> B": {"source": "A", "target": "B", "hidden": true}
+        }
+      },
+      "view": {
+        "edges": {
+          "A -> B": {"ordering_hint": {"left": "A", "right": "B", "strength": "preference"}}
+        }
+      },
+      "scene": {
+        "edges": {
+          "A -> B": {"visible_strokes": 0}
+        }
+      }
+    }
+  }
+}

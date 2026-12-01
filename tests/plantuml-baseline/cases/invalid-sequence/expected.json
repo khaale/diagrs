@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs reference audit, locally authored",
+    "source": "references/check/cases/invalid.puml",
+    "review": "The third source line is an invalid sequence command. The Java CLI reports line 2."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "rejected",
+        "line": 2,
+        "message": "Syntax Error? (Assumed diagram type: sequence)"
+      },
+      "facts": {}
+    }
+  ]
+}

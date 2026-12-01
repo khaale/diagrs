@@ -1,6 +1,6 @@
 # Diagram library architecture
 
-PlantUML is the first input language. The compatibility target is to accept existing documents unchanged and preserve the meaning of their constructs. The layout engine may choose different coordinates. Java PlantUML 1.2026.2 is the current comparison baseline. The first release's target version and supported families remain open.
+PlantUML is the first input language. The compatibility target is to accept existing documents unchanged and preserve the meaning of their constructs. The layout engine may choose different coordinates. [Java PlantUML 1.2026.2](../tests/plantuml-baseline/README.md) is the comparison baseline. The first release's target version and supported families remain open.
 
 The [target module architecture](module-architecture.md) maps these contracts to Cargo packages, follows requests through them and defines ownership of the data passed between them. Its extension walkthroughs cover an external semantic family, replacement layout and rendering engines, and a new export format.
 
@@ -104,4 +104,4 @@ See the [implementation roadmap](roadmap.md) for the milestones that exercise th
 
 1. Choose the supported PlantUML release and define how to report constructs added later. Track coverage by family and construct.
 2. Agree on the first public queries. Candidates are locating an edge in source, enumerating dependencies across a package boundary, and listing messages in a sequence branch.
-3. Choose reusable frontend components against these queries. The initial evaluation already exposes different gaps in the two Rust candidates. [Reference audit](reference-audit.md)
+3. Validate targeted parser extraction against the first public queries and M2 source contracts. [M1 parser reuse decision](reference-audit.md#m1-parser-reuse-decision)

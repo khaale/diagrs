@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs reference audit, locally authored",
+    "source": "references/check/cases/style.puml",
+    "review": "Read the hidden and right modifiers and apply the hidden-edge representation contracts in docs/architecture.md."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "ast": {
+          "edges": {
+            "A -> B": {
+              "hidden": true,
+              "direction_hint": "right",
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 118,
+                "end_byte": 138
+              }
+            }
+          }
+        },
+        "model": {
+          "edges": {
+            "A -> B": {
+              "source": "A",
+              "target": "B",
+              "hidden": true
+            }
+          }
+        },
+        "view": {
+          "edges": {
+            "A -> B": {
+              "ordering_hint": {
+                "left": "A",
+                "right": "B",
+                "strength": "preference"
+              }
+            }
+          }
+        },
+        "scene": {
+          "edges": {
+            "A -> B": {
+              "visible_strokes": 0
+            }
+          }
+        }
+      }
+    }
+  ]
+}

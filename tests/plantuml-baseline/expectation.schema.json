@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "diagrs PlantUML baseline expectation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "provenance", "java_version", "blocks"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "source", "review"],
+      "properties": {
+        "origin": {"type": "string", "minLength": 1},
+        "source": {"type": "string", "minLength": 1},
+        "review": {"type": "string", "minLength": 1}
+      }
+    },
+    "java_version": {"const": "1.2026.2"},
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/block"}
+    }
+  },
+  "$defs": {
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["java", "facts"],
+      "properties": {
+        "java": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "type"],
+              "properties": {
+                "status": {"const": "accepted"},
+                "type": {"type": "string", "pattern": "^[A-Z_]+$"}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "line", "message"],
+              "properties": {
+                "status": {"const": "rejected"},
+                "line": {"type": "integer", "minimum": 0},
+                "message": {"type": "string", "minLength": 1}
+              }
+            }
+          ]
+        },
+        "facts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "expansion": {"$ref": "#/$defs/factMap"},
+            "ast": {"$ref": "#/$defs/factMap"},
+            "model": {"$ref": "#/$defs/factMap"},
+            "view": {"$ref": "#/$defs/factMap"},
+            "scene": {"$ref": "#/$defs/factMap"}
+          }
+        }
+      },
+      "if": {"properties": {"java": {"properties": {"status": {"const": "accepted"}}}}},
+      "then": {"properties": {"facts": {"minProperties": 1}}}
+    },
+    "factMap": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"$ref": "#/$defs/fact"}
+    },
+    "fact": {
+      "oneOf": [
+        {"type": ["boolean", "null", "number", "string"]},
+        {"type": "array", "items": {"$ref": "#/$defs/fact"}},
+        {"$ref": "#/$defs/factMap"}
+      ]
+    }
+  }
+}

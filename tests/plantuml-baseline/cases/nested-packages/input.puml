@@ -1,0 +1,11 @@
+@startuml
+package Sales {
+  package Internal {
+    component "Сервис заказов" as API <<service>>
+  }
+}
+package Billing {
+  component "Очередь" as Q
+}
+API --> Q : передаёт заказ
+@enduml

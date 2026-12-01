@@ -1,0 +1,3 @@
+!procedure $endpoint($id)
+component "Биллинг" as $id
+!endprocedure

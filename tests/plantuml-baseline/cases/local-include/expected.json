@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs reference audit, locally authored",
+    "source": "references/check/cases/include.puml and defs.iuml",
+    "review": "Substitute BILL for the procedure parameter in defs.iuml and follow the include, invocation and declaration in the authored files."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "expansion": {
+          "components": {
+            "BILL": {
+              "invocation": {
+                "file": "input.puml",
+                "start_byte": 29,
+                "end_byte": 44
+              },
+              "definition": {
+                "file": "defs.iuml",
+                "start_byte": 26,
+                "end_byte": 59
+              },
+              "include_chain": [
+                {
+                  "file": "input.puml",
+                  "start_byte": 10,
+                  "end_byte": 28
+                }
+              ]
+            }
+          }
+        },
+        "model": {
+          "components": {
+            "BILL": {
+              "count": 1,
+              "name": "Биллинг"
+            },
+            "GW": {
+              "count": 1,
+              "name": "Шлюз"
+            }
+          },
+          "edges": {
+            "GW -> BILL": {
+              "source": "GW",
+              "target": "BILL",
+              "label": "запрос"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
