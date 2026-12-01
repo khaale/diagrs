@@ -1,0 +1,22 @@
+# diagrs
+
+diagrs is a Rust library for inspecting and rendering diagrams. A frontend reads the source into a typed family model with locations in the original document. Consumers can query that model directly or render a supported family to SVG or PNG.
+
+## Try it from a checkout
+
+With Rust and Cargo installed, run the native CLI on the included sequence example.
+
+```sh
+cargo build --locked -p diagrs-cli
+target/debug/diagrs inspect --notation plantuml --schema-version 2 --view model tests/plantuml-baseline/cases/sequence-message/input.puml
+target/debug/diagrs render --notation plantuml --format svg -o sequence.svg tests/plantuml-baseline/cases/sequence-message/input.puml
+```
+
+Open `sequence.svg` to see the rendered diagram. Run `target/debug/diagrs capabilities` to list the notations, families, layouts and exporters registered in that binary.
+
+## Coverage and entry points
+
+- [Compatibility matrices](docs/compatibility/README.md) document verified PlantUML, Mermaid and BPMN coverage. The [example gallery](docs/compatibility/examples/README.md) pairs source files with reference images, diagrs output and diagnostics.
+- The [native CLI](crates/apps/diagrs-cli/README.md) supports analysis, inspection and rendering. The [PlantUML](docs/compatibility/plantuml-cli.md) and [Mermaid CLI](docs/compatibility/mermaid-cli.md) shims document compatibility with existing commands.
+- The [browser package](crates/bindings/wasm/README.md) exposes the Rust pipeline through WebAssembly and JavaScript.
+- The [module architecture](docs/module-architecture.md) describes how to add frontends, semantic families, presenters, layout engines and exporters. The [roadmap](docs/roadmap.md) tracks work in progress.
