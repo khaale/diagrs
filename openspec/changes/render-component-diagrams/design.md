@@ -18,6 +18,14 @@ Normalize native backend geometry in the adapter. Nodes, port anchors, labels an
 
 Keep the family presenter, layout engine, raster backend and output encoder independently selectable. The presenter contributes shape measurements before placement and paints them afterward. The PNG adapter can use the default SVG-backed rasterizer or a caller's scene-to-pixels implementation. The [module map](../../../docs/module-architecture.md) identifies contract owners and dependencies.
 
+## Visual reference for PlantUML structural diagrams
+
+Use the pinned PlantUML + ELK rendering of the same source as the visual reference for the default structural layout. Compare at the same scale. Aim for comparable proportions, readable labels and groups of connectors that a reader can trace from source to target. Exact coordinates may vary with fonts and engine versions. If Java ELK fails on a fixture, record the failure and label any conventional PlantUML rendering separately.
+
+Follow the reference when constructing the ELK input for attached notes. Supply measured note bodies and attachment edges before routing, preserve authored targets and sides, and use the resulting placement when painting. Keep these layout objects out of the component inventory. Distinguish measured text from empty upstream edge-label records when testing their influence.
+
+For changes to dense routing, compare named groups of related edges in the raw ELK output and in the finished diagram. Inspect lane order, visible gaps, crossings, headings and note clearance at native scale. A lower total bend or crossing count alone is insufficient to accept a change that makes individual connectors harder to follow. Use the paired Spring Boot and Services examples to exercise this criterion.
+
 ## Risks and trade-offs
 
 Geometry varies by backend and font. Use fixed test fonts and check placement invariants such as port attachment, label clearance and relative order.
