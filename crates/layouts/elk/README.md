@@ -47,14 +47,42 @@ exercises the native-size result. The measured text boxes for Input, Events
 and Health clear the route strokes and fit within the canvas. Two routes to
 Events share a final stem. The structural presenter marks the branch point
 in the scene and keeps both placed routes and their exact port anchors.
-On the vertical layout, an orthogonal bridge joins the two native boundary
-points across the package gap.
+The routed shafts use a clear orthogonal channel across the package gap.
 
 In the [component-layout example](../../../docs/compatibility/examples/component-layout.md),
 ELK places the measured Search label outside its interface circle. The adapter
 keeps the terminal route segment on its original axis and moves its endpoint
 from the engine's bounding box to the circumference. Other layout geometry
 can differ from PlantUML.
+
+## Route refinement
+
+ELK lays out the measured graph, reserves edge label space, and assigns
+terminal anchors. Compound boundary sections arrive in root coordinates.
+Comparing the raw Rust ELK result with the original gallery at `aaedb37`
+showed that most detours were already in the native routes. The adapter's
+orthogonal bridge added turns where the native sections had a diagonal.
+Removing labels from ELK shortened some routes and changed placement.
+
+The adapter searches clear orthogonal channels after placement. Cards,
+heading and label extents, and port glyphs occupy space. Shafts can cross
+container borders while retaining their original terminal anchors. The
+search penalizes turns, shared strokes and crossings. It retains the
+existing route when a candidate exceeds the original length or bend budget
+or when its label cannot be placed. Labels sit beside the chosen route
+and clear package borders. A wide label can extend the canvas margin
+while all node coordinates stay fixed.
+
+| Gallery example | Shaft bends before → after | Shaft length before → after |
+|---|---:|---:|
+| `m6-theme-component`, authorize payment | 10 → 4 | 640.7 → 214.5 px |
+| `m6-theme-component`, record | 4 → 0 | 100.9 → 59.6 px |
+| `component-styles`, send to receive | 10 → 2 | 472.6 → 472.6 px |
+| `project-puml-architecture`, 13 edges | 86 → 30 | 7,287.0 → 3,577.7 px |
+
+The dense fixture checks each route against its original length and turn
+count. It also checks for shared strokes, reversals, entry into unrelated
+cards and headings, and junction markers on unrelated edges.
 
 ## Native footprint
 
@@ -69,7 +97,7 @@ the standard placement strategy.
 |---|---:|---:|---:|---:|
 | Nested packages | 628 × 202 | 425 × 574 | 224 × 382 | 227 × 367 |
 | C4 container | 326 × 134 | 121 × 320 | 109 × 248 | 107 × 247 |
-| Light theme components | 864 × 189 | 372 × 604 | 201 × 392 | 235 × 397 |
+| Light theme components | 864 × 189 | 372 × 604 | 225 × 392 | 235 × 397 |
 
 Sizes are native viewport pixels rounded up to the PNG canvas. Previous
 diagrs values come from the integrated gallery at `7e8c700`. The Java
