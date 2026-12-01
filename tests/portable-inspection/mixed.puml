@@ -1,0 +1,18 @@
+@startuml
+package "Ventes" as sales {
+  component "Café API" as api
+}
+component "Billing" as billing
+api --> billing : invoice
+@enduml
+
+@startuml
+actor "Élodie" as client
+participant "Service" as service
+alt accepted
+  client -> service : submit
+  service --> client : receipt
+else rejected
+  service --> client : denied
+end
+@enduml

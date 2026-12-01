@@ -4,6 +4,14 @@ use crate::{Diagnostic, Family, Origin, SourceFile, SourceSpan};
 
 pub trait Frontend: Send + Sync {
     fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic>;
+
+    /// Inspection can retain syntax and return document diagnostics alongside recovered blocks.
+    fn inspect(&self, source: &SourceFile, _retain_syntax: bool) -> (Vec<Block>, Vec<Diagnostic>) {
+        match self.analyze(source) {
+            Ok(blocks) => (blocks, Vec::new()),
+            Err(diagnostic) => (Vec::new(), vec![diagnostic]),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,6 +34,7 @@ pub struct Block {
     source: SourceSpan,
     model: Option<Box<dyn Any + Send + Sync>>,
     presentation: Option<Box<dyn Any + Send + Sync>>,
+    syntax: Option<Box<dyn Any + Send + Sync>>,
     diagnostics: Vec<Diagnostic>,
     engine_request: Option<EngineRequest>,
 }
@@ -38,6 +47,7 @@ impl Block {
             source,
             model: Some(Box::new(model)),
             presentation: None,
+            syntax: None,
             diagnostics: Vec::new(),
             engine_request: None,
         }
@@ -55,6 +65,7 @@ impl Block {
             source,
             model: None,
             presentation: None,
+            syntax: None,
             diagnostics: vec![diagnostic],
             engine_request: None,
         }
@@ -78,6 +89,15 @@ impl Block {
         } else {
             None
         }
+    }
+
+    pub fn with_syntax(mut self, data: impl Any + Send + Sync) -> Self {
+        self.syntax = Some(Box::new(data));
+        self
+    }
+
+    pub fn syntax<S: Any>(&self) -> Option<&S> {
+        self.syntax.as_ref()?.downcast_ref()
     }
 
     pub fn with_presentation(mut self, data: impl Any + Send + Sync) -> Self {
