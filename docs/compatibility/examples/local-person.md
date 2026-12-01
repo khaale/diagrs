@@ -10,7 +10,7 @@ Enabled input grants are `local_files`, `macros_and_procedures`.
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/local-person/input.puml)
 
-```plantuml
+```text
 @startuml
 !include defs.iuml
 Person(Worker, "Batch worker")
@@ -19,7 +19,7 @@ Person(Worker, "Batch worker")
 
 [`defs.iuml`](../../../tests/plantuml-baseline/cases/local-person/defs.iuml)
 
-```plantuml
+```text
 !unquoted procedure Person($alias, $label)
 rectangle "$label" <<service>> as $alias
 !endprocedure

@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/sequence-teoz-0008/input.puml)
 
-```plantuml
+```text
 @startuml
 !pragma teoz true
 'Issue #656 -- modified

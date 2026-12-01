@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/invalid-pragma/input.puml)
 
-```plantuml
+```text
 @startuml
 !pragma
 A -> B: hello

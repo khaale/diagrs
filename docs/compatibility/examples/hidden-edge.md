@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/hidden-edge/input.puml)
 
-```plantuml
+```text
 @startuml
 <style>
 componentDiagram {

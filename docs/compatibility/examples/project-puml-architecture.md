@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/project-puml-architecture/input.puml)
 
-```plantuml
+```text
 ' Architecture Overview: PUML high-level component diagram
 ' Simplified overview tuned for readable generated output.
 

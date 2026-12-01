@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "c4-container",
   "title": "C4 container inventory",
-  "description": "With the listed independent grants, the bundled C4 definitions process Person, Container and Rel. The structural model exposes two rectangles and a labeled relation. Technology is accepted as an argument.",
+  "description": "The structural query finds User, API and the calls relation. The current preview shows these names and the arrow. The upstream diagram also shows a person pictogram, distinct blue fills, stereotype labels and the technology [Rust]. These visual details are pending.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/c4-container/input.puml"

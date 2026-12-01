@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/nested-packages/input.puml)
 
-```plantuml
+```text
 @startuml
 package Sales {
   package Internal {

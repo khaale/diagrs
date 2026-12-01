@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/sequence-branches/input.puml)
 
-```plantuml
+```text
 @startuml
 participant "Клиент" as C
 participant "Сервис" as S

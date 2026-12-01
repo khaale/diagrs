@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/multi-block/input.puml)
 
-```plantuml
+```text
 @startuml
 A -> B: one
 @enduml

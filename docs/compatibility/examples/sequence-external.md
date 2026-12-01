@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/sequence-external/input.puml)
 
-```plantuml
+```text
 @startuml
 [-> Gateway : request
 activate Gateway

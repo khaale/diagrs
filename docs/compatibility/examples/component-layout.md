@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/pipeline-consumer/fixtures/compatibility/component-layout.puml)
 
-```plantuml
+```text
 @startuml
 !pragma layout ELK
 component Catalog

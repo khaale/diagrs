@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/pipeline-consumer/fixtures/m3/compound.puml)
 
-```plantuml
+```text
 @startuml
 <style>
 componentDiagram {

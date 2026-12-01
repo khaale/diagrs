@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/pipeline-consumer/fixtures/m2/ports.puml)
 
-```plantuml
+```text
 @startuml
 package Sales {
   package Internal {

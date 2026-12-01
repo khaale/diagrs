@@ -10,7 +10,7 @@ Enabled input grants are `bundled_libraries`, `functions_and_expressions`, `cond
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/c4-container/input.puml)
 
-```plantuml
+```text
 @startuml
 !include <C4/C4_Container>
 Person(U, "User")

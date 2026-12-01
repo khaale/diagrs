@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-With the listed independent grants, the bundled C4 definitions process Person, Container and Rel. The structural model exposes two rectangles and a labeled relation. Technology is accepted as an argument.
+The structural query finds User, API and the calls relation. The current preview shows these names and the arrow. The upstream diagram also shows a person pictogram, distinct blue fills, stereotype labels and the technology [Rust]. These visual details are pending.
 
 ## Input
 
@@ -10,7 +10,7 @@ Enabled input grants are `bundled_libraries`, `macros_and_procedures`, `function
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/c4-container/input.puml)
 
-```plantuml
+```text
 @startuml
 !include <C4/C4_Container>
 Person(U, "User")

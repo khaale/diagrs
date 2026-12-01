@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/invalid-sequence/input.puml)
 
-```plantuml
+```text
 @startuml
 participant Alice
 this is deliberately invalid plantuml !?!

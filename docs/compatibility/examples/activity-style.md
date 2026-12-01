@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/activity-style/input.puml)
 
-```plantuml
+```text
 @startuml
 <style>
 activityDiagram {

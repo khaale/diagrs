@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/pipeline-consumer/fixtures/m2/unsupported.puml)
 
-```plantuml
+```text
 @startuml
 component First
 note right of First : Java accepts this note

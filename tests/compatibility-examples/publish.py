@@ -224,7 +224,7 @@ def markdown(case, observed, verified):
                  if grants else "Uses default input permissions (all grants off).")
     for entry in [case["input"], *case.get("resources", [])]:
         contents = source_file(entry["name"], entry["file"])["text"]
-        parts.extend([f"[`{entry['name']}`]({link(entry['file'])})", fence(contents, "plantuml")])
+        parts.extend([f"[`{entry['name']}`]({link(entry['file'])})", fence(contents, "text")])
 
     if bundled := case.get("bundled_sources"):
         links = ", ".join(f"[`{entry['name']}`]({link(entry['file'])})" for entry in bundled)

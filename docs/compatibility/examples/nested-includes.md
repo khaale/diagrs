@@ -10,7 +10,7 @@ Enabled input grants are `local_files`, `macros_and_procedures`.
 
 [`input.puml`](../../../tests/pipeline-consumer/fixtures/m2/expansion.puml)
 
-```plantuml
+```text
 @startuml
 component "Café" as GW
 !include defs/outer.iuml
@@ -20,13 +20,13 @@ $endpoint(BILL)
 
 [`defs/outer.iuml`](../../../tests/pipeline-consumer/fixtures/m2/defs/outer.iuml)
 
-```plantuml
+```text
 !include commands.iuml
 ```
 
 [`defs/commands.iuml`](../../../tests/pipeline-consumer/fixtures/m2/defs/commands.iuml)
 
-```plantuml
+```text
 !procedure $endpoint($id)
 component "Биллинг" as $id <<catalog.service>>
 GW --> $id : запрос

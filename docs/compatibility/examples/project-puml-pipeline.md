@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/project-puml-pipeline/input.puml)
 
-```plantuml
+```text
 ' Pipeline Sequence: Request flow for `puml render hello.puml`
 ' Traces source text from User through CLI, preprocessor (include
 ' resolution + macro expansion), parser, normalizer, renderer, and

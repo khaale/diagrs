@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/local-include/input.puml)
 
-```plantuml
+```text
 @startuml
 !include defs.iuml
 $endpoint(BILL)
@@ -21,7 +21,7 @@ GW --> BILL : запрос
 
 [`defs.iuml`](../../../tests/plantuml-baseline/cases/local-include/defs.iuml)
 
-```plantuml
+```text
 !procedure $endpoint($id)
 component "Биллинг" as $id
 !endprocedure

@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/sequence-message/input.puml)
 
-```plantuml
+```text
 @startuml
 Client -> Billing : pay
 @enduml

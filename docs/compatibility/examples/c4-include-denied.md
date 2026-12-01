@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/c4-container/input.puml)
 
-```plantuml
+```text
 @startuml
 !include <C4/C4_Container>
 Person(U, "User")

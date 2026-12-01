@@ -10,7 +10,7 @@ Uses default input permissions (all grants off).
 
 [`input.puml`](../../../tests/plantuml-baseline/cases/mixed-component-sequence/input.puml)
 
-```plantuml
+```text
 @startuml
 component "Catalog" as Shared
 component "Store" as Store
