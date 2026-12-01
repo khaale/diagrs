@@ -3,6 +3,7 @@
 mod analysis;
 mod diagnostic;
 mod family;
+pub mod inspection;
 mod source;
 
 pub use analysis::{Block, Completeness, EngineRequest, Frontend};

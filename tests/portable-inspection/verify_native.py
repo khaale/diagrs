@@ -24,6 +24,10 @@ def main(binary):
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema)
 
+    schema_v2 = json.loads(SCHEMA.with_name("inspection-v2.schema.json").read_text())
+    Draft202012Validator.check_schema(schema_v2)
+    validator_v2 = Draft202012Validator(schema_v2, format_checker=Draft202012Validator.FORMAT_CHECKER)
+
     def call(*args, source=None, expect=0):
         result = subprocess.run(
             [binary, *args], input=source, cwd=FIXTURES, capture_output=True, check=False
@@ -31,11 +35,12 @@ def main(binary):
         assert result.returncode == expect, (args, expect, result)
         return result
 
-    def inspect(view, *args, source=None):
-        result = call("inspect", *INPUT, "--view", view, *args, source=source)
+    def inspect(view, *args, source=None, version=1):
+        wire = ["--schema-version", "2"] if version == 2 else []
+        result = call("inspect", *INPUT, "--view", view, *wire, *args, source=source)
         assert not result.stderr, result.stderr
         value = json.loads(result.stdout)
-        validator.validate(value)
+        (validator_v2 if version == 2 else validator).validate(value)
         return value
 
     def authored(span, sources):
@@ -57,6 +62,8 @@ def main(binary):
     assert info["layouts"] == {"diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"]}
     assert info["exporters"] == ["svg", "png"]
     assert info["inspection_schema_version"] == 1
+    assert info["inspection_schema_versions"] == [1, 2]
+    call("inspect", *INPUT, "--schema-version", "3", "-", source=MIXED, expect=2)
     assert not call("check", *INPUT, "-", source=MIXED).stdout
 
     mixed = inspect("model", "-", source=MIXED)
@@ -125,6 +132,23 @@ def main(binary):
         'component "Included" as included'
     )
     assert restored["blocks"][0]["completeness"] == "complete"
+
+    for view, path in (("ast", "mixed.puml"), ("model", "mixed.puml"), ("model", "invalid.puml")):
+        v2 = inspect(view, path, version=2)
+        assert v2["schema_version"] == 2
+        for block in v2["blocks"]:
+            projection = block.pop("projection")
+            if block["data"] is None:
+                assert projection == {"status": "missing_model"}
+            else:
+                assert projection["status"] == "available"
+                assert projection["schema_id"].startswith("urn:diagrs:")
+        v2["schema_version"] = 1
+        legacy = inspect(view, path)
+        if view == "model":
+            assert v2 == legacy
+        else:
+            assert [b["source"] for b in v2["blocks"]] == [b["source"] for b in legacy["blocks"]]
 
     with tempfile.TemporaryDirectory() as output:
         directory = Path(output)

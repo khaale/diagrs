@@ -10,7 +10,7 @@ impl Application {
                 source.full_span(),
             )
         })?;
-        let mut blocks = frontend.analyze(source)?;
+        let mut blocks = frontend.frontend.analyze(source)?;
         self.verify_families(&mut blocks);
         Ok(blocks)
     }
@@ -36,7 +36,7 @@ impl Application {
                 source.full_span(),
             )
         })?;
-        let (mut blocks, diagnostics) = frontend.inspect(source, retain_syntax);
+        let (mut blocks, diagnostics) = frontend.frontend.inspect(source, retain_syntax);
         self.verify_families(&mut blocks);
         Ok((blocks, diagnostics))
     }
@@ -46,7 +46,7 @@ impl Application {
             let Some(key) = block.family_key() else {
                 continue;
             };
-            let registered = self.families.get(key).copied();
+            let registered = self.families.get(key).map(|family| family.kind);
             if registered.is_none()
                 || block
                     .family_type()

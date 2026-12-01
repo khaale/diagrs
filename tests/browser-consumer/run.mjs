@@ -33,9 +33,12 @@ try {
   const require = createRequire(join(temp, "package.json"));
   const { chromium } = require("playwright");
   const Ajv2020 = require("ajv/dist/2020").default;
-  const schema = require("diagrs-wasm/inspection-v1.schema.json");
-  assert.deepEqual(schema, JSON.parse(readFileSync(join(root, "crates/diagrs/schemas/inspection-v1.schema.json"))));
-  const validate = new Ajv2020({ strictTypes: false }).compile(schema);
+  const validators = [1, 2].map((version) => {
+    const file = `inspection-v${version}.schema.json`;
+    const schema = require(`diagrs-wasm/${file}`);
+    assert.deepEqual(schema, JSON.parse(readFileSync(join(root, "crates/diagrs/schemas", file))));
+    return new Ajv2020({ strictTypes: false, validateFormats: false }).compile(schema);
+  });
   const native = JSON.parse(execFileSync("cargo", [
     "run", "--locked", "--quiet", "-p", "pipeline-consumer", "--example", "browser_inspection_reference",
   ], { cwd: root, encoding: "utf8" }));
@@ -86,10 +89,13 @@ try {
       await page.goto(`${origin}/?mode=${mode}`);
       const result = await page.evaluate(() => window.outcome);
       assert(result, "Consumer did not run");
-      for (const [fixture, views] of Object.entries(result.snapshots)) {
-        for (const [view, snapshot] of Object.entries(views)) {
-          assert(validate(snapshot), `${fixture}/${view}: ${JSON.stringify(validate.errors)}`);
-          assert.deepEqual(snapshot, native[fixture][view], `${fixture}/${view} diverged from native`);
+      for (const snapshots of [result.snapshots, result.snapshotsV2]) {
+        for (const [fixture, views] of Object.entries(snapshots)) {
+          for (const [view, snapshot] of Object.entries(views)) {
+            const validate = validators[snapshot.schema_version - 1];
+            assert(validate(snapshot), `${fixture}/${view}: ${JSON.stringify(validate.errors)}`);
+            assert.deepEqual(snapshot, native[fixture][view], `${fixture}/${view} diverged from native`);
+          }
         }
       }
       assert.deepEqual(Object.keys(result.snapshots).sort(), Object.keys(native).sort());
@@ -109,7 +115,7 @@ try {
       assert.deepEqual(unexpected, [], "Diagram execution made a request outside the consumer");
       assert.deepEqual(errors, [], "Uncaught browser errors");
       console.log(JSON.stringify({
-        browser: browser.version(), mode, inspections: 2 * Object.keys(result.snapshots).length,
+        browser: browser.version(), mode, inspections: 4 * Object.keys(result.snapshots).length,
         svg: result.svg, png: result.png, unexpectedRequests: unexpected.length,
       }));
     } finally {

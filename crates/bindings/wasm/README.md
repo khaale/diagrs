@@ -101,3 +101,8 @@ installs the tarball in a temporary project, type-checks its consumer and runs
 it in Chromium. Set `BROWSER_EXECUTABLE` to use an existing Chrome or
 Chromium installation, or install Playwright's Chromium first as described in
 the [consumer test README](../../../tests/browser-consumer/README.md).
+
+
+Pass `2` as the fourth argument to `app.inspect(source, options, view, 2)`
+to receive per-block projection outcomes. The package exports both inspection
+schemas. Calling `inspect` without a version selects v1.

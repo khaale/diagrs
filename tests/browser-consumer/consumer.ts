@@ -101,6 +101,25 @@ async function exercise() {
     granted: { ast: app.inspect(partial, enabled, "ast"), model: app.inspect(partial, enabled) },
   };
 
+  const versions = capabilities.inspection_schema_versions;
+  assert(versions.length === 2 && versions[0] === 1 && versions[1] === 2,
+    "Unexpected supported inspection schema versions");
+  expectThrow(() => Reflect.apply(app.inspect, app, [mixed, undefined, "model", 3]),
+    "Unsupported inspection schema version");
+
+  const v2 = (source: Source, options?: Parameters<typeof app.inspect>[1]) => ({
+    astV2: app.inspect(source, options, "ast", 2),
+    modelV2: app.inspect(source, options, undefined, 2),
+  });
+  const snapshotsV2 = {
+    mixed: v2(mixed),
+    partial: v2(partial, input),
+    invalid: v2(invalid),
+    granted: v2(partial, enabled),
+  };
+  assert(snapshotsV2.mixed.modelV2.blocks[0].projection.status === "available",
+    "Missing v2 projection outcome");
+
   const blocks = snapshots.mixed.model.blocks;
   assert(blocks.length === 2 && blocks[0].id === 1 && blocks[0].family === "diagrs.structural"
     && blocks[1].id === 2 && blocks[1].family === "diagrs.sequence"
@@ -197,7 +216,7 @@ async function exercise() {
     await decodePng(app.render(mixed, blocks[0].id, undefined, { format: "png" })),
     await decodePng(app.render(mixed, blocks[1].id, undefined, { format: "png" })),
   ] : [];
-  return { snapshots, capabilities, svg, png };
+  return { snapshots, snapshotsV2, capabilities, svg, png };
 }
 
 Object.assign(window, { outcome: exercise() });

@@ -1,10 +1,11 @@
 use serde_json::{json, Value};
 
-use crate::plantuml::ast::{self, sequence as seq, NodeKind, OwnedSyntax};
+use crate::ast::{self, sequence as seq, NodeKind, OwnedSyntax};
 
-use super::{model, origin, LocatedDiagnostic};
+use diagrs_core::inspection::{origin, InspectionVersion, LocatedDiagnostic};
+use diagrs_sequence::inspection as model;
 
-pub(super) fn project(syntax: &OwnedSyntax) -> Value {
+pub(super) fn project(syntax: &OwnedSyntax, _: InspectionVersion) -> Value {
     let diagram_kind = match syntax.diagram_kind {
         ast::DiagramKind::Component => "component",
         ast::DiagramKind::Sequence => "sequence",

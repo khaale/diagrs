@@ -1,6 +1,9 @@
 import type { Diagnostic, Inspection, InspectionView, SourceRange } from "./inspection.js";
 
+import type { InspectionV2 } from "./inspection-v2.js";
+
 export type * from "./inspection.js";
+export type * from "./inspection-v2.js";
 
 export interface Source {
   /** A canonical relative virtual path. The <stdlib> root is reserved. */
@@ -36,6 +39,7 @@ export type Format = "svg" | "png";
 export interface Capabilities {
   notation: "plantuml";
   inspection_schema_version: 1;
+  inspection_schema_versions: [1, 2];
   families: (
     | { family: "diagrs.structural"; diagram: "component"; engines: "elk"[] }
     | { family: "diagrs.sequence"; diagram: "sequence"; engines: "sequence"[] }
@@ -72,7 +76,9 @@ export type RenderResult = {
 export interface BrowserApplication {
   capabilities(): Capabilities;
   inspect(source: Source, options?: InputOptions): Inspection<"model">;
-  inspect<V extends InspectionView>(source: Source, options: InputOptions | undefined, view: V): Inspection<V>;
+  inspect<V extends InspectionView>(source: Source, options: InputOptions | undefined, view: V, schemaVersion?: 1): Inspection<V>;
+  inspect<V extends InspectionView>(source: Source, options: InputOptions | undefined, view: V, schemaVersion: 2): InspectionV2<V>;
+  inspect(source: Source, options: InputOptions | undefined, view: undefined, schemaVersion: 2): InspectionV2<"model">;
   /** Uses the 1-based id returned by inspect for the same source and input options. */
   render(source: Source, blockId: number, options?: InputOptions, settings?: RenderSettings): RenderResult;
 }

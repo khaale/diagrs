@@ -4,9 +4,20 @@ use diagrs_core::{Family, Origin};
 
 pub struct Structural;
 
+mod inspection;
+
 impl Family for Structural {
     const KEY: &'static str = "diagrs.structural";
     type Model = Model;
+
+    fn model_projector() -> Option<diagrs_core::inspection::Projection<Model>> {
+        use diagrs_core::inspection::{PayloadSchema, Projection};
+        Some(Projection::new(
+            PayloadSchema::built_in("urn:diagrs:structural:1", "urn:diagrs:structural:1")
+                .expect("built-in schema URI"),
+            inspection::project,
+        ))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

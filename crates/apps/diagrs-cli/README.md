@@ -21,10 +21,11 @@ that render request and takes precedence over a layout directive in the source.
 | --- | --- | --- |
 | `capabilities` | JSON with the version, inspection schema version, notations, families, layouts by family and exporters | Errors |
 | `check` | Empty | Located diagnostics if analysis is incomplete |
-| `inspect` | One JSON document conforming to portable inspection v1, including document and block diagnostics | Usage and I/O errors |
+| `inspect` | One JSON document conforming to the selected portable inspection schema (v1 by default), including document and block diagnostics | Usage and I/O errors |
 | `render` | SVG or PNG bytes, or empty when `-o FILE` is used | Diagnostics, selection failures, layout warnings and errors |
 
-Find the schema at `crates/diagrs/schemas/inspection-v1.schema.json` in the
+Select v2 with `inspect --schema-version 2` for explicit per-block projection outcomes.
+Find both schemas in `crates/diagrs/schemas/` in the
 source checkout and in `share/diagrs` alongside this guide in an extracted
 release.
 
@@ -75,7 +76,7 @@ Build it on the supported host with
 `$prefix/bin` to `PATH`. The binary needs neither Cargo nor separately
 installed fonts at runtime. It embeds Golos Text under the SIL Open Font
 License and includes the bundled C4-PlantUML subset under MIT. The archive
-includes their license texts and a copy of the inspection schema in
+includes their license texts and both inspection schemas in
 `share/diagrs`. To uninstall the archive, remove `bin/diagrs` and
 `share/diagrs` from that prefix.
 

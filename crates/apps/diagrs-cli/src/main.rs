@@ -11,7 +11,7 @@ use std::{
 use clap::Parser;
 use diagrs::{
     graphics::{ExportOptions, Font},
-    inspection::VERSION,
+    inspection::{SUPPORTED_VERSIONS, VERSION},
     plantuml::PlantUml,
     sequence::Sequence,
     structural::Structural,
@@ -61,10 +61,14 @@ fn run(command: Command) -> Result<(), Failure> {
             }
             Ok(())
         }
-        Command::Inspect { view, input } => {
+        Command::Inspect {
+            view,
+            schema_version,
+            input,
+        } => {
             let (app, notation, source) = analysis(input)?;
             let result = app
-                .inspect(notation, &source, view.into())
+                .inspect_versioned(notation, &source, view.into(), schema_version.into())
                 .map_err(Failure::diagnostic)?;
             write_json(&result)
         }
@@ -140,6 +144,7 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::Capabilities => write_json(&json!({
             "version": env!("CARGO_PKG_VERSION"),
             "inspection_schema_version": VERSION,
+            "inspection_schema_versions": SUPPORTED_VERSIONS,
             "notations": [Notation::PlantUml.key()],
             "families": [Structural::KEY, Sequence::KEY],
             "layouts": { Structural::KEY: ["elk"], Sequence::KEY: ["sequence"] },

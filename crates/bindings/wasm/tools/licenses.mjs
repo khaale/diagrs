@@ -38,6 +38,11 @@ export function packageLicenses(root, staging, metadata, binding) {
       .filter((entry) => entry.isFile() && /^(licen[cs]e|copying|notice|copyright)/i.test(entry.name))
       .map((entry) => join(source, entry.name));
     if (pkg.license_file) files.push(resolve(source, pkg.license_file));
+    // These crates omit the workspace license from their crates.io archives.
+    // The local copy comes from Nugine/simd at d74c030d9dc4f3cae02146d1f497ff62726ef09a.
+    if (!files.length && ["uuid-simd-0.8.0", "vsimd-0.8.0"].includes(label)) {
+      files.push(join(root, "crates/bindings/wasm/licenses/Nugine-simd-MIT.txt"));
+    }
     if (!files.length) throw new Error(`Missing notice files for ${label}`);
     const dest = join(directory, label);
     mkdirSync(dest);

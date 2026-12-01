@@ -1,8 +1,14 @@
 use std::any::{Any, TypeId};
 
+use crate::inspection::SyntaxProjector;
 use crate::{Diagnostic, Family, Origin, SourceFile, SourceSpan};
 
 pub trait Frontend: Send + Sync {
+    /// Optional projection for the syntax this frontend retains during inspection.
+    fn syntax_projector(&self) -> Option<SyntaxProjector> {
+        None
+    }
+
     fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic>;
 
     /// Inspection can retain syntax and return document diagnostics alongside recovered blocks.
@@ -77,6 +83,11 @@ impl Block {
 
     pub fn family_type(&self) -> Option<TypeId> {
         self.family_type
+    }
+
+    /// True if family verification left an interpretable typed model.
+    pub fn has_model(&self) -> bool {
+        self.model.is_some()
     }
 
     pub fn source(&self) -> &SourceSpan {

@@ -30,6 +30,6 @@ mkdir -p "$prefix/bin" "$share"
 cp "$binary" "$prefix/bin/diagrs"
 cp "$package_dir/assets/"*.txt "$share/"
 cp "$package_dir/README.md" "$share/"
-cp crates/diagrs/schemas/inspection-v1.schema.json "$share/"
+cp crates/diagrs/schemas/inspection-v[12].schema.json "$share/"
 tar -czf "$archive" -C "$prefix" bin share
 printf '%s\n' "$archive"

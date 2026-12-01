@@ -22,3 +22,4 @@ diagrs-sequence = { path = "../families/sequence" }
 diagrs-sequence-layout = { path = "../layouts/sequence", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+jsonschema = { version = "0.33", default-features = false }
