@@ -23,4 +23,4 @@ The component inventory now planned for analysis should also produce readable, i
 
 ## Impact
 
-Depends on analyze-plantuml-components. Supplies layout selection, text measurement, placed geometry, a shared scene and exporters for the sequence milestone.
+Depends on `analyze-plantuml-components` and builds on the render contracts from `exercise-pipeline-contracts`. Supplies full layout selection, text measurement, structural placement, an expanded scene and production exporters for the sequence milestone.

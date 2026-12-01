@@ -4,6 +4,8 @@ The first test diagram has nested packages, ports, a long Cyrillic label and a h
 
 ## Decisions
 
+Build on the public rendering path from M1a. Its consumer remains a regression test for extension authors and can now render through a production exporter.
+
 **Resolve styles and measure labels before layout.** PlantUML owns dialect precedence and supplies source-linked presentation data. The structural family's optional presenter applies it to visible occurrences and measures the resulting labels. Share line breaks and font metrics with scene construction.
 
 Put reusable measurement, geometry, scene, pixel buffer and export contracts in `crates/diagrs-graphics/`. The structural presenter lives in `crates/families/structural/` behind its presentation feature. The candidate adapter in `crates/layouts/elk/` consumes the family contract. The facade composes these and the independent `crates/formats/svg/` and `crates/formats/png/` adapters. The default PNG rasterizer can depend on SVG and resvg. Keep core contracts upstream of all concrete adapters.

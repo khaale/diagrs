@@ -21,4 +21,4 @@ An architecture repository needs a reliable inventory from unchanged PlantUML do
 
 ## Impact
 
-Depends on establish-plantuml-baseline. Introduces the first public Rust analysis interfaces and enables independent layout work.
+Depends on `establish-plantuml-baseline` and `exercise-pipeline-contracts`. Adds PlantUML and structural analysis to the public pipeline and enables independent layout work.

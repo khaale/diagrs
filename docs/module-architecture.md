@@ -2,6 +2,8 @@
 
 The proposed target through the PlantUML component and sequence milestones is **10 production crates**: two shared contract crates, two diagram families, one notation frontend, two layout engines, two output adapters and one facade. Create each crate when its first roadmap milestone needs it. Mermaid and the extension examples below are outside that count. This document describes the intended Cargo workspace.
 
+M1a first exercises core, the facade and optional graphics from a separate Cargo workspace member at `tests/pipeline-consumer/`. That test package supplies its own notation, family and render adapters. M2 and M3 reuse it alongside the production packages to check that third-party extensions still work. See the [OpenSpec implementation order](roadmap.md#openspec-implementation-order).
+
 ## Active structure — packages, roles and dependencies
 
 The paths below are relative to the future workspace root. Each row represents one crate. The dependency column names direct project dependencies, using the short names from the table. Cargo features may enable optional dependencies.

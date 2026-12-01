@@ -2,24 +2,28 @@
 
 The proposed first deliverable is a Rust library that reads an existing PlantUML component diagram and exposes enough information for an architecture repository to check its component catalog. The same diagram then exercises layout and export. Sequence diagrams provide a second family with different semantics. The [architecture](architecture.md) defines the representation contracts. The [frontend evaluation](reference-audit.md) records the current evidence for reuse.
 
-## OpenSpec change proposals
+## OpenSpec implementation order
+
+Follow the rows from top to bottom for a single implementation stream. The dependency column identifies work that can start earlier when contributors work in parallel.
 
 | Milestone | Change | Implementation dependency |
 |---|---|---|
-| 1 | [PlantUML compatibility baseline](../openspec/changes/establish-plantuml-baseline/proposal.md) | First change |
-| 2 | [Component analysis](../openspec/changes/analyze-plantuml-components/proposal.md) | Baseline and parser reuse decision |
-| 3 | [Component layout and export](../openspec/changes/render-component-diagrams/proposal.md) | Component analysis |
-| 4 | [Sequence analysis and rendering](../openspec/changes/support-plantuml-sequences/proposal.md) | Analysis uses the source API from milestone 2. Rendering also uses the scene and exporters from milestone 3. |
-| 5 | [PlantUML conformance coverage](../openspec/changes/expand-plantuml-conformance/proposal.md) | Corpus work starts after milestone 1. Release claims use evidence from the implemented families. |
-| Optional | [Mermaid sequence frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from milestone 4 |
+| M1 | [establish-plantuml-baseline](../openspec/changes/establish-plantuml-baseline/proposal.md) | First change |
+| M1a | [exercise-pipeline-contracts](../openspec/changes/exercise-pipeline-contracts/proposal.md) | After M1. Establishes the public contracts and external consumer used by M2 and M3. |
+| M2 | [analyze-plantuml-components](../openspec/changes/analyze-plantuml-components/proposal.md) | M1 fixtures and parser reuse decision, M1a analysis contracts |
+| M3 | [render-component-diagrams](../openspec/changes/render-component-diagrams/proposal.md) | M2 component analysis, M1a render contracts |
+| M4 | [support-plantuml-sequences](../openspec/changes/support-plantuml-sequences/proposal.md) | Analysis can start after M2. Rendering also needs the scene and exporters from M3. |
+| M5 | [expand-plantuml-conformance](../openspec/changes/expand-plantuml-conformance/proposal.md) | Corpus work can start after M1. Release claims use evidence from the implemented families. |
+| Optional | [add-mermaid-sequence-frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |
 
 ## Milestones
 
-The [target module architecture](module-architecture.md) specifies where each deliverable lives. Milestone 2 introduces the analysis packages. Milestone 3 adds graphics contracts, structural presentation, graph placement and output adapters. Milestone 4 adds the sequence family and its layout engine.
+The [target module architecture](module-architecture.md) specifies where each deliverable lives. M1a introduces core, optional graphics and the facade. M2 adds the PlantUML and structural family packages. M3 extends the graphics contracts and delivers structural presentation, graph placement and output adapters. M4 adds the sequence family and its layout engine.
 
 | Milestone | Work | Completion criterion |
 |---|---|---|
 | 1. Establish the compatibility baseline | Choose the target Java PlantUML release. Promote a small set of reproducible cases into the project with their includes, provenance and independently reviewed JSON expectations. Use the existing parser evaluation to decide which parts to reuse, adapt or implement. | From a clean checkout, the same inputs reproduce the expected Java acceptance or rejection. The fixtures specify the semantic facts that exposed the candidate gaps, including nested packages, a hidden directional link and the origin of a macro-generated component. |
+| 1a. Exercise pipeline contracts | Wire a consumer-defined test notation, typed family, presenter, layout engines and in-memory exporter through the public API. | An analysis-only build locates a missing catalog entry. A one-call engine override changes exported coordinates and preserves the painted relation's source. With no engine installed, rendering diagnoses the missing stage and the same model remains queryable. |
 | 2. Deliver component analysis | Implement the PlantUML input path through preprocessing, source mapping, public AST and the structural model for the first cases. Expose element enumeration, resolved endpoints, containment and diagnostics. | A caller reads an unchanged diagram with nested packages and a locally included procedure, enumerates each component once, and checks aliases against a sample catalog. A missing match points to the originating source. An unsupported command makes the inventory visibly partial. |
 | 3. Render the same component diagram | Build its implicit view, resolve styles, measure labels and pass the compound graph to a layout adapter. Generate a scene and export SVG and PNG. Evaluate ELK on the port and cross-container fixtures before selecting the default graph engine. | A labeled edge connects the intended ports across package boundaries. A hidden directional edge influences placement and contributes no visible stroke. A long label has the same line breaks in SVG and PNG. |
 | 4. Deliver PlantUML sequence analysis and rendering | Lower sequence syntax into the family model and implement sequence layout using the shared text, scene and export stages. Cover branches, activation intervals, external endpoints and parallel messages. | On an upstream example and a small branch fixture, a caller can enumerate participants and query messages by branch in source order. The scene preserves activation intervals and parallel message placement. |

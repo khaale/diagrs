@@ -4,7 +4,7 @@ Use the baseline parser decision and selected component cases. The architecture 
 
 ## Decisions
 
-Introduce `crates/diagrs-core/` for file and expansion identities, diagnostics, family keys and block analysis results. Keep the concrete AST, preprocessing, include resolution and lowering in `crates/notations/plantuml/`. Put typed containment, relations and queries in `crates/families/structural/`. The `crates/diagrs/` facade composes these packages. Register typed family adapters in the application and dispatch heterogeneous block results by key. Both the direct API and the facade must work with presentation features disabled. [Package dependencies](../../../docs/module-architecture.md#active-structure--packages-roles-and-dependencies)
+Extend the M1a core source and block contracts with expansion identities and origins. Keep the concrete AST, preprocessing, include resolution and lowering in `crates/notations/plantuml/`. Put typed containment, relations and queries in `crates/families/structural/`. The existing `crates/diagrs/` facade composes these packages. Register the structural family alongside the M1a consumer's test family and dispatch heterogeneous block results by key. Both the direct API and the facade must work with presentation features disabled. [Package dependencies](../../../docs/module-architecture.md#active-structure--packages-roles-and-dependencies)
 
 **Expose preprocessing and a source-linked PlantUML AST.** Track half-open UTF-8 byte ranges by file or expansion. Retain the include and invocation chain while lowering typed commands.
 
