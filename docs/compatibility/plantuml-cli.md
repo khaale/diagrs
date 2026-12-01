@@ -53,17 +53,27 @@ workflow alone.
   parent directory, or the working directory for stdin. Authorized local
   includes can nest under the same root. Absolute, escaped and nonregular
   includes are refused.
-- `bundled_libraries` gives access to the three versioned C4 resources.
-  The C4 fixture requires its own grants for procedure expansion,
-  expressions, conditionals and loops.
+- `bundled_libraries` gives access to the three versioned C4 resources
+  and the bundled Toy theme. The C4 fixture requires separate grants for
+  procedure expansion, expressions, conditionals and loops.
 - `macros_and_procedures` and `functions_and_expressions` enable the
-  supported bounded TIM subset. Examples and limitations are in the
-  [language support matrix](plantuml.md#shared-plantuml-language-features).
-- `conditionals` and `loops` enable the bounded forms implemented for C4.
-  Other forms still report a frontend capability error.
-- `urls` is carried to the frontend, which currently rejects remote
-  addresses even when granted. A URL in an allowed local include requires
-  its own grant and makes no network request.
+  supported bounded TIM subset. Scalar assignments, interpolation and
+  supported built-ins such as `%strlen` are available with the expression
+  grant. Other built-ins such as `%version()` produce a located coverage
+  diagnostic. See the [TIM inventory](plantuml.md#bounded-tim-inventory).
+- `conditionals` and `loops` independently authorize bounded `!if` branches
+  and `!while` loops. Their scalar predicates also require
+  `functions_and_expressions`. The process suite checks each grant alone
+  as well as successful branch selection and loop expansion with both grants.
+- `urls` authorizes the frontend to ask its host resolver for a remote
+  include or theme. The shim's resolver refuses all URL destinations.
+  For a URL nested in an allowed local include, the diagnostic identifies
+  the missing URL grant or the resolver refusal at the requesting file
+  and line. Both cases make zero network requests.
+
+The scalar, conditional and bounded-loop cases produced matching syntax
+counts and SVG labels when run against the pinned Java executable.
+The grant combinations are specific to the shim.
 
 The pinned Java release can resolve the baseline's local include without
 a per-effect CLI grant. The shim requires explicit opt-in and reports a

@@ -297,6 +297,12 @@ def policy_cases():
     included = {"parts/model.iuml": b"!include nested.iuml\n", "parts/nested.iuml": b"component Included\n"}
     remote = {**included, "parts/nested.iuml": b"!include https://invalid.example/input.iuml\n"}
     macros = {"defs.iuml": (BASELINE / "local-include" / "defs.iuml").read_bytes()}
+    scalar = command(b'!$length = %strlen("navy")\ncomponent "Length $length"')
+    conditional = command(b"!if (1 == 1)\ncomponent Selected\n!else\ncomponent Skipped\n!endif")
+    loop = command(b'!$index = 0\n!while $index < 2\ncomponent "Generated $index"\n!$index = $index + 1\n!endwhile')
+    loop_guard = command(b"!while (1 == 0)\ncomponent Skipped\n!endwhile")
+    unsupported_builtin = command(b'component "%version()" as Version')
+    expressions = "functions_and_expressions"
     for kind in ("file", "pipe", "syntax", "check"):
         render = kind in ("file", "pipe")
         stdin = kind in ("pipe", "syntax")
@@ -319,9 +325,9 @@ def policy_cases():
         yield case("local-enabled-transitive", local, ("local_files",), included,
                    tokens=("Included", "Local"), summary=b"DESCRIPTION\n(2 entities)\n")
         yield case("nested-url-denied", local, ("local_files",), remote,
-                   error=(b"urls", b"parts/nested.iuml:1"))
-        yield case("nested-url-unavailable", local, ("local_files", "urls"), remote,
-                   error=(b"Unsupported resource address", b"parts/nested.iuml:1"))
+                   error=(b"permission denied: urls\n", b"parts/nested.iuml:1"))
+        yield case("nested-url-resolver-refused", local, ("local_files", "urls"), remote,
+                   error=(b"permission denied: urls (destination refused by resolver)", b"parts/nested.iuml:1"))
         yield case("procedure-denied", LOCAL, ("local_files",), macros, error=(b"macros_and_procedures",))
         yield case("procedure-enabled", LOCAL, ("local_files", "macros_and_procedures"), macros,
                    tokens=("Биллинг", "Шлюз", "запрос"), summary=b"DESCRIPTION\n(2 entities)\n")
@@ -329,14 +335,22 @@ def policy_cases():
         yield case("bundled-enabled", fixture("c4-container"),
                    ("bundled_libraries", "macros_and_procedures", "functions_and_expressions", "conditionals", "loops"),
                    tokens=("User", "API", "calls"), summary=b"DESCRIPTION\n(2 entities)\n")
-        for permission, directive, unsupported in [
-            ("functions_and_expressions", b'component "%version()" as Version', b"Unsupported preprocessor expression"),
-            ("conditionals", b"!if (1)\n!endif", b"Unsupported preprocessor block"),
-            ("loops", b"!while (1)\n!endwhile", b"Unsupported preprocessor block"),
-        ]:
-            text = command(directive)
-            yield case(permission + "-denied", text, error=(permission.encode(),))
-            yield case(permission + "-unavailable", text, (permission,), error=(unsupported,))
+        site = b"<stdin>:3" if stdin else b"input.puml:3"
+        yield case("expressions-denied", scalar,
+                   error=(b"permission denied: functions_and_expressions", site))
+        yield case("expressions-enabled", scalar, (expressions,),
+                   tokens=("Existing", "Length 4"), summary=b"DESCRIPTION\n(2 entities)\n")
+        yield case("unsupported-tim-builtin", unsupported_builtin, (expressions,),
+                   error=(b"Unsupported TIM statement or expression", site))
+        for feature, guard in (("conditionals", conditional), ("loops", loop_guard)):
+            yield case(feature + "-denied", guard, (expressions,),
+                       error=(f"permission denied: {feature}".encode(), site))
+            yield case(feature + "-requires-expressions", guard, (feature,),
+                       error=(b"permission denied: functions_and_expressions", site))
+        yield case("conditionals-enabled", conditional, ("conditionals", expressions),
+                   tokens=("Existing", "Selected"), summary=b"DESCRIPTION\n(2 entities)\n")
+        yield case("loops-enabled", loop, ("loops", expressions),
+                   tokens=("Existing", "Generated 0", "Generated 1"), summary=b"DESCRIPTION\n(3 entities)\n")
 
 
 def rust_cases():

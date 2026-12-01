@@ -49,8 +49,8 @@ exercises the shim permissions and unsupported operations independently.
 ## Verified results
 
 On Apple Silicon macOS with OpenJDK 17, the comparison passed 61 paired
-invocations and 76 shim-specific cases. Both executables passed the live
-stdin probes. OpenSpec strict validation, the analysis-only build and the
+invocations and 88 shim-specific cases after M6. Both executables passed
+the live stdin probes. OpenSpec strict validation, the analysis-only build and the
 workspace tests with all features passed.
 
 The isolated Cargo installation and the extracted `aarch64-apple-darwin`

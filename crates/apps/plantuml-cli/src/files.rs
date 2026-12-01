@@ -117,7 +117,9 @@ impl IncludeResolver for Resolver {
                     .insert(source.path().to_path_buf(), source.clone());
                 Ok(source)
             }
-            ResourceTarget::Url(_) => Err(ResourceError::NotFound),
+            // A frontend grant lets the request reach this host resolver.
+            // The shim has no configured remote destinations or transport.
+            ResourceTarget::Url(_) => Err(ResourceError::Denied),
             ResourceTarget::LocalFile(relative) => {
                 let base = request.site.path().parent().ok_or(ResourceError::Denied)?;
                 let target = base
