@@ -6,7 +6,7 @@ use diagrs_core::{
 use diagrs_sequence::{
     Activation, ActivationChange, ActivationId, ActivationKind, Branch, BranchId, Endpoint, Event,
     EventId, EventKind, Fragment, Message, Model, NotePosition, ParallelGroup, ParallelId,
-    Participant, ParticipantId, ParticipantKind, Presentation, Sequence,
+    Participant, ParticipantId, ParticipantKind, Presentation, Sequence, SequenceDensity,
 };
 
 use crate::ast::{sequence as syntax, shared::Command, Ast, NodeKind};
@@ -18,6 +18,11 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     });
     let mut lowerer = Lowerer {
         teoz: teoz.unwrap_or(false),
+        presentation: Presentation {
+            show_footboxes: true,
+            density: SequenceDensity::Compact,
+            ..Presentation::default()
+        },
         diagnostics: ast.expanded.diagnostics.clone(),
         ..Lowerer::default()
     };
@@ -113,6 +118,31 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     let style = |kind, roles: &[String]| {
         crate::styles::resolve(&presentation.styles, "sequencediagram", kind, roles)
     };
+    let arrow_rules: Vec<_> = presentation
+        .styles
+        .iter()
+        .filter(|rule| {
+            if let [marker, scope] = rule.selectors.as_slice() {
+                if marker == "skinparam" {
+                    return matches!(
+                        scope.to_ascii_lowercase().as_str(),
+                        "arrow" | "sequencearrow"
+                    ) || (scope.is_empty()
+                        && matches!(
+                            rule.name.to_ascii_lowercase().as_str(),
+                            "arrowbackgroundcolor" | "sequencearrowbackgroundcolor"
+                        ));
+                }
+            }
+            rule.selectors
+                .iter()
+                .flat_map(|path| path.split_whitespace())
+                .any(|selector| selector.eq_ignore_ascii_case("arrow"))
+        })
+        .cloned()
+        .collect();
+    presentation.message_background =
+        crate::styles::resolve(&arrow_rules, "sequencediagram", "arrow", &[]).fill;
     presentation.document.canvas = style("canvas", &[]).fill;
     presentation.box_style = style("box", &[]);
     for (id, participant) in lowerer.model.participants() {
@@ -168,17 +198,17 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     for node in ast.nodes() {
         if let NodeKind::Shared(Command::Visibility { show, selector }) = &node.kind {
             let origin = ast.expanded.origin(&node.span).unwrap();
-            let stereotype_selector = selector.eq_ignore_ascii_case("stereotype");
-            let selector = selector.trim_matches('"');
-            if stereotype_selector {
+            if selector.eq_ignore_ascii_case("footbox") {
+                lowerer.presentation.show_footboxes = *show;
+            } else if selector.eq_ignore_ascii_case("stereotype") {
                 lowerer.presentation.hide_stereotypes = !show;
-            } else if let Some(&id) = lowerer.names.get(selector) {
+            } else if let Some(&id) = lowerer.names.get(selector.trim_matches('"')) {
                 if *show {
                     lowerer.presentation.hidden.remove(&id);
                 } else {
                     lowerer.presentation.hidden.insert(id);
                 }
-            } else if selector != "footbox" {
+            } else {
                 lowerer.problem(
                     DiagnosticKind::Unsupported,
                     "Unsupported sequence visibility selector",

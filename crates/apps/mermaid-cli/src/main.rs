@@ -157,3 +157,16 @@ fn write_output(directory: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plantuml_footbox_default_does_not_apply_to_mermaid() {
+        let input = SourceFile::new("example.mmd", "sequenceDiagram\nAlice->>Bob: Hello\n");
+        let svg = String::from_utf8(render_svg(&input).unwrap()).unwrap();
+        assert_eq!(svg.matches("<title>Alice</title>").count(), 1);
+        assert_eq!(svg.matches("<title>Bob</title>").count(), 1);
+    }
+}

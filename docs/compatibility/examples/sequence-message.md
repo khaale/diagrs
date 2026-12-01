@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-One message creates two implicit participants. The parsed arrow and its expanded byte range are available alongside the directed model message.
+One message creates two implicit participants. The parsed arrow and its expanded byte range are available alongside the directed model message. The default participant cards repeat below the interaction.
 
 ## Input
 
@@ -31,6 +31,38 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`sequence` layout)
 
 [![diagrs, Message-only sequence, block 1](sequence-message-block-1.svg)](sequence-message-block-1.svg)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Client",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Client",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Billing",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Billing",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "pay",
+      "fill": "#1e2a39"
+    }
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>

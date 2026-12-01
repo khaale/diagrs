@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "sequence-message",
   "title": "Message-only sequence",
-  "description": "One message creates two implicit participants. The parsed arrow and its expanded byte range are available alongside the directed model message.",
+  "description": "One message creates two implicit participants. The parsed arrow and its expanded byte range are available alongside the directed model message. The default participant cards repeat below the interaction.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/sequence-message/input.puml"
@@ -59,7 +59,31 @@
   ],
   "previews": [
     {
-      "engine": "sequence"
+      "engine": "sequence",
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Client",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Client",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Billing",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Billing",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "pay",
+            "fill": "#1e2a39"
+          }
+        ]
+      }
     }
   ]
 }

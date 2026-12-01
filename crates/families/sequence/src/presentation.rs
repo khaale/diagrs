@@ -10,7 +10,7 @@ use diagrs_graphics::{
 
 use crate::{
     ActivationId, ArrowHead, BranchId, Endpoint, EventId, EventKind, FragmentKind, LineStyle,
-    Model, ParallelId, ParticipantId, Presentation, Sequence, Side,
+    Model, ParallelId, ParticipantId, Presentation, Sequence, SequenceDensity, Side,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -82,6 +82,7 @@ pub enum MeasuredEndpoint {
 #[derive(Clone, Debug)]
 pub struct MeasuredParticipant {
     pub id: OccurrenceId,
+    pub repeat_header: bool,
     pub label: MeasuredText,
 }
 
@@ -90,7 +91,7 @@ pub struct MeasuredMessage {
     pub source: MeasuredEndpoint,
     pub target: MeasuredEndpoint,
     pub label: Option<MeasuredText>,
-    /// The horizontal and vertical backing padding on each side of the label.
+    /// Clearance on each side of the label, including any styled backing.
     pub label_padding: Size,
     pub parallel: Option<ParallelId>,
 }
@@ -115,7 +116,9 @@ pub enum MeasuredEvent {
 
 #[derive(Clone, Debug)]
 pub struct MeasuredBranch {
+    pub operator: Option<MeasuredText>,
     pub label: Option<MeasuredText>,
+    pub label_padding: Size,
     pub events: Vec<OccurrenceId>,
 }
 
@@ -137,6 +140,7 @@ pub struct MeasuredParallel {
 
 #[derive(Clone, Debug)]
 pub struct MeasuredSequence {
+    pub density: SequenceDensity,
     pub participants: Vec<MeasuredParticipant>,
     pub boxes: Vec<MeasuredBox>,
     pub root: OccurrenceId,
@@ -175,6 +179,8 @@ impl MeasuredBox {
 #[derive(Clone, Debug)]
 pub struct PlacedParticipant {
     pub header: Rect,
+    /// Optional copy of the header at the end of the lifeline.
+    pub footbox: Option<Rect>,
     pub label: Point,
     pub lifeline: [Point; 2],
 }
@@ -189,6 +195,7 @@ pub struct PlacedMessage {
 #[derive(Clone, Debug)]
 pub struct PlacedBranch {
     pub bounds: Rect,
+    pub operator_tab: Option<Rect>,
     pub label: Option<Point>,
 }
 
@@ -271,6 +278,8 @@ impl Presenter for SequencePresenter {
                 label.push_str(name);
                 MeasuredParticipant {
                     id: view.participant_id(id),
+                    repeat_header: view.presentation.show_footboxes
+                        && !view.presentation.hidden.contains(&id),
                     label: self.font.measure(
                         &label,
                         view.presentation
@@ -349,26 +358,20 @@ impl Presenter for SequencePresenter {
                     .or(branch.label.as_ref())
                     .map(String::as_str);
                 let keyword = first_branches.get(&id);
-                let label = match (keyword, text) {
-                    (Some(keyword), Some(label)) => Some(format!("{keyword} [{label}]")),
-                    (Some(keyword), None) => Some((*keyword).to_owned()),
-                    (None, Some(label)) => Some(format!("[{label}]")),
-                    (None, None) => None,
-                };
                 (
                     view.branch_id(id),
                     MeasuredBranch {
-                        label: label.as_deref().map(|label| {
-                            self.font.measure(
-                                label,
-                                if keyword.is_some() {
-                                    LightTheme::GROUP_SIZE
-                                } else {
-                                    LightTheme::EDGE_SIZE
-                                },
+                        operator: keyword.map(|keyword| {
+                            self.font.measure_styled(
+                                keyword,
+                                LightTheme::EDGE_SIZE,
                                 224.0,
+                                true,
+                                false,
                             )
                         }),
+                        label: text.map(|label| self.measure_label(&format!("[{label}]"))),
+                        label_padding: LightTheme::LABEL_BACKING_PADDING,
                         events: branch
                             .events
                             .iter()
@@ -464,6 +467,7 @@ impl Presenter for SequencePresenter {
             })
             .collect();
         MeasuredSequence {
+            density: view.presentation.density,
             participants,
             boxes,
             root: view.branch_id(Model::ROOT),
@@ -567,15 +571,12 @@ impl Presenter for SequencePresenter {
             }
         }
         for (&id, &bounds) in &placement.fragments {
-            rectangle(
-                &mut scene,
-                id,
-                bounds,
-                LightTheme::GROUP,
-                LightTheme::MUTED_LINE,
-            );
+            rectangle(&mut scene, id, bounds, LightTheme::GROUP, LightTheme::LINE);
         }
         for (&id, branch) in &placement.branches {
+            if branch.operator_tab.is_some() {
+                continue;
+            }
             let top = branch.bounds.origin;
             path(
                 &mut scene,
@@ -589,7 +590,7 @@ impl Presenter for SequencePresenter {
                 ],
                 true,
                 false,
-                LightTheme::MUTED_LINE,
+                LightTheme::LINE,
             );
         }
         for participant in &measured.participants {
@@ -619,19 +620,31 @@ impl Presenter for SequencePresenter {
                 false,
                 LightTheme::MUTED_LINE,
             );
-            let start = scene.items.len();
-            rectangle(&mut scene, id, placed.header, fill, stroke);
-            text(&mut scene, Some(id), placed.label, &participant.label, ink);
-            if let Some(link) = view.presentation.document.object_link(participant_id) {
-                link_object(&mut scene, start, id, link);
+            let link = view.presentation.document.object_link(participant_id);
+            let footbox = placed.footbox.map(|bounds| {
+                let at = placed.label.offset(Point {
+                    x: bounds.origin.x - placed.header.origin.x,
+                    y: bounds.origin.y - placed.header.origin.y,
+                });
+                (bounds, at)
+            });
+            for (bounds, at) in std::iter::once((placed.header, placed.label)).chain(footbox) {
+                let start = scene.items.len();
+                rectangle(&mut scene, id, bounds, fill, stroke);
+                text(&mut scene, Some(id), at, &participant.label, ink);
+                if let Some(link) = link {
+                    link_object(&mut scene, start, id, link);
+                }
             }
         }
         for (&id, branch) in &placement.branches {
-            let label = measured
-                .branches
-                .get(&id)
-                .and_then(|branch| branch.label.as_ref());
-            if let (Some(at), Some(label)) = (branch.label, label) {
+            let Some(measured_branch) = measured.branches.get(&id) else {
+                continue;
+            };
+            if let (Some(tab), Some(operator)) = (branch.operator_tab, &measured_branch.operator) {
+                paint_operator_tab(&mut scene, id, tab, operator);
+            }
+            if let (Some(at), Some(label)) = (branch.label, &measured_branch.label) {
                 LightTheme::label_backing(&mut scene, id, at, label, LightTheme::GROUP);
                 text(&mut scene, Some(id), at, label, LightTheme::INK);
             }
@@ -675,17 +688,9 @@ impl Presenter for SequencePresenter {
                 continue;
             };
             if let (Some(at), Some(label)) = (placed.label, &measured_message.label) {
-                let backing = if placement.fragments.values().any(|bounds| {
-                    at.x >= bounds.origin.x
-                        && at.x <= bounds.origin.x + bounds.size.width
-                        && at.y >= bounds.origin.y
-                        && at.y <= bounds.origin.y + bounds.size.height
-                }) {
-                    LightTheme::GROUP
-                } else {
-                    canvas
-                };
-                LightTheme::label_backing(&mut scene, id, at, label, backing);
+                if let Some(background) = &view.presentation.message_background {
+                    LightTheme::label_backing(&mut scene, id, at, label, background.value.into());
+                }
                 text(&mut scene, Some(id), at, label, LightTheme::INK);
             }
         }
@@ -693,7 +698,9 @@ impl Presenter for SequencePresenter {
             let obstacles: Vec<_> = placement
                 .participants
                 .values()
-                .map(|participant| participant.header)
+                .flat_map(|participant| {
+                    std::iter::once(participant.header).chain(participant.footbox)
+                })
                 .chain(placement.messages.iter().filter_map(|(id, message)| {
                     let origin = message.label?;
                     let MeasuredEvent::Message(event) = measured.events.get(id)? else {
@@ -762,6 +769,34 @@ impl Presenter for SequencePresenter {
         LightTheme::canvas(&mut scene, canvas);
         scene
     }
+}
+
+fn paint_operator_tab(scene: &mut Scene, id: OccurrenceId, bounds: Rect, operator: &MeasuredText) {
+    let point = |x, y| bounds.origin.offset(Point { x, y });
+    let width = bounds.size.width;
+    let height = bounds.size.height;
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::Path {
+            commands: vec![
+                PathCommand::Move(bounds.origin),
+                PathCommand::Line(point(width, 0.0)),
+                PathCommand::Line(point(width, height * 0.55)),
+                PathCommand::Line(point(width - 8.0, height)),
+                PathCommand::Line(point(0.0, height)),
+                PathCommand::Close,
+            ],
+            fill: Some(LightTheme::ELEMENT),
+            stroke: Some(LightTheme::LINE),
+        },
+    });
+    text(
+        scene,
+        Some(id),
+        point(8.0, (height - operator.size.height) / 2.0),
+        operator,
+        LightTheme::INK,
+    );
 }
 
 fn rectangle(scene: &mut Scene, id: OccurrenceId, bounds: Rect, fill: Color, stroke: Color) {

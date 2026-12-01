@@ -266,7 +266,8 @@ fn paired_views_use_the_same_engine_and_svg_exporter() {
         &[
             "Client",
             "Billing API",
-            "alt [найдено]",
+            "alt",
+            "[найдено]",
             "[пусто]",
             "find",
             "found",

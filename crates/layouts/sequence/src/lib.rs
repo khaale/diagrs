@@ -11,20 +11,76 @@ use diagrs_sequence::{
         MeasuredEndpoint, MeasuredEvent, MeasuredMessage, MeasuredSequence, PlacedBranch,
         PlacedMessage, PlacedParticipant, PlacedSequence,
     },
-    ParallelId, Side,
+    ParallelId, SequenceDensity, Side,
 };
 
-const MARGIN: f64 = 20.0;
-const FRAME_INSET: f64 = 8.0;
-const INSET: f64 = 12.0;
-const ARROW_CLEARANCE: f64 = 24.0;
-const LOOP_HEIGHT: f64 = 16.0;
 const BAR_WIDTH: f64 = 10.0;
 const BAR_OFFSET: f64 = 5.0;
 const LABEL_BAR_GAP: f64 = 6.0;
 const LABEL_LOOP_GAP: f64 = 3.0;
 const MIN_LOOP_LEG: f64 = 12.0;
 const STROKE_ALLOWANCE: f64 = 1.0;
+
+#[derive(Clone, Copy)]
+struct Metrics {
+    margin: f64,
+    inset: f64,
+    frame_inset: f64,
+    card_padding_x: f64,
+    card_padding_y: f64,
+    min_card_width: f64,
+    node_gap: f64,
+    row_gap: f64,
+    arrow_clearance: f64,
+    loop_height: f64,
+    label_gap: f64,
+    route_gap: f64,
+    tab_extra_width: f64,
+    tab_extra_height: f64,
+}
+
+impl Metrics {
+    fn for_density(density: SequenceDensity) -> Self {
+        match density {
+            SequenceDensity::Standard => Self {
+                margin: 20.0,
+                inset: 12.0,
+                frame_inset: 8.0,
+                card_padding_x: 12.0,
+                card_padding_y: 12.0,
+                min_card_width: 56.0,
+                node_gap: 72.0,
+                row_gap: 16.0,
+                arrow_clearance: 24.0,
+                loop_height: 16.0,
+                label_gap: 4.0,
+                route_gap: 6.0,
+                tab_extra_width: 24.0,
+                tab_extra_height: 12.0,
+            },
+            SequenceDensity::Compact => Self {
+                margin: 8.0,
+                inset: 6.0,
+                frame_inset: 5.0,
+                card_padding_x: 7.0,
+                card_padding_y: 6.0,
+                min_card_width: 24.0,
+                node_gap: 16.0,
+                row_gap: 7.0,
+                arrow_clearance: 16.0,
+                loop_height: 13.0,
+                label_gap: 2.0,
+                route_gap: 4.0,
+                tab_extra_width: 20.0,
+                tab_extra_height: 8.0,
+            },
+        }
+    }
+
+    fn card_width(self, label_width: f64) -> f64 {
+        (label_width + 2.0 * self.card_padding_x).max(self.min_card_width)
+    }
+}
 
 #[derive(Default)]
 pub struct SequenceLayout;
@@ -43,11 +99,14 @@ impl LayoutEngine<MeasuredSequence, PlacedSequence> for SequenceLayout {
         options: LayoutOptions,
     ) -> Result<LayoutOutput<PlacedSequence>, LayoutIssue> {
         options.validate(self.capabilities())?;
-        let columns = Columns::new(measured, options.node_spacing.unwrap_or(72.0))?;
+        let mut metrics = Metrics::for_density(measured.density);
+        metrics.node_gap = options.node_spacing.unwrap_or(metrics.node_gap);
+        metrics.row_gap = options.rank_spacing.unwrap_or(metrics.row_gap);
+        let columns = Columns::new(measured, metrics)?;
         let mut layout = Layout {
             measured,
             columns,
-            row_gap: options.rank_spacing.unwrap_or(16.0),
+            metrics,
             groups: measured
                 .parallel_groups
                 .iter()
@@ -55,8 +114,8 @@ impl LayoutEngine<MeasuredSequence, PlacedSequence> for SequenceLayout {
                 .collect(),
             placed: PlacedSequence::default(),
         };
-        let start = layout.columns.header_bottom + INSET;
-        let bottom = layout.branch(measured.root, start, None)? + INSET;
+        let start = layout.columns.header_bottom + metrics.inset;
+        let bottom = layout.branch(measured.root, start, None)? + metrics.inset;
         layout.finish(bottom)?;
         Ok(LayoutOutput {
             placement: layout.placed,
@@ -66,7 +125,9 @@ impl LayoutEngine<MeasuredSequence, PlacedSequence> for SequenceLayout {
 }
 
 struct Columns {
-    centers: HashMap<OccurrenceId, f64>,
+    indices: HashMap<OccurrenceId, usize>,
+    positions: Vec<f64>,
+    right_bars: Vec<f64>,
     left_rail: f64,
     right_rail: f64,
     header_top: f64,
@@ -75,9 +136,9 @@ struct Columns {
 }
 
 impl Columns {
-    fn new(input: &MeasuredSequence, gap: f64) -> Result<Self, LayoutIssue> {
+    fn new(input: &MeasuredSequence, metrics: Metrics) -> Result<Self, LayoutIssue> {
         let depths = max_frame_depth(input)?;
-        let rail_margin = MARGIN + (depths as f64) * FRAME_INSET + INSET;
+        let rail_margin = metrics.margin + (depths as f64) * metrics.frame_inset + metrics.inset;
         let count = input.participants.len();
         let indices: HashMap<_, _> = input
             .participants
@@ -88,7 +149,7 @@ impl Columns {
         let half_widths: Vec<_> = input
             .participants
             .iter()
-            .map(|participant| (participant.label.size.width + 2.0 * INSET).max(56.0) / 2.0)
+            .map(|participant| metrics.card_width(participant.label.size.width) / 2.0)
             .collect();
         let mut right_bars: Vec<f64> = vec![0.0; count];
         for activation in &input.activations {
@@ -111,9 +172,18 @@ impl Columns {
                     let b = participant_index(&indices, b)?;
                     if a == b {
                         right_clearance[a] = right_clearance[a]
-                            .max(self_message_extent(message, right_bars[a]) + INSET);
+                            .max(self_message_extent(message, right_bars[a]) + metrics.inset);
                     } else {
-                        constraints[a.max(b)].push((a.min(b), width + ARROW_CLEARANCE));
+                        let (left, right) = (a.min(b), a.max(b));
+                        constraints[right].push((
+                            left,
+                            right_bars[left] + BAR_WIDTH / 2.0 + metrics.arrow_clearance,
+                        ));
+                        let lane = label_lane(left, right);
+                        constraints[lane + 1].push((
+                            lane,
+                            width + right_bars[lane] + BAR_WIDTH / 2.0 + metrics.arrow_clearance,
+                        ));
                     }
                 }
                 (MeasuredEndpoint::External(side), MeasuredEndpoint::Participant(_))
@@ -123,7 +193,7 @@ impl Columns {
                     } else {
                         &mut external_right
                     };
-                    *clearance = clearance.max(width + ARROW_CLEARANCE);
+                    *clearance = clearance.max(width + metrics.arrow_clearance);
                 }
                 _ => {
                     return Err(LayoutIssue::new(
@@ -132,16 +202,29 @@ impl Columns {
                 }
             }
         }
+        let tab_limit = input
+            .branches
+            .values()
+            .filter_map(|branch| branch.operator.as_ref())
+            .map(|operator| operator.size.width + metrics.tab_extra_width)
+            .reduce(f64::max)
+            .map_or(0.0, |width| {
+                metrics.margin
+                    + depths.saturating_sub(1) as f64 * metrics.frame_inset
+                    + width
+                    + LABEL_BAR_GAP
+                    + BAR_WIDTH / 2.0
+            });
         let mut positions = Vec::<f64>::with_capacity(count);
         for (index, half) in half_widths.iter().copied().enumerate() {
             let x = if index == 0 {
-                rail_margin + half.max(external_left)
+                (rail_margin + half.max(external_left + BAR_WIDTH / 2.0)).max(tab_limit)
             } else {
                 let previous = index - 1;
                 positions[previous]
-                    + (half_widths[previous] + half + gap)
+                    + (half_widths[previous] + half + metrics.node_gap)
                         .max(right_clearance[previous])
-                        .max(right_bars[previous] + half + INSET)
+                        .max(right_bars[previous] + half + metrics.inset)
             };
             let x = constraints[index]
                 .iter()
@@ -175,19 +258,24 @@ impl Columns {
             let index = count - 1;
             last + half_widths[index]
                 .max(right_clearance[index])
-                .max(right_bars[index] + INSET)
-                .max(external_right)
+                .max(right_bars[index] + metrics.inset)
+                .max(external_right + right_bars[index])
         });
         let branch_width = input
             .branches
             .values()
-            .filter_map(|branch| branch.label.as_ref())
-            .map(|label| label.size.width + 2.0 * rail_margin)
+            .map(|branch| {
+                let tab = branch.operator.as_ref().map_or(0.0, |operator| {
+                    operator.size.width + metrics.tab_extra_width + metrics.inset
+                });
+                let label = branch.label.as_ref().map_or(0.0, |label| label.size.width);
+                tab + label + 2.0 * rail_margin
+            })
             .fold(0.0, f64::max);
         let width = (right_rail + rail_margin)
             .max(branch_width)
-            .max(2.0 * rail_margin + 56.0);
-        let (mut extra_left, mut extra_right, mut header_top) = (0.0_f64, 0.0_f64, MARGIN);
+            .max(2.0 * rail_margin + metrics.min_card_width);
+        let (mut extra_left, mut extra_right, mut header_top) = (0.0_f64, 0.0_f64, metrics.margin);
         for group in &input.boxes {
             let first = participant_index(&indices, group.first)?;
             let last = participant_index(&indices, group.last)?;
@@ -204,14 +292,11 @@ impl Columns {
             .iter()
             .map(|participant| participant.label.size.height)
             .fold(0.0, f64::max)
-            + 2.0 * INSET;
+            + 2.0 * metrics.card_padding_y;
         Ok(Self {
-            centers: input
-                .participants
-                .iter()
-                .map(|participant| participant.id)
-                .zip(positions.into_iter().map(|x| x + extra_left))
-                .collect(),
+            indices,
+            positions: positions.into_iter().map(|x| x + extra_left).collect(),
+            right_bars,
             left_rail: rail_margin + extra_left,
             right_rail: width - rail_margin + extra_left,
             width: width + extra_left + extra_right,
@@ -229,11 +314,39 @@ impl Columns {
     }
 
     fn center(&self, id: OccurrenceId) -> Result<f64, LayoutIssue> {
-        self.centers
-            .get(&id)
-            .copied()
-            .ok_or_else(|| LayoutIssue::new("Unknown sequence participant"))
+        Ok(self.positions[participant_index(&self.indices, id)?])
     }
+
+    fn label_center(&self, message: &MeasuredMessage) -> Result<f64, LayoutIssue> {
+        let span = match (message.source, message.target) {
+            (MeasuredEndpoint::Participant(a), MeasuredEndpoint::Participant(b)) => {
+                let a = participant_index(&self.indices, a)?;
+                let b = participant_index(&self.indices, b)?;
+                let lane = label_lane(a.min(b), a.max(b));
+                (
+                    self.positions[lane] + self.right_bars[lane],
+                    self.positions[lane + 1] - BAR_WIDTH / 2.0,
+                )
+            }
+            (MeasuredEndpoint::External(Side::Left), _)
+            | (_, MeasuredEndpoint::External(Side::Left)) => {
+                (self.left_rail, self.positions[0] - BAR_WIDTH / 2.0)
+            }
+            (MeasuredEndpoint::External(Side::Right), _)
+            | (_, MeasuredEndpoint::External(Side::Right)) => {
+                let last = self.positions.len() - 1;
+                (
+                    self.positions[last] + self.right_bars[last],
+                    self.right_rail,
+                )
+            }
+        };
+        Ok((span.0 + span.1) / 2.0)
+    }
+}
+
+fn label_lane(left: usize, right: usize) -> usize {
+    left + (right - left - 1) / 2
 }
 
 fn participant_index(
@@ -277,10 +390,29 @@ fn max_frame_depth(input: &MeasuredSequence) -> Result<usize, LayoutIssue> {
     Ok(max_depth)
 }
 
+#[derive(Default)]
+struct LabelBand {
+    height: f64,
+    spans: Vec<(f64, f64)>,
+}
+
+impl LabelBand {
+    fn can_fit(&self, (left, right): (f64, f64)) -> bool {
+        self.spans.iter().all(|&(other_left, other_right)| {
+            right + LABEL_BAR_GAP <= other_left || other_right + LABEL_BAR_GAP <= left
+        })
+    }
+}
+
+struct ActivationGeometry {
+    bounds: Rect,
+    bottom: f64,
+}
+
 struct Layout<'a> {
     measured: &'a MeasuredSequence,
     columns: Columns,
-    row_gap: f64,
+    metrics: Metrics,
     groups: HashMap<ParallelId, &'a [OccurrenceId]>,
     placed: PlacedSequence,
 }
@@ -294,18 +426,35 @@ impl Layout<'_> {
     ) -> Result<f64, LayoutIssue> {
         let branch = &self.measured.branches[&id];
         let top = y;
-        let label_at = if let (Some((_, left)), Some(label)) = (frame, &branch.label) {
-            let at = Point {
-                x: left + INSET,
-                y: y + INSET,
-            };
-            y = at.y + label.size.height;
-            Some(at)
-        } else {
-            None
-        };
-        if frame.is_some() {
-            y += INSET;
+        let mut operator_tab = None;
+        let mut label_at = None;
+        if let Some((_, left)) = frame {
+            if let Some(operator) = &branch.operator {
+                let tab = Rect {
+                    origin: Point { x: left, y: top },
+                    size: Size {
+                        width: operator.size.width + self.metrics.tab_extra_width,
+                        height: operator.size.height + self.metrics.tab_extra_height,
+                    },
+                };
+                y = tab.origin.y + tab.size.height;
+                operator_tab = Some(tab);
+            }
+            let header_gap =
+                if branch.operator.is_none() && self.measured.density == SequenceDensity::Compact {
+                    self.metrics.inset / 2.0
+                } else {
+                    self.metrics.inset
+                };
+            if let Some(label) = &branch.label {
+                let at = Point {
+                    x: left + operator_tab.map_or(0.0, |tab| tab.size.width) + self.metrics.inset,
+                    y: top + header_gap,
+                };
+                y = y.max(at.y + label.size.height);
+                label_at = Some(at);
+            }
+            y += header_gap;
         }
         let mut preceding = None;
         let mut standalone_row = None;
@@ -343,15 +492,15 @@ impl Layout<'_> {
                     } else {
                         let row = y;
                         standalone_row = Some(row);
-                        y += self.row_gap.max(8.0);
+                        y += self.metrics.row_gap.max(8.0);
                         row
                     };
                     self.placed.event_rows.insert(event_id, row);
                 }
                 MeasuredEvent::Annotation { height } => {
-                    let row = y + INSET;
+                    let row = y + self.metrics.inset;
                     self.placed.event_rows.insert(event_id, row);
-                    y = row + height + self.row_gap;
+                    y = row + height + self.metrics.row_gap;
                 }
                 MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } => {
                     let depth = frame.map_or(0, |(depth, _)| depth + 1);
@@ -362,12 +511,17 @@ impl Layout<'_> {
             }
         }
         if let Some((_, left)) = frame {
-            y += INSET;
+            y += if self.measured.density == SequenceDensity::Compact {
+                self.metrics.route_gap
+            } else {
+                self.metrics.inset
+            };
             let bounds = rect(left, top, self.columns.width - left, y);
             self.placed.branches.insert(
                 id,
                 PlacedBranch {
                     bounds,
+                    operator_tab,
                     label: label_at,
                 },
             );
@@ -382,7 +536,7 @@ impl Layout<'_> {
         depth: usize,
         top: f64,
     ) -> Result<f64, LayoutIssue> {
-        let left = MARGIN + depth as f64 * FRAME_INSET;
+        let left = self.metrics.margin + depth as f64 * self.metrics.frame_inset;
         let mut bottom = top;
         self.placed.event_rows.insert(id, top);
         for &branch in branches {
@@ -391,11 +545,11 @@ impl Layout<'_> {
         self.placed
             .fragments
             .insert(id, rect(left, top, self.columns.width - left, bottom));
-        Ok(bottom + self.row_gap)
+        Ok(bottom + self.metrics.row_gap)
     }
 
     fn messages(&mut self, group: &[OccurrenceId], y: f64) -> Result<f64, LayoutIssue> {
-        let mut row = y;
+        let mut bands = Vec::<LabelBand>::new();
         let mut lower: f64 = 0.0;
         let mut items = Vec::new();
         for &id in group {
@@ -412,21 +566,60 @@ impl Layout<'_> {
             } else {
                 (from - to).abs()
             };
+            let label_center = if is_self || message.label.is_none() {
+                from + width / 2.0
+            } else {
+                self.columns.label_center(message)?
+            };
             let label = message.label.as_ref().map(|label| {
-                let origin = Point {
-                    x: from.min(to) + (width - label.size.width) / 2.0,
-                    y: row,
+                let x = label_center - label.size.width / 2.0;
+                let span = if is_self {
+                    let right_bar = match message.source {
+                        MeasuredEndpoint::Participant(id) => {
+                            self.columns.right_bars[self.columns.indices[&id]]
+                        }
+                        MeasuredEndpoint::External(_) => 0.0,
+                    };
+                    (from, from + self_message_extent(message, right_bar))
+                } else {
+                    let padding = message.label_padding.width;
+                    (x - padding, x + label.size.width + padding)
                 };
-                row += label.size.height + 4.0;
-                origin
+                let band = if self.measured.density == SequenceDensity::Compact {
+                    bands
+                        .iter()
+                        .position(|band| band.can_fit(span))
+                        .unwrap_or(bands.len())
+                } else {
+                    bands.len()
+                };
+                if band == bands.len() {
+                    bands.push(LabelBand::default());
+                }
+                bands[band].spans.push(span);
+                bands[band].height = bands[band].height.max(label.size.height);
+                (x, band)
             });
             if is_self {
-                lower = lower.max(LOOP_HEIGHT);
+                lower = lower.max(self.metrics.loop_height);
             }
             items.push((id, from, to, width, is_self, label));
         }
-        row += 6.0;
+        let mut row = y;
+        let label_rows: Vec<_> = bands
+            .iter()
+            .map(|band| {
+                let at = row;
+                row += band.height + self.metrics.label_gap;
+                at
+            })
+            .collect();
+        row += self.metrics.route_gap;
         for (id, from, to, width, is_self, label) in items {
+            let label = label.map(|(x, band)| Point {
+                x,
+                y: label_rows[band],
+            });
             let start = Point { x: from, y: row };
             let route = if is_self {
                 vec![
@@ -437,11 +630,11 @@ impl Layout<'_> {
                     },
                     Point {
                         x: from + width,
-                        y: row + LOOP_HEIGHT,
+                        y: row + self.metrics.loop_height,
                     },
                     Point {
                         x: from,
-                        y: row + LOOP_HEIGHT,
+                        y: row + self.metrics.loop_height,
                     },
                 ]
             } else {
@@ -452,7 +645,7 @@ impl Layout<'_> {
                 .messages
                 .insert(id, PlacedMessage { route, label });
         }
-        Ok(row + lower + self.row_gap)
+        Ok(row + lower + self.metrics.row_gap)
     }
 
     fn finish(&mut self, bottom: f64) -> Result<(), LayoutIssue> {
@@ -461,20 +654,41 @@ impl Layout<'_> {
                 "Sequence layout exceeded finite coordinate range",
             ));
         }
+        let header_height = self.columns.header_bottom - self.columns.header_top;
+        let footbox_top = bottom + self.metrics.inset;
+        let footbox_bottom = footbox_top + header_height;
+        let has_footboxes = self
+            .measured
+            .participants
+            .iter()
+            .any(|participant| participant.repeat_header);
         self.placed.size = Size {
             width: self.columns.width,
-            height: bottom + MARGIN,
+            height: if has_footboxes {
+                footbox_bottom
+            } else {
+                bottom
+            } + self.metrics.margin,
         };
         for participant in &self.measured.participants {
             let id = participant.id;
             let x = self.columns.center(id)?;
-            let width = (participant.label.size.width + 2.0 * INSET).max(56.0);
+            let width = self.metrics.card_width(participant.label.size.width);
             let header_top = self.columns.header_top;
             let header_bottom = self.columns.header_bottom;
+            let header = rect(x - width / 2.0, header_top, x + width / 2.0, header_bottom);
+            let footbox = participant.repeat_header.then(|| Rect {
+                origin: Point {
+                    x: header.origin.x,
+                    y: footbox_top,
+                },
+                size: header.size,
+            });
             self.placed.participants.insert(
                 id,
                 PlacedParticipant {
-                    header: rect(x - width / 2.0, header_top, x + width / 2.0, header_bottom),
+                    header,
+                    footbox,
                     label: Point {
                         x: x - participant.label.size.width / 2.0,
                         y: header_top
@@ -485,7 +699,14 @@ impl Layout<'_> {
                             x,
                             y: header_bottom,
                         },
-                        Point { x, y: bottom },
+                        Point {
+                            x,
+                            y: if footbox.is_some() {
+                                footbox_top
+                            } else {
+                                bottom
+                            },
+                        },
                     ],
                 },
             );
@@ -504,28 +725,93 @@ impl Layout<'_> {
             let x = self.columns.center(activation.participant)?
                 + BAR_OFFSET * activation.depth as f64
                 - BAR_WIDTH / 2.0;
-            let bounds = rect(x, top, x + BAR_WIDTH, end.max(top + 1.0));
+            let bottom = end.max(top + 1.0);
+            let bounds = rect(x, top, x + BAR_WIDTH, bottom);
             self.placed.activations.insert(activation.id, bounds);
             bars_by_participant
                 .entry(activation.participant)
                 .or_default()
-                .push(bounds);
+                .push(ActivationGeometry { bounds, bottom });
         }
-        self.clear_self_messages(&bars_by_participant);
+        self.anchor_messages(&bars_by_participant);
+        self.clear_fragment_guards(&bars_by_participant);
         Ok(())
     }
 
-    fn clear_self_messages(&mut self, bars_by_participant: &HashMap<OccurrenceId, Vec<Rect>>) {
+    fn clear_fragment_guards(
+        &mut self,
+        bars_by_participant: &HashMap<OccurrenceId, Vec<ActivationGeometry>>,
+    ) {
+        let mut bars: Vec<_> = bars_by_participant.values().flatten().collect();
+        bars.sort_by(|a, b| a.bounds.origin.x.total_cmp(&b.bounds.origin.x));
+        let mut extra_width: f64 = 0.0;
+        for (&id, branch) in &mut self.placed.branches {
+            let measured = &self.measured.branches[&id];
+            let (Some(at), Some(label)) = (&mut branch.label, &measured.label) else {
+                continue;
+            };
+            let padding = measured.label_padding;
+            let top = at.y - padding.height;
+            let bottom = at.y + label.size.height + padding.height;
+            for bar in &bars {
+                let left = bar.bounds.origin.x;
+                let right = left + bar.bounds.size.width;
+                if bar.bounds.origin.y <= bottom + STROKE_ALLOWANCE
+                    && bar.bottom >= top - STROKE_ALLOWANCE
+                    && at.x - padding.width < right + LABEL_BAR_GAP
+                    && at.x + label.size.width + padding.width > left - LABEL_BAR_GAP
+                {
+                    at.x = right + LABEL_BAR_GAP + padding.width;
+                }
+            }
+            let frame_right = branch.bounds.origin.x + branch.bounds.size.width;
+            extra_width = extra_width
+                .max(at.x + label.size.width + padding.width + self.metrics.inset - frame_right);
+        }
+        if extra_width <= 0.0 {
+            return;
+        }
+        self.placed.size.width += extra_width;
+        for bounds in self.placed.fragments.values_mut() {
+            bounds.size.width += extra_width;
+        }
+        for branch in self.placed.branches.values_mut() {
+            branch.bounds.size.width += extra_width;
+        }
+        // Widen the right outside gutter with the frame. Labels already fit in its old width.
+        let rail = MeasuredEndpoint::External(Side::Right);
         for (&id, placed) in &mut self.placed.messages {
             let MeasuredEvent::Message(message) = &self.measured.events[&id] else {
                 continue;
             };
-            let MeasuredEndpoint::Participant(participant) = message.source else {
+            if message.source == rail {
+                placed.route[0].x += extra_width;
+            }
+            if message.target == rail {
+                placed.route.last_mut().unwrap().x += extra_width;
+            }
+        }
+    }
+
+    fn anchor_messages(
+        &mut self,
+        bars_by_participant: &HashMap<OccurrenceId, Vec<ActivationGeometry>>,
+    ) {
+        for (&id, placed) in &mut self.placed.messages {
+            let MeasuredEvent::Message(message) = &self.measured.events[&id] else {
                 continue;
             };
             if message.source != message.target {
+                if let [start, end] = placed.route.as_mut_slice() {
+                    let forward = start.x < end.x;
+                    anchor_to_bar(start, message.source, forward, bars_by_participant);
+                    anchor_to_bar(end, message.target, !forward, bars_by_participant);
+                }
                 continue;
             }
+            let MeasuredEndpoint::Participant(participant) = message.source else {
+                continue;
+            };
             let Some(bars) = bars_by_participant.get(&participant) else {
                 continue;
             };
@@ -535,9 +821,9 @@ impl Layout<'_> {
 
             // A self-call leaves the stack before its changes and returns to the stack after them.
             for bar in bars {
-                let top = bar.origin.y;
-                let bottom = top + bar.size.height;
-                let right = bar.origin.x + bar.size.width;
+                let top = bar.bounds.origin.y;
+                let bottom = bar.bottom;
+                let right = bar.bounds.origin.x + bar.bounds.size.width;
                 if top < start.y && start.y <= bottom {
                     start.x = start.x.max(right);
                 }
@@ -552,10 +838,10 @@ impl Layout<'_> {
                 let top = at.y - padding.height;
                 let bottom = at.y + label.size.height + padding.height;
                 for bar in bars {
-                    if bar.origin.y <= bottom + STROKE_ALLOWANCE
-                        && bar.origin.y + bar.size.height >= top - STROKE_ALLOWANCE
+                    if bar.bounds.origin.y <= bottom + STROKE_ALLOWANCE
+                        && bar.bottom >= top - STROKE_ALLOWANCE
                     {
-                        let right = bar.origin.x + bar.size.width;
+                        let right = bar.bounds.origin.x + bar.bounds.size.width;
                         at.x = at.x.max(right + LABEL_BAR_GAP + padding.width);
                     }
                 }
@@ -564,6 +850,33 @@ impl Layout<'_> {
             turn_out.x = bend;
             turn_back.x = bend;
         }
+    }
+}
+
+fn anchor_to_bar(
+    point: &mut Point,
+    endpoint: MeasuredEndpoint,
+    faces_right: bool,
+    bars_by_participant: &HashMap<OccurrenceId, Vec<ActivationGeometry>>,
+) {
+    let MeasuredEndpoint::Participant(id) = endpoint else {
+        return;
+    };
+    let Some(bars) = bars_by_participant.get(&id) else {
+        return;
+    };
+    // A horizontal message coincides with both starts and ends of activations on its row.
+    if let Some(bar) = bars
+        .iter()
+        .filter(|bar| bar.bounds.origin.y <= point.y && point.y <= bar.bottom)
+        .max_by(|a, b| a.bounds.origin.x.total_cmp(&b.bounds.origin.x))
+    {
+        point.x = bar.bounds.origin.x
+            + if faces_right {
+                bar.bounds.size.width
+            } else {
+                0.0
+            };
     }
 }
 
