@@ -79,7 +79,9 @@ def verify(bin_dir, upstream):
         expect(result, 0, PROGRESS)
         labels = svg_labels(consumer / destination, upstream)
         assert {"Client", "Billing API", "find", "found", "create", "[пусто]"} <= labels
-        assert ("[найдено]" if upstream else "alt [найдено]") in labels
+        assert "[найдено]" in labels
+        if not upstream:
+            assert "alt" in labels
 
         result = render(bin_dir, consumer, "invalid.mmd", "invalid.svg")
         expect(result, 1, PROGRESS, "Parse error" if upstream else "invalid.mmd:2:")

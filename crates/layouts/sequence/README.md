@@ -13,15 +13,66 @@ The engine uses logical pixels. `LayoutOptions::node_spacing` sets the
 preferred participant gap and `rank_spacing` sets the row gap. Header widths,
 message labels and self-message loops can widen the participant gaps.
 Parallel groups share a row with separate label bands. External arrows use
-rails at the two margins. Alternative and optional frames contain their branch events and nested
-frames. The project pipeline test checks that the optional frame encloses
-the warning and lies between the adjacent parser events. Activation bars follow the start and end event rows, with
-open intervals extending to the lifeline bottom and nested levels offset
-horizontally. Self-message labels and their backings clear every bar on the
-participant that overlaps the full label height. The loop connects to the
-active stack on each leg while activation boundaries retain their event rows.
-The external sequence fixture verifies the gap at two activation depths in the
-shared scene, SVG and PNG.
+rails at the two margins. Alternative and optional frames reserve space for
+their operator tab and wrapped guard. Guard bounds clear live activation
+bars, and subsequent branches use dashed separators. The [pipeline example](../../../docs/compatibility/examples/project-puml-pipeline.md)
+shows the warning inside its optional frame.
+
+Horizontal message legs attach to the facing edge of the deepest activation
+present at that row, including a bar starting or ending there. Unactivated
+ends attach to the lifeline. Self-messages retain their separate outgoing and
+return attachment times and clear the full height of their labels. Normal
+labels fit between the participant lines and reserve clearance for activation
+bars. They show the diagram underneath by default, with a backing when an
+arrow background is specified.
+
+When the frontend requests repeated participant cards, the engine reserves a
+footbox row after the interaction. The repeat uses the same dimensions and
+column as the header. Open activations end in the interaction region, above
+the footbox row. PlantUML requests these copies by default. The [message-only fixture](../../../docs/compatibility/examples/sequence-message.md)
+shows the default, and the [Toy theme fixture](../../../docs/compatibility/examples/m6-shared-sequence.md)
+shows the explicit hide directive.
+
+PlantUML selects compact spacing at the original SVG scale. Other frontends
+start with the standard spacing. The compact defaults use a 24 px minimum
+participant card, 7 px horizontal and 6 px vertical card padding, 16 px between
+cards and a 7 px row gap. The outer margin is 8 px and the ordinary inset is
+6 px. Header and footbox heights include the same measured label and padding.
+Non-overlapping parallel labels may share a band. Wrapped text and clearance
+from activation bars still increase the required space. Caller-supplied
+`node_spacing` and `rank_spacing` replace the default gaps.
+
+### Native-size PlantUML comparison
+
+These intrinsic SVG dimensions use the same authored fixtures and the pinned
+Java PlantUML 1.2026.2 comparison. The starting column records integrated
+diagrs at `7e8c700`, before repeated cards and compact spacing.
+
+| Fixture | Starting width × height | Compact width × height | Java width × height |
+|---|---:|---:|---:|
+| Message only | 267.0 × 146.4 | 155.0 × 120.2 | 130 × 121 |
+| Alternatives | 300.7 × 368.4 | 187.3 × 256.6 | 177 × 239 |
+| External messages | 229.7 × 386.4 | 189.0 × 289.2 | 171 × 293 |
+| Project pipeline | 1127.1 × 1860.0 | 1068.3 × 1299.4 | 966 × 1245 |
+| Teoz #656 | 504.0 × 188.0 | 205.9 × 148.8 | 184 × 149 |
+| Modified Teoz #656 | 504.0 × 258.4 | 205.9 × 180.0 | 191 × 180 |
+| Payment alternative | 395.1 × 368.4 | 287.2 × 251.6 | 290 × 226 |
+| Toy sequence with hidden footboxes | 326.1 × 269.2 | 214.1 × 195.4 | 205 × 205 |
+
+The last two labeled external arrows are 28.6 px apart, compared with
+41.6 px at the starting revision and 29.3 px in Java. The payment arrows are
+at y = 64.4, 122.6 and 176.8 px. The `alt` and `else` intervals are 58.2 and
+54.2 px, compared with 84.8 and 93.2 px at the starting revision and 53.6
+and 44.3 px in Java. A single-line participant card is 28.8 px high in
+these cases, compared with 40.8 px at the starting revision and about 30.5 px
+in Java. The repeated card and its preceding gap add 34.8 px to the compact
+view.
+
+Compact placement preserves message and participant font sizes and the SVG’s
+native scale.
+Measured fonts, wrapped guards, nested activation clearance and labels on
+parallel arrows account for the differences in the table. The Toy box uses
+the measured title clearance supplied by sequence presentation.
 
 The M4 layout uses rectilinear routes, boxes for participant headers and
 horizontal branch bands. Parallel arrows with overlapping endpoint ranges
