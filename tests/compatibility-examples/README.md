@@ -169,3 +169,67 @@ A BPMN case has one preview for its analyzed document. Use
 `{"engine":"authored","png":true}` for the first plane, or add `"view"`
 with an explicit BPMN diagram ID for the comparison. Use
 `{"unavailable":"no-authored-view"}` for the analysis-only BPMN fixture.
+
+## External PlantUML and shape acceptance
+
+The [acceptance catalog](acceptance-cases.json) pins Spring Boot, E-commerce,
+Microservices, Client Application and Python ETL. It also defines 45 authored
+probes for structural keywords, shorthand and sequence glyphs. The enterprise
+graph runs only with `--stress`.
+
+The [local acceptance runner](acceptance.py) uses the same pinned Java oracle
+and public diagrs observer as the gallery. It forwards the exact source to both
+renderers, uses Java ELK for structural comparisons when it succeeds, and
+records a conventional reference and an explicit diagnostic on an ELK failure.
+Sequence probes use Java's sequence layout. Missing diagrs images retain
+analysis and the render error. The Spring and ETL comparisons run once with all
+grants off and once with only bundled libraries enabled.
+
+```sh
+# Fetch and verify the external revisions, render the five examples and 45 probes.
+uv run --no-project --script tests/compatibility-examples/acceptance.py \
+  --jar /path/to/plantuml.jar --cache /tmp/diagrs-source-cache \
+  --output /tmp/diagrs-acceptance --fetch --check
+
+# Fetch the enterprise source on the first opt-in run.
+uv run --no-project --script tests/compatibility-examples/acceptance.py \
+  --jar /path/to/plantuml.jar --cache /tmp/diagrs-source-cache \
+  --output /tmp/diagrs-acceptance-stress --fetch --stress --suite external --check
+```
+
+Use an empty output directory outside the checkout for each run. Omit
+`--fetch` to use only cached sources. A cache entry is named with the pinned
+full-file SHA-256 followed by `.puml`. The client block has an independent
+SHA-256 and is extracted without changing its bytes. The downloader accesses
+the catalog's pinned raw GitHub files only. Both renderers use their normal
+offline fixture policies and empty external resource sets for these examples.
+Source terms and commit links are recorded in the catalog. Keep these
+downloaded inputs, diagrams and full observations local. The checked-in
+snapshot contains measured facts and hashes.
+
+Open the output's `index.html` for full-size SVGs, native dimensions,
+diagnostics and links to the full family model and presentation observations.
+The [reviewed snapshot](acceptance-baseline.json) records per-run family,
+completeness, kinds, focused glyph evidence, membership counts, relations,
+diagnostics, style evidence, grants and dimensions. The full local report
+retains node identities, parent groups, endpoints, source locations and
+requested and resolved resources. The snapshot hashes the complete model and
+presentation observations so changes to individual identities, relationships
+or styles remain detectable. Java glyph evidence retains qualified names and
+identifies source-settings evidence when ELK leaves cluster metadata out.
+E-commerce, Microservices and enterprise
+use a routing probe for default-stroke orthogonal shafts. Crossings count
+proper intersections, excluding contacts and shared endpoints. Endpoint
+coverage counts the supported bracketed or bare endpoint
+pairs explicitly authored with `-->` or `..>`. Counts describe observed SVGs
+and partial model coverage, so compare semantic coverage before interpreting
+routing counts. Sequence probes compare the rendered head and repeated
+footbox with a plain participant.
+
+Use `--suite external` or `--suite shapes` for a smaller replay. With
+`--check`, the runner compares selected observations against the reviewed
+snapshot using the recorded Java, Graphviz and host platform. Use the same
+fonts for exact geometry evidence. After intentional behavior changes,
+generate evidence without `--check`, review the local `snapshot.json` and
+update the checked-in snapshot alongside the change. Matching Java geometry
+is outside the compatibility target.

@@ -18,3 +18,10 @@ Generated gallery pages SHALL pair each block's diagrs result with the pinned up
 
 - **WHEN** fixture bytes, a required resource or the checked-in reference artifact no longer match their recorded evidence
 - **THEN** verification fails for the affected case.
+
+#### Scenario: External fixture replay
+
+- **WHEN** a reader replays a pinned external example or an authored shape probe
+- **THEN** the local comparison records source identity, renderer and layout, native dimensions for available images, and semantic and visual observations for each run.
+- **AND** a missing diagrs image retains its available model, diagnostics and the reason rendering failed.
+- **AND** external inputs with uncertain redistribution terms and their rendered copies stay in the local output and cache.

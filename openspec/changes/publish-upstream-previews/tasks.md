@@ -7,3 +7,8 @@
 
 - [x] 2.1 Generate the two labeled results together for every block, with links to originals. Keep successful upstream images visible when diagrs has partial or missing output.
 - [x] 2.2 Verify the C4 comparison visually plus a sequence, multi-block, invalid and permission case. Check all 37 pages and links, detect a modified fixture or image, and document regeneration.
+
+## 3. External and shape acceptance
+
+- [x] 3.1 Pin and replay the external examples and the authored shape inventory, capture semantic and visual evidence, and keep the enterprise fixture opt-in.
+- [x] 3.2 Verify the reviewed snapshot, local gallery diagnostics and source pins. Keep external source and render copies local.

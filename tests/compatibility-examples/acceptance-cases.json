@@ -1,0 +1,205 @@
+{
+  "sources": {
+    "redsite": {
+      "repository": "redsitesoftware/plantuml",
+      "revision": "4148c6916f8e0d5cb8609b8dec35eaf15ccfcead",
+      "terms": "README states MIT but no license file is present in the pinned tree. This runner uses local-only copies."
+    },
+    "spillwave": {
+      "repository": "SpillwaveSolutions/plantuml",
+      "revision": "8aa811cf672dd895a970e81065b8f7e7cee52ded",
+      "terms": "README has an MIT badge with a missing LICENSE link; the license section says the skill is provided as-is. This runner uses local-only copies."
+    },
+    "garrett": {
+      "repository": "garrettsutula/plantuml-examples",
+      "revision": "82bb11788b871ce0ff7320a058b76d683964891d",
+      "terms": "No license notice located in the pinned tree. This runner uses local-only copies."
+    }
+  },
+  "external": [
+    {
+      "id": "spring",
+      "title": "Spring Boot",
+      "source": {
+        "origin": "spillwave",
+        "path": "examples/spring-boot/component-diagram.puml",
+        "sha256": "e6df4d6d7e30f153cb9d1f5172ef0cc66fb6b2a92e37ca31e3ad868faec821c8"
+      },
+      "runs": [
+        {
+          "id": "default",
+          "grants": []
+        },
+        {
+          "id": "bundled",
+          "grants": [
+            "bundled_libraries"
+          ]
+        }
+      ],
+      "focus": {
+        "DB": "Database",
+        "Cache": "Database",
+        "MQ": "Queue"
+      }
+    },
+    {
+      "id": "shop",
+      "title": "E-commerce system",
+      "source": {
+        "origin": "redsite",
+        "path": "examples/component-diagram.puml",
+        "sha256": "a2bef0ea55d3ea7011590b919d8a7fd3993774bb422cf8297124c99ff940bd97"
+      },
+      "runs": [
+        {
+          "id": "default",
+          "grants": []
+        }
+      ],
+      "routing": true,
+      "focus": {
+        "Users DB": "Database",
+        "Products DB": "Database",
+        "Orders DB": "Database"
+      }
+    },
+    {
+      "id": "services",
+      "title": "Microservices architecture",
+      "source": {
+        "origin": "redsite",
+        "path": "examples/component-complex.puml",
+        "sha256": "7b504c98fb011de6f95ee8f0487b100bd9aa9cba9402c58726e33f44186463b8"
+      },
+      "runs": [
+        {
+          "id": "default",
+          "grants": []
+        }
+      ],
+      "routing": true,
+      "focus": {
+        "userdb": "Database",
+        "productdb": "Database",
+        "orderdb": "Database",
+        "mq": "Queue"
+      }
+    },
+    {
+      "id": "client",
+      "title": "Client application",
+      "source": {
+        "origin": "garrett",
+        "path": "diagram_examples.puml",
+        "sha256": "125654387a904dc2acfaca31b69dff001ce73075ab81b8eae851b485562a7f1f",
+        "block": {
+          "name": "Component Diagram",
+          "sha256": "a57f33b02cacf85ff397b3e81338bb030bd82f1ab3f108a02bba172dd8ed809c"
+        }
+      },
+      "runs": [
+        {
+          "id": "default",
+          "grants": []
+        }
+      ]
+    },
+    {
+      "id": "etl",
+      "title": "Python ETL",
+      "source": {
+        "origin": "spillwave",
+        "path": "examples/python-etl/architecture-diagram.puml",
+        "sha256": "e5b5b01851a85f1380fe6e68b3e1d2b98fe1738db658423e2ae86dd838f07737"
+      },
+      "runs": [
+        {
+          "id": "default",
+          "grants": []
+        },
+        {
+          "id": "bundled",
+          "grants": [
+            "bundled_libraries"
+          ]
+        }
+      ],
+      "focus": {
+        "postgres": "Database",
+        "snowflake": "Database",
+        "metadata": "Database"
+      }
+    },
+    {
+      "id": "enterprise",
+      "title": "Multi-cloud enterprise",
+      "source": {
+        "origin": "redsite",
+        "path": "examples/component-insanely-complex.puml",
+        "sha256": "a1663e673744867a13c68ec7a94b1671693c7508bf717fa51ff0402d140f81c5"
+      },
+      "runs": [
+        {
+          "id": "default",
+          "grants": []
+        }
+      ],
+      "stress": true,
+      "routing": true
+    }
+  ],
+  "shapes": {
+    "structural": [
+      "person",
+      "artifact",
+      "actor/",
+      "actor",
+      "folder",
+      "card",
+      "file",
+      "package",
+      "rectangle",
+      "hexagon",
+      "label",
+      "node",
+      "frame",
+      "cloud",
+      "action",
+      "process",
+      "database",
+      "queue",
+      "stack",
+      "storage",
+      "agent",
+      "usecase/",
+      "usecase",
+      "component",
+      "boundary",
+      "control",
+      "entity",
+      "interface",
+      "circle",
+      "collections",
+      "port",
+      "portin",
+      "portout"
+    ],
+    "sequence": [
+      "participant",
+      "actor",
+      "boundary",
+      "control",
+      "entity",
+      "database",
+      "collections",
+      "queue"
+    ],
+    "shorthand": {
+      "component": "[Inventory item]",
+      "interface": "() \"Inventory item\"",
+      "actor": ":Inventory item:",
+      "usecase": "(Inventory item)"
+    }
+  }
+}

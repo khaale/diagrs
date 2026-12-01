@@ -21,6 +21,15 @@ The baseline produced one byte-identical SVG for all eight declarations with the
 
 ## External diagram acceptance
 
+The [acceptance runner](../../tests/compatibility-examples/README.md#external-plantuml-and-shape-acceptance)
+replays the shape inventory and pinned external examples into a local comparative
+gallery. Its [reviewed snapshot](../../tests/compatibility-examples/acceptance-baseline.json)
+records the observed results, including partial models and missing images.
+In the original routing comparison, Python ETL still had a partial model when
+diagrs failed to render it with “Expected 3 hierarchical ports, but found only
+0.” The latest snapshot records the result of replaying those same bytes after
+the native ELK retry was integrated.
+
 Use unchanged upstream inputs with pinned revisions and resource grants recorded per run. Prefer an actual Java ELK result for structural routing. Keep source origins, diagnostics and missing previews visible.
 
 - For the Spring Boot fixture verify the PostgreSQL and Redis cylinders, RabbitMQ queue, authored labels and attached notes. Verify bundled Cerulean with explicit permission and test the authored style overrides. Record grant denial separately.

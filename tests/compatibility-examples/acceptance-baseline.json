@@ -1,0 +1,5190 @@
+{
+  "cases": {
+    "client": {
+      "diagrs": [
+        {
+          "annotation_count": 3,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 32,
+            "Unsupported": 18
+          },
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 5,
+            "relations": 0
+          },
+          "model_sha256": "5e73b92390803584f220f00438532d6a25786d94998aaecf7f38e8d31de9f78a",
+          "presentation_sha256": "ed2850623dddcc048872a43b14ce6d2cbdacc7bd845e0ad18ff8e90adb5a4546",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              496.18,
+              388.0
+            ],
+            "palette": [
+              "#000000",
+              "#009e73",
+              "#1e2a39",
+              "#465b73",
+              "#56b4e9",
+              "#798ea4",
+              "#888888",
+              "#cc79a7",
+              "#f0e442",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              496.18,
+              388.0
+            ]
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "a57f33b02cacf85ff397b3e81338bb030bd82f1ab3f108a02bba172dd8ed809c",
+      "java": {
+        "conventional_image": "client-block-1-upstream.svg",
+        "image": "client-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          829.0,
+          849.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#888888",
+          "#dddddd",
+          "#f0e442",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "source_settings_structure": {
+          "cluster": 6,
+          "entity": 18,
+          "link": 18
+        },
+        "status": "accepted",
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          829.0,
+          849.0
+        ]
+      },
+      "stress": false
+    },
+    "enterprise": {
+      "diagrs": [
+        {
+          "annotation_count": 5,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 5,
+            "Unsupported": 16
+          },
+          "endpoint_coverage": {
+            "authored_subset": 141,
+            "matched": 141
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {},
+            "nested_nodes": 106,
+            "node_kinds": {
+              "Component": 101,
+              "Interface": 18,
+              "Package": 22
+            },
+            "participant_count": null,
+            "relations": 141
+          },
+          "model_sha256": "1f223185f09255573204bc2abfb98a9acdaf7e98cd06f84aae692f1bc9245edc",
+          "presentation_sha256": "d992fc8af2c19e76f5dd77a397f746ef832e4e1cb78f05d55a3982e77956f34b",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              4305.776,
+              3782.799951171875
+            ],
+            "palette": [
+              "#000000",
+              "#1e2a39",
+              "#465b73",
+              "#e7f0f9",
+              "#f7fafc",
+              "#fff9da",
+              "#ffffff"
+            ],
+            "routing": {
+              "bends": 516,
+              "proper_crossings": 1050,
+              "shafts": 141
+            },
+            "view_box_size": [
+              4305.776,
+              3782.799951171875
+            ]
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "a1663e673744867a13c68ec7a94b1671693c7508bf717fa51ff0402d140f81c5",
+      "java": {
+        "conventional_image": "enterprise-block-1-upstream.svg",
+        "image": "enterprise-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          8055.0,
+          3319.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#feffdd",
+          "#ffffff"
+        ],
+        "routing": {
+          "bends": 500,
+          "proper_crossings": 657,
+          "shafts": 141
+        },
+        "source_settings_structure": {
+          "cluster": 23,
+          "entity": 124,
+          "link": 145
+        },
+        "status": "accepted",
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          8055.0,
+          3319.0
+        ]
+      },
+      "stress": true
+    },
+    "etl": {
+      "diagrs": [
+        {
+          "annotation_count": 6,
+          "completeness": "Partial",
+          "diagnostics": {
+            "PolicyDenied": 1,
+            "Resolution": 1,
+            "Unrecognized": 3,
+            "Unsupported": 11
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "postgres": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "snowflake": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 32,
+            "node_kinds": {
+              "Component": 33,
+              "Interface": 10,
+              "Package": 4
+            },
+            "participant_count": null,
+            "relations": 45
+          },
+          "model_sha256": "b0775055b31d441f5d3fb164a58118296be331a3c9ea8be5a9cf9cc784e1f11f",
+          "presentation_sha256": "7c8a8f105f9da9331e9d48201ab73883dced0363de528ee9fa594e60f966a6fa",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              2368.618994140625,
+              2884.8230141601566
+            ],
+            "palette": [
+              "#000000",
+              "#000080",
+              "#00008b",
+              "#1e2a39",
+              "#465b73",
+              "#add8e6",
+              "#e7f0f9",
+              "#f7fafc",
+              "#fff9da",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              2368.618994140625,
+              2884.8230141601566
+            ]
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 33
+        },
+        {
+          "annotation_count": 6,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Resolution": 1,
+            "Unrecognized": 3,
+            "Unsupported": 11
+          },
+          "family": "diagrs.structural",
+          "grants": [
+            "bundled_libraries"
+          ],
+          "id": "bundled",
+          "model": {
+            "focus": {
+              "postgres": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "snowflake": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 32,
+            "node_kinds": {
+              "Component": 33,
+              "Interface": 10,
+              "Package": 4
+            },
+            "participant_count": null,
+            "relations": 45
+          },
+          "model_sha256": "b0775055b31d441f5d3fb164a58118296be331a3c9ea8be5a9cf9cc784e1f11f",
+          "presentation_sha256": "28f3861acd56727b570d84e0f756c1b0de4da1eb8728d1420d5027e2a6544add",
+          "preview": {
+            "engine": "elk",
+            "image": "bundled-diagrs.svg",
+            "native_size": [
+              2331.552099609375,
+              2835.289526367187
+            ],
+            "palette": [
+              "#000080",
+              "#00008b",
+              "#033c73",
+              "#2fa4e7",
+              "#343a40",
+              "#35638f",
+              "#59b6ec",
+              "#add8e6",
+              "#babdbf",
+              "#c71c22",
+              "#d2494e",
+              "#e7f0f9",
+              "#e9ecef",
+              "#edf0f2",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              2331.552099609375,
+              2835.289526367187
+            ]
+          },
+          "resolved_bundled": [
+            {
+              "name": "<stdlib>/themes/puml-theme-cerulean.puml",
+              "sha256": "ef45327e5f414b80e3d7c77aa52eaf9cff47f0450a1afc5cabb7b04a22ca498d"
+            }
+          ],
+          "resource_requests": [
+            {
+              "bundled_library": "themes/cerulean"
+            }
+          ],
+          "styled_elements": 47
+        }
+      ],
+      "input_sha256": "e5b5b01851a85f1380fe6e68b3e1d2b98fe1738db658423e2ae86dd838f07737",
+      "java": {
+        "conventional_image": "etl-block-1-upstream.svg",
+        "focused_glyph_primitives": {
+          "metadata": {
+            "layout": "source-default",
+            "primitives": {
+              "cluster": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "metadata"
+          },
+          "postgres": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "sources.postgres"
+          },
+          "snowflake": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "targets.snowflake"
+          }
+        },
+        "image": "etl-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          2638.5417,
+          3416.6667
+        ],
+        "palette": [
+          "#000000",
+          "#00008b",
+          "#033c73",
+          "#2fa4e7",
+          "#343a40",
+          "#35638f",
+          "#90ee90",
+          "#add8e6",
+          "#babdbf",
+          "#dd5600",
+          "#e47833",
+          "#e9ecef",
+          "#edf0f2",
+          "#ffffe0",
+          "#ffffff"
+        ],
+        "source_settings_structure": {
+          "cluster": 14,
+          "entity": 41,
+          "link": 50
+        },
+        "status": "accepted",
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          2638.0,
+          3416.0
+        ]
+      },
+      "stress": false
+    },
+    "services": {
+      "diagrs": [
+        {
+          "annotation_count": 1,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 4
+          },
+          "endpoint_coverage": {
+            "authored_subset": 21,
+            "matched": 21
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "mq": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "orderdb": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "productdb": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "userdb": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 12,
+            "node_kinds": {
+              "Component": 12,
+              "Interface": 4,
+              "Package": 5
+            },
+            "participant_count": null,
+            "relations": 21
+          },
+          "model_sha256": "f8eca0a6afacf31e4b6b53bdfa6a5c599cb2e6fa37a0ae62d0f7e31b795542d4",
+          "presentation_sha256": "b57d8b3590f09479f03b339c9f45f00fc099288f6fd822276c9acecfd144cfd2",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              801.3939999999999,
+              1311.20009765625
+            ],
+            "palette": [
+              "#000000",
+              "#1e2a39",
+              "#465b73",
+              "#e7f0f9",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "routing": {
+              "bends": 54,
+              "proper_crossings": 33,
+              "shafts": 21
+            },
+            "view_box_size": [
+              801.3939999999999,
+              1311.20009765625
+            ]
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "7b504c98fb011de6f95ee8f0487b100bd9aa9cba9402c58726e33f44186463b8",
+      "java": {
+        "conventional_image": "services-block-1-upstream.svg",
+        "focused_glyph_primitives": {
+          "mq": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Data Layer.mq"
+          },
+          "orderdb": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Data Layer.orderdb"
+          },
+          "productdb": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Data Layer.productdb"
+          },
+          "userdb": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Data Layer.userdb"
+          }
+        },
+        "image": "services-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          746.0,
+          1174.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "routing": {
+          "bends": 62,
+          "proper_crossings": 2,
+          "shafts": 21
+        },
+        "source_settings_structure": {
+          "cluster": 5,
+          "entity": 16,
+          "link": 21
+        },
+        "status": "accepted",
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          746.0,
+          1174.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-action": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "16e85ea9b6beba2b6245122f520b98dce18bebe3ed698f850de07bf5ad7a5fb1",
+      "java": {
+        "conventional_image": "shape-action-block-1-upstream.svg",
+        "image": "shape-action-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          156.0,
+          141.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "polygon"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          156.0,
+          141.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-actor": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "86566b41cc421565809788c542cdc85fedb334107e060ea7390cf6743853cc83",
+      "java": {
+        "conventional_image": "shape-actor-block-1-upstream.svg",
+        "image": "shape-actor-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          116.0,
+          180.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          116.0,
+          180.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-actor-business": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "8ae20bd8f9b0095567b5ffc589b0488ebcd5c17b0f0ce4022083b8f9889ff93e",
+      "java": {
+        "conventional_image": "shape-actor-business-block-1-upstream.svg",
+        "image": "shape-actor-business-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          116.0,
+          180.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse",
+              "line",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          116.0,
+          180.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-agent": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "a182fe1464fcc895dfc62f3c57cc9d170f966d07922ed09a4f80f7fc10fd5a80",
+      "java": {
+        "conventional_image": "shape-agent-block-1-upstream.svg",
+        "image": "shape-agent-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          135.0,
+          140.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          135.0,
+          140.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-artifact": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "8eb7d36b08faccf3040b0604eb6e3652218dc47066ff0758342a6fcf550f75cf",
+      "java": {
+        "conventional_image": "shape-artifact-block-1-upstream.svg",
+        "image": "shape-artifact-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          151.0,
+          143.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect",
+              "polygon",
+              "line",
+              "line"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          151.0,
+          143.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-boundary": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "7b2e2e179bbebb81fe9f0031627d0b412a3eacae9e11bef49193f46084521f30",
+      "java": {
+        "conventional_image": "shape-boundary-block-1-upstream.svg",
+        "image": "shape-boundary-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          116.0,
+          152.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "path",
+              "ellipse"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          116.0,
+          152.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-card": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "ec86ebb13b1dc2140c28149aa31def1c0d9ecbc3349fdae8f28df873d3c1369b",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "968ab8bcd9380377ada0aac12d48b83db659fefeb6b50987cecd942964c3fa14",
+      "java": {
+        "conventional_image": "shape-card-block-1-upstream.svg",
+        "image": "shape-card-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          135.0,
+          126.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          135.0,
+          126.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-circle": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "a9e1bb9b8fa21959ea5cb46f59102ad03f9f538b61148fe97f89e3a7a4446055",
+      "java": {
+        "conventional_image": "shape-circle-block-1-upstream.svg",
+        "image": "shape-circle-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          112.0,
+          146.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          112.0,
+          146.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-cloud": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "5192d75ff2613a36f497ba7a4c785f5af3f4f4b2a9c0d690fa100994e707c1fa",
+      "java": {
+        "conventional_image": "shape-cloud-block-1-upstream.svg",
+        "image": "shape-cloud-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          150.0,
+          152.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          150.0,
+          152.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-collections": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "03c47cfa5962a4c6b1b1191a024829fadc49637e655190d8ecace628eb4dd073",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "1d2e87773b5355349123c009583863eac802c5e5b6e786c99a212da43015ccb9",
+      "java": {
+        "conventional_image": "shape-collections-block-1-upstream.svg",
+        "image": "shape-collections-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          135.0,
+          140.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect",
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          135.0,
+          140.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-component": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Component",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 2
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "8c26db46b70e1595943205387222c0cf59250b34e16a668f5ec4d5b680b4d635",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              162.958,
+              115.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              162.958,
+              115.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Inventory item"
+            ],
+            "stroked_primitives": {
+              "path": 1,
+              "rect": 9
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "04d77cd1f785ce458c0356bfe926ea8b9ce0063f3ee460da9613c4964ecfe7de",
+      "java": {
+        "conventional_image": "shape-component-block-1-upstream.svg",
+        "image": "shape-component-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          155.0,
+          150.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect",
+              "rect",
+              "rect",
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          155.0,
+          150.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-control": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "1ea93c2145f3ca4a944e3a010c2aa756b31eb6932411a8096e28e76354700844",
+      "java": {
+        "conventional_image": "shape-control-block-1-upstream.svg",
+        "image": "shape-control-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          116.0,
+          152.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse",
+              "polygon"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          116.0,
+          152.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-database": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "9cfdfd0368fab32bbc4471f9050472c87187d4b6ae844083ea1ef52b64082983",
+      "java": {
+        "conventional_image": "shape-database-block-1-upstream.svg",
+        "image": "shape-database-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          146.0,
+          160.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "path",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          146.0,
+          160.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-entity": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "3169097ec5281300827b67e5f5cbcd5f4fd5c82ca6b4e4fc0c26b62d37cb0966",
+      "java": {
+        "conventional_image": "shape-entity-block-1-upstream.svg",
+        "image": "shape-entity-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          116.0,
+          152.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse",
+              "line"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          116.0,
+          152.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-file": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "ec86ebb13b1dc2140c28149aa31def1c0d9ecbc3349fdae8f28df873d3c1369b",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "859ba0280a2caae2ac6d6fffb967d00c1705f3e1421c83aeb87722d499ff65da",
+      "java": {
+        "conventional_image": "shape-file-block-1-upstream.svg",
+        "image": "shape-file-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          136.0,
+          141.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "path",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          136.0,
+          141.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-folder": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "40a900c1686e8e8d7859528524125a41d93a4324e754b406d361b25a1c73a0c7",
+      "java": {
+        "conventional_image": "shape-folder-block-1-upstream.svg",
+        "image": "shape-folder-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          146.0,
+          159.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "path",
+              "line"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          146.0,
+          159.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-frame": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "b17a165d9df788c6dc09f16cbf4064c565927bb8776236477ae6f10bb73c1dd1",
+      "java": {
+        "conventional_image": "shape-frame-block-1-upstream.svg",
+        "image": "shape-frame-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          155.0,
+          150.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          155.0,
+          150.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-hexagon": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "e0db0436fc89c4345177bbc9861845379c33e0cb30e4232966d0605a91b439be",
+      "java": {
+        "conventional_image": "shape-hexagon-block-1-upstream.svg",
+        "image": "shape-hexagon-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          165.0,
+          125.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": []
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          165.0,
+          125.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-interface": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "2b232e07cc9cf58c1a706ddf2e540f4106b8cada4d26cbc1a09175848a64506b",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              176.503,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              176.503,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Inventory item"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "5c8eb8f736c46347c4aa075ca560db4ca85b11f263a53d80d64b9ba9f4002fdb",
+      "java": {
+        "conventional_image": "shape-interface-block-1-upstream.svg",
+        "image": "shape-interface-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          112.0,
+          146.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          112.0,
+          146.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-label": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "7ce7add73ddcffd03e3c702d826f1a0512c0eca6c9dff82cd287166e1a835b61",
+      "java": {
+        "conventional_image": "shape-label-block-1-upstream.svg",
+        "image": "shape-label-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          126.0,
+          130.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": []
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          126.0,
+          130.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-node": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "ec86ebb13b1dc2140c28149aa31def1c0d9ecbc3349fdae8f28df873d3c1369b",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "51f1bd0478ccd96c72bf05fda9b3beb37701c9e064e01dec4798a430b7c1afa6",
+      "java": {
+        "conventional_image": "shape-node-block-1-upstream.svg",
+        "image": "shape-node-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          166.0,
+          161.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "polygon",
+              "line",
+              "line",
+              "line"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          166.0,
+          161.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-package": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Package",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Package": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "d195c96c8fed651ab55edd918d26359e7f75daa3ccc7cd83c7df1d0b05312bda",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              151.952,
+              118.0
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#e7f0f9",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              151.952,
+              118.0
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Inventory item"
+            ],
+            "stroked_primitives": {
+              "path": 1,
+              "rect": 6
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "dc14cfe4f1847123d6404b2c3a7984dafec42745593547deaf60782119a82160",
+      "java": {
+        "conventional_image": "shape-package-block-1-upstream.svg",
+        "image": "shape-package-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          146.0,
+          161.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "path",
+              "line"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          146.0,
+          161.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-person": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "3eac83df95a7c138a880e79593d78e674c8c2542a8ba5dd5e6eb0f9678346004",
+      "java": {
+        "conventional_image": "shape-person-block-1-upstream.svg",
+        "image": "shape-person-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          135.0,
+          168.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse",
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          135.0,
+          168.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-port": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Port(Bidirectional)",
+                "parent": "H"
+              }
+            },
+            "nested_nodes": 1,
+            "node_kinds": {
+              "Component": 2,
+              "Port(Bidirectional)": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "dae133b89938c648f9abe64b283d5582fe6e01c4016bac46019d2b9f9394968c",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              168.345,
+              119.5
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#aedae3",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              168.345,
+              119.5
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Host",
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 1,
+              "rect": 10
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "ea7ad6803b894c3e1b7d42b14ea11a58d3c65915582ea6450d97c40482134530",
+      "java": {
+        "elk": {
+          "message": "An error has occured : java.lang.NullPointerException: Cannot invoke \"net.sourceforge.plantuml.svek.Cluster.getRectangleArea()\" because \"this.parent\" is null",
+          "status": "crashed"
+        },
+        "image": "shape-port-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          101.0,
+          226.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "entity": [
+              "rect"
+            ]
+          },
+          "qualified_name": "H.X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          101.0,
+          226.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-portin": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Port(Input)",
+                "parent": "H"
+              }
+            },
+            "nested_nodes": 1,
+            "node_kinds": {
+              "Component": 2,
+              "Port(Input)": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "ce995d811ea0987002a3afdae6a8aee3962f60ecc7f373cdef9d52037194fde8",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              168.345,
+              119.5
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#aedae3",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              168.345,
+              119.5
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Host",
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 1,
+              "rect": 10
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "780d09e7e4b93bac40d53a5485b1691101e05f56c4db15e1700cf74ab6e0331d",
+      "java": {
+        "elk": {
+          "message": "An error has occured : java.lang.NullPointerException: Cannot invoke \"net.sourceforge.plantuml.svek.Cluster.getRectangleArea()\" because \"this.parent\" is null",
+          "status": "crashed"
+        },
+        "image": "shape-portin-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          101.0,
+          226.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "entity": [
+              "rect"
+            ]
+          },
+          "qualified_name": "H.X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          101.0,
+          226.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-portout": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Port(Output)",
+                "parent": "H"
+              }
+            },
+            "nested_nodes": 1,
+            "node_kinds": {
+              "Component": 2,
+              "Port(Output)": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "43347546bc75f4ad28daa02b9a9c27361e70ed184f2050d1d4bbf69d4de18e22",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              168.345,
+              119.5
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#aedae3",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              168.345,
+              119.5
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Host",
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 1,
+              "rect": 10
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "2e3058d42bf7981e285737527ba84d911daebc4e467194f16b68e6cd1f65d7e1",
+      "java": {
+        "elk": {
+          "message": "An error has occured : java.lang.NullPointerException: Cannot invoke \"net.sourceforge.plantuml.svek.Cluster.getRectangleArea()\" because \"this.parent\" is null",
+          "status": "crashed"
+        },
+        "image": "shape-portout-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          202.0,
+          149.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "entity": [
+              "rect"
+            ]
+          },
+          "qualified_name": "H.X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          202.0,
+          149.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-process": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "6c807e0db1b3e1b5f801b1370c03fb23320d5323df097cab618b8166cca2eea2",
+      "java": {
+        "conventional_image": "shape-process-block-1-upstream.svg",
+        "image": "shape-process-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          166.0,
+          141.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "polygon"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          166.0,
+          141.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-queue": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "70efcaabb921ef7b05f51bd9095c256cf11373c181c27b63aee742bf2c03fd04",
+      "java": {
+        "conventional_image": "shape-queue-block-1-upstream.svg",
+        "image": "shape-queue-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          136.0,
+          131.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "path",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          136.0,
+          131.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-rectangle": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Rectangle",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Rectangle": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "9b48e369ca0165596f04a39828d095dc712ac0e0093837e65ce58b078fc591af",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              137.958,
+              115.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              137.958,
+              115.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Inventory item"
+            ],
+            "stroked_primitives": {
+              "path": 1,
+              "rect": 6
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "12c5f81c0602b5dcbdd607dee6e6e0b96d5249389f477b66ae7b3bee1778cb67",
+      "java": {
+        "conventional_image": "shape-rectangle-block-1-upstream.svg",
+        "image": "shape-rectangle-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          135.0,
+          140.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          135.0,
+          140.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-actor": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": false,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              211.048,
+              222.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              211.048,
+              222.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 8,
+              "rect": 3
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "467ef852333bd139f484dd7d4e7539645b8704739ec7f0419df13ba34512f308",
+      "java": {
+        "image": "shape-seq-actor-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          182.0,
+          211.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "ellipse",
+              "path"
+            ],
+            "participant participant-tail": [
+              "ellipse",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          182.0,
+          211.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-boundary": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": false,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              211.048,
+              154.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              211.048,
+              154.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 8,
+              "rect": 3
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "c7c2f20de44135206a5fa96201c6724b8f70ddf5d0c9411005b913c24e16beeb",
+      "java": {
+        "image": "shape-seq-boundary-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          182.0,
+          153.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "path",
+              "ellipse"
+            ],
+            "participant participant-tail": [
+              "path",
+              "ellipse"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          182.0,
+          153.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-collections": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": false,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              222.048,
+              128.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              222.048,
+              128.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 4,
+              "rect": 7
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "88b15b20c50a4caf28302429b92df2a9e195e30a5f5bad044f3287b0c14f5249",
+      "java": {
+        "image": "shape-seq-collections-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          199.0,
+          129.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "rect",
+              "rect"
+            ],
+            "participant participant-tail": [
+              "rect",
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          199.0,
+          129.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-control": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": false,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              211.048,
+              164.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              211.048,
+              164.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 8,
+              "rect": 3
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "d2241c180df6af74876b7a3069ee639449416f56271fb21648374074a5205b19",
+      "java": {
+        "image": "shape-seq-control-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          182.0,
+          152.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "ellipse",
+              "polygon"
+            ],
+            "participant participant-tail": [
+              "ellipse",
+              "polygon"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          182.0,
+          152.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-database": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": false,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              211.048,
+              198.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              211.048,
+              198.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 8,
+              "rect": 3
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "fbef14143373f23ec26b2e8a204a00d544c965c6691cc20d31bfbd0a98fa0231",
+      "java": {
+        "image": "shape-seq-database-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          182.0,
+          195.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "path",
+              "path"
+            ],
+            "participant participant-tail": [
+              "path",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          182.0,
+          195.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-entity": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": false,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              211.048,
+              158.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              211.048,
+              158.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 8,
+              "rect": 3
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "e576f91e66d05a597f2d252afbc5b2e74fd831ae29dd0b86d1f472d16b20c49a",
+      "java": {
+        "image": "shape-seq-entity-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          182.0,
+          155.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "ellipse",
+              "line"
+            ],
+            "participant participant-tail": [
+              "ellipse",
+              "line"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          182.0,
+          155.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-participant": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": true,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              218.048,
+              120.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              218.048,
+              120.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 4,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "b3359d7b95eae40c1164fd4b1bb019938a0bced8db6b5b245d6954a0dc0f3662",
+      "java": {
+        "image": "shape-seq-participant-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          195.0,
+          121.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "rect"
+            ],
+            "participant participant-tail": [
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          195.0,
+          121.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-seq-queue": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.sequence",
+          "grants": [],
+          "id": "default",
+          "matches_plain_participant_svg": false,
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": 2,
+            "relations": 1
+          },
+          "model_sha256": "ad41d70d70b60918188ae7b5115a31d92c4596a16a05687025e63525503c75ab",
+          "presentation_sha256": "e0fc2a83709880e6e0702f2e88b60ee0e091bd44fcfd8f81c0f4a6ccccd091f5",
+          "preview": {
+            "engine": "sequence",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              224.048,
+              120.2
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#798ea4",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              224.048,
+              120.2
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Anchor",
+              "Inventory item",
+              "Inventory item",
+              "request"
+            ],
+            "stroked_primitives": {
+              "path": 8,
+              "rect": 3
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "28b820ffaeb6237fe2a18f876e3b2ee87a12e54c74556111bb01764970040516",
+      "java": {
+        "image": "shape-seq-queue-block-1-upstream.svg",
+        "layout": "source-default",
+        "native_size": [
+          202.0,
+          121.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#e2e2f0",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "source-default",
+          "primitives": {
+            "participant participant-head": [
+              "path",
+              "path"
+            ],
+            "participant participant-tail": [
+              "path",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "SEQUENCE",
+        "view_box_size": [
+          202.0,
+          121.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-short-actor": {
+      "diagrs": [
+        {
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 3
+          },
+          "family": "diagrs.activity",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {},
+            "nested_nodes": 0,
+            "node_kinds": {},
+            "participant_count": null,
+            "relations": 0
+          },
+          "model_sha256": "d9d15243a8a6b5738649a79f792db941d293bb41146a82425e7281e457493a0a",
+          "preview": {
+            "engine": "activity",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              20.0,
+              20.0
+            ],
+            "palette": [
+              "#ffffff"
+            ],
+            "view_box_size": [
+              20.0,
+              20.0
+            ]
+          },
+          "rendered_probe": {
+            "labels": [],
+            "stroked_primitives": {
+              "rect": 1
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": []
+        }
+      ],
+      "input_sha256": "8737d21dec5f880a81c4fc6f13e30db26561ade7184f83fd8d5945b163fb9ed2",
+      "java": {
+        "conventional_image": "shape-short-actor-block-1-upstream.svg",
+        "image": "shape-short-actor-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          116.0,
+          180.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          116.0,
+          180.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-short-component": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Component",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 2
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "be96dd366fee9cf67c90157e4d45dad668594db801d2892b08b0c49e95cc404a",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              162.958,
+              115.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              162.958,
+              115.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Inventory item"
+            ],
+            "stroked_primitives": {
+              "path": 1,
+              "rect": 9
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "c0003fc8882e012efa824b8c836d04b7ebac77b2d932ed700d7fdb0fd5ad7979",
+      "java": {
+        "conventional_image": "shape-short-component-block-1-upstream.svg",
+        "image": "shape-short-component-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          155.0,
+          150.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect",
+              "rect",
+              "rect",
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          155.0,
+          150.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-short-interface": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "ac98b3668bb5e6fbbf8e9afd7570155cf5de9721933d184147b569b48284f210",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              176.503,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              176.503,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "Inventory item"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "83abe04a68141796ec9c1b12c5b3203c08cf6504a5c6b40c9085caa258bf426c",
+      "java": {
+        "conventional_image": "shape-short-interface-block-1-upstream.svg",
+        "image": "shape-short-interface-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          112.0,
+          146.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          112.0,
+          146.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-short-usecase": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "3b088ac4e3cf5f36b561eef8db4b3f975c68eed6f22a50bf8e63833bb2cb192a",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "11297a49c0ae3e22627fd981bdb64a5e1190762d55bee465662ff9e2374f6980",
+      "java": {
+        "conventional_image": "shape-short-usecase-block-1-upstream.svg",
+        "image": "shape-short-usecase-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          152.0,
+          136.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          152.0,
+          136.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-stack": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "ce58d8f07fe862cf70691d2a2c81934601f7a43e46ceea50d380d01e5a8c3876",
+      "java": {
+        "conventional_image": "shape-stack-block-1-upstream.svg",
+        "image": "shape-stack-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          166.0,
+          141.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect",
+              "path"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          166.0,
+          141.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-storage": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "66a1ebb1eb5d9b7d8df3483862d31eab38a7504d3e88b794b60b914dc170a28e",
+      "java": {
+        "conventional_image": "shape-storage-block-1-upstream.svg",
+        "image": "shape-storage-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          135.0,
+          140.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "rect"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          135.0,
+          140.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-usecase": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "d424138dd6501116c636cb119717076b86aba1afb3b97fcff30c76aba8741366",
+      "java": {
+        "conventional_image": "shape-usecase-block-1-upstream.svg",
+        "image": "shape-usecase-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          152.0,
+          136.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          152.0,
+          136.0
+        ]
+      },
+      "stress": false
+    },
+    "shape-usecase-business": {
+      "diagrs": [
+        {
+          "annotation_count": 0,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unrecognized": 1
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "X": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 0,
+            "node_kinds": {
+              "Component": 1,
+              "Interface": 1
+            },
+            "participant_count": null,
+            "relations": 1
+          },
+          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              113.09,
+              95.5999984741211
+            ],
+            "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              113.09,
+              95.5999984741211
+            ]
+          },
+          "rendered_probe": {
+            "labels": [
+              "Anchor",
+              "X"
+            ],
+            "stroked_primitives": {
+              "path": 2,
+              "rect": 5
+            }
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "aacd225c2e4956ace85e461f5c430c5f9fdafc71ff3c4225ae64be9b4033bd32",
+      "java": {
+        "conventional_image": "shape-usecase-business-block-1-upstream.svg",
+        "image": "shape-usecase-business-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          163.0,
+          138.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "status": "accepted",
+        "target_glyph_primitives": {
+          "layout": "ELK",
+          "primitives": {
+            "entity": [
+              "ellipse",
+              "line"
+            ]
+          },
+          "qualified_name": "X"
+        },
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          163.0,
+          138.0
+        ]
+      },
+      "stress": false
+    },
+    "shop": {
+      "diagrs": [
+        {
+          "annotation_count": 1,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 3
+          },
+          "endpoint_coverage": {
+            "authored_subset": 10,
+            "matched": 10
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "Orders DB": {
+                "implicit": true,
+                "kind": "Component",
+                "parent": null
+              },
+              "Products DB": {
+                "implicit": true,
+                "kind": "Component",
+                "parent": null
+              },
+              "Users DB": {
+                "implicit": true,
+                "kind": "Component",
+                "parent": null
+              }
+            },
+            "nested_nodes": 7,
+            "node_kinds": {
+              "Component": 10,
+              "Package": 3
+            },
+            "participant_count": null,
+            "relations": 10
+          },
+          "model_sha256": "569bddad4d613f9931a330dbeb5a843320ce1011c9dcf890ee72cd23347563bf",
+          "presentation_sha256": "cf29d6881b455935988419e2149bc4988c6bec76dcb46118ea88f2182f985c97",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              540.906,
+              573.2000244140625
+            ],
+            "palette": [
+              "#000000",
+              "#1e2a39",
+              "#465b73",
+              "#e7f0f9",
+              "#f7fafc",
+              "#ffffff"
+            ],
+            "routing": {
+              "bends": 20,
+              "proper_crossings": 7,
+              "shafts": 10
+            },
+            "view_box_size": [
+              540.906,
+              573.2000244140625
+            ]
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 0
+        }
+      ],
+      "input_sha256": "a2bef0ea55d3ea7011590b919d8a7fd3993774bb422cf8297124c99ff940bd97",
+      "java": {
+        "conventional_image": "shop-block-1-upstream.svg",
+        "focused_glyph_primitives": {
+          "Orders DB": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Data Layer.Orders DB"
+          },
+          "Products DB": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Data Layer.Products DB"
+          },
+          "Users DB": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Data Layer.Users DB"
+          }
+        },
+        "image": "shop-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          528.0,
+          652.0
+        ],
+        "palette": [
+          "#000000",
+          "#181818",
+          "#f1f1f1",
+          "#ffffff"
+        ],
+        "routing": {
+          "bends": 14,
+          "proper_crossings": 0,
+          "shafts": 10
+        },
+        "source_settings_structure": {
+          "cluster": 3,
+          "entity": 10,
+          "link": 10
+        },
+        "status": "accepted",
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          528.0,
+          652.0
+        ]
+      },
+      "stress": false
+    },
+    "spring": {
+      "diagrs": [
+        {
+          "annotation_count": 5,
+          "completeness": "Partial",
+          "diagnostics": {
+            "PolicyDenied": 1,
+            "Unsupported": 3
+          },
+          "family": "diagrs.structural",
+          "grants": [],
+          "id": "default",
+          "model": {
+            "focus": {
+              "Cache": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "DB": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "MQ": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 27,
+            "node_kinds": {
+              "Component": 25,
+              "Interface": 5,
+              "Package": 7
+            },
+            "participant_count": null,
+            "relations": 36
+          },
+          "model_sha256": "612617da18e1887ad48676c634ddb50a1dd88e2c352126b37e5e7b1122edfdb5",
+          "presentation_sha256": "13a11740073afd4b0ba4f3606369685269eeb6229f83fcebf1a57256d473044c",
+          "preview": {
+            "engine": "elk",
+            "image": "default-diagrs.svg",
+            "native_size": [
+              1422.6519999999998,
+              2107.399974060059
+            ],
+            "palette": [
+              "#000000",
+              "#000080",
+              "#00008b",
+              "#1e2a39",
+              "#465b73",
+              "#808080",
+              "#add8e6",
+              "#b8860b",
+              "#f5f5f5",
+              "#fff9da",
+              "#ffffe0",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              1422.6519999999998,
+              2107.399974060059
+            ]
+          },
+          "resolved_bundled": [],
+          "resource_requests": [],
+          "styled_elements": 37
+        },
+        {
+          "annotation_count": 5,
+          "completeness": "Partial",
+          "diagnostics": {
+            "Unsupported": 3
+          },
+          "family": "diagrs.structural",
+          "grants": [
+            "bundled_libraries"
+          ],
+          "id": "bundled",
+          "model": {
+            "focus": {
+              "Cache": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "DB": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              },
+              "MQ": {
+                "implicit": true,
+                "kind": "Interface",
+                "parent": null
+              }
+            },
+            "nested_nodes": 27,
+            "node_kinds": {
+              "Component": 25,
+              "Interface": 5,
+              "Package": 7
+            },
+            "participant_count": null,
+            "relations": 36
+          },
+          "model_sha256": "612617da18e1887ad48676c634ddb50a1dd88e2c352126b37e5e7b1122edfdb5",
+          "presentation_sha256": "a7fa8cc7dc2b9c9d1ceddbefd56157ea9e3bc78e8dff4a5c5c4e37c466dcde89",
+          "preview": {
+            "engine": "elk",
+            "image": "bundled-diagrs.svg",
+            "native_size": [
+              1389.306,
+              2079.8000717163086
+            ],
+            "palette": [
+              "#000080",
+              "#00008b",
+              "#033c73",
+              "#2fa4e7",
+              "#343a40",
+              "#35638f",
+              "#808080",
+              "#add8e6",
+              "#b8860b",
+              "#babdbf",
+              "#e9ecef",
+              "#edf0f2",
+              "#f5f5f5",
+              "#ffffe0",
+              "#ffffff"
+            ],
+            "view_box_size": [
+              1389.306,
+              2079.8000717163086
+            ]
+          },
+          "resolved_bundled": [
+            {
+              "name": "<stdlib>/themes/puml-theme-cerulean.puml",
+              "sha256": "ef45327e5f414b80e3d7c77aa52eaf9cff47f0450a1afc5cabb7b04a22ca498d"
+            }
+          ],
+          "resource_requests": [
+            {
+              "bundled_library": "themes/cerulean"
+            }
+          ],
+          "styled_elements": 37
+        }
+      ],
+      "input_sha256": "e6df4d6d7e30f153cb9d1f5172ef0cc66fb6b2a92e37ca31e3ad868faec821c8",
+      "java": {
+        "conventional_image": "spring-block-1-upstream.svg",
+        "focused_glyph_primitives": {
+          "Cache": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "Cache"
+          },
+          "DB": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "DB"
+          },
+          "MQ": {
+            "layout": "ELK",
+            "primitives": {
+              "entity": [
+                "path",
+                "path"
+              ]
+            },
+            "qualified_name": "MQ"
+          }
+        },
+        "image": "spring-block-1-upstream-elk.svg",
+        "layout": "ELK",
+        "native_size": [
+          2072.9167,
+          1648.9583
+        ],
+        "palette": [
+          "#000000",
+          "#00008b",
+          "#033c73",
+          "#2fa4e7",
+          "#343a40",
+          "#35638f",
+          "#59b6ec",
+          "#add8e6",
+          "#babdbf",
+          "#c71c22",
+          "#e9ecef",
+          "#edf0f2",
+          "#f5f5f5",
+          "#ffffe0",
+          "#ffffff"
+        ],
+        "source_settings_structure": {
+          "cluster": 7,
+          "entity": 34,
+          "link": 38
+        },
+        "status": "accepted",
+        "type": "DESCRIPTION",
+        "view_box_size": [
+          2072.0,
+          1648.0
+        ]
+      },
+      "stress": false
+    }
+  },
+  "diagrs_revision": "f2a88cfa3c524aab2493b9c81c1bcc53ab3e68f6",
+  "renderer": {
+    "build": "bb8550d",
+    "jar_sha256": "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f",
+    "version": "1.2026.2"
+  },
+  "toolchain": {
+    "graphviz": "dot - graphviz version 14.1.5 (20260411.2331)",
+    "java": "openjdk version \"17.0.15\" 2025-04-15\nOpenJDK Runtime Environment Homebrew (build 17.0.15+0)\nOpenJDK 64-Bit Server VM Homebrew (build 17.0.15+0, mixed mode, sharing)",
+    "platform": "Darwin arm64"
+  }
+}

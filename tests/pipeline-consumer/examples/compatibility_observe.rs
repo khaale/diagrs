@@ -102,6 +102,7 @@ fn render(
     app: &mut Application,
     blocks: &[Block],
     png_blocks: &[Value],
+    capture_render_errors: bool,
 ) -> Result<Vec<Value>, String> {
     use diagrs::{
         graphics::{ExportOptions, Exporter, Font},
@@ -130,6 +131,9 @@ fn render(
                 Err(error) if error.kind == diagrs::RenderErrorKind::MissingPresenter => {
                     return Ok(json!({"unavailable": "no-render-pipeline"}));
                 }
+                Err(error) if capture_render_errors => {
+                    return Ok(json!({"unavailable": "render-error", "message": format!("{:?}", error.kind)}));
+                }
                 Err(error) => return Err(format!("SVG block {}: {error:?}", index + 1)),
             };
             let svg =
@@ -150,7 +154,7 @@ fn render(
 }
 
 #[cfg(not(all(feature = "render", feature = "sequence-render")))]
-fn render(_: &mut Application, _: &[Block], _: &[Value]) -> Result<Vec<Value>, String> {
+fn render(_: &mut Application, _: &[Block], _: &[Value], _: bool) -> Result<Vec<Value>, String> {
     Err("SVG output requires the consumer rendering features".into())
 }
 
@@ -215,6 +219,7 @@ fn observe(request: &Value) -> Result<Value, String> {
             &mut app,
             &blocks,
             request["png_blocks"].as_array().map_or(&[], Vec::as_slice),
+            request["capture_render_errors"] == true,
         )?
     } else {
         Vec::new()

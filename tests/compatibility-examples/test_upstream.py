@@ -16,6 +16,7 @@ import unittest
 sys.dont_write_bytecode = True
 import publish
 import upstream
+import acceptance
 
 
 class ReferenceEvidenceTest(unittest.TestCase):
@@ -171,6 +172,71 @@ class ComparisonOrderTest(unittest.TestCase):
                     self.assertIn("NullPointerException", page)
                     self.assertIn("Conventional", page)
                     self.assertLess(page.index("ELK rendering failed."), page.index(images[0]))
+
+
+class AcceptanceEvidenceTest(unittest.TestCase):
+    def test_extracts_the_pinned_client_block_without_changing_bytes(self):
+        body = b"@startuml Component Diagram\r\ncomponent X\r\n@enduml\r\n"
+        source = b"preamble outside the block\r\n" + body + b"\r\n"
+        pin = {
+            "origin": "test", "path": "diagram.puml", "sha256": upstream.digest(source),
+            "block": {"name": "Component Diagram", "sha256": upstream.digest(body)},
+        }
+        case = {"id": "test", "source": pin}
+        catalog = {"sources": {"test": {"repository": "test/repo", "revision": "revision"}}}
+        with TemporaryDirectory() as directory:
+            cache = Path(directory)
+            path = cache / f"{pin['sha256']}.puml"
+            path.write_bytes(source)
+            actual, _ = acceptance.external_source(case, catalog, cache, fetch=False)
+            self.assertEqual(actual, body)
+            path.write_bytes(source + b" ")
+            with self.assertRaisesRegex(ValueError, "expected SHA-256"):
+                acceptance.external_source(case, catalog, cache, fetch=False)
+
+    def test_routing_counts_only_proper_crossings(self):
+        svg = publish.ElementTree.fromstring(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<path stroke="#465b73" d="M0 10 L20 10 M18 8 L20 10"/>'
+            '<path stroke="#465b73" d="M10 0 L10 20 M8 18 L10 20"/>'
+            '<path stroke="#465b73" d="M20 0 L20 10 M18 8 L20 10"/>'
+            '</svg>'
+        )
+        self.assertEqual(acceptance.routing_counts(svg, "diagrs"), {
+            "shafts": 3, "proper_crossings": 1, "bends": 0,
+        })
+
+    def test_java_glyphs_keep_qualified_names_and_use_source_clusters(self):
+        java = {
+            "layout": "ELK", "conventional_image": "source.svg",
+            "glyphs": {"H.X": {"entity": ["rect"]},
+                       "P.Dup": {"entity": ["rect"]}, "Q.Dup": {"entity": ["path"]}},
+        }
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "source.svg").write_text(
+                '<svg><g class="cluster" data-qualified-name="metadata"><path/></g></svg>',
+                encoding="utf-8",
+            )
+            result = acceptance.focused_glyphs(java, path, ["X", "Dup", "metadata"])
+        self.assertEqual(result["X"], {
+            "qualified_name": "H.X", "layout": "ELK", "primitives": {"entity": ["rect"]},
+        })
+        self.assertEqual(result["Dup"], {"ambiguous_qualified_names": ["P.Dup", "Q.Dup"], "layout": "ELK"})
+        self.assertEqual(result["metadata"], {
+            "qualified_name": "metadata", "layout": "source-default", "primitives": {"cluster": ["path"]},
+        })
+
+    def test_missing_diagrs_image_keeps_java_image_and_analysis_link(self):
+        java = {"layout": "ELK", "type": "DESCRIPTION", "image": "java.svg", "native_size": [20, 10]}
+        preview = {"unavailable": "render-error", "message": "Layout failed"}
+        run = {"id": "default", "family": "diagrs.structural", "completeness": "Partial", "preview": preview}
+        case = {"id": "test", "title": "Missing preview", "origin": None, "java": java, "diagrs": [run]}
+        compact = {"model": {"focus": {}}, "preview": preview}
+        page = acceptance.gallery([case], {"test": {"java": java, "diagrs": [compact]}}, {"external": []})
+        self.assertIn('src="test/java.svg"', page)
+        self.assertIn("<p>Layout failed</p>", page)
+        self.assertIn('href="test/default-observation.json"', page)
 
 
 if __name__ == "__main__":
