@@ -161,7 +161,7 @@ component "Pay <${name}> here" as API
     assert!((sprite.offset.y + 3.0 - baseline).abs() < 1e-9);
     assert_eq!(
         geometry.bounds.size.width,
-        label.size.width + 2.0 * LABEL_INSET
+        label.size.width + LABEL_INSET + measured.nodes[0].label_right_inset()
     );
 
     let svg = export(&prepared.scene, &Svg);
