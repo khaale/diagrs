@@ -10,11 +10,12 @@ use std::{
 
 use diagrs_core::{
     rich_text::{Inline, Inlines, RichBlock, RichDocument, TextAlign, TextAsset, TextStyle},
-    Block, Origin, SpritePixels,
+    AnnotationKind, Block, Origin, SpritePixels,
 };
 use diagrs_graphics::{
-    annotate_measured, link_object, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
-    NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size, Strength,
+    annotate_measured_avoiding, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
+    MeasuredText, NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene,
+    Size, Strength,
 };
 
 use crate::{
@@ -173,6 +174,17 @@ impl MeasuredNode {
                 height: diameter,
             })
         })
+    }
+
+    /// Points used by the structural presenter to avoid this glyph's own
+    /// external label. The iterator begins at this endpoint.
+    pub fn endpoint_label_detour(
+        &self,
+        geometry: &PlacedNode,
+        points: impl Iterator<Item = Point>,
+    ) -> Option<[Point; 4]> {
+        self.glyph_size()?;
+        label_detour(points, external_label_bounds(geometry, self)?)
     }
 
     pub fn label_right_inset(&self) -> f64 {
@@ -671,6 +683,10 @@ impl StructuralPresenter {
                 }
             }
         }
+        let avoid_note_shafts = view.document.annotations.iter().any(|annotation| {
+            annotation.kind == AnnotationKind::Note && !annotation.targets.is_empty()
+        });
+        let mut note_shafts = Vec::new();
         for edge in view.edges.iter().filter(|edge| !edge.hidden) {
             if let Some(geometry) = placed.edges.get(&edge.id) {
                 let mut route = Cow::Borrowed(geometry.route.as_slice());
@@ -705,6 +721,22 @@ impl StructuralPresenter {
                     route.to_mut().dedup();
                     let end = route.len() - 1;
                     route.to_mut().splice(end..end, detour.into_iter().rev());
+                }
+                if avoid_note_shafts {
+                    let padding = edge.stroke_width / 2.0 + 1.0;
+                    note_shafts.extend(route.windows(2).filter_map(|pair| {
+                        let [a, b] = [pair[0], pair[1]];
+                        (a.x == b.x || a.y == b.y).then_some(Rect {
+                            origin: Point {
+                                x: a.x.min(b.x) - padding,
+                                y: a.y.min(b.y) - padding,
+                            },
+                            size: Size {
+                                width: (a.x - b.x).abs() + 2.0 * padding,
+                                height: (a.y - b.y).abs() + 2.0 * padding,
+                            },
+                        })
+                    }));
                 }
                 draw_edge(&mut scene, edge, &route);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
@@ -773,11 +805,12 @@ impl StructuralPresenter {
                     })
                 }))
                 .collect();
-            annotate_measured(
+            annotate_measured_avoiding(
                 &mut scene,
                 &view.document.annotations,
                 &measured.annotations,
                 &obstacles,
+                &note_shafts,
                 |_, annotation, id| {
                     let occurrence = view.occurrences().find_map(|(occurrence, association)| {
                         (association.model == ModelObject::Element(id)).then_some(occurrence)

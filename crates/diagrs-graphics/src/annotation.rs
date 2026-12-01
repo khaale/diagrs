@@ -511,12 +511,124 @@ pub fn annotate<Id: Copy>(
     annotate_measured(scene, annotations, &labels, obstacles, target);
 }
 
+fn note_bounds_avoiding(
+    label: &AnnotationLabel,
+    anchor: Rect,
+    side: &str,
+    obstacles: &[Rect],
+    notes: &[Rect],
+    shafts: &[Rect],
+) -> Rect {
+    let baseline = label.note_bounds(anchor, side, obstacles, notes);
+    if side == "over" || !shafts.iter().any(|&shaft| overlaps(shaft, baseline)) {
+        return baseline;
+    }
+
+    let desired = label.note_bounds(anchor, side, &[], &[]);
+    let vertical = !matches!(side, "top" | "bottom");
+    let obstacles = obstacles
+        .iter()
+        .copied()
+        .filter(|&rect| !contains(rect, anchor))
+        .chain(notes.iter().copied())
+        .chain(shafts.iter().copied());
+    let slide = |rect: Rect| {
+        if vertical {
+            rect.origin.y
+        } else {
+            rect.origin.x
+        }
+    };
+    let end = |rect: Rect| if vertical { bottom(rect) } else { right(rect) };
+    let cross_overlap = |a: Rect, b: Rect| {
+        if vertical {
+            a.origin.x < right(b) && b.origin.x < right(a)
+        } else {
+            a.origin.y < bottom(b) && b.origin.y < bottom(a)
+        }
+    };
+    let outward = match side {
+        "left" | "top" => -1.0,
+        _ => 1.0,
+    };
+    let mut best = None::<(f64, Rect)>;
+    for gap in [0.0, 16.0, 32.0, 64.0, 128.0] {
+        let mut candidate = desired;
+        if vertical {
+            candidate.origin.x += outward * gap;
+        } else {
+            candidate.origin.y += outward * gap;
+        }
+        let along = slide(candidate);
+        let length = end(candidate) - along;
+        let mut blocked: Vec<_> = obstacles
+            .clone()
+            .filter(|&obstacle| cross_overlap(obstacle, candidate))
+            .map(|obstacle| (slide(obstacle) - length - 5.0, end(obstacle) + 5.0))
+            .collect();
+        blocked.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let shift = nearest_free_offset(along, &blocked);
+        if vertical {
+            candidate.origin.y += shift;
+        } else {
+            candidate.origin.x += shift;
+        }
+        let cost = gap + shift.abs();
+        if best.is_none_or(|(known, _)| cost < known) {
+            best = Some((cost, candidate));
+        }
+    }
+    best.map_or(baseline, |(_, bounds)| bounds)
+}
+
+fn nearest_free_offset(position: f64, blocked: &[(f64, f64)]) -> f64 {
+    let mut merged = None::<(f64, f64)>;
+    for &(start, end) in blocked {
+        match merged {
+            Some((lower, upper)) if start <= upper => {
+                merged = Some((lower, upper.max(end)));
+            }
+            Some((lower, upper)) if lower < position && position < upper => {
+                return nearest_edge(position, lower, upper);
+            }
+            _ => merged = Some((start, end)),
+        }
+    }
+    merged.map_or(0.0, |(lower, upper)| nearest_edge(position, lower, upper))
+}
+
+fn nearest_edge(position: f64, lower: f64, upper: f64) -> f64 {
+    if position <= lower || position >= upper {
+        return 0.0;
+    }
+    let before = lower - position;
+    let after = upper - position;
+    if before.abs() < after {
+        before
+    } else {
+        after
+    }
+}
+
 /// Place targeted notes in the scene, then reserve document annotation bands.
 pub fn annotate_measured<Id: Copy>(
     scene: &mut Scene,
     annotations: &[Annotation<Id>],
     measured: &[AnnotationLabel],
     obstacles: &[Rect],
+    target: impl Fn(usize, &Annotation<Id>, Id) -> Option<NoteTarget>,
+) {
+    annotate_measured_avoiding(scene, annotations, measured, obstacles, &[], target);
+}
+
+/// Place notes beside their authored targets and keep note bodies clear of
+/// connector strokes when an alternative position on the same side exists.
+pub fn annotate_measured_avoiding<Id: Copy>(
+    scene: &mut Scene,
+    annotations: &[Annotation<Id>],
+    measured: &[AnnotationLabel],
+    obstacles: &[Rect],
+    shafts: &[Rect],
     target: impl Fn(usize, &Annotation<Id>, Id) -> Option<NoteTarget>,
 ) {
     if annotations.is_empty() {
@@ -539,7 +651,14 @@ pub fn annotate_measured<Id: Copy>(
                 continue;
             };
             let anchor = first.anchor(&annotation.placement, targets);
-            let bounds = label.note_bounds(anchor, &annotation.placement, obstacles, &notes);
+            let bounds = note_bounds_avoiding(
+                label,
+                anchor,
+                &annotation.placement,
+                obstacles,
+                &notes,
+                shafts,
+            );
             paint_note(
                 scene,
                 first.occurrence,
@@ -804,4 +923,46 @@ fn paint_note(
     scene
         .items
         .push(label.place(bounds.origin.offset(Point { x: 8.0, y: 6.0 }), Some(id)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attached_note_uses_nearest_clear_position_on_its_authored_side() {
+        let label = AnnotationLabel {
+            size: Size {
+                width: 40.0,
+                height: 20.0,
+            },
+            items: Vec::new(),
+        };
+        let anchor = Rect {
+            origin: Point { x: 30.0, y: 80.0 },
+            size: Size {
+                width: 25.0,
+                height: 40.0,
+            },
+        };
+        let desired = label.note_bounds(anchor, "right", &[], &[]);
+        let shaft = Rect {
+            origin: Point {
+                x: desired.origin.x,
+                y: bottom(desired) - 3.0,
+            },
+            size: Size {
+                width: 250.0,
+                height: 2.0,
+            },
+        };
+        let moved = note_bounds_avoiding(&label, anchor, "right", &[], &[], &[shaft]);
+        assert_eq!(moved.origin.x, desired.origin.x);
+        assert!(moved.origin.y < desired.origin.y);
+        assert!(!overlaps(moved, shaft));
+        assert_eq!(
+            note_bounds_avoiding(&label, anchor, "over", &[], &[], &[shaft]),
+            label.note_bounds(anchor, "over", &[], &[])
+        );
+    }
 }

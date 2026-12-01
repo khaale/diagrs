@@ -20,6 +20,7 @@ mod routing;
 const CHANNEL_RESTARTS: u64 = 8;
 const MAX_RESTART_GRAPH_ITEMS: usize = 32;
 const MAX_DENSE_GRAPH_ITEMS: usize = 256;
+const COMPACT_EDGE_RANGE: std::ops::RangeInclusive<usize> = 8..=64;
 const MAX_DENSE_ROUTE_POINTS: usize = 4096;
 
 /// Application defaults in logical pixels. A call may override either spacing.
@@ -74,7 +75,13 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
                 recovered.warnings.push(LayoutIssue::new(
                     "ELK Layer Sweep could not order hierarchical ports. Placement used ELK without crossing minimization.",
                 ));
-                return Ok(recovered);
+                let mut selected = try_compact_placement(graph, &input, options, recovered);
+                if selected.warnings.is_empty() {
+                    selected.warnings.push(LayoutIssue::new(
+                        "ELK Layer Sweep could not order hierarchical ports. Placement retried with flexible implicit sides.",
+                    ));
+                }
+                return Ok(selected);
             }
             Err(error) => return Err(error),
         };
@@ -91,6 +98,7 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
         } else {
             best
         };
+        let best = try_compact_placement(graph, &input, options, best);
         Ok(try_dense_placement(graph, &input, options, best))
     }
 }
@@ -137,6 +145,111 @@ fn retry_compound_placement(
         }
     }
     best
+}
+
+fn try_compact_placement(
+    graph: &MeasuredGraph,
+    input: &Input<'_>,
+    options: LayoutOptions,
+    mut best: LayoutOutput<PlacedGraph>,
+) -> LayoutOutput<PlacedGraph> {
+    if !input.simple_placement()
+        || !COMPACT_EDGE_RANGE.contains(&graph.edges.len())
+        || graph.nodes.len() > MAX_DENSE_GRAPH_ITEMS
+        || !dense_route_budget(&best.placement)
+        || graph
+            .edges
+            .iter()
+            .any(|edge| edge.hidden || edge.from == edge.to)
+    {
+        return best;
+    }
+    let baseline = if graph.nodes.iter().any(|node| node.glyph_size().is_some()) {
+        let mut projected = best.placement.clone();
+        routing::detour_endpoint_labels(graph, &mut projected, false);
+        routing::quality(&projected)
+    } else {
+        routing::quality(&best.placement)
+    };
+    if baseline.crossings == 0 {
+        return best;
+    }
+
+    let original = best.placement.size;
+    let mut best_quality = baseline;
+    let labeled = graph.edges.iter().any(|edge| edge.label.is_some());
+    for profile in [PlacementProfile::FreeStandard, PlacementProfile::FreeSimple] {
+        let request = input.graph(options, profile);
+        let Ok(mut candidate) = read_graph(graph, request, input.axis) else {
+            continue;
+        };
+        if !candidate.warnings.is_empty() {
+            continue;
+        }
+        let placed = &mut candidate.placement;
+        if !dense_route_budget(placed) || !compound_bounds_clear(graph, placed) {
+            continue;
+        }
+        if labeled || profile == PlacementProfile::FreeSimple {
+            routing::refine(graph, placed);
+        }
+        routing::detour_endpoint_labels(graph, placed, true);
+        if !routing::repair_native_shaft_clearance(graph, placed)
+            || !routing::repair_label_clearance(graph, placed)
+            || !dense_route_budget(placed)
+            || !shafts_fit_viewport(placed)
+        {
+            continue;
+        }
+        let size = placed.size;
+        if size.width * size.height > original.width * original.height * 1.05 {
+            continue;
+        }
+        let quality = routing::quality(placed);
+        if !quality.contacts
+            && quality.crossings < baseline.crossings
+            && quality.bends <= baseline.bends
+            && quality.length <= baseline.length
+            && quality.better_than(best_quality)
+        {
+            best = candidate;
+            best_quality = quality;
+        }
+        if best_quality.crossings == 0 {
+            break;
+        }
+    }
+    best
+}
+
+fn shafts_fit_viewport(placed: &PlacedGraph) -> bool {
+    placed
+        .edges
+        .values()
+        .flat_map(|edge| &edge.route)
+        .all(|point| {
+            (-EPSILON..=placed.size.width + EPSILON).contains(&point.x)
+                && (-EPSILON..=placed.size.height + EPSILON).contains(&point.y)
+        })
+}
+
+fn compound_bounds_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
+    let fits = |inner: Rect, outer: Rect| {
+        inner.origin.x >= outer.origin.x - EPSILON
+            && inner.origin.y >= outer.origin.y - EPSILON
+            && inner.origin.x + inner.size.width <= outer.origin.x + outer.size.width + EPSILON
+            && inner.origin.y + inner.size.height <= outer.origin.y + outer.size.height + EPSILON
+    };
+    graph.nodes.iter().all(|node| {
+        let outer = node.parent.map_or(
+            Rect {
+                origin: Point::default(),
+                size: placed.size,
+            },
+            |id| placed.nodes[&id].bounds,
+        );
+        fits(placed.nodes[&node.id].bounds, outer)
+    })
 }
 
 fn try_dense_placement(
@@ -270,6 +383,8 @@ impl Axis {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum PlacementProfile {
     Primary,
+    FreeSimple,
+    FreeStandard,
     Wide,
 }
 
@@ -347,7 +462,11 @@ impl<'a> Input<'a> {
             &mut graph,
             options,
             self.port_label_gap,
-            self.simple_placement() && profile == PlacementProfile::Primary,
+            self.simple_placement()
+                && matches!(
+                    profile,
+                    PlacementProfile::Primary | PlacementProfile::FreeSimple
+                ),
             profile,
         );
         graph
@@ -381,7 +500,11 @@ impl<'a> Input<'a> {
         }
         let children = self.children(Some(node.id), profile);
         let header = node.header_height();
-        let route_inset = if profile == PlacementProfile::Wide && !children.is_empty() {
+        let route_inset = if matches!(
+            profile,
+            PlacementProfile::FreeStandard | PlacementProfile::Wide
+        ) && !children.is_empty()
+        {
             routing::HEADING_ROUTE_INSET
         } else {
             LABEL_INSET
@@ -837,4 +960,32 @@ fn route(edge: &Value) -> Result<Vec<Point>, LayoutIssue> {
         return Err(LayoutIssue::new("ELK returned an incomplete route"));
     }
     Ok(points)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_a_projected_shaft_outside_the_viewport() {
+        let mut placed = PlacedGraph {
+            size: Size {
+                width: 100.0,
+                height: 100.0,
+            },
+            ..PlacedGraph::default()
+        };
+        let route = vec![Point { x: 98.0, y: 30.0 }, Point { x: 98.0, y: 80.0 }];
+        placed
+            .edges
+            .insert(Id(0), PlacedEdge { route, label: None });
+        assert!(shafts_fit_viewport(&placed));
+        // A lane close to the right margin pushes an intermediate detour
+        // outside even though both terminal points still fit.
+        placed.edges.get_mut(&Id(0)).unwrap().route.splice(
+            1..1,
+            [Point { x: 104.0, y: 30.0 }, Point { x: 104.0, y: 80.0 }],
+        );
+        assert!(!shafts_fit_viewport(&placed));
+    }
 }

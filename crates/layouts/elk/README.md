@@ -426,6 +426,56 @@ topology also retains the primary result. In 11 alternating runs of the
 release SVG observer, the Enterprise median was 204 ms for the primary
 result and 240 ms with the additional placement and evaluation.
 
+## Compact alternatives with flexible implicit sides
+
+For a vertical compound graph with 8–64 visible relations and no authored
+ports, the adapter can try standard and SIMPLE node placement with
+unconstrained implicit sides. Both variants retain measured relation
+labels, requested spacing, ranks and local direction hints. The primary
+geometry remains the comparison baseline. An alternative must have
+fewer proper crossings, no additional bends or shaft length, and at most
+5% growth in placement area. It must keep each child inside its placed
+parent. Candidate repairs preserve clear shafts, prefer to keep labels
+already clear of every shaft in place, and move blocked implicit
+terminals only along the same compound face. Relation labels that need to move are
+repacked beside their own shafts. The existing wide alternative for large
+unlabeled graphs remains separate.
+
+The pinned Shop and Services inputs respectively contain 10 and 21
+authored relations. Releasing virtual port order with standard placement
+eliminates Shop's six crossings. SIMPLE gives the best accepted Services
+layout and reduces crossings from 37 to 10. Standard placement and repair
+recover ETL's hierarchy under both resource policies. With fixed sides,
+the layer sweep reports a hierarchical-port count error. Its sweep-free
+fallback leaves child bounds outside their parents. In the bundled run,
+the Error Handler frame itself extends 352 px below the declared SVG
+viewport. Extended renders of the chosen replacement show that both the
+frame and the painted diagram fit. Spring's three implicit REST interface
+stems use separate tracks around the measured external label. Their
+projected geometry participates in the crossing and clearance checks.
+
+The following native SVG measurements use the same source with the
+integrated shape presenter at `4512fd7`. Java uses the pinned
+PlantUML 1.2026.2 + ELK 0.10.0 oracle. Counts include the authored
+relationship shafts and exclude note leaders.
+
+| Fixture and resource policy | Viewport before → after (px) | Proper crossings before → after | Bends before → after | Java crossings / bends |
+|---|---:|---:|---:|---:|
+| Spring with bundled libraries | 1496 × 2087 → 1678 × 1530 | 120 → 22 | 166 → 78 | 22 / 106 |
+| Spring without grants | 1544 × 2112 → 1736 × 1561 | 98 → 27 | 154 → 90 | 22 / 106 |
+| Shop | 541 × 706 → 521 × 545 | 6 → 0 | 18 → 16 | 0 / 14 |
+| Services | 603 × 1674 → 598 × 1318 | 37 → 10 | 56 → 36 | 2 / 62 |
+| ETL with bundled libraries | 2332 × 2771 → 1942 × 2618 | 363 → 31 | 326 → 92 | 28 / 136 |
+| ETL without grants | 2369 × 2855 → 2074 × 2809 | 373 → 39 | 334 → 98 | 28 / 136 |
+
+PlantUML sends four attached note nodes to ELK on Spring and five on ETL.
+Diagrs measures these notes in the structural presenter and places
+them after layout. The presenter now finds clear positions on the
+authored side using the painted orthogonal shafts as obstacles. Document
+bands and notes intentionally placed over an element keep their original
+placement behavior. The note body can move within its side, which can
+lengthen its leader.
+
 ## Native footprint
 
 The viewport and the sides and bottom of a compound container have a
