@@ -76,6 +76,82 @@ pub(crate) fn resolve(
     result
 }
 
+pub(crate) fn component_label_alignment(
+    rules: &[StyleProperty],
+    kind: &str,
+    roles: &[String],
+) -> Option<diagrs_structural::LabelAlignment> {
+    use diagrs_structural::LabelAlignment;
+
+    let mut result = None;
+    let mut priority = None;
+    for rule in rules {
+        let level = if rule.selectors == ["skinparam", ""]
+            && rule.name.eq_ignore_ascii_case("defaultTextAlignment")
+        {
+            0
+        } else {
+            let Some((level, name)) = matches(rule, "componentdiagram", kind, roles) else {
+                continue;
+            };
+            if name != "horizontalalignment" {
+                continue;
+            }
+            level + 1
+        };
+        apply(&mut result, &mut priority, level, rule, |value| match value
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "left" => Some(LabelAlignment::Left),
+            "center" => Some(LabelAlignment::Center),
+            "right" => Some(LabelAlignment::Right),
+            _ => None,
+        });
+    }
+    result.map(|style| style.value)
+}
+
+/// An arrow's own background can back its label. Diagram, canvas, and
+/// other inherited backgrounds do not request an opaque label.
+pub(crate) fn component_edge_background(rules: &[StyleProperty]) -> Option<Styled<[u8; 3]>> {
+    let mut result = None;
+    let mut priority = None;
+    for rule in rules {
+        let explicit = match &rule.selectors[..] {
+            [marker, scope] if marker == "skinparam" => {
+                scope.eq_ignore_ascii_case("arrow")
+                    || (scope.is_empty() && rule.name.eq_ignore_ascii_case("ArrowBackgroundColor"))
+            }
+            selectors => selectors
+                .iter()
+                .flat_map(|selector| selector.split_whitespace())
+                .any(|token| token.eq_ignore_ascii_case("arrow")),
+        };
+        if !explicit {
+            continue;
+        }
+        let Some((level, name)) = matches(rule, "componentdiagram", "arrow", &[]) else {
+            continue;
+        };
+        if name == "backgroundcolor" {
+            apply(&mut result, &mut priority, level, rule, |value| {
+                if value.eq_ignore_ascii_case("transparent") {
+                    Some(None)
+                } else {
+                    rgb(value).map(Some)
+                }
+            });
+        }
+    }
+    result.and_then(|style| {
+        Some(Styled {
+            value: style.value?,
+            origin: style.origin,
+        })
+    })
+}
+
 fn matches(
     rule: &StyleProperty,
     diagram: &str,
@@ -143,6 +219,7 @@ fn skin(
         const PROPERTIES: &[&str] = &[
             "stereotypefontcolor",
             "stereotypefontsize",
+            "horizontalalignment",
             "backgroundcolor",
             "bordercolor",
             "linecolor",

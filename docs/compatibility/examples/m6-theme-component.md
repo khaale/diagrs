@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Nested packages show hierarchy and edge labels use an opaque backing. The same scene is exported as SVG and PNG.
+Nested packages show hierarchy and ELK layers the components from top to bottom. Relation labels sit beside the routes on a transparent background. The same scene is exported as SVG and PNG.
 
 ## Input
 

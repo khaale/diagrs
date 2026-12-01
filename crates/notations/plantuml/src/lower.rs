@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Family, Origin};
 use diagrs_structural::{
-    Declaration as ElementDeclaration, Direction, ElementId, ElementKind, Model, PortKind,
-    Presentation, Relation, RelationId, RelationKind, Structural,
+    Declaration as ElementDeclaration, Direction, ElementId, ElementKind, LabelAlignment, Model,
+    PortKind, Presentation, Relation, RelationId, RelationKind, Structural,
 };
 
 use diagrs_core::{Styled, VisualGroup};
@@ -90,7 +90,10 @@ impl<'a> Lowerer<'a> {
         Self {
             expanded,
             model: Model::default(),
-            presentation: Presentation::default(),
+            presentation: Presentation {
+                default_direction: Some(Direction::Down),
+                ..Presentation::default()
+            },
             diagnostics: expanded.diagnostics.clone(),
             names: HashMap::new(),
             containers: Vec::new(),
@@ -219,16 +222,8 @@ impl<'a> Lowerer<'a> {
         };
         self.presentation.document.canvas = style("canvas", &[]).fill;
         self.presentation.relation_style = style("arrow", &[]);
-        self.presentation.center_labels = self
-            .presentation
-            .styles
-            .iter()
-            .rev()
-            .find(|rule| {
-                rule.selectors == ["skinparam", ""]
-                    && rule.name.eq_ignore_ascii_case("defaultTextAlignment")
-            })
-            .is_some_and(|rule| rule.value.eq_ignore_ascii_case("center"));
+        self.presentation.relation_style.fill =
+            crate::styles::component_edge_background(&self.presentation.styles);
         for element in self.model.elements() {
             if let Some(label) = crate::shared::label_override(&element.name) {
                 self.presentation.element_labels.insert(element.id, label);
@@ -240,6 +235,23 @@ impl<'a> Lowerer<'a> {
                 ElementKind::Rectangle => "rectangle",
                 ElementKind::Port(_) => "port",
             };
+            let alignment = crate::styles::component_label_alignment(
+                &self.presentation.styles,
+                kind,
+                &element.roles,
+            )
+            .or_else(|| {
+                matches!(
+                    element.kind,
+                    ElementKind::Component | ElementKind::Rectangle
+                )
+                .then_some(LabelAlignment::Center)
+            });
+            if let Some(alignment) = alignment {
+                self.presentation
+                    .label_alignments
+                    .insert(element.id, alignment);
+            }
             let mut effective = style(kind, &element.roles);
             if let Some(inline) = self.inline.remove(&element.id) {
                 effective.fill = Some(inline);

@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use diagrs_core::{Block, Hyperlink, Origin, SpritePixels};
 use diagrs_graphics::{
-    annotate, paint_link, Color, Font, Item, LightTheme, MeasuredText, NoteTarget, OccurrenceId,
-    Paint, PathCommand, Point, Presenter, Rect, Scene, Size, Strength,
+    annotate, paint_aligned_link, Color, Font, Item, LightTheme, MeasuredText, NoteTarget,
+    OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size, Strength,
 };
 
 use crate::{
-    Direction, Element, ElementId, ElementKind, LabelBand, Model, PortKind, Presentation,
-    RelationId, RelationKind, Structural,
+    Direction, Element, ElementId, ElementKind, LabelAlignment, LabelBand, Model, PortKind,
+    Presentation, RelationId, RelationKind, Structural,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +63,7 @@ pub struct ViewNode {
     /// Formatting metadata associated with the original label values and positions.
     pub label_bands: Option<Vec<LabelBand>>,
     pub stereotype: Option<(String, f64, Color)>,
+    pub label_alignment: LabelAlignment,
     pub style: Style,
 }
 
@@ -79,6 +80,7 @@ pub struct ViewEdge {
     pub text: Color,
     pub font_size: f64,
     pub bold: bool,
+    pub label_background: Option<Color>,
 }
 
 #[derive(Clone, Debug)]
@@ -87,7 +89,7 @@ pub struct View {
     pub edges: Vec<ViewEdge>,
     associations: HashMap<OccurrenceId, Association>,
     pub canvas: Color,
-    pub center_labels: bool,
+    pub default_direction: Option<Direction>,
     pub orientation: Option<Constraint<Direction>>,
     pub document: diagrs_core::DocumentPresentation<ElementId>,
     groups: Vec<Vec<OccurrenceId>>,
@@ -141,9 +143,12 @@ pub struct MeasuredNode {
     pub parent: Option<OccurrenceId>,
     pub size: Size,
     pub labels: Vec<MeasuredLabel>,
-    pub center_labels: bool,
+    pub label_alignment: LabelAlignment,
     /// Size of the UML symbol reserved in a gutter to the right of the label bands.
     pub component_symbol: Option<Size>,
+    /// Diameter of a circular interface. Its measured size includes the
+    /// label bands in their default position below the glyph.
+    pub interface_diameter: Option<f64>,
 }
 
 impl MeasuredNode {
@@ -154,12 +159,19 @@ impl MeasuredNode {
                 .map_or(0.0, |symbol| symbol.width + SYMBOL_GAP)
     }
 
+    pub fn label_size(&self) -> Size {
+        Size {
+            width: self
+                .labels
+                .iter()
+                .map(|label| label.size.width)
+                .fold(0.0, f64::max),
+            height: self.labels.iter().map(|label| label.size.height).sum(),
+        }
+    }
+
     pub fn header_height(&self) -> f64 {
-        let labels = self
-            .labels
-            .iter()
-            .map(|label| label.size.height)
-            .sum::<f64>();
+        let labels = self.label_size().height;
         self.component_symbol
             .map_or(labels, |symbol| labels.max(symbol.height))
     }
@@ -218,10 +230,12 @@ pub struct MeasuredGraph {
     pub ports: Vec<MeasuredPort>,
     pub edges: Vec<MeasuredEdge>,
     pub orientation: Option<Constraint<Direction>>,
+    pub default_direction: Option<Direction>,
 }
 
 #[derive(Clone, Debug)]
 pub struct PlacedNode {
+    /// Shape bounds. Interface labels are placed separately outside these bounds.
     pub bounds: Rect,
     /// Top-left origin of each measured label band, in order.
     pub labels: Vec<Point>,
@@ -250,6 +264,7 @@ pub struct PlacedGraph {
 }
 
 pub const LABEL_INSET: f64 = 10.0;
+pub const INTERFACE_LABEL_GAP: f64 = 5.0;
 
 pub struct StructuralPresenter {
     font: Font,
@@ -359,6 +374,13 @@ impl StructuralPresenter {
                     },
                     |bands| bands.iter().map(|band| band.label().to_owned()).collect(),
                 );
+                let label_alignment = presentation
+                    .and_then(|data| data.label_alignments.get(&element.id).copied())
+                    .unwrap_or(if element.kind == ElementKind::Interface {
+                        LabelAlignment::Center
+                    } else {
+                        LabelAlignment::Left
+                    });
                 ViewNode {
                     id,
                     parent,
@@ -366,6 +388,7 @@ impl StructuralPresenter {
                     side,
                     style,
                     stereotype,
+                    label_alignment,
                     label_bands: label_bands.cloned(),
                     labels,
                 }
@@ -397,6 +420,9 @@ impl StructuralPresenter {
                     to: ids[&relation.to],
                     hidden: relation.hidden,
                     kind: relation.kind,
+                    label_background: relation_style
+                        .and_then(|style| style.fill.as_ref())
+                        .map(|fill| fill.value.into()),
                     stroke: relation_style
                         .and_then(|style| style.stroke.as_ref())
                         .map_or(LightTheme::LINE, |value| value.value.into()),
@@ -462,7 +488,7 @@ impl StructuralPresenter {
                 .map_or(LightTheme::CANVAS, |fill| fill.value.into()),
             orientation,
             document,
-            center_labels: presentation.is_some_and(|data| data.center_labels),
+            default_direction: presentation.and_then(|data| data.default_direction),
             groups,
             group_base: model.elements().len() + model.relations().len(),
         };
@@ -493,6 +519,11 @@ impl StructuralPresenter {
         };
         let measured_nodes: HashMap<_, _> =
             measured.nodes.iter().map(|node| (node.id, node)).collect();
+        let fills: HashMap<_, _> = view
+            .nodes
+            .iter()
+            .map(|node| (node.id, node.style.fill))
+            .collect();
         let edge_labels: HashMap<_, _> = measured
             .edges
             .iter()
@@ -505,17 +536,36 @@ impl StructuralPresenter {
             .collect();
         for node in &view.nodes {
             if let Some(geometry) = placed.nodes.get(&node.id) {
-                draw_box(&mut scene, node, geometry.bounds);
+                let measured_node = measured_nodes.get(&node.id);
+                if measured_node.is_some_and(|node| node.interface_diameter.is_some()) {
+                    draw_interface(&mut scene, node, geometry.bounds);
+                } else {
+                    draw_box(&mut scene, node, geometry.bounds);
+                }
                 let link = view.association(node.id).and_then(|item| match item.model {
                     ModelObject::Element(id) => view.document.object_link(id),
                     _ => None,
                 });
-                if let Some(measured) = measured_nodes.get(&node.id) {
+                if let Some(measured) = measured_node {
+                    let label_surface = if measured.interface_diameter.is_some() {
+                        node.parent
+                            .and_then(|id| fills.get(&id).copied())
+                            .unwrap_or(view.canvas)
+                    } else {
+                        node.style.fill
+                    };
                     if let Some(size) = measured.component_symbol {
                         draw_component_symbol(&mut scene, node, geometry.bounds, size);
                     }
                     for (&origin, label) in geometry.labels.iter().zip(&measured.labels) {
-                        draw_label(&mut scene, node, origin, &label.content, link);
+                        draw_label(
+                            &mut scene,
+                            node,
+                            origin,
+                            &label.content,
+                            link,
+                            label_surface,
+                        );
                     }
                 }
             }
@@ -524,7 +574,9 @@ impl StructuralPresenter {
             if let Some(geometry) = placed.edges.get(&edge.id) {
                 draw_edge(&mut scene, edge, geometry);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
-                    LightTheme::label_backing(&mut scene, edge.id, origin, text, view.canvas);
+                    if let Some(fill) = edge.label_background {
+                        LightTheme::label_backing(&mut scene, edge.id, origin, text, fill);
+                    }
                     draw_text(&mut scene, edge.id, origin, text, edge.text);
                 }
             }
@@ -539,16 +591,45 @@ impl StructuralPresenter {
             }
         }
         if !view.document.annotations.is_empty() {
+            let occupied_bounds = |id| {
+                placed
+                    .nodes
+                    .get(&id)
+                    .map(|geometry| {
+                        let bounds = geometry.bounds;
+                        let Some(node) = measured_nodes
+                            .get(&id)
+                            .filter(|node| node.interface_diameter.is_some())
+                        else {
+                            return bounds;
+                        };
+                        geometry.labels.iter().zip(&node.labels).fold(
+                            bounds,
+                            |occupied, (origin, label)| {
+                                let top_left = Point {
+                                    x: occupied.origin.x.min(origin.x),
+                                    y: occupied.origin.y.min(origin.y),
+                                };
+                                let right = (occupied.origin.x + occupied.size.width)
+                                    .max(origin.x + label.size.width);
+                                let bottom = (occupied.origin.y + occupied.size.height)
+                                    .max(origin.y + label.size.height);
+                                Rect {
+                                    origin: top_left,
+                                    size: Size {
+                                        width: right - top_left.x,
+                                        height: bottom - top_left.y,
+                                    },
+                                }
+                            },
+                        )
+                    })
+                    .or_else(|| placed.ports.get(&id).map(|geometry| geometry.bounds))
+            };
             let obstacles: Vec<_> = view
                 .nodes
                 .iter()
-                .filter_map(|node| {
-                    placed
-                        .nodes
-                        .get(&node.id)
-                        .map(|geometry| geometry.bounds)
-                        .or_else(|| placed.ports.get(&node.id).map(|geometry| geometry.bounds))
-                })
+                .filter_map(|node| occupied_bounds(node.id))
                 .chain(view.edges.iter().filter_map(|edge| {
                     let origin = placed.edges.get(&edge.id)?.label?;
                     let text = edge_labels.get(&edge.id)?;
@@ -567,17 +648,10 @@ impl StructuralPresenter {
                     let occurrence = view.occurrences().find_map(|(occurrence, association)| {
                         (association.model == ModelObject::Element(id)).then_some(occurrence)
                     })?;
-                    let bounds = placed
-                        .nodes
-                        .get(&occurrence)
-                        .map(|geometry| geometry.bounds)
-                        .or_else(|| {
-                            placed
-                                .ports
-                                .get(&occurrence)
-                                .map(|geometry| geometry.bounds)
-                        })?;
-                    Some(NoteTarget { occurrence, bounds })
+                    Some(NoteTarget {
+                        occurrence,
+                        bounds: occupied_bounds(occurrence)?,
+                    })
                 },
             );
         }
@@ -621,12 +695,16 @@ impl Presenter for StructuralPresenter {
     fn measure(&self, view: &View) -> MeasuredGraph {
         let mut result = MeasuredGraph {
             orientation: view.orientation.clone(),
+            default_direction: view.default_direction,
             ..MeasuredGraph::default()
         };
         for node in &view.nodes {
             let measure_text = |text: &str, size, bold, italic| {
-                self.font
-                    .measure_styled(text, size, node.style.wrap_width, bold, italic)
+                let mut measured =
+                    self.font
+                        .measure_styled(text, size, node.style.wrap_width, bold, italic);
+                align_text_lines(&mut measured, node.label_alignment);
+                measured
             };
             let mut labels: Vec<MeasuredLabel> = node
                 .labels
@@ -655,6 +733,7 @@ impl Presenter for StructuralPresenter {
                                     sprites,
                                     &view.document.sprites,
                                     node.style.wrap_width,
+                                    node.label_alignment,
                                     |run, width| {
                                         self.font.measure_styled(run, size, width, *bold, *italic)
                                     },
@@ -713,23 +792,28 @@ impl Presenter for StructuralPresenter {
             } else {
                 let component_symbol =
                     (node.kind == ElementKind::Component).then_some(COMPONENT_SYMBOL);
+                let interface_diameter =
+                    (node.kind == ElementKind::Interface).then_some(INTERFACE_DIAMETER);
                 let mut measured = MeasuredNode {
                     id: node.id,
                     parent: node.parent,
                     size: Size::default(),
                     labels,
-                    center_labels: view.center_labels,
+                    label_alignment: node.label_alignment,
                     component_symbol,
+                    interface_diameter,
                 };
-                measured.size = Size {
-                    width: measured
-                        .labels
-                        .iter()
-                        .map(|label| label.size.width)
-                        .fold(0.0, f64::max)
-                        + LABEL_INSET
-                        + measured.label_right_inset(),
-                    height: measured.header_height() + 2.0 * LABEL_INSET,
+                let label = measured.label_size();
+                measured.size = if let Some(diameter) = interface_diameter {
+                    Size {
+                        width: label.width.max(diameter),
+                        height: diameter + INTERFACE_LABEL_GAP + label.height,
+                    }
+                } else {
+                    Size {
+                        width: label.width + LABEL_INSET + measured.label_right_inset(),
+                        height: measured.header_height() + 2.0 * LABEL_INSET,
+                    }
                 };
                 result.nodes.push(measured);
             }
@@ -757,8 +841,9 @@ impl Presenter for StructuralPresenter {
                 parent,
                 size: Size::default(),
                 labels: Vec::new(),
-                center_labels: false,
+                label_alignment: LabelAlignment::Left,
                 component_symbol: None,
+                interface_diameter: None,
             });
         }
         result.edges = view
@@ -844,6 +929,38 @@ fn draw_component_symbol(scene: &mut Scene, node: &ViewNode, bounds: Rect, size:
     }
 }
 
+const INTERFACE_DIAMETER: f64 = 14.0;
+
+fn draw_interface(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
+    let radius = bounds.size.width / 2.0;
+    let center = bounds.origin.offset(Point {
+        x: radius,
+        y: radius,
+    });
+    let point = |x, y| {
+        center.offset(Point {
+            x: x * radius,
+            y: y * radius,
+        })
+    };
+    let k = 0.5522847498307936; // Unit-circle Bézier control point.
+    scene.items.push(Item {
+        occurrence: Some(node.id),
+        paint: Paint::Path {
+            commands: vec![
+                PathCommand::Move(point(1.0, 0.0)),
+                PathCommand::Cubic(point(1.0, k), point(k, 1.0), point(0.0, 1.0)),
+                PathCommand::Cubic(point(-k, 1.0), point(-1.0, k), point(-1.0, 0.0)),
+                PathCommand::Cubic(point(-1.0, -k), point(-k, -1.0), point(0.0, -1.0)),
+                PathCommand::Cubic(point(k, -1.0), point(1.0, -k), point(1.0, 0.0)),
+                PathCommand::Close,
+            ],
+            fill: Some(node.style.fill),
+            stroke: Some(node.style.stroke),
+        },
+    });
+}
+
 fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
     scene.items.push(Item {
         occurrence: Some(node.id),
@@ -853,6 +970,30 @@ fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
             stroke: node.style.stroke,
         },
     });
+}
+
+fn align_text_lines(text: &mut MeasuredText, alignment: LabelAlignment) {
+    for line in &mut text.lines {
+        let offset = alignment.offset(text.size.width, line.width);
+        if offset == 0.0 {
+            continue;
+        }
+        for command in &mut line.outline {
+            match command {
+                PathCommand::Move(p) | PathCommand::Line(p) => p.x += offset,
+                PathCommand::Quad(p, q) => {
+                    p.x += offset;
+                    q.x += offset;
+                }
+                PathCommand::Cubic(p, q, r) => {
+                    p.x += offset;
+                    q.x += offset;
+                    r.x += offset;
+                }
+                PathCommand::Close => {}
+            }
+        }
+    }
 }
 
 fn draw_text(scene: &mut Scene, id: OccurrenceId, origin: Point, text: &MeasuredText, fill: Color) {
@@ -872,11 +1013,14 @@ fn draw_label(
     origin: Point,
     label: &LabelContent,
     link: Option<&Hyperlink>,
+    label_surface: Color,
 ) {
     match label {
         LabelContent::Text(text, color) => {
             if let Some(link) = link {
-                paint_link(scene, node.id, origin, text, link);
+                paint_aligned_link(scene, node.id, origin, text, link, |width| {
+                    node.label_alignment.offset(text.size.width, width)
+                });
                 return;
             }
             draw_text(
@@ -887,17 +1031,30 @@ fn draw_label(
                 color.unwrap_or(node.style.text),
             );
         }
-        LabelContent::Sprite(pixels) => draw_sprite(scene, node, origin, pixels),
+        LabelContent::Sprite(pixels) => draw_sprite(scene, node, origin, pixels, label_surface),
         LabelContent::Inline(runs) => {
             for run in runs {
-                draw_label(scene, node, origin.offset(run.offset), &run.content, link);
+                draw_label(
+                    scene,
+                    node,
+                    origin.offset(run.offset),
+                    &run.content,
+                    link,
+                    label_surface,
+                );
             }
         }
     }
 }
 
-fn draw_sprite(scene: &mut Scene, node: &ViewNode, origin: Point, sprite: &SpritePixels) {
-    // Combine runs at each intensity and composite against the opaque card.
+fn draw_sprite(
+    scene: &mut Scene,
+    node: &ViewNode,
+    origin: Point,
+    sprite: &SpritePixels,
+    label_surface: Color,
+) {
+    // Combine runs at each intensity and composite against the label surface.
     let mut paths = vec![Vec::new(); usize::from(sprite.levels())];
     for (row, pixels) in sprite.rows().enumerate() {
         let mut x = 0;
@@ -925,7 +1082,7 @@ fn draw_sprite(scene: &mut Scene, node: &ViewNode, origin: Point, sprite: &Sprit
         }
     }
     let Color(r, g, b) = node.style.text;
-    let Color(bg_r, bg_g, bg_b) = node.style.fill;
+    let Color(bg_r, bg_g, bg_b) = label_surface;
     let max = u16::from(sprite.levels() - 1);
     let items = paths
         .into_iter()

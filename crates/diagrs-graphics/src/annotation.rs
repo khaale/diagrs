@@ -26,9 +26,22 @@ pub fn paint_link(
     text: &MeasuredText,
     link: &Hyperlink,
 ) {
+    paint_aligned_link(scene, id, origin, text, link, |_| 0.0);
+}
+
+/// Paint link decorations using the same horizontal offsets as the glyphs.
+/// The callback receives the width of each measured line.
+pub fn paint_aligned_link(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    origin: Point,
+    text: &MeasuredText,
+    link: &Hyperlink,
+    line_offset: impl Fn(f64) -> f64,
+) {
     scene
         .items
-        .push(link_item(Some(id), origin, text.clone(), link));
+        .push(link_item(Some(id), origin, text.clone(), link, line_offset));
 }
 
 fn text_item(
@@ -48,11 +61,12 @@ fn link_item(
     origin: Point,
     text: MeasuredText,
     link: &Hyperlink,
+    line_offset: impl Fn(f64) -> f64,
 ) -> Item {
     let mut items = Vec::new();
     for line in &text.lines {
         let start = origin.offset(Point {
-            x: 0.0,
+            x: line_offset(line.width),
             y: line.baseline + 1.5,
         });
         items.push(Item {
@@ -123,7 +137,7 @@ impl AnnotationLabel {
                 };
                 x += measured.size.width;
                 items.push(match link {
-                    Some(link) => link_item(id, origin, measured, link),
+                    Some(link) => link_item(id, origin, measured, link, |_| 0.0),
                     None => text_item(id, origin, measured, LightTheme::INK),
                 });
             };

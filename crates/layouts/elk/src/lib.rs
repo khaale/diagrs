@@ -9,7 +9,7 @@ use diagrs_graphics::{
 use diagrs_structural::{
     presentation::{
         MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, PlacedEdge, PlacedGraph,
-        PlacedNode, PlacedPort, Side, LABEL_INSET,
+        PlacedNode, PlacedPort, Side, INTERFACE_LABEL_GAP, LABEL_INSET,
     },
     Direction,
 };
@@ -24,8 +24,8 @@ pub struct Elk {
 impl Default for Elk {
     fn default() -> Self {
         Self {
-            rank_spacing: 52.0,
-            node_spacing: 32.0,
+            rank_spacing: 22.0,
+            node_spacing: 20.0,
         }
     }
 }
@@ -52,7 +52,9 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             .orientation
             .as_ref()
             .or_else(|| graph.edges.iter().find_map(|edge| edge.direction.as_ref()))
-            .map_or(Axis::Horizontal, |hint| Axis::of(hint.value));
+            .map(|hint| hint.value)
+            .or(graph.default_direction)
+            .map_or(Axis::Horizontal, Axis::of);
         let input = Input::new(graph, axis);
         let laid_out = elk_layout::layout_value(input.graph(options), "{}")
             .map_err(|error| LayoutIssue::new(format!("ELK Layered: {error}")))?;
@@ -141,7 +143,8 @@ impl<'a> Input<'a> {
                 "elk.hierarchyHandling": "INCLUDE_CHILDREN",
                 "elk.json.shapeCoords": "ROOT",
                 "elk.json.edgeCoords": "ROOT",
-                "elk.padding": "[top=16,left=16,bottom=16,right=16]",
+                "elk.padding": "[top=10,left=10,bottom=10,right=10]",
+                "elk.spacing.labelNode": INTERFACE_LABEL_GAP,
             },
             "children": self.children(None),
             "edges": self.edges.iter()
@@ -149,7 +152,12 @@ impl<'a> Input<'a> {
                 .map(|edge| self.edge(edge))
                 .collect::<Vec<_>>(),
         });
-        set_spacing(&mut graph, options, self.port_label_gap);
+        // Simple placement aligns successive compound ranks in the vertical
+        // flow. Keep the standard strategy on graphs with fixed-side ports.
+        let simple_placement = self.axis == Axis::Vertical
+            && self.ports.is_empty()
+            && self.nodes.keys().any(Option::is_some);
+        configure_nodes(&mut graph, options, self.port_label_gap, simple_placement);
         graph
     }
 
@@ -163,10 +171,23 @@ impl<'a> Input<'a> {
     }
 
     fn node(&self, node: &MeasuredNode) -> Value {
+        if let Some(diameter) = node.interface_diameter {
+            let label = node.label_size();
+            let placement = match self.axis {
+                Axis::Horizontal => "[OUTSIDE, V_BOTTOM, H_CENTER]",
+                Axis::Vertical => "[OUTSIDE, V_CENTER, H_RIGHT]",
+            };
+            // ELK positions one measured envelope. The scene paints its original label bands.
+            return json!({
+                "id": name(node.id), "width": diameter, "height": diameter,
+                "labels": [{ "text": "interface label", "width": label.width, "height": label.height }],
+                "layoutOptions": { "elk.nodeLabels.placement": placement },
+            });
+        }
         let children = self.children(Some(node.id));
         let header = node.header_height();
         let padding = format!(
-            "[top={},left=20,bottom=20,right=20]",
+            "[top={},left=10,bottom=10,right=10]",
             header + 2.0 * LABEL_INSET
         );
         let owners_ports = self.ports.get(&node.id).into_iter().flatten();
@@ -217,15 +238,23 @@ impl<'a> Input<'a> {
     }
 }
 
-fn set_spacing(graph: &mut Value, options: LayoutOptions, port_label_gap: Size) {
+fn configure_nodes(
+    graph: &mut Value,
+    options: LayoutOptions,
+    port_label_gap: Size,
+    simple_placement: bool,
+) {
     graph["layoutOptions"]["elk.layered.spacing.nodeNodeBetweenLayers"] =
         json!(options.rank_spacing);
     graph["layoutOptions"]["elk.spacing.nodeNode"] = json!(options.node_spacing);
     graph["layoutOptions"]["elk.spacing.labelPortHorizontal"] = json!(port_label_gap.width);
     graph["layoutOptions"]["elk.spacing.labelPortVertical"] = json!(port_label_gap.height);
-    if let Some(children) = graph["children"].as_array_mut() {
+    if simple_placement {
+        graph["layoutOptions"]["elk.layered.nodePlacement.strategy"] = json!("SIMPLE");
+    }
+    if let Some(children) = graph.get_mut("children").and_then(Value::as_array_mut) {
         for child in children {
-            set_spacing(child, options, port_label_gap);
+            configure_nodes(child, options, port_label_gap, simple_placement);
         }
     }
 }
@@ -265,28 +294,27 @@ impl<'a> Geometry<'a> {
             size: size(data)?,
             ..PlacedGraph::default()
         };
+        let mut interfaces = HashMap::new();
         for node in &graph.nodes {
-            let bounds = rect(lookup(&geometry.nodes, node.id)?)?;
+            let native = lookup(&geometry.nodes, node.id)?;
+            let bounds = rect(native)?;
             let mut cursor = bounds.origin.offset(Point {
                 x: LABEL_INSET,
                 y: LABEL_INSET,
             });
+            let mut label_width = bounds.size.width - LABEL_INSET - node.label_right_inset();
+            if node.interface_diameter.is_some() {
+                interfaces.insert(node.id, bounds);
+                cursor = point(&native["labels"][0])?;
+                label_width = node.label_size().width;
+            }
             let labels = node
                 .labels
                 .iter()
                 .map(|label| {
-                    let origin = if node.center_labels {
-                        Point {
-                            x: cursor.x
-                                + (bounds.size.width
-                                    - LABEL_INSET
-                                    - node.label_right_inset()
-                                    - label.size.width)
-                                    / 2.0,
-                            ..cursor
-                        }
-                    } else {
-                        cursor
+                    let origin = Point {
+                        x: cursor.x + node.label_alignment.offset(label_width, label.size.width),
+                        ..cursor
                     };
                     cursor.y += label.size.height;
                     origin
@@ -342,7 +370,7 @@ impl<'a> Geometry<'a> {
                 continue;
             }
             let native = lookup(&geometry.edges, edge.id)?;
-            let mut route = route(native)?;
+            let mut route = orthogonal_route(route(native)?, axis);
             if axis.reverses(edge) {
                 route.reverse();
             }
@@ -352,6 +380,19 @@ impl<'a> Geometry<'a> {
                 edge.to,
                 &placement.ports,
             )?;
+            if let Some(bounds) = interfaces.get(&edge.from) {
+                let endpoint = route[0];
+                if let Some(&next) = route.iter().find(|&&point| point != endpoint) {
+                    route[0] = interface_anchor(endpoint, next, *bounds);
+                }
+            }
+            if let Some(bounds) = interfaces.get(&edge.to) {
+                let last = route.len() - 1;
+                let endpoint = route[last];
+                if let Some(&previous) = route.iter().rev().find(|&&point| point != endpoint) {
+                    route[last] = interface_anchor(endpoint, previous, *bounds);
+                }
+            }
             let label = edge
                 .label
                 .as_ref()
@@ -459,6 +500,53 @@ fn on_side(point: Point, bounds: Rect, side: Side) -> bool {
             close(relative.y, bounds.size.height) && within(relative.x, bounds.size.width)
         }
         Side::West => close(relative.x, 0.0) && within(relative.y, bounds.size.height),
+    }
+}
+
+/// Preserve native bends and bridge gaps that ELK can leave between
+/// compound boundaries in an otherwise orthogonal route.
+fn orthogonal_route(points: Vec<Point>, axis: Axis) -> Vec<Point> {
+    let mut route = Vec::with_capacity(points.len());
+    route.push(points[0]);
+    for pair in points.windows(2) {
+        let from = pair[0];
+        let to = pair[1];
+        if !close(from.x, to.x) && !close(from.y, to.y) {
+            match axis {
+                Axis::Horizontal => {
+                    let x = f64::midpoint(from.x, to.x);
+                    route.extend([Point { x, y: from.y }, Point { x, y: to.y }]);
+                }
+                Axis::Vertical => {
+                    let y = f64::midpoint(from.y, to.y);
+                    route.extend([Point { x: from.x, y }, Point { x: to.x, y }]);
+                }
+            }
+        }
+        route.push(to);
+    }
+    route
+}
+
+/// Keep the terminal segment on the same axis and meet the circle rather
+/// than the enclosing ELK rectangle.
+fn interface_anchor(endpoint: Point, adjacent: Point, bounds: Rect) -> Point {
+    let radius = bounds.size.width / 2.0;
+    let center = bounds.origin.offset(Point {
+        x: radius,
+        y: radius,
+    });
+    let extent = |offset: f64| (radius * radius - offset * offset).max(0.0).sqrt();
+    if (endpoint.x - adjacent.x).abs() >= (endpoint.y - adjacent.y).abs() {
+        Point {
+            x: center.x + extent(endpoint.y - center.y).copysign(endpoint.x - center.x),
+            y: endpoint.y,
+        }
+    } else {
+        Point {
+            x: endpoint.x,
+            y: center.y + extent(endpoint.x - center.x).copysign(endpoint.y - center.y),
+        }
     }
 }
 

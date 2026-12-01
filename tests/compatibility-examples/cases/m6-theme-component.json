@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "m6-theme-component",
   "title": "Built-in light theme for components",
-  "description": "Nested packages show hierarchy and edge labels use an opaque backing. The same scene is exported as SVG and PNG.",
+  "description": "Nested packages show hierarchy and ELK layers the components from top to bottom. Relation labels sit beside the routes on a transparent background. The same scene is exported as SVG and PNG.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/m6-theme-component/input.puml"
