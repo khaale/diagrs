@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "data-recovery",
+  "title": "Malformed JSON followed by Files",
+  "description": "A trailing comma produces a located JSON diagnostic. The following Files block retains its own model and image. Java reports OTHER (Json) in syntax mode and renders its error card.",
+  "input": {
+    "name": "recovery.puml",
+    "file": "tests/plantuml-files-json/recovery.puml"
+  },
+  "upstream": "tests/plantuml-files-json/recovery.java.json",
+  "previews": [
+    {
+      "unavailable": "no-family-model"
+    },
+    {
+      "engine": "outline",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "recovered",
+            "fill": "#223141"
+          },
+          {
+            "text": "next.txt",
+            "fill": "#223141"
+          }
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 2
+    },
+    {
+      "label": "Resource requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Malformed JSON diagnosis",
+      "at": "/blocks/1",
+      "matches": {
+        "family": "diagrs.structured-data",
+        "completeness": "Partial",
+        "model": null,
+        "projection": {
+          "status": "missing_model"
+        },
+        "diagnostics": [
+          {
+            "kind": "Syntax",
+            "command": "]",
+            "source_span": {
+              "file": "recovery.puml",
+              "start_byte": 27,
+              "end_byte": 28
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "Block 2 analysis",
+      "at": "/blocks/2",
+      "matches": {
+        "family": "diagrs.files",
+        "completeness": "Complete",
+        "diagnostics": [],
+        "projection": {
+          "status": "available",
+          "schema_id": "urn:diagrs:files:1"
+        },
+        "model": {
+          "kind": "files"
+        }
+      }
+    }
+  ]
+}

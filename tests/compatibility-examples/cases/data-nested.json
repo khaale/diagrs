@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "data-nested",
+  "title": "Typed nested JSON",
+  "description": "The diagram shows Unicode keys, an escaped string, ordered mixed array values and empty collections. Inspection keeps the exact number tokens.",
+  "input": {
+    "name": "nested.puml",
+    "file": "tests/plantuml-files-json/nested.puml"
+  },
+  "upstream": "tests/plantuml-files-json/nested.java.json",
+  "previews": [
+    {
+      "engine": "outline",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "object",
+            "fill": "#223141"
+          },
+          {
+            "text": "café",
+            "fill": "#223141"
+          },
+          {
+            "text": "object",
+            "fill": "#223141"
+          },
+          {
+            "text": "clé",
+            "fill": "#223141"
+          },
+          {
+            "text": "\"ligne\\n\\\"été\\\"\"",
+            "fill": "#1a644f"
+          },
+          {
+            "text": "items",
+            "fill": "#223141"
+          },
+          {
+            "text": "array",
+            "fill": "#223141"
+          },
+          {
+            "text": "[0]",
+            "fill": "#223141"
+          },
+          {
+            "text": "true",
+            "fill": "#6e3f87"
+          },
+          {
+            "text": "[1]",
+            "fill": "#223141"
+          },
+          {
+            "text": "false",
+            "fill": "#6e3f87"
+          },
+          {
+            "text": "[2]",
+            "fill": "#223141"
+          },
+          {
+            "text": "null",
+            "fill": "#6e3f87"
+          },
+          {
+            "text": "[3]",
+            "fill": "#223141"
+          },
+          {
+            "text": "-1.2300e+42",
+            "fill": "#2353a3"
+          },
+          {
+            "text": "[4]",
+            "fill": "#223141"
+          },
+          {
+            "text": "\"null\"",
+            "fill": "#1a644f"
+          },
+          {
+            "text": "[5]",
+            "fill": "#223141"
+          },
+          {
+            "text": "{}",
+            "fill": "#223141"
+          },
+          {
+            "text": "[6]",
+            "fill": "#223141"
+          },
+          {
+            "text": "[]",
+            "fill": "#223141"
+          },
+          {
+            "text": "count",
+            "fill": "#223141"
+          },
+          {
+            "text": "9007199254740993",
+            "fill": "#2353a3"
+          }
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Resource requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "family": "diagrs.structured-data",
+        "completeness": "Complete",
+        "diagnostics": [],
+        "projection": {
+          "status": "available",
+          "schema_id": "urn:diagrs:structured-data:1"
+        },
+        "model": {
+          "kind": "structured_data"
+        }
+      }
+    },
+    {
+      "label": "Root identity",
+      "at": "/blocks/1/model/root",
+      "equals": 11
+    },
+    {
+      "label": "Typed values and separate key and value byte ranges",
+      "at": "/blocks/1/model/values",
+      "matches": [
+        {
+          "id": 0,
+          "kind": "string",
+          "value": "ligne\n\"été\"",
+          "origin": {
+            "authored": {
+              "source_id": "nested.puml",
+              "start": 33,
+              "end": 51
+            }
+          }
+        },
+        {
+          "id": 1,
+          "kind": "object",
+          "value": [
+            {
+              "key": "clé",
+              "key_origin": {
+                "authored": {
+                  "source_id": "nested.puml",
+                  "start": 25,
+                  "end": 31
+                }
+              },
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "kind": "boolean",
+          "value": true
+        },
+        {
+          "id": 3,
+          "kind": "boolean",
+          "value": false
+        },
+        {
+          "id": 4,
+          "kind": "null",
+          "value": null
+        },
+        {
+          "id": 5,
+          "kind": "number",
+          "value": "-1.2300e+42",
+          "origin": {
+            "authored": {
+              "source_id": "nested.puml",
+              "start": 85,
+              "end": 96
+            }
+          }
+        },
+        {
+          "id": 6,
+          "kind": "string",
+          "value": "null"
+        },
+        {
+          "id": 7,
+          "kind": "object",
+          "value": []
+        },
+        {
+          "id": 8,
+          "kind": "array",
+          "value": []
+        },
+        {
+          "id": 9,
+          "kind": "array",
+          "value": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "id": 10,
+          "kind": "number",
+          "value": "9007199254740993"
+        },
+        {
+          "id": 11,
+          "kind": "object",
+          "value": [
+            {
+              "key": "café",
+              "key_origin": {
+                "authored": {
+                  "source_id": "nested.puml",
+                  "start": 15,
+                  "end": 22
+                }
+              },
+              "value": 1
+            },
+            {
+              "key": "items",
+              "key_origin": {
+                "authored": {
+                  "source_id": "nested.puml",
+                  "start": 56,
+                  "end": 63
+                }
+              },
+              "value": 9
+            },
+            {
+              "key": "count",
+              "key_origin": {
+                "authored": {
+                  "source_id": "nested.puml",
+                  "start": 117,
+                  "end": 124
+                }
+              },
+              "value": 10
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

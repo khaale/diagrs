@@ -1,0 +1,16 @@
+{
+  "java_version": "1.2026.2",
+  "provenance": {
+    "origin": "Hand-authored diagrs fixture",
+    "source": "tests/plantuml-files-json/nested.puml",
+    "review": "The diagram shows Unicode keys, an escaped string, ordered mixed array values and empty collections. Inspection keeps the exact number tokens."
+  },
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "JSON"
+      }
+    }
+  ]
+}

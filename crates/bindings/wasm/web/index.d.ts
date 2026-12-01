@@ -35,7 +35,7 @@ export interface InputOptions {
   files?: Record<string, string>;
 }
 
-export type Engine = "elk" | "sequence" | "activity";
+export type Engine = "elk" | "sequence" | "activity" | "outline";
 export type Format = "svg" | "png";
 
 export interface Capabilities {
@@ -52,6 +52,8 @@ export interface Capabilities {
     | { family: "diagrs.structural.object"; diagram: "object"; engines: [] }
     | { family: "diagrs.structural.use-case"; diagram: "use_case"; engines: [] }
     | { family: "diagrs.structural.deployment"; diagram: "deployment"; engines: [] }
+    | { family: "diagrs.files"; diagram: "files"; engines: "outline"[] }
+    | { family: "diagrs.structured-data"; diagram: "json"; engines: "outline"[] }
   )[];
   formats: Format[];
 }

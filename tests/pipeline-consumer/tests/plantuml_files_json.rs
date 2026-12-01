@@ -1,0 +1,358 @@
+use diagrs::{
+    data::{EntryId, EntryKind, Files, StructuredData, ValueKind},
+    inspection::{InspectionVersion, InspectionView},
+    plantuml::{
+        Dialect, Document, IncludeResolver, InputOptions, InputPermissions, PlantUml,
+        ResourceError, ResourceRequest, NOTATION,
+    },
+    Application, DiagnosticKind, SourceFile,
+};
+use serde_json::json;
+
+const FILES: &str = include_str!("../../plantuml-files-json/interleaved.puml");
+const JSON: &str = include_str!("../../plantuml-files-json/nested.puml");
+const ARRAY: &str = include_str!("../../plantuml-files-json/array.puml");
+const RECOVERY: &str = include_str!("../../plantuml-files-json/recovery.puml");
+
+struct NoResources;
+
+impl IncludeResolver for NoResources {
+    fn resolve_resource(&self, _: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
+        panic!("standalone data requested input resolution")
+    }
+}
+
+fn app() -> Application {
+    let mut app = Application::new();
+    app.register_frontend(
+        NOTATION,
+        PlantUml::with_options(
+            NoResources,
+            InputOptions {
+                permissions: InputPermissions {
+                    local_files: true,
+                    urls: true,
+                    ..InputPermissions::default()
+                },
+                ..InputOptions::default()
+            },
+        ),
+    );
+    app.register_data_families().unwrap();
+    app.register_family::<diagrs::structural::Structural>()
+        .unwrap();
+    app
+}
+
+#[test]
+fn files_preserve_first_prefix_and_distinct_leaf_identities() {
+    let source = SourceFile::new("paths.puml", FILES);
+    let doc = Document::scan(&source);
+    assert_eq!(doc.blocks()[0].dialect, Dialect::Files);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let tree = blocks[0].model::<Files>().unwrap();
+    let rows: Vec<_> = tree
+        .entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.parent, entry.kind))
+        .collect();
+    use EntryKind::{Directory, File};
+    assert_eq!(
+        rows,
+        [
+            ("A", None, Directory),
+            ("same.txt", Some(EntryId(0)), File),
+            ("B", None, Directory),
+            ("same.txt", Some(EntryId(2)), File),
+            ("readme.md", Some(EntryId(0)), File),
+            ("nested", Some(EntryId(0)), Directory),
+            ("code.rs", Some(EntryId(5)), File),
+            ("overview.txt", None, File),
+        ]
+    );
+    for entry in &tree.entries {
+        assert_eq!(
+            source.slice(&entry.origin.authored),
+            Some(entry.name.as_str())
+        );
+    }
+    assert_eq!(
+        tree.entries[0].origin.authored.bytes().start,
+        FILES.find("/A/").unwrap() + 1
+    );
+    assert_ne!(tree.entries[1].origin, tree.entries[3].origin);
+
+    let literal = SourceFile::new(
+        "literal.puml",
+        "@startfiles\r\n/../é/\r\n/'literal/!include x\r\n/'literal/!include x\r\n@endfiles",
+    );
+    let blocks = app().analyze(NOTATION, &literal).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let entries = &blocks[0].model::<Files>().unwrap().entries;
+    assert_eq!(entries[0].name, "..");
+    assert_eq!(entries[1].name, "é");
+    assert_eq!(entries[1].kind, Directory);
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry.name == "!include x")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn json_preserves_types_order_duplicates_and_independent_spans() {
+    let source = SourceFile::new("nested.puml", JSON);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let data = blocks[0].model::<StructuredData>().unwrap();
+    let ValueKind::Object(members) = &data.values[data.root.0].kind else {
+        panic!("expected object")
+    };
+    assert_eq!(
+        members
+            .iter()
+            .map(|member| member.key.as_str())
+            .collect::<Vec<_>>(),
+        ["café", "items", "count"]
+    );
+    let ValueKind::Object(nested) = &data.values[members[0].value.0].kind else {
+        panic!("expected nested object")
+    };
+    let value = &data.values[nested[0].value.0];
+    assert_eq!(
+        source.slice(&nested[0].key_origin.authored),
+        Some(r#""clé""#)
+    );
+    assert_eq!(
+        source.slice(&value.origin.authored),
+        Some(r#""ligne\n\"été\"""#)
+    );
+    assert!(matches!(&value.kind, ValueKind::String(text) if text == "ligne\n\"été\""));
+    let ValueKind::Array(items) = &data.values[members[1].value.0].kind else {
+        panic!("expected array")
+    };
+    assert_eq!(items.len(), 7);
+    assert!(matches!(
+        data.values[items[0].0].kind,
+        ValueKind::Boolean(true)
+    ));
+    assert!(matches!(
+        data.values[items[1].0].kind,
+        ValueKind::Boolean(false)
+    ));
+    assert!(matches!(data.values[items[2].0].kind, ValueKind::Null));
+    assert!(
+        matches!(&data.values[items[3].0].kind, ValueKind::Number(token) if token == "-1.2300e+42")
+    );
+    assert!(matches!(&data.values[items[4].0].kind, ValueKind::String(text) if text == "null"));
+    assert!(matches!(&data.values[items[5].0].kind, ValueKind::Object(empty) if empty.is_empty()));
+    assert!(matches!(&data.values[items[6].0].kind, ValueKind::Array(empty) if empty.is_empty()));
+    assert!(
+        matches!(&data.values[members[2].value.0].kind, ValueKind::Number(token) if token == "9007199254740993")
+    );
+
+    let source = SourceFile::new("array.puml", ARRAY);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    let data = blocks[0].model::<StructuredData>().unwrap();
+    let ValueKind::Array(items) = &data.values[data.root.0].kind else {
+        panic!("expected array root")
+    };
+    let ValueKind::Object(duplicates) = &data.values[items[1].0].kind else {
+        panic!("expected object item")
+    };
+    assert_eq!(duplicates.len(), 2);
+    assert!(duplicates.iter().all(|member| member.key == "same"));
+    assert_ne!(duplicates[0].value, duplicates[1].value);
+    assert_ne!(duplicates[0].key_origin, duplicates[1].key_origin);
+}
+
+#[test]
+fn malformed_json_recovers_siblings_and_old_inspection_stays_valid() {
+    let source = SourceFile::new(
+        "recovery.puml",
+        format!("{RECOVERY}@startuml\ncomponent Existing\n@enduml\n"),
+    );
+    let app = app();
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 3);
+    assert!(!blocks[0].has_model());
+    let error = &blocks[0].diagnostics()[0];
+    assert_eq!(error.kind, DiagnosticKind::Syntax);
+    assert_eq!(source.slice(error.source.as_ref().unwrap()), Some("]"));
+    assert!(blocks[1].model::<Files>().is_some());
+    assert!(blocks[2]
+        .model::<diagrs::structural::Structural>()
+        .is_some());
+
+    for (version, schema) in [
+        (InspectionVersion::V1, diagrs::inspection::SCHEMA),
+        (InspectionVersion::V2, diagrs::inspection::SCHEMA_V2),
+    ] {
+        let wire = serde_json::to_value(
+            app.inspect_versioned(NOTATION, &source, InspectionView::Model, version)
+                .unwrap(),
+        )
+        .unwrap();
+        let schema = serde_json::from_str(schema).unwrap();
+        jsonschema::draft202012::new(&schema)
+            .unwrap()
+            .validate(&wire)
+            .unwrap();
+        assert_eq!(wire["blocks"][0]["data"], json!(null));
+        assert_eq!(wire["blocks"][2]["data"]["kind"], "structural");
+        if version == InspectionVersion::V1 {
+            assert_eq!(wire["blocks"][1]["data"], json!(null));
+            assert!(wire["blocks"][1].get("projection").is_none());
+        } else {
+            assert_eq!(wire["blocks"][0]["projection"]["status"], "missing_model");
+            assert_eq!(
+                wire["blocks"][1]["projection"]["schema_id"],
+                "urn:diagrs:files:1"
+            );
+            assert_eq!(wire["blocks"][1]["data"]["entries"][1]["name"], "next.txt");
+        }
+    }
+
+    let unclosed = SourceFile::new("unclosed.puml", format!("@startjson\n{{\n@enduml\n{FILES}"));
+    let recovered = app.analyze(NOTATION, &unclosed).unwrap();
+    assert_eq!(recovered.len(), 2);
+    assert!(!recovered[0].has_model());
+    assert!(recovered[1].model::<Files>().is_some());
+
+    for body in [
+        "{'bad':1}",
+        "[true,]",
+        "[01]",
+        "[1e+]",
+        "[\"\\uD800\"]",
+        "[] {}",
+        "null",
+    ] {
+        let source = SourceFile::new("bad.puml", format!("@startjson\n{body}\n@endjson\n{FILES}"));
+        let blocks = app.analyze(NOTATION, &source).unwrap();
+        assert!(!blocks[0].has_model(), "accepted {body}");
+        assert!(blocks[0].diagnostics()[0].source.is_some());
+        assert!(blocks[1].has_model());
+    }
+}
+
+#[cfg(feature = "data-render")]
+#[test]
+fn both_presenters_link_scene_occurrences_to_authored_tokens() {
+    use diagrs::{
+        data::presentation::{
+            MeasuredOutline, Outline, OutlineElement, OutlineLayout, OutlinePresenter,
+            PlacedOutline,
+        },
+        graphics::{Font, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Paint},
+        RenderOptions, RenderPipeline,
+    };
+
+    let mut app = app();
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
+    app.register_data_pipelines(font.clone()).unwrap();
+
+    struct ShiftRight;
+    impl LayoutEngine<MeasuredOutline, PlacedOutline> for ShiftRight {
+        fn place(
+            &self,
+            measured: &MeasuredOutline,
+            options: LayoutOptions,
+        ) -> Result<LayoutOutput<PlacedOutline>, LayoutIssue> {
+            assert_eq!(measured.rows[1].parent, Some(measured.rows[0].occurrence));
+            let mut output = OutlineLayout.place(measured, options)?;
+            for row in output.placement.rows.values_mut() {
+                row.bounds.origin.x += 20.0;
+                row.value_x += 20.0;
+            }
+            output.placement.size.width += 20.0;
+            Ok(output)
+        }
+    }
+
+    let mut file_pipeline = RenderPipeline::new(OutlinePresenter::files(font));
+    file_pipeline.register_engine("outline", OutlineLayout);
+    file_pipeline.register_engine("shifted", ShiftRight);
+    file_pipeline.set_library_engine("outline");
+    app.register_pipeline(file_pipeline).unwrap();
+
+    let source = SourceFile::new("data.puml", format!("{FILES}{JSON}"));
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    let locations = |block| {
+        let prepared = app.prepare(block, RenderOptions::default()).unwrap();
+        assert_eq!(prepared.engine, "outline");
+        let view = prepared.view::<Outline>().unwrap();
+        prepared
+            .scene
+            .items
+            .iter()
+            .filter_map(|item| {
+                let Paint::Text { .. } = item.paint else {
+                    return None;
+                };
+                let occurrence = view.occurrence(item.occurrence.unwrap()).unwrap();
+                source
+                    .slice(&occurrence.origin.authored)
+                    .map(|text| (text, occurrence.element))
+            })
+            .collect::<Vec<_>>()
+    };
+    let files = locations(&blocks[0]);
+    assert_eq!(
+        files.iter().map(|(text, _)| *text).collect::<Vec<_>>(),
+        [
+            "A",
+            "same.txt",
+            "readme.md",
+            "nested",
+            "code.rs",
+            "B",
+            "same.txt",
+            "overview.txt"
+        ]
+    );
+    assert_eq!(files[1].1, OutlineElement::FileEntry(EntryId(1)));
+    assert_eq!(files[6].1, OutlineElement::FileEntry(EntryId(3)));
+    let json = locations(&blocks[1]);
+    let key = json
+        .iter()
+        .position(|(text, _)| *text == r#""clé""#)
+        .unwrap();
+    let data = blocks[1].model::<StructuredData>().unwrap();
+    let ValueKind::Object(root) = &data.values[data.root.0].kind else {
+        panic!("expected root object")
+    };
+    let nested = root[0].value;
+    let ValueKind::Object(members) = &data.values[nested.0].kind else {
+        panic!("expected nested object")
+    };
+    assert_eq!(
+        json[key].1,
+        OutlineElement::ObjectKey {
+            object: nested,
+            index: 0
+        }
+    );
+    assert_eq!(
+        json[key + 1],
+        (
+            r#""ligne\n\"été\"""#,
+            OutlineElement::DataValue(members[0].value)
+        )
+    );
+
+    let standard = app.prepare(&blocks[0], RenderOptions::default()).unwrap();
+    let shifted = app
+        .prepare(
+            &blocks[0],
+            RenderOptions {
+                engine: Some("shifted"),
+                ..RenderOptions::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(shifted.scene.size.width, standard.scene.size.width + 20.0);
+}

@@ -60,9 +60,11 @@ def main(binary):
         "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing",
         "diagrs.structural.class", "diagrs.structural.object",
         "diagrs.structural.use-case", "diagrs.structural.deployment",
+        "diagrs.files", "diagrs.structured-data",
     ]
     assert info["layouts"] == {
         "diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"], "diagrs.activity": ["activity"],
+        "diagrs.files": ["outline"], "diagrs.structured-data": ["outline"],
     }
     assert info["exporters"] == ["svg", "png"]
     assert info["inspection_schema_version"] == 1
@@ -281,6 +283,30 @@ def main(binary):
     call("check", *INPUT, "-", source=bad_marker, expect=1)
 
     render = ["render", *INPUT]
+    data_dir = FIXTURES.parent / "plantuml-files-json"
+    for filename, block, family, label in [
+        ("interleaved.puml", 1, "diagrs.files", "same.txt"),
+        ("nested.puml", 1, "diagrs.structured-data", "clé"),
+        ("array.puml", 1, "diagrs.structured-data", "[2]"),
+        ("recovery.puml", 2, "diagrs.files", "next.txt"),
+    ]:
+        source = (data_dir / filename).read_bytes()
+        v1 = inspect("model", "-", source=source)
+        v2 = inspect("model", "-", source=source, version=2)
+        assert v1["blocks"][block - 1]["data"] is None
+        projected = v2["blocks"][block - 1]
+        assert projected["family"] == family and projected["projection"]["status"] == "available"
+        if block == 2:
+            invalid = v2["blocks"][0]
+            assert invalid["projection"]["status"] == "missing_model"
+            assert authored(invalid["diagnostics"][0]["source"], {"<stdin>": source}) == "]"
+            assert not call(*render, "--block", "1", "--format", "svg", "-", source=source, expect=1).stdout
+        args = ["--block", str(block), "--layout", "outline"]
+        assert label in svg_labels(call(*render, *args, "--format", "svg", "-", source=source).stdout)
+        with Image.open(io.BytesIO(call(*render, *args, "--format", "png", "-", source=source).stdout)) as image:
+            image.load()
+            assert image.format == "PNG" and min(image.size) > 1
+
     assert not call(*render, "--block", "1", "--format", "svg", "-", source=PARTIAL, expect=1).stdout
     assert "Élodie" in svg_labels(
         call(*render, "--block", "2", "--format", "svg", "-", source=PARTIAL).stdout

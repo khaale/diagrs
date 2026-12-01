@@ -8,6 +8,7 @@ use std::{
 
 use diagrs::{
     activity::Activity,
+    inspection::{InspectionVersion, InspectionView},
     plantuml::{
         BundledLibraries, Document, IncludeResolver, InputOptions, InputPermissions, PlantUml,
         ResourceError, ResourceRequest, ResourceTarget, NOTATION,
@@ -117,6 +118,9 @@ fn render(
     #[cfg(feature = "activity-render")]
     app.register_pipeline(diagrs::activity_pipeline(font.clone()))
         .map_err(|error| format!("{error:?}"))?;
+    #[cfg(feature = "data-render")]
+    app.register_data_pipelines(font.clone())
+        .map_err(|error| format!("{error:?}"))?;
     app.register_pipeline(diagrs::sequence_pipeline(font))
         .map_err(|error| format!("{error:?}"))?;
     blocks
@@ -187,6 +191,7 @@ fn observe(request: &Value) -> Result<Value, String> {
     app.register_family::<Activity>().unwrap();
     app.register_family::<StateMachine>().unwrap();
     app.register_family::<Timing>().unwrap();
+    app.register_data_families().unwrap();
     let blocks = app
         .analyze(NOTATION, &source)
         .map_err(|error| format!("{error:?}"))?;
@@ -201,19 +206,42 @@ fn observe(request: &Value) -> Result<Value, String> {
     // AST inspection reuses the same source snapshots. Only facade requests
     // are included in the observed resolver trace.
     let document = Document::scan(&source);
-    let observations: Map<_, _> = blocks
-        .iter()
-        .enumerate()
-        .map(|(index, block)| {
-            let expanded = document
-                .expand_with_options(index, &resolver, options)
-                .unwrap();
-            (
-                (index + 1).to_string(),
-                plantuml_observation::observe(block, &expanded),
-            )
-        })
-        .collect();
+    let mut portable = None;
+    let mut observations = Map::new();
+    for (index, block) in blocks.iter().enumerate() {
+        let observation = if let Some(expanded) =
+            document.expand_with_options(index, &resolver, options)
+        {
+            plantuml_observation::observe(block, &expanded)
+        } else {
+            if portable.is_none() {
+                portable = Some(
+                    app.inspect_versioned(
+                        NOTATION,
+                        &source,
+                        InspectionView::Model,
+                        InspectionVersion::V2,
+                    )
+                    .map_err(|error| error.message)?,
+                );
+            }
+            let projected = &portable.as_ref().unwrap().blocks[index];
+            json!({
+                "completeness": format!("{:?}", block.completeness()),
+                "family": block.family_key(),
+                "source_span": plantuml_observation::span(block.source()),
+                "diagnostics": block.diagnostics().iter().map(|diagnostic| json!({
+                    "kind": format!("{:?}", diagnostic.kind),
+                    "message": diagnostic.message,
+                    "source_span": diagnostic.source.as_ref().map(plantuml_observation::span),
+                    "command": diagnostic.source.as_ref().and_then(|location| source.slice(location)),
+                })).collect::<Vec<_>>(),
+                "model": projected.block.data,
+                "projection": projected.projection,
+            })
+        };
+        observations.insert((index + 1).to_string(), observation);
+    }
     let previews = if request["with_svg"] == true {
         render(
             &mut app,

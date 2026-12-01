@@ -41,7 +41,11 @@ STRUCTURE = fixture("nested-packages")
 MULTI = fixture("multi-block")
 LOCAL = fixture("local-include")
 ACTIVITY = fixture("activity-style")
-JSON_BLOCK = b'@startjson\n{"name": "json"}\n@endjson\n'
+FOREIGN_BLOCK = b"@startyaml\nname: yaml\n@endyaml\n"
+DATA = BASELINE.parents[1] / "plantuml-files-json"
+FILES_BLOCK = (DATA / "interleaved.puml").read_bytes()
+JSON_BLOCK = (DATA / "nested.puml").read_bytes()
+DATA_RECOVERY = (DATA / "recovery.puml").read_bytes()
 EMPTY_COMMENT = b"@startuml\n/' hello '/\n@enduml\n"
 
 
@@ -178,8 +182,22 @@ def assert_case(case, prefix, root):
 
 
 def oracle_cases():
+    data_inputs = {"files.puml": FILES_BLOCK, "data.puml": JSON_BLOCK}
+    data_labels = (("same.txt", "overview.txt"), ("clé", "count", "9007199254740993"))
+    data = [
+        Case("data-file-svg", ("-tsvg", *data_inputs), inputs=data_inputs,
+             outputs=dict(zip(("files.svg", "data.svg"), data_labels))),
+        Case("data-file-png", ("-tpng", *data_inputs), inputs=data_inputs,
+             outputs={"files.png": (), "data.png": ()}),
+        Case("data-pipe-svg", ("-tsvg", "-pipe"), stdin=FILES_BLOCK + JSON_BLOCK,
+             stdout=("svg", *data_labels)),
+        Case("data-pipe-png", ("-tpng", "-pipe"), stdin=FILES_BLOCK + JSON_BLOCK,
+             stdout=("png", 2)),
+        Case("data-syntax", ("-syntax",), stdin=FILES_BLOCK + JSON_BLOCK,
+             stdout=b"FILES\n(Files)\nOTHER\n(Json)\n"),
+    ]
     src = {"src/flow file.puml": GOOD}
-    return [
+    return data + [
         Case("default-file-png", ("src/flow file.puml",), inputs=src, outputs={"src/flow file.png": ()}),
         Case("legacy-png", ("-tpng", "src/flow file.puml"), inputs=src, outputs={"src/flow file.png": ()}),
         Case("modern-png", ("--png", "src/flow file.puml"), inputs=src, outputs={"src/flow file.png": ()}),
@@ -371,9 +389,9 @@ def rust_cases():
                rust_only=True)
     yield Case("activity-png-pipe", ("--png", "--pipe"), 0, stdin=ACTIVITY,
                stdout=("png", 1), rust_only=True)
-    for name, text, line in (("foreign-first", JSON_BLOCK + GOOD, 1),
-                             ("foreign-last", GOOD + JSON_BLOCK, 4)):
-        marker = b"unsupported diagram delimiter @startjson"
+    for name, text, line in (("foreign-first", FOREIGN_BLOCK + GOOD, 1),
+                             ("foreign-last", GOOD + FOREIGN_BLOCK, 4)):
+        marker = b"unsupported diagram delimiter @startyaml"
         yield Case(name + "-file", ("--svg", "flow.puml"), 1,
                    inputs={"flow.puml": text}, outputs={"flow.svg": SEQUENCE},
                    rust_only=True, stderr_contains=(f"flow.puml:{line}".encode(), marker))
@@ -383,12 +401,20 @@ def rust_cases():
         yield Case(name + "-syntax", ("-syntax",), 1, stdin=text,
                    stdout=SYNTAX, rust_only=True,
                    stderr_contains=(f"<stdin>:{line}".encode(), marker))
+    yield Case("malformed-json-valid-files-pipe", ("-tsvg", "-pipe"), 200, stdin=DATA_RECOVERY,
+               stdout=("svg", ("Expected a JSON value",), ("recovered", "next.txt")), rust_only=True,
+               stderr=b"ERROR\n1\nExpected a JSON value\n")
+    yield Case("malformed-json-valid-files-syntax", ("-syntax",), 200, stdin=DATA_RECOVERY,
+               stdout=b"ERROR\n1\nExpected a JSON value\nFILES\n(Files)\n", rust_only=True)
+    yield Case("standalone-creole-remains-foreign", ("--check-syntax", "text.puml"), 1,
+               inputs={"text.puml": b"@startcreole\n= Title\nHello\n@endcreole\n"},
+               rust_only=True, stderr_contains=(b"unsupported diagram delimiter @startcreole",))
     yield Case("unsafe-diagram-name", ("--svg", "src/input.puml"), 1, rust_only=True,
                inputs={"src/input.puml": GOOD.replace(b"@startuml", b"@startuml ../escape")},
                stderr_contains=(b"must stay inside the output directory",))
 
     yield Case("commented-foreign-marker", ("-syntax",), rust_only=True,
-               stdin=b"@startuml\n/'\n@startjson\n'/\n@enduml\n", stdout=b"OTHER\n(Empty)\n")
+               stdin=b"@startuml\n/'\n@startyaml\n'/\n@enduml\n", stdout=b"OTHER\n(Empty)\n")
     only_pragma = b"@startuml\n!pragma layout smetana\n@enduml\n"
     yield Case("unclassified-nonempty-stdin", ("-syntax",), 200, stdin=only_pragma,
                rust_only=True, stderr_contains=(b"Could not identify the diagram family",))

@@ -28,7 +28,7 @@ ROOT = HERE.parents[1]
 DOCS = ROOT / "docs/compatibility"
 OUTPUT = DOCS / "examples"
 OBSERVERS = {
-    "plantuml": ("pipeline-consumer", "compatibility_observe", "render,sequence-render,activity-render"),
+    "plantuml": ("pipeline-consumer", "compatibility_observe", "render,sequence-render,activity-render,data-render"),
     "bpmn": ("bpmn-consumer", "bpmn_compatibility_observe", "render"),
 }
 
@@ -326,6 +326,8 @@ def markdown(case, observed, verified, references, diagrs_version, references_us
             name = bpmn_oracle.asset_name(case, index) if is_bpmn else upstream.asset_name(case, index)
             renderer = "bpmn-js" if is_bpmn else "Java PlantUML"
             parts.append(f"[![{renderer}, {case['title']}, block {index}]({name})]({name})")
+            if message := reference.get("render_diagnostic"):
+                parts.append(f"Java reports a rendering diagnostic. {message}.")
         elif is_bpmn:
             parts.append(f"No image. bpmn-js reported `{reference['message']}`.")
         else:
@@ -454,6 +456,7 @@ def gallery_case(case, observed, references, reference_assets, diagrs_version):
             elif renderer in ("PlantUML", "PlantUML · Conventional"):
                 if reference["status"] == "accepted":
                     image = upstream.asset_name(case, index)
+                    status = reference.get("render_diagnostic", "")
                 else:
                     status = f'Oracle line {reference["line"]}. {reference["message"]}'
             elif renderer == "PlantUML · ELK":

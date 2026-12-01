@@ -40,7 +40,7 @@ uv run --no-project --script tests/compatibility-examples/test_upstream.py
 ```
 
 These three modes are Java-free. Generation and `--check` enable the public
-Rust consumer's structural, sequence and Activity rendering features with the pinned
+Rust consumer's structural, sequence, Activity and data rendering features with the pinned
 font. BPMN generation enables authored process rendering. They validate recorded fixture and SVG digests. The check also detects
 missing, stale and unexpected files, and checks repository-relative links
 and Markdown anchors. Remove retired generated assets after renaming or
@@ -106,7 +106,7 @@ The filename matches the stable lowercase case ID. The runner dispatches
 | `bundled_sources` | Resolved bundled source identities and repository files. The page links to the original files. The check compares their contents with the snapshots returned by the public bundled resolver. |
 | `permissions` | Explicitly enabled grants. Omitted grants remain off. |
 | `upstream` | Optional corpus expectation file providing reviewed Java syntax results and fixture provenance. |
-| `previews` | One entry per block in input order. Use `{"engine":"elk"}`, `{"engine":"sequence"}` or `{"engine":"activity"}` for renderable models, including partial ones, and `{"unavailable":"no-family-model"}` for blocks with no model, or `{"unavailable":"no-render-pipeline"}` when analysis has a model and no renderer is registered. Add `"png":true` to an engine entry to publish PNG alongside SVG. Add `svg_facts` to check ordered labels and box fills or sorted path colors in the exported SVG. An unexpected export error fails the case. |
+| `previews` | One entry per block in input order. Use `{"engine":"elk"}`, `{"engine":"sequence"}`, `{"engine":"activity"}` or `{"engine":"outline"}` for renderable models, including partial ones, and `{"unavailable":"no-family-model"}` for blocks with no model, or `{"unavailable":"no-render-pipeline"}` when analysis has a model and no renderer is registered. Add `"png":true` to an engine entry to publish PNG alongside SVG. Add `svg_facts` to check ordered labels and box fills or sorted path colors in the exported SVG. An unexpected export error fails the case. |
 | `assertions` | Reviewed observations, in display order. Each has a heading `label`, an observation JSON pointer `at` and one expectation source. |
 
 An assertion uses `equals` for an exact value, `matches` for a recursive object

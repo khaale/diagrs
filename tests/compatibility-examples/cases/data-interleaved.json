@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "data-interleaved",
+  "title": "Interleaved Files paths",
+  "description": "The renderer groups authored paths by directory in first appearance order. The two same.txt leaves remain distinct.",
+  "input": {
+    "name": "interleaved.puml",
+    "file": "tests/plantuml-files-json/interleaved.puml"
+  },
+  "upstream": "tests/plantuml-files-json/interleaved.java.json",
+  "previews": [
+    {
+      "engine": "outline",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "A",
+            "fill": "#223141"
+          },
+          {
+            "text": "same.txt",
+            "fill": "#223141"
+          },
+          {
+            "text": "readme.md",
+            "fill": "#223141"
+          },
+          {
+            "text": "nested",
+            "fill": "#223141"
+          },
+          {
+            "text": "code.rs",
+            "fill": "#223141"
+          },
+          {
+            "text": "B",
+            "fill": "#223141"
+          },
+          {
+            "text": "same.txt",
+            "fill": "#223141"
+          },
+          {
+            "text": "overview.txt",
+            "fill": "#223141"
+          }
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Resource requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "family": "diagrs.files",
+        "completeness": "Complete",
+        "diagnostics": [],
+        "projection": {
+          "status": "available",
+          "schema_id": "urn:diagrs:files:1"
+        },
+        "model": {
+          "kind": "files"
+        }
+      }
+    },
+    {
+      "label": "Path entries, parents and first segment locations",
+      "at": "/blocks/1/model/entries",
+      "matches": [
+        {
+          "id": 0,
+          "name": "A",
+          "parent": null,
+          "kind": "directory",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 13,
+              "end": 14
+            }
+          }
+        },
+        {
+          "id": 1,
+          "name": "same.txt",
+          "parent": 0,
+          "kind": "file",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 15,
+              "end": 23
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "B",
+          "parent": null,
+          "kind": "directory",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 25,
+              "end": 26
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "same.txt",
+          "parent": 2,
+          "kind": "file",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 27,
+              "end": 35
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "readme.md",
+          "parent": 0,
+          "kind": "file",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 39,
+              "end": 48
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "nested",
+          "parent": 0,
+          "kind": "directory",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 52,
+              "end": 58
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "code.rs",
+          "parent": 5,
+          "kind": "file",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 59,
+              "end": 66
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "overview.txt",
+          "parent": null,
+          "kind": "file",
+          "origin": {
+            "authored": {
+              "source_id": "interleaved.puml",
+              "start": 68,
+              "end": 80
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

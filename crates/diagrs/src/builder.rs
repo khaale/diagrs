@@ -47,6 +47,12 @@ impl Application {
         );
     }
 
+    /// Registers the file and structured-data analysis families.
+    pub fn register_data_families(&mut self) -> Result<(), &'static str> {
+        self.register_family::<diagrs_data::Files>()?;
+        self.register_family::<diagrs_data::StructuredData>()
+    }
+
     /// Registers the type for this key, returning the key if a different family owns it.
     pub fn register_family<F: Family>(&mut self) -> Result<(), &'static str> {
         self.family_registration::<F>(|| F::model_projector().map(BlockProjector::model::<F>))

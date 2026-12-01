@@ -1,0 +1,7 @@
+@startjson
+{
+  "café": {"clé": "ligne\n\"été\""},
+  "items": [true, false, null, -1.2300e+42, "null", {}, []],
+  "count": 9007199254740993
+}
+@endjson

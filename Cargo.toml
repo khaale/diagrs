@@ -10,6 +10,7 @@ members = [
     "crates/families/sequence",
     "crates/families/behavioral",
     "crates/families/process",
+    "crates/families/data",
     "crates/notations/plantuml",
     "crates/notations/mermaid",
     "crates/notations/bpmn",

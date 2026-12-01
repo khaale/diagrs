@@ -1,0 +1,7 @@
+@startfiles
+/A/same.txt
+/B/same.txt
+/A/readme.md
+/A/nested/code.rs
+/overview.txt
+@endfiles

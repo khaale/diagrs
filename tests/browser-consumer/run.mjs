@@ -29,6 +29,11 @@ try {
       join(temp, `fixtures/${name}.puml`));
   }
 
+  const dataFixtures = ["interleaved", "nested", "array", "recovery"].map((name) => `data-${name}.puml`);
+  for (const file of dataFixtures) {
+    fixtures.push(file);
+    copyFileSync(join(root, "tests/plantuml-files-json", file.slice(5)), join(temp, "fixtures", file));
+  }
   const richFixtures = [
     ["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"],
     ...["chip.png", "chip.jpg", "chip.gif", "chip-vector.svg", "image-attributes.puml",
@@ -71,6 +76,9 @@ try {
     ], { cwd: join(temp, "fixtures"), encoding: "utf8" }));
     for (const [name, file] of [["shared", "shared.puml"], ["behavioral", "m8-mixed.puml"], ["structuralUml", "m7p-mixed.puml"]]) {
       native[`${name}V${version}`] = { ast: inspect("ast", file), model: inspect("model", file) };
+    }
+    for (const file of dataFixtures) {
+      native[`${file}V${version}`] = { ast: inspect("ast", file), model: inspect("model", file) };
     }
     if (version === 2) {
       nativeResourceAst = inspect("ast", "resources.puml");
@@ -173,17 +181,20 @@ try {
         [
           "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing",
           "diagrs.structural.class", "diagrs.structural.object", "diagrs.structural.use-case", "diagrs.structural.deployment",
+          "diagrs.files", "diagrs.structured-data",
         ],
       );
       assert.deepEqual(result.capabilities.families[2].engines, ["activity"]);
-      assert(result.capabilities.families.slice(3).every(({ engines }) => !engines.length));
+      assert(result.capabilities.families.slice(3, 9).every(({ engines }) => !engines.length));
+      assert.deepEqual(result.capabilities.families.slice(9).map(({ engines }) => engines),
+        [["outline"], ["outline"]]);
       assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);
       assert.deepEqual(result.png.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);
       for (const [index, dimensions] of result.svg.entries()) {
         assert(Math.abs(result.png[index].width - dimensions.width) <= 1);
         assert(Math.abs(result.png[index].height - dimensions.height) <= 1);
       }
-      assert.deepEqual(await page.locator("main img").count(), 5);
+      assert.deepEqual(await page.locator("main img").count(), 9);
       assert.deepEqual(seen.sort(), [...staticFiles.keys()].sort(), "Unexpected consumer requests");
       assert.deepEqual(unexpected, [], "Diagram execution made a request outside the consumer");
       assert.deepEqual(errors, [], "Uncaught browser errors");

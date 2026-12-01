@@ -39,6 +39,16 @@ array with `name`, `type_name` and `origin` for each parameter. An operation's
 command point to their authored text. Transformed commands retain the full
 authored command range and its include and invocation chain.
 
+Standalone PlantUML Files and JSON bodies lower directly to typed models.
+Model inspection v2 projects them as `urn:diagrs:files:1` and
+`urn:diagrs:structured-data:1`. A Files entry has a model-local ID,
+an optional parent ID, a kind, a name and a segment origin. Structured data
+uses a root ID and a postorder inventory of typed values. Objects contain
+ordered members with their own key origins and value IDs. Arrays contain
+value IDs in index order. Number values are strings with the original JSON
+lexeme. V1 leaves model data null for both families. Both AST views retain
+the block envelopes and diagnostics.
+
 BPMN syntax and the process family use the v2 extension envelope. The
 [BPMN XML AST schema](../../notations/bpmn/src/bpmn-xml-v1.schema.json)
 uses expanded names, element indices and byte ranges for elements, attribute
