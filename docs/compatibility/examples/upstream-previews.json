@@ -676,6 +676,29 @@
         "sha256": "b9d15883908f2f246032f18bca80d207c96eea14d1ec034d57f6a0cb4ae056d3"
       }
     },
+    "creole-unicode-emoji": {
+      "block_sha256": [
+        "730d9a12bcba68edf27985be823f872bd2c3c6c13a5fd7326e8d78f39e1243c1"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "4601972d8c3cb68234af522f839003276258b857a192fe2d24b3c91db130c3b1"
+          },
+          "status": "accepted",
+          "svg_sha256": "95427801cc471dbd6a6081b9bb3dc5faf1df8f985cb2c9ac870e3871fc87944d",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/unicode-emoji.puml",
+        "name": "input.puml",
+        "sha256": "730d9a12bcba68edf27985be823f872bd2c3c6c13a5fd7326e8d78f39e1243c1"
+      }
+    },
     "creole-webp": {
       "block_sha256": [
         "b3494de3c6bca55d99e954522eb50bd3a94b18bfa2920b2b55899d4dfa9eaa9c"

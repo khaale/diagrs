@@ -17,7 +17,7 @@ defines the inventory.
 | Lists | Component note and legend, standalone, participant, appendix | Bullets and numbers through three levels, including ordered depth and numbering. The mixed bullet and numbered case is covered by the appendix fixture. Nested markers inside class/object members can behave differently in Java. |
 | Tilde escapes | Legacy, permutations | Tilde protects one recognized character. Three underscores after a tilde leave a literal underscore followed by active underline. The style-equivalence examples include escaped inline monospace, HTML tags and waves written with Unicode code points. More delimiter combinations than the reviewed cases may differ. |
 | Headings | Standalone, multiline participant, component note, use-case probe | Four levels have measured heights. The smallest is italic. The exact guide’s multiline use-case label and a component-anchored use-case symbol have paired evidence. |
-| Emoji | Legacy, catalog tests, sequence returns | Named and numeric icon lookup, original color, recoloring, monochrome and scaling forms. The offline catalog is derived from the exact JAR. Unicode blocks 26, 27, 1F3, 1F4, 1F5, 1F6 and 1F9 have analysis and paired SVG checks. Unknown emoji uses a placeholder. A `return` label uses the same rich-text path as an explicit message. |
+| Emoji | Legacy, catalog tests, sequence returns, [literal emoji fixture](examples/creole-unicode-emoji.md) | Named and numeric icon lookup, color, monochrome and scale use the pinned JAR catalog. Catalog-backed single code points U+2300 and above in parsed Creole runs and link labels retain their source text and use an em-sized bundled image when the effective font lacks an outline or when U+FE0F requests emoji presentation. The Spring and ETL comparisons cover 17 and 51 placements respectively in each grant mode. Their pinned Java SVG retains every source code point. U+23F1 uses a local stopwatch symbol because the JAR icon catalog lacks it. Joined emoji, flags, modifiers, text-presentation selectors and code points outside the offline inventory follow the font path. |
 | Horizontal lines | Component note, participant, appendix | Single, double, heavy, dotted, and titles in rules. The pinned Java SVG renderer throws on rules in standalone `@startcreole`; the executable records the exception. |
 | Hyperlinks | Mixed, component, legacy, link probes | Plain addresses, explicit labels and tooltip syntax have Java evidence. Creole markers in a link display label stay literal. Object attachments and inline SVG links retain the HTTPS export policy. Authored targets survive image denial. Java supports triple-bracket class-member links. That rendering path, URL base rewriting and untested URL grammar remain partial. |
 | Code | Component note, legacy, standalone | A physical-line `<code>` fence gives literal, monospace content. Inline tags are displayed literally and their contents can still contain active markup. Literal image markup dispatches no resource call. |
@@ -61,6 +61,7 @@ defines the inventory.
 - [WebP inline and file sprites](examples/creole-webp.md)
 - [Activity action lists, rules and guards](examples/creole-activity.md)
 - [Creole labels in typed component shapes](examples/creole-component-shapes.md)
+- [Literal Unicode emoji in Creole labels](examples/creole-unicode-emoji.md)
 
 ## Reproduce
 

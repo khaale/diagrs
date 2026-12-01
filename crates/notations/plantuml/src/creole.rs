@@ -1,5 +1,6 @@
 //! Lower Creole only inside a label or a text payload selected by the diagram parser.
 use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
 
 use diagrs_core::{
     rich_text::{
@@ -553,7 +554,15 @@ impl Parser<'_> {
         let mut plain_len = 0;
         while !input.is_empty() {
             let preceded_by_colon = plain[..plain_len].ends_with(':');
-            if let Some((length, value)) = self.token(input, depth, preceded_by_colon) {
+            let grapheme = if input.as_bytes()[0].is_ascii() {
+                &input[..1]
+            } else {
+                input.graphemes(true).next().unwrap()
+            };
+            if let Some((length, value)) = self
+                .token(input, depth, preceded_by_colon)
+                .or_else(|| literal_glyph(grapheme).map(|value| (grapheme.len(), value)))
+            {
                 if plain_len != 0 {
                     let text = &plain[..plain_len];
                     nodes.push(self.input.located(text, Inline::Text(text.to_owned())));
@@ -563,7 +572,7 @@ impl Parser<'_> {
                 plain = input;
                 plain_len = 0;
             } else {
-                let length = input.chars().next().unwrap().len_utf8();
+                let length = grapheme.len();
                 plain_len += length;
                 input = &input[length..];
             }
@@ -594,7 +603,7 @@ impl Parser<'_> {
                         target: target.to_owned(),
                         tooltip: tooltip.map(str::to_owned),
                         // The pinned implementation uses link labels literally.
-                        content: vec![self.input.located(label, Inline::Text(label.to_owned()))],
+                        content: self.literal_runs(label),
                     },
                 ));
             }
@@ -679,8 +688,43 @@ impl Parser<'_> {
         }
         None
     }
+
+    fn literal_runs(&self, input: &str) -> Inlines {
+        let mut nodes = Vec::new();
+        let mut plain = 0;
+        for (start, grapheme) in input.grapheme_indices(true) {
+            if let Some(glyph) = literal_glyph(grapheme) {
+                if plain < start {
+                    let text = &input[plain..start];
+                    nodes.push(self.input.located(text, Inline::Text(text.to_owned())));
+                }
+                nodes.push(self.input.located(grapheme, glyph));
+                plain = start + grapheme.len();
+            }
+        }
+        if plain < input.len() {
+            let text = &input[plain..];
+            nodes.push(self.input.located(text, Inline::Text(text.to_owned())));
+        }
+        nodes
+    }
 }
 
+fn literal_glyph(grapheme: &str) -> Option<Inline> {
+    let mut chars = grapheme.chars();
+    let ch = chars.next()?;
+    let prefer_image = match (chars.next(), chars.next()) {
+        (None, None) => false,
+        (Some('\u{fe0f}'), None) => true,
+        _ => return None,
+    };
+    let fallback = crate::icons::literal_emoji(ch)?;
+    Some(Inline::Glyph {
+        text: grapheme.to_owned(),
+        fallback,
+        prefer_image,
+    })
+}
 pub(crate) fn link_parts(text: &str) -> Option<(&str, Option<&str>, &str)> {
     let (target, rest) = if let Some(quoted) = text.strip_prefix('"') {
         quoted.split_once('"')?

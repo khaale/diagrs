@@ -2,6 +2,7 @@
 """Replay the pinned Creole inventory and render both sides of the gallery."""
 import argparse
 import concurrent.futures
+from collections import Counter
 import hashlib
 import json
 import os
@@ -17,7 +18,7 @@ XLINK = "{http://www.w3.org/1999/xlink}href"
 CASES = (
     "mixed", "component", "legacy", "document", "multiline", "tables",
     "resources", "permutations", "image-attributes", "artwork", "delay-return",
-    "webp", "activity", "component-shapes",
+    "webp", "activity", "component-shapes", "unicode-emoji",
 )
 
 
@@ -153,6 +154,11 @@ def verify_java(name, doc):
         assert text("Small heading").get("font-style") == "italic"
         assert float(text("Marker Inner").get("x")) > float(text("Marker One").get("x"))
         assert text("legacy").get("text-decoration") == "underline"
+    elif name == "unicode-emoji":
+        source = (HERE / "unicode-emoji.puml").read_text()
+        authored = Counter(c for c in source if ord(c) > 127)
+        visible = Counter(c for e in elements(doc, "text") for c in e.text or "" if c in authored)
+        assert visible == authored
 
 
 def verify_diagrs(name, doc):
@@ -176,6 +182,7 @@ def verify_diagrs(name, doc):
                      "Marker Ordered Child", "Ready?", "yes", "no", "Rule Title", "Guide"],
         "component-shapes": ["Dispatcher", "Extra-large heading", "Small heading",
                              "Marker One", "Marker Inner", "Rule Title", "legacy"],
+        "unicode-emoji": ["Literal emoji", "Visible", "beside text"],
     }
     for value in wanted[name]:
         assert content(doc, "title", value) is not None
@@ -235,6 +242,12 @@ def verify_diagrs(name, doc):
         sizes = [(e.get("width"), e.get("height")) for e in images]
         assert sizes == ([("24", "18"), ("24", "18"), ("8", "6"), ("8", "6")] if name == "webp" else [("16", "12")])
         assert all(e.get(XLINK).startswith("data:image/png;base64,") for e in images)
+    if name == "unicode-emoji":
+        images = elements(doc, "image")
+        assert len(images) == 41
+        assert any(e.get("href") == "https://example.test/guide" for e in elements(doc, "a"))
+        stopwatch = [e for e in images if e.get(XLINK).startswith("data:image/svg+xml;base64,")]
+        assert sorted((e.get("width"), e.get("height")) for e in stopwatch) == [("14", "14"), ("20", "20")]
 
 
 def verify_file_sprites(reference, native, block):

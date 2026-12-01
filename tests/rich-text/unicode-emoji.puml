@@ -1,0 +1,13 @@
+@startuml
+title 🌱 **Literal emoji**
+component "🎯 💼 📦 ⚙️ 🔒" as Spring
+component "💾 📚 🔌 🏗️ 📄 📬 ⚡" as Support
+component "🐍 📊 🗄️ ☁️ 🌐 📈 ⏱️" as Data
+component "🔄 📥 🐘 🐼 🧹 🔀 📐 🔗 📤" as Process
+component "🏠 ⚠️ 📝 📧 ✅ 🔍 📜 🚨 📋 🔖" as Output
+Spring --> Support
+Support --> Data
+Data --> Process
+Process --> Output
+note right of Data : **Visible** <size:20>⏱️</size> beside text [[https://example.test/guide 🌱]]
+@enduml

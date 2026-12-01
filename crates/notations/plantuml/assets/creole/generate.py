@@ -16,6 +16,7 @@ def generate(jar_path):
         raise ValueError("Expected the pinned PlantUML 1.2026.2 oracle jar")
     assets = bytearray()
     aliases = {}
+    unicode = {}
     with ZipFile(jar_path) as jar:
         emoji = BASE + "emoji/data/"
         iconic = BASE + "openiconic/data/"
@@ -26,14 +27,17 @@ def generate(jar_path):
             svg = jar.read(emoji + code + ".svg")
             if not svg.lstrip().startswith(b"<svg"):
                 svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">' + svg + b"</svg>"
-            insert(svg, ["e:" + name for name in (code, *names) if name], assets, aliases)
+            span = insert(svg, ["e:" + name for name in (code, *names) if name], assets, aliases)
+            if all(ch in "0123456789abcdef" for ch in code):
+                unicode["u:" + code] = span
         for name in jar.read(iconic + "all.txt").decode().split():
             insert(jar.read(iconic + name + ".svg"), ["i:" + name], assets, aliases)
     here = Path(__file__).parent
     (here / "icons.bin").write_bytes(assets)
-    (here / "index.tsv").write_text("".join(
-        f"{name}\t{start}\t{end}\n" for name, (start, end) in sorted(aliases.items())),
-        encoding="utf-8")
+    for file, entries in [("index.tsv", aliases), ("unicode.tsv", unicode)]:
+        (here / file).write_text("".join(
+            f"{name}\t{start}\t{end}\n" for name, (start, end) in sorted(entries.items())),
+            encoding="utf-8")
 
 
 def insert(svg, names, assets, aliases):
@@ -47,6 +51,7 @@ def insert(svg, names, assets, aliases):
     assets.extend(png)
     for name in names:
         aliases.setdefault(name, (start, len(assets)))
+    return start, len(assets)
 
 
 if __name__ == "__main__":

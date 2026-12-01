@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-unicode-emoji",
+  "title": "Literal Unicode emoji in Creole labels",
+  "description": "The Spring and ETL code points appear in a title, cards, and a styled note. The shared text path measures offline artwork when a font outline is unavailable. The note links an emoji without a resource grant.",
+  "input": {"name": "input.puml", "file": "tests/rich-text/unicode-emoji.puml"},
+  "previews": [{"engine": "elk", "png": true, "svg_facts": {"links": ["https://example.test/guide"]}}],
+  "assertions": [
+    {"label": "Block 1 analysis", "at": "/blocks/1", "matches": {"family": "diagrs.structural", "completeness": "Complete", "diagnostics": []}},
+    {"label": "No resource requests", "at": "/resource_requests", "equals": []}
+  ]
+}

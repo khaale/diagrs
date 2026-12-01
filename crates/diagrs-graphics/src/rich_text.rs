@@ -69,6 +69,14 @@ impl Style {
     }
 }
 
+fn run_size(style: &Style) -> (f64, f64) {
+    match style.baseline {
+        Some(Baseline::Subscript) => (style.size * 0.7, -style.size * 0.2),
+        Some(Baseline::Superscript) => (style.size * 0.7, style.size * 0.35),
+        _ => (style.size, 0.0),
+    }
+}
+
 struct Layouter<'a> {
     font: &'a Font,
     sprites: &'a [Sprite],
@@ -494,6 +502,39 @@ impl Layouter<'_> {
                     }
                 }
                 Inline::Text(_) => {}
+                Inline::Glyph {
+                    text,
+                    fallback,
+                    prefer_image,
+                } if style.size > 0.0 => {
+                    let link =
+                        link.map(|(target, title)| (target.to_owned(), title.map(str::to_owned)));
+                    let font = self.font.for_run(style.font.as_deref(), text);
+                    let (width, height) = fallback.dimensions();
+                    let run = if width == 0
+                        || height == 0
+                        || !prefer_image && text.chars().all(|ch| font.has_outline(ch))
+                    {
+                        self.text(text, style, node.origins.clone(), link)
+                    } else {
+                        let (em, shift) = run_size(style);
+                        Run {
+                            size: Size {
+                                width: em * f64::from(width) / f64::from(height),
+                                height: em,
+                            },
+                            ascent: (em + shift).max(0.0),
+                            descent: (-shift).max(0.0),
+                            paint: FragmentPaint::Image(fallback.clone(), IconTint::Original),
+                            style: style.clone(),
+                            placement: ImagePlacement::default(),
+                            origins: node.origins.clone(),
+                            link,
+                        }
+                    };
+                    runs.push(Some(run));
+                }
+                Inline::Glyph { .. } => {}
                 Inline::Break => runs.push(None),
                 Inline::Styled {
                     style: change,
@@ -617,11 +658,7 @@ impl Layouter<'_> {
         origins: Vec<TextOrigin>,
         link: Option<(String, Option<String>)>,
     ) -> Run {
-        let (size, shift) = match style.baseline {
-            Some(Baseline::Subscript) => (style.size * 0.7, -style.size * 0.2),
-            Some(Baseline::Superscript) => (style.size * 0.7, style.size * 0.35),
-            _ => (style.size, 0.0),
-        };
+        let (size, shift) = run_size(style);
         let face = self.font.for_run(style.font.as_deref(), text);
         let mono = style
             .font

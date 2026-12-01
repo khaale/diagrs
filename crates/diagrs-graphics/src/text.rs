@@ -25,6 +25,13 @@ impl Font {
         &self.bytes
     }
 
+    pub(crate) fn has_outline(&self, ch: char) -> bool {
+        let face = rustybuzz::Face::from_slice(self.bytes(), 0).expect("validated font");
+        face.glyph_index(ch)
+            .and_then(|id| face.glyph_bounding_box(id))
+            .is_some()
+    }
+
     /// Register an explicit named face or glyph fallback in priority order.
     pub fn with_face(mut self, name: impl Into<String>, font: Font) -> Self {
         self.faces.push((name.into(), font));

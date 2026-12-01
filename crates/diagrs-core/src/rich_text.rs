@@ -103,6 +103,12 @@ pub struct TableCell {
 #[derive(Clone, Debug)]
 pub enum Inline {
     Text(String),
+    /// Authored text with an offline image for faces lacking its outline.
+    Glyph {
+        text: String,
+        fallback: ImageSnapshot,
+        prefer_image: bool,
+    },
     Break,
     Styled {
         style: TextStyle,
@@ -285,7 +291,7 @@ pub fn inline_text(content: &[Located<Inline>]) -> String {
     fn append(text: &mut String, content: &[Located<Inline>]) {
         for node in content {
             match &node.value {
-                Inline::Text(value) => text.push_str(value),
+                Inline::Text(value) | Inline::Glyph { text: value, .. } => text.push_str(value),
                 Inline::Break => text.push('\n'),
                 Inline::Styled { content, .. } | Inline::Link { content, .. } => {
                     append(text, content)

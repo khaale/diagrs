@@ -432,9 +432,22 @@ async function exercise() {
   const inline = links.find((link) => link.getAttribute("href") === "https://example.test/inline");
   assert(frame?.querySelector('rect[fill="#add8e6"]'), "Object link must wrap the normal card");
   assert(inline?.querySelector('rect[pointer-events="all"]') && !inline.closest('a a'), "Inline link must remain independently clickable");
+  const emojiSource = await source("unicode-emoji.puml");
+  const emoji = rendered(app.render(emojiSource, 1));
+  assert(emoji.diagnostics.length === 0 && emoji.artifact.format === "svg", "Literal emoji failed with default grants");
+  const unicodeEmoji = richSignature(emoji.artifact.text);
+  assert(unicodeEmoji.images.length === 41 && unicodeEmoji.links.some(({target}) => target === "https://example.test/guide") && unicodeEmoji.images.some(({bounds, data}) =>
+    bounds[2] === 20 && bounds[3] === 20 && data?.startsWith("data:image/svg+xml;base64,")),
+    "Offline emoji artwork did not participate in styled measurement");
+  const bundledEmoji = rendered(app.render(emojiSource, 1, { permissions: { bundledLibraries: true } }));
+  assert(bundledEmoji.artifact.format === "svg" && bundledEmoji.artifact.text === emoji.artifact.text,
+    "The bundled-library grant changed literal emoji rendering");
+  const emojiPng = await decodePng(app.render(emojiSource, 1, undefined, { format: "png" }));
+  assert(emojiPng.width === Math.ceil(unicodeEmoji.bounds[2]) && emojiPng.height === Math.ceil(unicodeEmoji.bounds[3]),
+    "Literal emoji PNG and SVG bounds differ");
   return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, artwork, resourceAst,
     delayReturn, delayAst, spriteAst, fileSpriteSequence, fileSpriteStructural, returnAst, coloredReturn,
-    webp, activityCreole, componentShapesCreole };
+    webp, activityCreole, componentShapesCreole, unicodeEmoji };
 }
 
 Object.assign(window, { outcome: exercise() });

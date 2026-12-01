@@ -380,3 +380,99 @@ fn formatted_rectangle_paints_a_compressed_sprite_with_a_hyphen_and_dot() {
         ))
     )));
 }
+
+#[test]
+fn literal_emoji_preserve_original_graphemes_and_origins_without_resources() {
+    let source = SourceFile::new(
+        "emoji.puml",
+        "@startuml\nA -> B : ⚙︎ 👩‍💻 ꯍ **⚙️** ⏱️ [[https://example.test/guide **🌱**]]\n@enduml",
+    );
+    let snapshots = Snapshots::default();
+    let frontend = PlantUml::with_options(snapshots.clone(), InputOptions::default());
+    let blocks = frontend.analyze(&source).unwrap();
+    let block = &blocks[0];
+    block.validate_strict().unwrap();
+    assert!(snapshots.0.lock().unwrap().is_empty());
+    let data = block.presentation::<Presentation>().unwrap();
+    let label = data.rich_events.values().next().unwrap();
+    assert_eq!(label.plain_text(), "⚙︎ 👩‍💻 ꯍ ⚙️ ⏱️ **🌱**");
+    let RichBlock::Paragraph(content) = &label.blocks[0].value else {
+        panic!("Expected a paragraph");
+    };
+    assert!(matches!(&content[0].value, Inline::Text(text) if text == "⚙︎ 👩‍💻 ꯍ "));
+    let Inline::Styled { content: gear, .. } = &content[1].value else {
+        panic!("Expected strong emphasis");
+    };
+    for (node, expected, mime) in [
+        (&gear[0], "⚙️", "image/png"),
+        (&content[3], "⏱️", "image/svg+xml"),
+    ] {
+        assert!(
+            matches!(&node.value, Inline::Glyph { text, fallback, prefer_image: true }
+            if text == expected && fallback.mime_type() == mime)
+        );
+        assert_eq!(
+            source.slice(node.origins[0].source.as_ref().unwrap()),
+            Some(expected)
+        );
+    }
+    let Inline::Link { content, .. } = &content[5].value else {
+        panic!("Expected a link label");
+    };
+    assert!(matches!(&content[0].value, Inline::Text(text) if text == "**"));
+    assert!(matches!(&content[1].value, Inline::Glyph { text, .. } if text == "🌱"));
+    assert_eq!(
+        source.slice(content[1].origins[0].source.as_ref().unwrap()),
+        Some("🌱")
+    );
+}
+
+#[cfg(feature = "render")]
+#[test]
+fn measured_glyph_fallback_keeps_native_outlines_and_respects_effective_size() {
+    use diagrs::{
+        graphics::{Font, FragmentPaint},
+        rich_text::{ImageSnapshot, Located, RichDocument, TextStyle},
+    };
+    let font = Font::new(FONT).unwrap();
+    let image = ImageSnapshot::png(include_bytes!("../../rich-text/chip.png").as_slice(), 8, 6);
+    let glyph = |text: &str| {
+        Located::generated(Inline::Glyph {
+            text: text.to_owned(),
+            fallback: image.clone(),
+            prefer_image: false,
+        })
+    };
+    let label = RichDocument {
+        blocks: vec![Located::generated(RichBlock::Paragraph(vec![
+            glyph("A"),
+            Located::generated(Inline::Styled {
+                style: TextStyle {
+                    size: Some(24.0),
+                    ..Default::default()
+                },
+                content: vec![Located::generated(Inline::Link {
+                    target: "https://example.test/guide".to_owned(),
+                    tooltip: None,
+                    content: vec![glyph("🌱")],
+                })],
+            }),
+        ]))],
+    };
+    let measured = font.measure_rich(&label, 12.0, f64::INFINITY, &TextStyle::default(), &[]);
+    assert!(measured
+        .rich
+        .iter()
+        .any(|fragment| matches!(&fragment.paint, FragmentPaint::Text(line) if line.text == "A")));
+    let fallback = measured
+        .rich
+        .iter()
+        .find(|fragment| matches!(fragment.paint, FragmentPaint::Image(_, _)))
+        .unwrap();
+    assert_eq!(fallback.bounds.size.height, 24.0);
+    assert_eq!(fallback.bounds.size.width, 32.0);
+    assert_eq!(
+        fallback.link.as_ref().unwrap().0,
+        "https://example.test/guide"
+    );
+}

@@ -32,6 +32,7 @@ Each example pairs the public diagrs API with a pinned upstream renderer. See th
 - [Creole formatting permutations](creole-permutations.md)
 - [Creole raster images and compressed sprites](creole-resources.md)
 - [Creole table alignment, headers and borders](creole-tables.md)
+- [Literal Unicode emoji in Creole labels](creole-unicode-emoji.md)
 - [Creole WebP snapshots and file sprites](creole-webp.md)
 - [Hidden and directed component edge](hidden-edge.md)
 - [Incomplete pragma](invalid-pragma.md)

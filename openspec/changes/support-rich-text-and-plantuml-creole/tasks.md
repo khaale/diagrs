@@ -23,7 +23,11 @@ and guards](../../../docs/compatibility/examples/creole-activity.md) cover the
 appendix list and rule contexts and preserve source-linked assets.
 [Component shapes](../../../docs/compatibility/examples/creole-component-shapes.md)
 cover use-case headings and deployment-node lists and rules through the existing
-presenter. Task 2.1 remains open for missing presenter coverage such as Activity
+presenter. The [literal Unicode emoji fixture](../../../docs/compatibility/examples/creole-unicode-emoji.md)
+checks the Spring and ETL code points in native and browser exports.
+Source graphemes remain readable in analysis and the existing shared text
+measurement selects bounded offline artwork when needed. Joined and out-of-catalog
+emoji remain dependent on the supplied font. Task 2.1 remains open for missing presenter coverage such as Activity
 annotations, unsupported sequence lifetime combinations and Java-accepted
 contexts without a matching family renderer. General SVG and archive-backed
 sprites are intentional resource boundaries. See

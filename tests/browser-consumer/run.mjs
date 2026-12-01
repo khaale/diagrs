@@ -33,7 +33,7 @@ try {
     ["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"],
     ...["chip.png", "chip.jpg", "chip.gif", "chip-vector.svg", "image-attributes.puml",
       "resources.puml", "artwork.puml", "file-sprites.puml", "delay-return.puml", "colored-returns.puml",
-      "linked-card.puml", "chip.webp", "webp.puml", "activity.puml", "component-shapes.puml"]
+      "linked-card.puml", "chip.webp", "webp.puml", "activity.puml", "component-shapes.puml", "unicode-emoji.puml"]
       .map((file) => [file, file]),
   ];
   for (const [source, target] of richFixtures) {
@@ -93,6 +93,7 @@ try {
     fileSpriteSequence: nativeRichSvg("file-sprites.puml", "--allow-local", ".", "--block", "1"),
     fileSpriteStructural: nativeRichSvg("file-sprites.puml", "--allow-local", ".", "--block", "2"),
     coloredReturn: nativeRichSvg("colored-returns.puml"),
+    unicodeEmoji: nativeRichSvg("unicode-emoji.puml"),
     webp: nativeRichSvg("webp.puml", "--allow-local", "."),
     activityCreole: nativeRichSvg("activity.puml", "--allow-local", "."),
     componentShapesCreole: nativeRichSvg("component-shapes.puml"),

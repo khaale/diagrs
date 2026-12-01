@@ -3,7 +3,10 @@
 These are 32 px PNG rasterizations of the Emoji and Open Iconic assets shipped in
 the pinned PlantUML 1.2026.2 JAR (bb8550d). Runtime lookup is in memory. The file
 `index.tsv` maps numeric and named aliases to half-open byte ranges in `icons.bin`.
-`generate.py` reproduces the pack with the pinned JAR and `rsvg-convert`.
+`unicode.tsv` records only the JAR’s canonical single-code-point entries for
+literal text fallback.
+`generate.py` reproduces the pack with the pinned JAR and `rsvg-convert`. The project-authored `stopwatch.svg`
+is a separate fallback for literal U+23F1, which has no icon in the pack.
 
 - Emoji artwork is from EmojiTwo and EmojiOne, and includes Twitter Twemoji
   artwork. Artwork copyright EmojiOne, EmojiTwo contributors, and Twitter, Inc.
