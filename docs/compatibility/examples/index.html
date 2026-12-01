@@ -55,7 +55,7 @@ footer { margin-top: .9rem; font-size: .85rem; }
 <header><h1>Diagram compatibility gallery</h1><p>47 examples · 54 diagram blocks. Select a preview to view the full-size SVG.</p></header>
 <div class="toolbar" hidden id="toolbar"><nav aria-label="Gallery filters">
 <input type="search" id="search" aria-label="Search examples" placeholder="Search examples">
-<select id="jump" aria-label="Jump to an example"><option value="">Jump to an example…</option><option value="activity-style">Activity analysis with style declarations</option><option value="block-comments">Components around block comments</option><option value="bpmn-branching-no-di">BPMN · Intake process without DI</option><option value="bpmn-branching-two-planes">BPMN · Intake alternate view</option><option value="bpmn-branching">BPMN · Intake branching</option><option value="c4-container">C4 container diagram</option><option value="c4-include-denied">C4 include denied by default</option><option value="c4-macros-denied">C4 definitions loaded with macro calls denied</option><option value="component-layout">Authored component layout pragma</option><option value="component-note">Component note and its target</option><option value="component-ports">Port ownership and cross-package relations</option><option value="component-styles">Component style precedence</option><option value="creole-background">Creole authored backgrounds on colored materials</option><option value="creole-component">Creole component, title and attached table note</option><option value="creole-document">Standalone Creole document</option><option value="creole-legacy">Creole legacy tags and recovery</option><option value="creole-mixed">Creole styles in a sequence message</option><option value="creole-multiline">Creole multiline participant label</option><option value="creole-tables">Creole table alignment, headers and borders</option><option value="hidden-edge">Hidden and directed component edge</option><option value="invalid-pragma">Incomplete pragma</option><option value="invalid-sequence">Sequence recovery after an invalid command</option><option value="local-include-denied">Local include denied by default</option><option value="local-include">Local include and procedure invocation</option><option value="local-person">Local procedure named Person</option><option value="m6-bounded-tim">Supported TIM loop and unsupported built-in</option><option value="m6-local-theme">Local theme with bounded preprocessing</option><option value="m6-mixed-blocks">Block boundaries, comments and recovery</option><option value="m6-shared-component">Theme and shared directives in a component diagram</option><option value="m6-shared-sequence">Theme and shared directives in a sequence diagram</option><option value="m6-theme-component">Built-in light theme for components</option><option value="m6-theme-override">Override the built-in component fill</option><option value="m6-theme-sequence">Built-in light theme for sequences</option><option value="m6-url-denied">URL include with default permissions</option><option value="m6-url-include">Nested URL include</option><option value="mixed-component-sequence">Mixed component and sequence blocks</option><option value="mixed-sequence-activity">Mixed sequence and activity document</option><option value="multi-block">Three independent sequence blocks</option><option value="nested-includes">Nested includes and literal procedure expansion</option><option value="nested-packages">Nested component packages</option><option value="project-puml-architecture">Project architecture inventory</option><option value="project-puml-pipeline">Project sequence with ordered diagnostic fragments</option><option value="sequence-branches">Sequence alternatives and aliases</option><option value="sequence-external">External arrows and nested lifetimes</option><option value="sequence-message">Message-only sequence</option><option value="sequence-teoz-0006">Teoz parallel messages</option><option value="sequence-teoz-0008">Teoz parallel messages with directed endpoints</option></select>
+<select id="jump" aria-label="Jump to an example"><option value="">Jump to an example…</option><option value="activity-style">Styled Activity decision and merge</option><option value="block-comments">Components around block comments</option><option value="bpmn-branching-no-di">BPMN · Intake process without DI</option><option value="bpmn-branching-two-planes">BPMN · Intake alternate view</option><option value="bpmn-branching">BPMN · Intake branching</option><option value="c4-container">C4 container diagram</option><option value="c4-include-denied">C4 include denied by default</option><option value="c4-macros-denied">C4 definitions loaded with macro calls denied</option><option value="component-layout">Authored component layout pragma</option><option value="component-note">Component note and its target</option><option value="component-ports">Port ownership and cross-package relations</option><option value="component-styles">Component style precedence</option><option value="creole-background">Creole authored backgrounds on colored materials</option><option value="creole-component">Creole component, title and attached table note</option><option value="creole-document">Standalone Creole document</option><option value="creole-legacy">Creole legacy tags and recovery</option><option value="creole-mixed">Creole styles in a sequence message</option><option value="creole-multiline">Creole multiline participant label</option><option value="creole-tables">Creole table alignment, headers and borders</option><option value="hidden-edge">Hidden and directed component edge</option><option value="invalid-pragma">Incomplete pragma</option><option value="invalid-sequence">Sequence recovery after an invalid command</option><option value="local-include-denied">Local include denied by default</option><option value="local-include">Local include and procedure invocation</option><option value="local-person">Local procedure named Person</option><option value="m6-bounded-tim">Supported TIM loop and unsupported built-in</option><option value="m6-local-theme">Local theme with bounded preprocessing</option><option value="m6-mixed-blocks">Block boundaries, comments and recovery</option><option value="m6-shared-component">Theme and shared directives in a component diagram</option><option value="m6-shared-sequence">Theme and shared directives in a sequence diagram</option><option value="m6-theme-component">Built-in light theme for components</option><option value="m6-theme-override">Override the built-in component fill</option><option value="m6-theme-sequence">Built-in light theme for sequences</option><option value="m6-url-denied">URL include with default permissions</option><option value="m6-url-include">Nested URL include</option><option value="mixed-component-sequence">Mixed component and sequence blocks</option><option value="mixed-sequence-activity">Mixed sequence and activity document</option><option value="multi-block">Three independent sequence blocks</option><option value="nested-includes">Nested includes and literal procedure expansion</option><option value="nested-packages">Nested component packages</option><option value="project-puml-architecture">Project architecture inventory</option><option value="project-puml-pipeline">Project sequence with ordered diagnostic fragments</option><option value="sequence-branches">Sequence alternatives and aliases</option><option value="sequence-external">External arrows and nested lifetimes</option><option value="sequence-message">Message-only sequence</option><option value="sequence-teoz-0006">Teoz parallel messages</option><option value="sequence-teoz-0008">Teoz parallel messages with directed endpoints</option></select>
 <output id="count" aria-live="polite"></output>
 <button id="export" type="button">Print / Save PDF</button>
 </nav></div>
@@ -1043,8 +1043,8 @@ Shared -&gt; Store : reads
 </figure>
 </div></section>
 <footer><a href="mixed-component-sequence.md">Case details and verified observations</a></footer></article>
-<article id="mixed-sequence-activity" data-search="mixed-sequence-activity mixed sequence and activity document both blocks expose complete analysis models. the sequence has a rendering pipeline."><h2><a href="#mixed-sequence-activity">Mixed sequence and activity document</a></h2>
-<p>Both blocks expose complete analysis models. The sequence has a rendering pipeline.</p>
+<article id="mixed-sequence-activity" data-search="mixed-sequence-activity mixed sequence and activity document the sequence request and activity flow are independently selectable. the activity block shows process request between its initial and final nodes."><h2><a href="#mixed-sequence-activity">Mixed sequence and activity document</a></h2>
+<p>The sequence request and Activity flow are independently selectable. The Activity block shows Process request between its initial and final nodes.</p>
 <details><summary>PlantUML source</summary><pre><code>@startuml
 A -&gt; B : request
 @enduml
@@ -1070,11 +1070,13 @@ stop
 <figure><figcaption><strong>PlantUML</strong> 1.2026.2
 <small title="Native SVG dimensions">133 × 137</small>
 </figcaption>
-<a class="preview" href="mixed-sequence-activity-block-2-upstream.svg"><img loading="lazy" src="mixed-sequence-activity-block-2-upstream.svg" style="--column:100.00000%;--screen:64.07299vh;--print:213.57664mm" alt="PlantUML · Mixed sequence and activity document · block 2"></a>
+<a class="preview" href="mixed-sequence-activity-block-2-upstream.svg"><img loading="lazy" src="mixed-sequence-activity-block-2-upstream.svg" style="--column:99.90986%;--screen:64.07299vh;--print:213.57664mm" alt="PlantUML · Mixed sequence and activity document · block 2"></a>
 </figure>
 <figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">133 × 136</small>
+<a href="mixed-sequence-activity-block-2.png">PNG</a>
 </figcaption>
-<p>No rendering pipeline for this family.</p>
+<a class="preview" href="mixed-sequence-activity-block-2.svg"><img loading="lazy" src="mixed-sequence-activity-block-2.svg" style="--column:100.00000%;--screen:64.13080vh;--print:213.76934mm" alt="diagrs · Mixed sequence and activity document · block 2"></a>
 </figure>
 </div></section>
 <footer><a href="mixed-sequence-activity.md">Case details and verified observations</a></footer></article>
@@ -1433,6 +1435,50 @@ The **service** speaks //Creole//.
 </figure>
 </div></section>
 <footer><a href="creole-document.md">Case details and verified observations</a></footer></article>
+<article id="activity-style" data-search="activity-style styled activity decision and merge a directed activity branches at ready?, rejoins, then stops. the preview applies the authored action fill, text and border, diamond fill, and arrow color."><h2><a href="#activity-style">Styled Activity decision and merge</a></h2>
+<p>A directed activity branches at ready?, rejoins, then stops. The preview applies the authored action fill, text and border, diamond fill, and arrow color.</p>
+<details><summary>PlantUML source</summary><pre><code>@startuml
+&lt;style&gt;
+activityDiagram {
+  ArrowColor #1d4ed8
+  activity {
+    BackgroundColor #eff6ff
+    BorderColor #2563eb
+    FontColor #1e3a8a
+  }
+  diamond {
+    BackgroundColor #fef3c7
+  }
+  bar {
+    BackgroundColor #7c2d12
+  }
+}
+&lt;/style&gt;
+
+start
+:Receive request;
+if (ready?) then (yes)
+  :Ship order;
+else (no)
+  :Queue retry;
+endif
+stop
+@enduml
+</code></pre></details>
+<section class="sheet"><h3><span class="print-title">Styled Activity decision and merge · </span>Block 1</h3><div class="pair">
+<figure><figcaption><strong>PlantUML</strong> 1.2026.2
+<small title="Native SVG dimensions">210 × 255</small>
+</figcaption>
+<a class="preview" href="activity-style-block-1-upstream.svg"><img loading="lazy" src="activity-style-block-1-upstream.svg" style="--column:100.00000%;--screen:48.59748vh;--print:161.99158mm" alt="PlantUML · Styled Activity decision and merge · block 1"></a>
+</figure>
+<figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">210 × 285</small>
+<a href="activity-style-block-1.png">PNG</a>
+</figcaption>
+<a class="preview" href="activity-style-block-1.svg"><img loading="lazy" src="activity-style-block-1.svg" style="--column:99.92190%;--screen:48.55952vh;--print:161.86508mm" alt="diagrs · Styled Activity decision and merge · block 1"></a>
+</figure>
+</div></section>
+<footer><a href="activity-style.md">Case details and verified observations</a></footer></article>
 <article id="m6-bounded-tim" data-search="m6-bounded-tim supported tim loop and unsupported built-in the declared loop creates two components. an unsupported built-in has a located coverage diagnostic while later commands remain queryable."><h2><a href="#m6-bounded-tim">Supported TIM loop and unsupported built-in</a></h2>
 <p>The declared loop creates two components. An unsupported built-in has a located coverage diagnostic while later commands remain queryable.</p>
 <details><summary>PlantUML source</summary><pre><code>@startuml
@@ -1660,48 +1706,6 @@ C -&gt; A: three
 </figure>
 </div></section>
 <footer><a href="multi-block.md">Case details and verified observations</a></footer></article>
-<article id="activity-style" data-search="activity-style activity analysis with style declarations the ast retains style rules and the activity model exposes control flow. effective action fills and rendering are outside the verified scope."><h2><a href="#activity-style">Activity analysis with style declarations</a></h2>
-<p>The AST retains style rules and the Activity model exposes control flow. Effective action fills and rendering are outside the verified scope.</p>
-<details><summary>PlantUML source</summary><pre><code>@startuml
-&lt;style&gt;
-activityDiagram {
-  ArrowColor #1d4ed8
-  activity {
-    BackgroundColor #eff6ff
-    BorderColor #2563eb
-    FontColor #1e3a8a
-  }
-  diamond {
-    BackgroundColor #fef3c7
-  }
-  bar {
-    BackgroundColor #7c2d12
-  }
-}
-&lt;/style&gt;
-
-start
-:Receive request;
-if (ready?) then (yes)
-  :Ship order;
-else (no)
-  :Queue retry;
-endif
-stop
-@enduml
-</code></pre></details>
-<section class="sheet"><h3><span class="print-title">Activity analysis with style declarations · </span>Block 1</h3><div class="pair">
-<figure><figcaption><strong>PlantUML</strong> 1.2026.2
-<small title="Native SVG dimensions">210 × 255</small>
-</figcaption>
-<a class="preview" href="activity-style-block-1-upstream.svg"><img loading="lazy" src="activity-style-block-1-upstream.svg" style="--column:100.00000%;--screen:54.35294vh;--print:181.17647mm" alt="PlantUML · Activity analysis with style declarations · block 1"></a>
-</figure>
-<figure><figcaption><strong>diagrs</strong> 0.1.0
-</figcaption>
-<p>No rendering pipeline for this family.</p>
-</figure>
-</div></section>
-<footer><a href="activity-style.md">Case details and verified observations</a></footer></article>
 <article id="bpmn-branching-no-di" data-search="bpmn-branching-no-di bpmn · intake process without di the process remains available for inspection. both renderers report that the document has no diagram plane."><h2><a href="#bpmn-branching-no-di">BPMN · Intake process without DI</a></h2>
 <p>The process remains available for inspection. Both renderers report that the document has no diagram plane.</p>
 <details><summary>BPMN XML source</summary><pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;

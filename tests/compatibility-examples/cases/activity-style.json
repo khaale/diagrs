@@ -2,8 +2,8 @@
   "version": 1,
   "notation": "plantuml",
   "id": "activity-style",
-  "title": "Activity analysis with style declarations",
-  "description": "The AST retains style rules and the Activity model exposes control flow. Effective action fills and rendering are outside the verified scope.",
+  "title": "Styled Activity decision and merge",
+  "description": "A directed activity branches at ready?, rejoins, then stops. The preview applies the authored action fill, text and border, diamond fill, and arrow color.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/activity-style/input.puml"
@@ -46,7 +46,48 @@
   ],
   "previews": [
     {
-      "unavailable": "no-render-pipeline"
+      "engine": "activity",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Receive request",
+            "fill": "#1e3a8a"
+          },
+          {
+            "text": "ready?",
+            "fill": "#1e3a8a"
+          },
+          {
+            "text": "Ship order",
+            "fill": "#1e3a8a"
+          },
+          {
+            "text": "Queue retry",
+            "fill": "#1e3a8a"
+          },
+          {
+            "text": "yes",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "no",
+            "fill": "#1e2a39"
+          }
+        ],
+        "path_fills": [
+          "#1d4ed8",
+          "#1e2a39",
+          "#eff6ff",
+          "#fef3c7"
+        ],
+        "path_strokes": [
+          "#1d4ed8",
+          "#1e2a39",
+          "#2563eb",
+          "#465b73"
+        ]
+      }
     }
   ]
 }

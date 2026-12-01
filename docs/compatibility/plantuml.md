@@ -84,15 +84,33 @@ to reproduce these checks.
 
 The behavioral models are available to analysis-only Rust consumers. The
 native CLI and browser expose typed AST and model data in inspection v2.
-Behavioral rendering is unavailable. The [pinned Java oracle](../../tests/plantuml-baseline/README.md)
+The [pinned Java oracle](../../tests/plantuml-baseline/README.md)
 checks fixture acceptance. The [consumer tests](../../tests/pipeline-consumer/tests/behavioral.rs)
 compare authored semantic expectations, source origins and independent model projections.
 
 | Type | Verified subset | Open input gaps |
 |---|---|---|
-| Activity | Current `start`, `:action;`, `if/then/else/endif` and `stop`; legacy `(*)` and chained arrows to quoted actions, with labeled branches and a merge. [Equivalent flows](../../tests/plantuml-baseline/cases/activity-flow/expected.json) | Fork/join and split, loops and break, switch/elseif, goto and labels, early termination, swimlanes and groups, connectors, styled arrows and actions, multiline or list actions, and shared presentation. Legacy open gaps include aliases, explicit named sources, synchronization bars, and directional arrows. [Current guide](https://plantuml.com/activity-diagram-beta) · [Legacy guide](https://plantuml.com/activity-diagram-legacy) |
+| Activity | Current `start`, `:action;`, `if/then/else/endif` and `stop`; legacy `(*)` and chained arrows to quoted actions, with labeled branches and a merge. [Equivalent flows](../../tests/plantuml-baseline/cases/activity-flow/expected.json) | Fork/join and split, loops and break, switch/elseif, goto and labels, early termination, swimlanes and groups, connectors, styled arrows and actions, multiline or list actions, and shared annotations or rich text. Legacy open gaps include aliases, explicit named sources, synchronization bars, and directional arrows. [Current guide](https://plantuml.com/activity-diagram-beta) · [Legacy guide](https://plantuml.com/activity-diagram-legacy) |
 | State | Composite declarations, same-scope directed transitions, implicit states, and initial/final endpoints. Transitions expose event, guard and action in authored order. [Nested state fixture](../../tests/plantuml-baseline/cases/state-transitions/expected.json) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, state descriptions, rich arrow forms and styling, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
 | Timing | Robust and concise lifelines, explicit nonnegative integer timestamps, named changes and same-time messages. Events sort by timestamp and preserve authored order at a shared time. [Timing fixture](../../tests/plantuml-baseline/cases/timing-events/expected.json) | Relative, negative, decimal and date times, anchors and participant-oriented time, clock/binary/analog lifelines, hidden or compound states, messages with different endpoint times, signal annotations, constraints, highlighted periods, scaling, time axis controls and presentation. [Timing guide](https://plantuml.com/timing-diagram) |
+
+Activity exports SVG and PNG through the `activity` layout in the diagrs CLI,
+PlantUML shim and browser. The [styled decision](examples/activity-style.md)
+exercises terminal glyphs, actions, labeled branches, and a merge. It verifies
+the authored action fill, text and border, diamond fill and arrow color.
+Java 1.2026.2 paints the reference's action borders and arrows with its default
+dark stroke. The authored `bar` style has no glyph in this flow.
+The [mixed sequence and Activity example](examples/mixed-sequence-activity.md)
+exercises rendering each block independently. Both examples are paired with
+the Java SVG at a common scale in the [gallery](examples/index.html).
+The styled SVGs have the same rounded native width (210 px). Diagrs uses
+285 px of height versus Java's 255 px, with room for guards below the split.
+The mixed Activity previews have nearly identical dimensions (133 × 136 px
+for diagrs and 133 × 137 px for Java).
+The [Activity renderer tests](../../tests/pipeline-consumer/tests/activity_render.rs)
+also cover equivalent legacy geometry, scene-to-source lookup and recovery
+around an unsupported fork. The browser reports partial status with the
+surviving artifact and its diagnostics. State and Timing support analysis only.
 
 The [mixed fixture](../../tests/plantuml-baseline/cases/m8-mixed/expected.json)
 checks recognition of State boundary arrows, Activity, Timing, a sequence with

@@ -7,6 +7,8 @@ pub mod inspection;
 mod render;
 
 pub use builder::Application;
+#[cfg(feature = "activity-render")]
+pub use diagrs_activity_layout as activity_layout;
 pub use diagrs_behavioral::{activity, state, timing};
 pub use diagrs_core::*;
 #[cfg(feature = "structural-render")]
@@ -25,6 +27,8 @@ pub use diagrs_sequence_layout as sequence_layout;
 pub use diagrs_structural as structural;
 #[cfg(feature = "svg")]
 pub use diagrs_svg as svg;
+#[cfg(feature = "activity-render")]
+pub use render::activity_pipeline;
 #[cfg(feature = "process-render")]
 pub use render::process_pipeline;
 #[cfg(feature = "sequence-render")]

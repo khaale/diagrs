@@ -112,7 +112,9 @@ fn run(command: Command) -> Result<(), Failure> {
             let font = Font::new(FONT).map_err(Failure::pipeline)?;
             app.register_pipeline(diagrs::structural_pipeline(font.clone()))
                 .map_err(Failure::pipeline)?;
-            app.register_pipeline(diagrs::sequence_pipeline(font))
+            app.register_pipeline(diagrs::sequence_pipeline(font.clone()))
+                .map_err(Failure::pipeline)?;
+            app.register_pipeline(diagrs::activity_pipeline(font))
                 .map_err(Failure::pipeline)?;
             app.register_exporter(Format::Svg.key(), diagrs::svg::Svg);
             app.register_exporter(Format::Png.key(), diagrs::png::Png::default());
@@ -154,7 +156,7 @@ fn run(command: Command) -> Result<(), Failure> {
                 Structural::KEY, Sequence::KEY, Activity::KEY, StateMachine::KEY, Timing::KEY,
                 Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY,
             ],
-            "layouts": { Structural::KEY: ["elk"], Sequence::KEY: ["sequence"] },
+            "layouts": { Structural::KEY: ["elk"], Sequence::KEY: ["sequence"], Activity::KEY: ["activity"] },
             "exporters": [Format::Svg.key(), Format::Png.key()],
         })),
     }

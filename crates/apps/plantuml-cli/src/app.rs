@@ -2,6 +2,7 @@ use std::io;
 
 use diagrs::{
     activity::Activity,
+    activity_pipeline,
     graphics::{Color, ExportOptions, Font, Item, Paint, Point, Scene, Size},
     plantuml::{InputOptions, InputPermissions, PlantUml, NOTATION},
     png::Png,
@@ -49,6 +50,8 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
     app.register_pipeline(structural_pipeline(font.clone()))
         .unwrap();
     app.register_pipeline(sequence_pipeline(font.clone()))
+        .unwrap();
+    app.register_pipeline(activity_pipeline(font.clone()))
         .unwrap();
     app.register_exporter("svg", Svg);
     app.register_exporter("png", Png::default());

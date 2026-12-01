@@ -113,6 +113,9 @@ fn render(
         .map_err(|error| format!("{error:?}"))?;
     app.register_pipeline(diagrs::structural_pipeline(font.clone()))
         .map_err(|error| format!("{error:?}"))?;
+    #[cfg(feature = "activity-render")]
+    app.register_pipeline(diagrs::activity_pipeline(font.clone()))
+        .map_err(|error| format!("{error:?}"))?;
     app.register_pipeline(diagrs::sequence_pipeline(font))
         .map_err(|error| format!("{error:?}"))?;
     blocks

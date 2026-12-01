@@ -2,7 +2,7 @@ use diagrs::{
     graphics::{Artifact, ExportOptions, LayoutOptions},
     inspection::{LocatedDiagnostic, SourceRange},
     plantuml::NOTATION,
-    Application, RenderError, RenderErrorKind, RenderOptions, SourceFile,
+    Application, Completeness, RenderError, RenderErrorKind, RenderOptions, SourceFile,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -29,6 +29,7 @@ enum Format {
 enum Engine {
     Elk,
     Sequence,
+    Activity,
 }
 
 impl Engine {
@@ -36,6 +37,7 @@ impl Engine {
         match self {
             Self::Elk => "elk",
             Self::Sequence => "sequence",
+            Self::Activity => "activity",
         }
     }
 }
@@ -43,6 +45,7 @@ impl Engine {
 #[derive(Serialize)]
 struct ResultForBlock {
     block_id: u32,
+    completeness: &'static str,
     document_diagnostics: Vec<LocatedDiagnostic>,
     diagnostics: Vec<LocatedDiagnostic>,
     #[serde(flatten)]
@@ -164,6 +167,10 @@ pub fn selected(
     };
     super::encode(&ResultForBlock {
         block_id,
+        completeness: match block.completeness() {
+            Completeness::Complete => "complete",
+            Completeness::Partial => "partial",
+        },
         document_diagnostics: document_diagnostics
             .iter()
             .map(LocatedDiagnostic::from)

@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "mixed-sequence-activity",
   "title": "Mixed sequence and activity document",
-  "description": "Both blocks expose complete analysis models. The sequence has a rendering pipeline.",
+  "description": "The sequence request and Activity flow are independently selectable. The Activity block shows Process request between its initial and final nodes.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/mixed-sequence-activity/input.puml"
@@ -54,7 +54,16 @@
       "engine": "sequence"
     },
     {
-      "unavailable": "no-render-pipeline"
+      "engine": "activity",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Process request",
+            "fill": "#1e2a39"
+          }
+        ]
+      }
     }
   ]
 }

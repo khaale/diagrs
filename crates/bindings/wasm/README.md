@@ -2,8 +2,8 @@
 
 `diagrs-wasm` is an ES module for applications that analyze and render PlantUML
 in the browser. It supports portable inspection v1 and v2 (AST and model), component
-diagrams with ELK Layered, and sequence diagrams with the sequence engine.
-Both engines export SVG and PNG. The package embeds Golos Text in its WASM and
+diagrams with ELK Layered, sequence diagrams with the sequence engine, and
+Activity control flow with the Activity engine. Each engine exports SVG and PNG. The package embeds Golos Text in its WASM and
 renders glyph outlines, so images require no external fonts. See
 `capabilities()` and the [PlantUML support matrix](../../../docs/compatibility/plantuml.md)
 for scope.
@@ -40,7 +40,8 @@ Pass `{ format: "png" }` as the fourth argument to `render` for a
 `Uint8Array`. Use the 1-based block ID from inspection on the same source
 and input options. The default layout follows the facade's engine selection.
 An authored engine request can yield a located render error. Rendering returns
-a tagged result with block and document diagnostics, and any layout warnings.
+a tagged result with block completeness, block and document diagnostics, and
+any layout warnings.
 Initialization and invalid API arguments use JS errors.
 
 For editor selection, use the exact UTF-8 snapshot identified by

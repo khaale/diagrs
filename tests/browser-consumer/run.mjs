@@ -23,7 +23,7 @@ try {
     copyFileSync(join(root, "tests/portable-inspection", fixture), join(temp, "fixtures", fixture));
   }
 
-  for (const name of ["m8-mixed", "m7p-mixed"]) {
+  for (const name of ["m8-mixed", "m7p-mixed", "mixed-sequence-activity", "activity-style"]) {
     fixtures.push(`${name}.puml`);
     copyFileSync(join(root, `tests/plantuml-baseline/cases/${name}/input.puml`),
       join(temp, `fixtures/${name}.puml`));
@@ -134,14 +134,15 @@ try {
           "diagrs.structural.class", "diagrs.structural.object", "diagrs.structural.use-case", "diagrs.structural.deployment",
         ],
       );
-      assert(result.capabilities.families.slice(2).every(({ engines }) => !engines.length));
-      assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence"]);
-      assert.deepEqual(result.png.map(({ engine }) => engine), ["elk", "sequence"]);
+      assert.deepEqual(result.capabilities.families[2].engines, ["activity"]);
+      assert(result.capabilities.families.slice(3).every(({ engines }) => !engines.length));
+      assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);
+      assert.deepEqual(result.png.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);
       for (const [index, dimensions] of result.svg.entries()) {
         assert(Math.abs(result.png[index].width - dimensions.width) <= 1);
         assert(Math.abs(result.png[index].height - dimensions.height) <= 1);
       }
-      assert.deepEqual(await page.locator("main img").count(), 2);
+      assert.deepEqual(await page.locator("main img").count(), 5);
       assert.deepEqual(seen.sort(), [...staticFiles.keys()].sort(), "Unexpected consumer requests");
       assert.deepEqual(unexpected, [], "Diagram execution made a request outside the consumer");
       assert.deepEqual(errors, [], "Uncaught browser errors");

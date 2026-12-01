@@ -1,6 +1,6 @@
 use std::{any::Any, collections::HashMap};
 
-use diagrs_core::{Block, Family, SourceSpan};
+use diagrs_core::{Block, Completeness, Family, SourceSpan};
 use diagrs_graphics::{
     Artifact, ExportError, ExportOptions, Exporter, LayoutEngine, LayoutIssue, LayoutOptions,
     Presenter, Scene,
@@ -87,6 +87,8 @@ pub struct Prepared {
     view: Box<dyn Any>,
     placement: Box<dyn Any>,
     pub scene: Scene,
+    /// Completeness of the analyzed block used to build this preview.
+    pub completeness: Completeness,
     pub engine: String,
     pub warnings: Vec<LayoutIssue>,
 }
@@ -252,6 +254,19 @@ pub fn process_pipeline(
     pipeline
 }
 
+/// Configures the Activity renderer with its replaceable built-in engine.
+#[cfg(feature = "activity-render")]
+pub fn activity_pipeline(
+    font: diagrs_graphics::Font,
+) -> RenderPipeline<diagrs_behavioral::activity::presentation::ActivityPresenter> {
+    let mut pipeline = RenderPipeline::new(
+        diagrs_behavioral::activity::presentation::ActivityPresenter::new(font),
+    );
+    pipeline.register_engine("activity", diagrs_activity_layout::ActivityLayout);
+    pipeline.set_library_engine("activity");
+    pipeline
+}
+
 pub(crate) trait ErasedPipeline: Send + Sync {
     fn prepare(
         &self,
@@ -337,6 +352,7 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
             view: Box::new(view),
             placement: Box::new(output.placement),
             scene,
+            completeness: block.completeness(),
             engine: name.clone(),
             warnings: output.warnings,
         })

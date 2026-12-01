@@ -4,7 +4,7 @@
 
 Each example pairs the public diagrs API with a pinned upstream renderer. See the PlantUML [support matrix](../plantuml.md) and [reference provenance](upstream-previews.json), or the BPMN [support matrix](../bpmn.md) and [reference provenance](bpmn-js-previews.json). See the [case format and commands](../../../tests/compatibility-examples/README.md) to reproduce the pages.
 
-- [Activity analysis with style declarations](activity-style.md)
+- [Styled Activity decision and merge](activity-style.md)
 - [Components around block comments](block-comments.md)
 - [BPMN · Intake process without DI](bpmn-branching-no-di.md)
 - [BPMN · Intake alternate view](bpmn-branching-two-planes.md)

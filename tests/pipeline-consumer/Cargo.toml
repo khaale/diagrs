@@ -7,6 +7,7 @@ publish = false
 [features]
 render = ["diagrs/structural-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
 sequence-render = ["diagrs/sequence-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
+activity-render = ["diagrs/activity-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
 
 [dependencies]
 diagrs = { path = "../../crates/diagrs", default-features = false, features = ["plantuml"] }

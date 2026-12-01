@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use diagrs_behavioral::activity::{Activity, Flow, Model, Node, NodeId, NodeKind as Fact};
+use diagrs_behavioral::activity::{
+    Activity, Flow, Model, Node, NodeId, NodeKind as Fact, Presentation,
+};
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Origin};
 
 use super::{keyword, located, nonempty, quoted};
@@ -336,4 +338,33 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     graph.flows.sort_by_key(|(order, _)| *order);
     graph.model.flows = graph.flows.into_iter().map(|(_, flow)| flow).collect();
     Block::new::<Activity>(ast.expanded.source().clone(), graph.model)
+        .with_presentation(presentation(ast))
+}
+
+fn presentation(ast: &Ast<'_>) -> Presentation {
+    use crate::styles::{resolve, rules};
+
+    let mut rules = rules(ast);
+    for rule in &mut rules {
+        if rule.name.eq_ignore_ascii_case("ArrowColor")
+            && rule
+                .selectors
+                .last()
+                .is_some_and(|path| path.eq_ignore_ascii_case("activityDiagram"))
+        {
+            rule.selectors.push("arrow".into());
+            rule.name = "LineColor".into();
+        }
+    }
+    let resolve = |kind| resolve(&rules, "activitydiagram", kind, &[]);
+    let action = resolve("activity");
+    let mut diamond = resolve("diamond");
+    if diamond.text.is_none() {
+        diamond.text = action.text.clone();
+    }
+    Presentation {
+        action,
+        diamond,
+        arrow: resolve("arrow"),
+    }
 }

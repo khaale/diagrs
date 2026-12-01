@@ -1,0 +1,417 @@
+//! Activity-specific measurements and root-space geometry for replaceable layouts.
+
+use std::collections::BTreeMap;
+
+use diagrs_core::{Block, Origin};
+use diagrs_graphics::{
+    Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
+    Presenter, Rect, Scene, Size,
+};
+
+use super::{Activity, Flow, Model, Node, NodeId, NodeKind, Presentation};
+
+#[derive(Clone, Debug)]
+pub struct View {
+    pub model: Model,
+    pub styles: Presentation,
+}
+
+impl View {
+    pub fn node_occurrence(&self, id: NodeId) -> OccurrenceId {
+        OccurrenceId(id.0)
+    }
+
+    pub fn flow_occurrence(&self, index: usize) -> OccurrenceId {
+        OccurrenceId(self.model.nodes.len() + index)
+    }
+
+    pub fn node(&self, occurrence: OccurrenceId) -> Option<(NodeId, &Node)> {
+        Some((NodeId(occurrence.0), self.model.nodes.get(occurrence.0)?))
+    }
+
+    pub fn flow(&self, occurrence: OccurrenceId) -> Option<(usize, &Flow)> {
+        let index = occurrence.0.checked_sub(self.model.nodes.len())?;
+        Some((index, self.model.flows.get(index)?))
+    }
+
+    pub fn origin(&self, occurrence: OccurrenceId) -> Option<&Origin> {
+        self.node(occurrence)
+            .map(|(_, node)| &node.origin)
+            .or_else(|| self.flow(occurrence).map(|(_, flow)| &flow.origin))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Glyph {
+    Initial,
+    Action,
+    Decision,
+    Merge,
+    Final,
+}
+
+pub struct MeasuredNode {
+    pub id: OccurrenceId,
+    pub glyph: Glyph,
+    pub size: Size,
+    pub label: Option<MeasuredText>,
+}
+
+pub struct MeasuredFlow {
+    pub id: OccurrenceId,
+    pub from: NodeId,
+    pub to: NodeId,
+    pub label: Option<MeasuredText>,
+}
+
+pub struct Measured {
+    /// Node IDs index this inventory. Flows retain authored order.
+    pub nodes: Vec<MeasuredNode>,
+    pub flows: Vec<MeasuredFlow>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PlacedNode {
+    pub bounds: Rect,
+    /// Top-left of the measured label when the node has text.
+    pub label: Point,
+}
+
+#[derive(Clone, Debug)]
+pub struct PlacedFlow {
+    /// First and last points touch the glyph boundaries. The last leg defines the arrowhead.
+    pub route: Vec<Point>,
+    /// Top-left of the measured guard.
+    pub label: Option<Point>,
+}
+
+#[derive(Default)]
+pub struct Placement {
+    pub size: Size,
+    pub nodes: BTreeMap<OccurrenceId, PlacedNode>,
+    pub flows: BTreeMap<OccurrenceId, PlacedFlow>,
+}
+
+pub struct ActivityPresenter {
+    font: Font,
+}
+
+impl ActivityPresenter {
+    pub fn new(font: Font) -> Self {
+        Self { font }
+    }
+}
+
+impl Presenter for ActivityPresenter {
+    type Family = Activity;
+    type View = View;
+    type Measured = Measured;
+    type Placement = Placement;
+
+    fn view(&self, model: &Model) -> View {
+        View {
+            model: model.clone(),
+            styles: Presentation::default(),
+        }
+    }
+
+    fn view_with_source(&self, model: &Model, block: &Block) -> View {
+        View {
+            model: model.clone(),
+            styles: block.presentation().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn measure(&self, view: &View) -> Measured {
+        let nodes = view
+            .model
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| {
+                let (glyph, text, base, padding) = match &node.kind {
+                    NodeKind::Start => (Glyph::Initial, None, (20.0_f64, 20.0_f64), (0.0, 0.0)),
+                    NodeKind::Action(text) => {
+                        (Glyph::Action, Some(text), (36.0, 34.0), (20.0, 14.0))
+                    }
+                    NodeKind::Decision(text) => {
+                        (Glyph::Decision, Some(text), (32.0, 24.0), (28.0, 8.0))
+                    }
+                    NodeKind::Merge => (Glyph::Merge, None, (24.0, 24.0), (0.0, 0.0)),
+                    NodeKind::End => (Glyph::Final, None, (22.0, 22.0), (0.0, 0.0)),
+                };
+                let label = text.map(|text| {
+                    let style = match glyph {
+                        Glyph::Action => &view.styles.action,
+                        _ => &view.styles.diamond,
+                    };
+                    let default_size = if glyph == Glyph::Action { 12.0 } else { 11.0 };
+                    self.font.measure(
+                        text,
+                        style
+                            .font_size
+                            .as_ref()
+                            .map_or(default_size, |size| size.value),
+                        f64::INFINITY,
+                    )
+                });
+                let content = label.as_ref().map_or(Size::default(), |label| label.size);
+                MeasuredNode {
+                    id: view.node_occurrence(NodeId(index)),
+                    glyph,
+                    size: Size {
+                        width: base.0.max(content.width + padding.0),
+                        height: base.1.max(content.height + padding.1),
+                    },
+                    label,
+                }
+            })
+            .collect();
+        let flows = view
+            .model
+            .flows
+            .iter()
+            .enumerate()
+            .map(|(index, flow)| MeasuredFlow {
+                id: view.flow_occurrence(index),
+                from: flow.from,
+                to: flow.to,
+                label: flow.label.as_ref().map(|text| {
+                    self.font.measure(
+                        text,
+                        view.styles
+                            .arrow
+                            .font_size
+                            .as_ref()
+                            .map_or(11.0, |size| size.value),
+                        f64::INFINITY,
+                    )
+                }),
+            })
+            .collect();
+        Measured { nodes, flows }
+    }
+
+    fn paint(&self, view: &View, placed: &Placement) -> Scene {
+        self.paint_with_measurements(view, &self.measure(view), placed)
+    }
+
+    fn paint_with_measurements(
+        &self,
+        view: &View,
+        measured: &Measured,
+        placed: &Placement,
+    ) -> Scene {
+        let mut scene = Scene {
+            size: placed.size,
+            ..Scene::default()
+        };
+        LightTheme::canvas(&mut scene, LightTheme::CANVAS);
+
+        let arrow = &view.styles.arrow;
+        let arrow_color = arrow
+            .stroke
+            .as_ref()
+            .map_or(LightTheme::LINE, |value| value.value.into());
+        for flow in &measured.flows {
+            let Some(geometry) = placed.flows.get(&flow.id) else {
+                continue;
+            };
+            paint_flow(&mut scene, flow.id, &geometry.route, arrow_color);
+        }
+
+        for node in &measured.nodes {
+            let Some(geometry) = placed.nodes.get(&node.id) else {
+                continue;
+            };
+            paint_node(&mut scene, view, node, geometry);
+        }
+
+        for flow in &measured.flows {
+            if let (Some(text), Some(origin)) = (
+                &flow.label,
+                placed.flows.get(&flow.id).and_then(|flow| flow.label),
+            ) {
+                item(
+                    &mut scene,
+                    flow.id,
+                    Paint::Text {
+                        origin,
+                        text: text.clone(),
+                        fill: arrow
+                            .text
+                            .as_ref()
+                            .map_or(LightTheme::INK, |value| value.value.into()),
+                    },
+                );
+            }
+        }
+        scene
+    }
+}
+
+fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &PlacedNode) {
+    let Rect { origin, size } = placed.bounds;
+    let at = |x, y| origin.offset(Point { x, y });
+    let center = at(size.width / 2.0, size.height / 2.0);
+    let style = match node.glyph {
+        Glyph::Initial | Glyph::Final => {
+            let radius = size.width.min(size.height) / 2.0;
+            let ink = LightTheme::INK;
+            if node.glyph == Glyph::Final {
+                item(scene, node.id, circle(center, radius, None, Some(ink)));
+                item(
+                    scene,
+                    node.id,
+                    circle(center, radius * 0.55, Some(ink), None),
+                );
+            } else {
+                item(scene, node.id, circle(center, radius, Some(ink), None));
+            }
+            return;
+        }
+        Glyph::Action => &view.styles.action,
+        Glyph::Decision | Glyph::Merge => &view.styles.diamond,
+    };
+    let fill = style
+        .fill
+        .as_ref()
+        .map_or(LightTheme::ELEMENT, |value| value.value.into());
+    let stroke = style
+        .stroke
+        .as_ref()
+        .map_or(LightTheme::LINE, |value| value.value.into());
+    let outline = match node.glyph {
+        Glyph::Action => Paint::frame(
+            placed.bounds,
+            style
+                .corner_radius
+                .as_ref()
+                .map_or(10.0, |radius| radius.value),
+            Some(fill),
+            stroke,
+        ),
+        Glyph::Decision | Glyph::Merge => {
+            // Decisions have a flat middle wide enough for their label.
+            let inset = if node.glyph == Glyph::Decision {
+                12.0
+            } else {
+                size.width / 2.0
+            };
+            polygon(
+                &[
+                    at(0.0, size.height / 2.0),
+                    at(inset, 0.0),
+                    at(size.width - inset, 0.0),
+                    at(size.width, size.height / 2.0),
+                    at(size.width - inset, size.height),
+                    at(inset, size.height),
+                ],
+                Some(fill),
+                Some(stroke),
+            )
+        }
+        _ => unreachable!("terminal glyphs already painted"),
+    };
+    item(scene, node.id, outline);
+    if let Some(text) = &node.label {
+        item(
+            scene,
+            node.id,
+            Paint::Text {
+                origin: placed.label,
+                text: text.clone(),
+                fill: style
+                    .text
+                    .as_ref()
+                    .map_or(LightTheme::INK, |value| value.value.into()),
+            },
+        );
+    }
+}
+
+fn paint_flow(scene: &mut Scene, id: OccurrenceId, route: &[Point], color: Color) {
+    let [start, rest @ ..] = route else { return };
+    let [.., previous, tip] = route else { return };
+    let dx = tip.x - previous.x;
+    let dy = tip.y - previous.y;
+    let length = dx.hypot(dy);
+    if length <= f64::EPSILON {
+        return;
+    }
+    let depth = length.min(8.0);
+    let base = Point {
+        x: tip.x - dx / length * depth,
+        y: tip.y - dy / length * depth,
+    };
+    let wing = Point {
+        x: -dy / length * 3.5,
+        y: dx / length * 3.5,
+    };
+    item(
+        scene,
+        id,
+        Paint::Path {
+            commands: std::iter::once(PathCommand::Move(*start))
+                .chain(rest.iter().copied().map(PathCommand::Line))
+                .collect(),
+            fill: None,
+            stroke: Some(color),
+        },
+    );
+    item(
+        scene,
+        id,
+        polygon(
+            &[
+                base.offset(wing),
+                *tip,
+                Point {
+                    x: base.x - wing.x,
+                    y: base.y - wing.y,
+                },
+            ],
+            Some(color),
+            None,
+        ),
+    );
+}
+
+fn polygon(points: &[Point], fill: Option<Color>, stroke: Option<Color>) -> Paint {
+    let mut commands = vec![PathCommand::Move(points[0])];
+    commands.extend(points[1..].iter().copied().map(PathCommand::Line));
+    commands.push(PathCommand::Close);
+    Paint::Path {
+        commands,
+        fill,
+        stroke,
+    }
+}
+
+fn circle(center: Point, radius: f64, fill: Option<Color>, stroke: Option<Color>) -> Paint {
+    let at = |x, y| center.offset(Point { x, y });
+    let tangent = radius * 0.552_284_749_8;
+    Paint::Path {
+        commands: vec![
+            PathCommand::Move(at(radius, 0.0)),
+            PathCommand::Cubic(at(radius, tangent), at(tangent, radius), at(0.0, radius)),
+            PathCommand::Cubic(at(-tangent, radius), at(-radius, tangent), at(-radius, 0.0)),
+            PathCommand::Cubic(
+                at(-radius, -tangent),
+                at(-tangent, -radius),
+                at(0.0, -radius),
+            ),
+            PathCommand::Cubic(at(tangent, -radius), at(radius, -tangent), at(radius, 0.0)),
+            PathCommand::Close,
+        ],
+        fill,
+        stroke,
+    }
+}
+
+fn item(scene: &mut Scene, id: OccurrenceId, paint: Paint) {
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint,
+    });
+}

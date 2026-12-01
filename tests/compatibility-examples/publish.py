@@ -28,7 +28,7 @@ ROOT = HERE.parents[1]
 DOCS = ROOT / "docs/compatibility"
 OUTPUT = DOCS / "examples"
 OBSERVERS = {
-    "plantuml": ("pipeline-consumer", "compatibility_observe", "render,sequence-render"),
+    "plantuml": ("pipeline-consumer", "compatibility_observe", "render,sequence-render,activity-render"),
     "bpmn": ("bpmn-consumer", "bpmn_compatibility_observe", "render"),
 }
 
