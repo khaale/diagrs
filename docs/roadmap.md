@@ -31,6 +31,8 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | M8 | [support-plantuml-behavioral-uml](../openspec/changes/support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Family inspection uses M7i. Independent of M7m and M7p. |
 | Optional | [add-mermaid-sequence-frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |
 | Optional | [provide-mermaid-cli](../openspec/changes/provide-mermaid-cli/proposal.md) | After the optional Mermaid sequence frontend. A second independently installable compatibility command. |
+| BPMN input | [analyze-bpmn-xml](../openspec/changes/analyze-bpmn-xml/proposal.md) | Uses the M7i projector contract. Independent of PlantUML presentation fixes. Authored-plane rendering follows this analysis slice. |
+| BPMN rendering | [render-bpmn-di](../openspec/changes/render-bpmn-di/proposal.md) | After analyze-bpmn-xml. Render the selected authored plane through shared SVG/PNG exporters. |
 
 ## Milestones
 

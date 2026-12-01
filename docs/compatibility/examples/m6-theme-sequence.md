@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-An alternative fragment, participant headers, and an activation show the shared visual roles. Both export formats use the same scene.
+The alternative has an operator tab, a separate guard and a dashed branch separator. Authorization and both returns attach to the active Payment API. Participant cards repeat at the bottom, and SVG and PNG share the same scene.
 
 ## Input
 

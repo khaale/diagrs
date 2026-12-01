@@ -223,9 +223,9 @@ fn sequence_notes_reserve_rows_in_expanded_command_order() {
 
 #[test]
 fn links_are_styled_in_both_formats_and_only_https_is_clickable() {
-    for (declaration, note) in [
-        ("component Billing", "note right of Billing"),
-        ("participant Billing", "note over Billing"),
+    for (declaration, note, card_count) in [
+        ("component Billing", "note right of Billing", 1),
+        ("participant Billing", "note over Billing", 2),
     ] {
         let prepared = prepare(&format!(
             "{declaration} [[https://example.invalid/billing Runbook]]
@@ -241,26 +241,30 @@ fn links_are_styled_in_both_formats_and_only_https_is_clickable() {
             .descendants()
             .filter(|node| node.has_tag_name("a"))
             .collect();
-        assert_eq!(links.len(), 2);
+        assert_eq!(links.len(), card_count + 1);
+        for card in &links[..card_count] {
+            assert_eq!(
+                card.attribute("href"),
+                Some("https://example.invalid/billing")
+            );
+            assert!(card
+                .descendants()
+                .any(|node| node.has_tag_name("title") && node.text() == Some("Runbook")));
+            assert!(card.descendants().any(|node| node.has_tag_name("rect")));
+            assert!(!card
+                .descendants()
+                .any(|node| node.attribute("fill") == Some("#004c9e")
+                    || node.attribute("stroke") == Some("#004c9e")));
+        }
+        let note_link = links[card_count];
         assert_eq!(
-            links[0].attribute("href"),
-            Some("https://example.invalid/billing")
-        );
-        assert!(links[0]
-            .descendants()
-            .any(|node| node.has_tag_name("title") && node.text() == Some("Runbook")));
-        assert!(links[0].descendants().any(|node| node.has_tag_name("rect")));
-        assert!(!links[0].descendants().any(|node| {
-            node.attribute("fill") == Some("#004c9e") || node.attribute("stroke") == Some("#004c9e")
-        }));
-        assert_eq!(
-            links[1].attribute("href"),
+            note_link.attribute("href"),
             Some("https://example.invalid/ops?x=3&y=4")
         );
-        assert!(links[1]
+        assert!(note_link
             .descendants()
             .any(|node| node.has_tag_name("title") && node.text() == Some("operations guide")));
-        assert!(links[1]
+        assert!(note_link
             .descendants()
             .any(|node| node.attribute("stroke") == Some("#004c9e")));
         assert!(svg.descendants().any(|node| node.has_tag_name("title")
@@ -440,4 +444,21 @@ fn legend_and_sequence_box_use_scoped_paint() {
             );
         }
     }
+}
+
+#[test]
+fn sequence_footboxes_follow_the_final_attached_note() {
+    let body = concat!(
+        "participant A\nparticipant B\nA -> B : request\n",
+        "note over A, B : The final attached note can have enough words to wrap inside the sequence diagram.\n",
+    );
+    let shown = prepare(body);
+    let hidden = prepare(&format!("{body}hide footbox"));
+    let (_, note_bounds) = note(&shown);
+    assert_eq!(note_bounds, note(&hidden).1);
+    let layout = shown.placement::<PlacedSequence>().unwrap();
+    assert!(layout.participants.values().all(|participant| {
+        let footer = participant.footbox.unwrap();
+        note_bounds.origin.y + note_bounds.size.height < footer.origin.y
+    }));
 }

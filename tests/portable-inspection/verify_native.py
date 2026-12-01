@@ -314,7 +314,8 @@ def main(binary):
         assert len(list(link.iter(SVG + "a"))) == 1
     png = call(*render, "--format", "png", "-", source=linked).stdout
     with Image.open(io.BytesIO(png)) as image:
-        assert (173, 216, 230, 255) in image.convert("RGBA").getdata()
+        colors = image.convert("RGBA").getcolors(image.width * image.height)
+        assert any(color == (173, 216, 230, 255) for _, color in colors)
 
     assert not call("check", *INPUT, "no-such-fixture.puml", expect=2).stdout
     print("Portable inspection, recovery, strict check, capabilities and selected SVG/PNG passed")

@@ -8,7 +8,7 @@ use std::{
 use diagrs::{
     graphics::{
         ExportOptions, Font, LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions,
-        LayoutOutput, OccurrenceId, Paint, Point, Rect,
+        LayoutOutput, LightTheme, OccurrenceId, Paint, Point, Rect, Size,
     },
     plantuml::{PlantUml, NOTATION},
     png::Png,
@@ -281,8 +281,9 @@ fn external_routes_stay_outside_the_single_lifeline() {
         let (id, _, _) = model.messages_in(Model::ROOT).nth(index).unwrap();
         &placement.messages[&view(&prepared).event_id(id)].route
     };
-    assert!(route(0)[0].x < lifeline && route(0)[1].x == lifeline);
-    assert!(route(3)[0].x == lifeline && route(3)[1].x > lifeline);
+    let bar = placement.activations[&view(&prepared).activation_id(ActivationId(0))];
+    assert!(route(0)[0].x < route(0)[1].x && route(0)[1].x == bar.origin.x);
+    assert!(route(3)[0].x == bar.origin.x + bar.size.width && route(3)[1].x > route(3)[0].x);
     assert!(route(4)[0].x == lifeline && route(4)[1].x < lifeline);
     assert!(route(5)[0].x > lifeline && route(5)[1].x == lifeline);
     assert_eq!(route(1).len(), 4);
@@ -468,7 +469,8 @@ fn pipeline_opt_frame_encloses_only_its_warning() {
         .export(&prepared.scene, "svg", &ExportOptions::default())
         .unwrap();
     let svg = std::str::from_utf8(&svg.bytes).unwrap();
-    assert!(svg.contains("<title>opt [parse warnings present]</title>"));
+    assert!(svg.contains("<title>opt</title>"));
+    assert!(svg.contains("<title>[parse warnings present]</title>"));
     assert!(svg.contains("<title>Diagnostic(Warning)</title>"));
 }
 
@@ -542,11 +544,11 @@ fn check_self_label(
     expected_live_bars: usize,
 ) {
     let id = view(prepared).event_id(event);
-    let bounds = |item: &diagrs::graphics::Item| match item.paint {
-        Paint::Box { bounds, .. } if item.occurrence == Some(id) => Some(bounds),
-        _ => None,
-    };
-    let backing = prepared.scene.items.iter().find_map(bounds).unwrap();
+    assert!(!prepared
+        .scene
+        .items
+        .iter()
+        .any(|item| item.occurrence == Some(id) && matches!(item.paint, Paint::Box { .. })));
     let (origin, label) = prepared
         .scene
         .items
@@ -559,15 +561,17 @@ fn check_self_label(
         })
         .unwrap();
     assert_eq!(label.lines.len(), expected_lines);
-    assert!(contains(backing, origin));
-    assert!(contains(
-        backing,
-        origin.offset(Point {
-            x: label.size.width,
-            y: label.size.height,
-        })
-    ));
-
+    let padding = LightTheme::LABEL_BACKING_PADDING;
+    let backing = Rect {
+        origin: origin.offset(Point {
+            x: -padding.width,
+            y: -padding.height,
+        }),
+        size: Size {
+            width: label.size.width + 2.0 * padding.width,
+            height: label.size.height + 2.0 * padding.height,
+        },
+    };
     let layout = placement(prepared);
     let overlapping = layout.activations.values().filter(|bar| {
         let bottom = bar.origin.y + bar.size.height;
@@ -659,4 +663,392 @@ Gateway -> Ledger : reply
     let route = &layout.messages[&view.event_id(event)].route;
     let (ledger, _) = model.participants().nth(1).unwrap();
     assert!(route[1].x < layout.participants[&view.participant_id(ledger)].lifeline[0].x);
+}
+
+#[test]
+fn plantuml_footbox_visibility_follows_the_last_directive() {
+    let app = app(None);
+    for (directive, expected) in [
+        ("", 2),
+        ("hide FoOtBoX", 1),
+        ("show footbox", 2),
+        ("hide footbox\nshow footbox", 2),
+        ("show footbox\nhide footbox", 1),
+    ] {
+        let (_, block) = block(
+            &app,
+            &format!("@startuml\nClient -> Billing : pay\n{directive}\n@enduml\n"),
+        );
+        assert_eq!(block.model::<Sequence>().unwrap().participants().count(), 2);
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        assert!(placement(&prepared)
+            .participants
+            .values()
+            .all(|placed| placed.footbox.is_some() == (expected == 2)));
+        let artifact = app
+            .export(&prepared.scene, "svg", &ExportOptions::default())
+            .unwrap();
+        let svg = std::str::from_utf8(&artifact.bytes).unwrap();
+        assert_eq!(svg.matches("<title>Client</title>").count(), expected);
+        assert_eq!(svg.matches("<title>Billing</title>").count(), expected);
+    }
+}
+
+#[test]
+fn footboxes_follow_fragments_routes_and_open_lifetimes() {
+    let app = app(None);
+    let (_, block) = block(&app, "@startuml\nparticipant Client\nparticipant Billing\nClient -> Billing ++ : pay\nalt completed\nBilling -> Billing : confirm\nend\n@enduml\n");
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let layout = placement(&prepared);
+    let bottom = |rect: &Rect| rect.origin.y + rect.size.height;
+    for participant in layout.participants.values() {
+        let footbox = participant.footbox.unwrap();
+        assert_eq!(footbox.origin.x, participant.header.origin.x);
+        assert_eq!(footbox.size, participant.header.size);
+        assert_eq!(participant.lifeline[1].y, footbox.origin.y);
+        assert!(footbox.origin.y > participant.header.origin.y);
+        assert!(bottom(&footbox) < layout.size.height);
+        assert!(layout
+            .event_rows
+            .values()
+            .all(|&row| row < footbox.origin.y));
+        assert!(layout
+            .fragments
+            .values()
+            .all(|frame| bottom(frame) < footbox.origin.y));
+        assert!(layout
+            .activations
+            .values()
+            .all(|bar| bottom(bar) < footbox.origin.y));
+        assert!(layout
+            .messages
+            .values()
+            .all(|message| message.route.iter().all(|point| point.y < footbox.origin.y)));
+    }
+}
+
+#[test]
+fn payment_authorization_and_alternative_returns_attach_to_the_live_api() {
+    let source = include_str!("../../plantuml-baseline/cases/m6-theme-sequence/input.puml");
+    let app = app(None);
+    let (_, block) = block(&app, source);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let model = block.model::<Sequence>().unwrap();
+    let bar = layout.activations[&view.activation_id(ActivationId(0))];
+    let portal = layout.participants[&OccurrenceId(0)].lifeline[0].x;
+    let mut verified = 0;
+    for (index, event) in model.events.iter().enumerate() {
+        let EventKind::Message(message) = &event.kind else {
+            continue;
+        };
+        let route = &layout.messages[&view.event_id(diagrs::sequence::EventId(index))].route;
+        let endpoints = (route[0].x, route[1].x);
+        match message.label.as_deref() {
+            Some("authorize payment") => assert_eq!(endpoints, (portal, bar.origin.x)),
+            Some("confirmation" | "try another card") => {
+                assert_eq!(endpoints, (bar.origin.x, portal))
+            }
+            other => panic!("unexpected message {other:?}"),
+        }
+        verified += 1;
+    }
+    assert_eq!(verified, 3);
+
+    let svg = app
+        .export(&prepared.scene, "svg", &ExportOptions::default())
+        .unwrap();
+    let svg = std::str::from_utf8(&svg.bytes).unwrap();
+    for label in ["alt", "[approved]", "[declined]"] {
+        assert!(svg.contains(&format!("<title>{label}</title>")));
+    }
+    let png = app
+        .export(&prepared.scene, "png", &ExportOptions::default())
+        .unwrap();
+    let (width, _, pixels) = png_pixels(&png.bytes);
+    let inside = place_pixel(
+        width,
+        &pixels,
+        bar.origin.x as u32 + 3,
+        bar.origin.y as u32 + 4,
+    );
+    assert_eq!(inside, [174, 218, 227, 255]);
+}
+
+#[test]
+fn parallel_routes_attach_to_activations_at_the_shared_start_and_end_rows() {
+    let app = app(None);
+    let (_, block) = block(&app, TEOZ);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let model = block.model::<Sequence>().unwrap();
+    let bar = |index| layout.activations[&view.activation_id(ActivationId(index))];
+    let right = |index| bar(index).origin.x + bar(index).size.width;
+    let a = layout.participants[&OccurrenceId(0)].lifeline[0].x;
+    let expected = [
+        [
+            (a, bar(0).origin.x),
+            (right(0), bar(1).origin.x),
+            (right(1), bar(2).origin.x),
+        ],
+        [
+            (bar(0).origin.x, a),
+            (bar(1).origin.x, a),
+            (bar(2).origin.x, right(1)),
+        ],
+    ];
+    for (group, endpoints) in model.parallel_groups.iter().zip(expected) {
+        let row = layout.event_rows[&view.event_id(group.events[0])];
+        for (&event, (start, end)) in group.events.iter().zip(endpoints) {
+            let route = &layout.messages[&view.event_id(event)].route;
+            assert_eq!(
+                route.as_slice(),
+                [Point { x: start, y: row }, Point { x: end, y: row }]
+            );
+        }
+    }
+}
+
+#[test]
+fn nested_combined_fragment_tabs_and_wrapped_guards_fit_their_frames() {
+    let source = "@startuml
+participant A
+participant B
+alt an outer condition long enough to wrap across more than one line in the frame
+opt an inner condition long enough to wrap across more than one line in the smaller frame
+A -> B : nested message
+end
+else another long guard that wraps independently of the fragment operator
+B -> A : second branch
+end
+@enduml
+";
+    let app = app(None);
+    let (_, block) = block(&app, source);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let layout = placement(&prepared);
+    let mut tabs = 0;
+    let mut separators = 0;
+    for (&id, branch) in &layout.branches {
+        let guard = branch.label.unwrap();
+        let text = prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. }
+                    if item.occurrence == Some(id) && *origin == guard =>
+                {
+                    Some(text)
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert!(text.lines.len() > 1);
+        assert!(contains(
+            branch.bounds,
+            guard.offset(Point {
+                x: text.size.width,
+                y: text.size.height
+            })
+        ));
+        if let Some(tab) = branch.operator_tab {
+            assert!(guard.x > tab.origin.x + tab.size.width);
+            assert!(prepared
+                .scene
+                .items
+                .iter()
+                .any(|item| item.occurrence == Some(id)
+                    && matches!(item.paint, Paint::Path { fill: Some(_), .. })));
+            tabs += 1;
+        } else {
+            assert!(prepared.scene.items.iter().any(|item| item.occurrence == Some(id)
+                && matches!(&item.paint, Paint::Path { commands, fill: None, .. } if commands.len() > 4)));
+            separators += 1;
+        }
+    }
+    assert_eq!((tabs, separators), (2, 1));
+}
+
+fn place_pixel(width: u32, pixels: &[u8], x: u32, y: u32) -> [u8; 4] {
+    pixels[(y * width + x) as usize * 4..][..4]
+        .try_into()
+        .unwrap()
+}
+
+#[test]
+fn message_background_is_transparent_unless_explicitly_styled() {
+    let app = app(None);
+    for (style, expected) in [
+        ("", [231, 240, 249, 255]),
+        (
+            "<style>\nsequenceDiagram {\narrow {\nBackgroundColor #ffb050\n}\n}\n</style>",
+            [255, 176, 80, 255],
+        ),
+    ] {
+        let (_, block) = block(&app, &format!(
+            "@startuml\n{style}\nbox Boundary\nparticipant Billing\nparticipant Ledger\nend box\nBilling -> Ledger : post\n@enduml\n"
+        ));
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let (&id, message) = placement(&prepared).messages.iter().next().unwrap();
+        let at = message.label.unwrap();
+        let boxes = prepared
+            .scene
+            .items
+            .iter()
+            .filter(|item| item.occurrence == Some(id) && matches!(item.paint, Paint::Box { .. }))
+            .count();
+        assert_eq!(boxes, usize::from(!style.is_empty()));
+        let png = app
+            .export(&prepared.scene, "png", &ExportOptions::default())
+            .unwrap();
+        let (width, _, pixels) = png_pixels(&png.bytes);
+        let sample = place_pixel(
+            width,
+            &pixels,
+            (at.x - 1.5).round() as u32,
+            (at.y + 3.0) as u32,
+        );
+        assert_eq!(sample, expected);
+    }
+}
+
+#[test]
+fn message_endpoints_follow_the_deepest_activation_until_it_ends() {
+    let source = "@startuml
+participant A
+participant B
+participant C
+A -> B ++ : outer
+A -> B ++ : inner
+B -> C : right
+B --> A -- : leave inner
+B --> A -- : leave outer
+B --> A : inactive
+@enduml
+";
+    let app = app(None);
+    let (_, block) = block(&app, source);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let outer = layout.activations[&view.activation_id(ActivationId(0))];
+    let inner = layout.activations[&view.activation_id(ActivationId(1))];
+    let a = layout.participants[&OccurrenceId(0)].lifeline[0].x;
+    let b = layout.participants[&OccurrenceId(1)].lifeline[0].x;
+    let c = layout.participants[&OccurrenceId(2)].lifeline[0].x;
+    let expected = [
+        (a, outer.origin.x),
+        (a, inner.origin.x),
+        (inner.origin.x + inner.size.width, c),
+        (inner.origin.x, a),
+        (outer.origin.x, a),
+        (b, a),
+    ];
+    let model = block.model::<Sequence>().unwrap();
+    for ((id, _, _), (from, to)) in model.messages_in(Model::ROOT).zip(expected) {
+        let route = &layout.messages[&view.event_id(id)].route;
+        assert_eq!((route[0].x, route[1].x), (from, to));
+    }
+}
+
+#[test]
+fn an_active_first_participant_does_not_cover_fragment_guards() {
+    let source = "@startuml
+participant Portal
+participant API
+API -> Portal ++ : authorize
+alt approved but the long condition needs a wrapped guard beside the operator
+Portal --> API : confirmation
+else declined with another long guard in the same live activation
+Portal --> API : try another card
+end
+deactivate Portal
+@enduml
+";
+    let app = app(None);
+    let (_, block) = block(&app, source);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let bar = layout.activations[&view.activation_id(ActivationId(0))];
+    for (&id, branch) in &layout.branches {
+        let guard = branch.label.unwrap();
+        let backing = prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match item.paint {
+                Paint::Box { bounds, .. } if item.occurrence == Some(id) => Some(bounds),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            backing.origin.x,
+            guard.x - LightTheme::LABEL_BACKING_PADDING.width
+        );
+        assert!(guard.y < bar.origin.y + bar.size.height);
+        assert!(backing.origin.x > bar.origin.x + bar.size.width);
+        assert!(contains(
+            branch.bounds,
+            backing.origin.offset(Point {
+                x: backing.size.width,
+                y: backing.size.height,
+            })
+        ));
+    }
+}
+
+#[test]
+fn compact_plantuml_footprint_stays_near_java_and_allows_spacing_overrides() {
+    let app = app(None);
+    let fixtures = [
+        (
+            include_str!("../../plantuml-baseline/cases/sequence-message/input.puml"),
+            130.0,
+            121.0,
+        ),
+        (TEOZ, 191.0, 180.0),
+        (
+            include_str!("../../plantuml-baseline/cases/m6-theme-sequence/input.puml"),
+            290.0,
+            226.0,
+        ),
+        (
+            include_str!("../../plantuml-baseline/cases/project-puml-pipeline/input.puml"),
+            966.0,
+            1245.0,
+        ),
+    ];
+    for (source, java_width, java_height) in fixtures {
+        let (_, block) = block(&app, source);
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let size = prepared.scene.size;
+        assert!(
+            (0.85..=1.25).contains(&(size.width / java_width)),
+            "{size:?}"
+        );
+        assert!(
+            (0.85..=1.25).contains(&(size.height / java_height)),
+            "{size:?}"
+        );
+    }
+    let (_, block) = block(&app, TEOZ);
+    let baseline = app.prepare(&block, RenderOptions::default()).unwrap();
+    let spacious = app
+        .prepare(
+            &block,
+            RenderOptions {
+                layout: LayoutOptions {
+                    node_spacing: Some(72.0),
+                    rank_spacing: Some(30.0),
+                },
+                ..RenderOptions::default()
+            },
+        )
+        .unwrap();
+    assert!(spacious.scene.size.width > baseline.scene.size.width);
+    assert!(spacious.scene.size.height > baseline.scene.size.height);
 }

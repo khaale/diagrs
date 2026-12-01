@@ -8,6 +8,8 @@ file can carry the same XML vocabulary. [Kroki example](https://kroki.io/example
 [Pinned conversion code](https://github.com/yuzutech/kroki/blob/6ff217b8be329f50d6952c8c49da6285f8c511a0/bpmn/src/worker.js) ·
 [OMG BPMN 2.0.2 and XML schemas](https://www.omg.org/spec/BPMN/2.0.2/)
 
+Implementation is tracked by [BPMN XML analysis](../../openspec/changes/analyze-bpmn-xml/proposal.md) and [authored-plane rendering](../../openspec/changes/render-bpmn-di/proposal.md).
+
 | Input or behavior | Status | First acceptance case |
 |---|---|---|
 | Process elements and sequence flows | Planned | Inspect a start event, task, exclusive gateway, two branches and end events. Resolve each flow's authored `sourceRef` and `targetRef` to stable IDs and report UTF-8 source ranges. |

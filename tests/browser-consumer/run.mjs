@@ -178,7 +178,8 @@ try {
         .slice(9, -1).split(/\s+/).slice(2).map(Number));
       for (const [index, image] of sheet.entries()) {
         const [width, height] = extents[index];
-        assert.equal(image.dimensions, `${width.toFixed(0)} × ${height.toFixed(0)}`);
+        const [displayWidth, displayHeight] = image.dimensions.split(" × ").map(Number);
+        assert(Math.abs(displayWidth - width) <= 0.5 && Math.abs(displayHeight - height) <= 0.5);
         assert(Math.abs(image.column - 100 * width / Math.max(...extents.map(([w]) => w))) < 0.00001);
         assert(Math.abs(image.print - 220 * width / Math.max(...extents.map(([, h]) => h))) < 0.00001);
       }

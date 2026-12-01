@@ -89,7 +89,11 @@ impl Frontend for MarkdownSequence {
             origin: Origin::direct(source.full_span()),
         });
         model.branches[Model::ROOT.0].events.push(event);
-        let mut presentation = Presentation::default();
+        let mut presentation = Presentation {
+            density: diagrs::sequence::SequenceDensity::Compact,
+            show_footboxes: true,
+            ..Presentation::default()
+        };
         presentation.rich_events.insert(event, rich);
         Ok(vec![
             Block::new::<Sequence>(source.full_span(), model).with_presentation(presentation)
@@ -901,4 +905,60 @@ component "**Short** //line//\nThis second line is longer" as A
             .abs()
             < 1e-8
     );
+}
+
+#[cfg(feature = "sequence-render")]
+#[test]
+fn compact_sequence_reuses_styled_footboxes_and_places_rich_guards_beside_tabs() {
+    use diagrs::{
+        graphics::{Font, Paint},
+        sequence::presentation::PlacedSequence,
+        svg::Svg,
+    };
+
+    let mut app = application();
+    app.register_pipeline(diagrs::sequence_pipeline(Font::new(FONT).unwrap()))
+        .unwrap();
+    let source = SourceFile::new(
+        "compact.puml",
+        r#"@startuml
+participant Client
+participant "**Billing** [[https://example.test/card Help]]" as S
+alt **Charge** //card//
+Client -> S ++ : **post** <size:24>approved</size>
+S -> S : **self**
+S --> Client -- : done
+end
+@enduml"#,
+    );
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let rendered = app.render(&blocks[0], None, &Svg).unwrap();
+    let placed = rendered.prepared.placement::<PlacedSequence>().unwrap();
+    let (guard_id, guard) = placed
+        .branches
+        .iter()
+        .find(|(_, branch)| branch.operator_tab.is_some())
+        .unwrap();
+    let tab = guard.operator_tab.unwrap();
+    assert!(guard.label.unwrap().x > tab.origin.x + tab.size.width);
+    assert!(rendered
+        .prepared
+        .scene
+        .items
+        .iter()
+        .any(|item| matches!(&item.paint,
+            Paint::Text { text, .. }
+            if item.occurrence == Some(*guard_id) && !text.rich.is_empty()
+                && text.lines[0].text == "[Charge card]"
+        )));
+    let billing = &placed.participants[&diagrs::graphics::OccurrenceId(1)];
+    assert_eq!(billing.footbox.unwrap().size, billing.header.size);
+    let svg =
+        roxmltree::Document::parse(str::from_utf8(&rendered.artifact.bytes).unwrap()).unwrap();
+    let repeated_links = svg
+        .descendants()
+        .filter(|node| node.attribute("href") == Some("https://example.test/card"))
+        .count();
+    assert_eq!(repeated_links, 2);
 }

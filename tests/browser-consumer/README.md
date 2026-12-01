@@ -19,3 +19,8 @@ The fixture compares AST and model results against the native facade and the pac
 multibyte authored ranges, recoverable document errors, per-call permissions
 and limits, nested virtual includes, bundled C4, and zero implicit fetches.
 Both SVGs must display with shaped text. Both PNGs must decode in the browser.
+
+The runner also opens the generated compatibility gallery from disk. It
+derives the expected cards and print pages from the fixture metadata, checks
+native SVG dimensions and same-scale ratios, exercises the text filter and
+print control, then renders the complete print view in Chromium.
