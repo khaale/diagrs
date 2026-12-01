@@ -105,7 +105,7 @@ the [consumer test README](../../../tests/browser-consumer/README.md).
 
 
 Inspection defaults to v1. Use `app.inspect(source, options, "ast", 2)`
-for typed shared PlantUML commands and authored declaration colors and
-stereotypes. The package exports `InspectionV2` and both JSON Schemas.
+for per-block projection outcomes, typed shared PlantUML commands, and
+authored declaration colors and stereotypes. The package exports `InspectionV2` and both JSON Schemas.
 See the [portable inspection contract](../../diagrs/schemas/README.md) for
 version behavior.

@@ -1,31 +1,22 @@
-//! Versioned, rendering-independent interchange for the built-in notation and families.
+//! Versioned, rendering-independent interchange for registered notations and families.
 
-mod model;
-mod syntax;
+mod built_in;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 
-use crate::{
-    Application, Completeness, Diagnostic, DiagnosticKind, Origin, SourceFile, SourceSpan,
+pub use diagrs_core::inspection::{
+    origin, InspectionVersion, LocatedDiagnostic, PayloadSchema, Projection, SourceRange,
+    SyntaxProjector,
 };
 
-pub const VERSION: u32 = 1;
-pub const SCHEMA: &str = include_str!("../../schemas/inspection-v1.schema.json");
+use crate::{Application, Block, Completeness, Diagnostic, SourceFile};
+use diagrs_core::inspection::BlockProjector;
 
+pub const VERSION: u32 = InspectionVersion::V1 as u32;
+pub const SUPPORTED_VERSIONS: [u32; 2] = [VERSION, InspectionVersion::V2 as u32];
 pub const SCHEMA_V2: &str = include_str!("../../schemas/inspection-v2.schema.json");
-
-/// Wire format requested by the caller. The original inspection API defaults to v1.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[repr(u32)]
-pub enum InspectionVersion {
-    #[default]
-    V1 = VERSION,
-    V2 = 2,
-}
-
-pub const SUPPORTED_VERSIONS: [u32; 2] =
-    [InspectionVersion::V1 as u32, InspectionVersion::V2 as u32];
+pub const SCHEMA: &str = include_str!("../../schemas/inspection-v1.schema.json");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -35,14 +26,17 @@ pub enum InspectionView {
 }
 
 #[derive(Debug, Serialize)]
-pub struct Inspection {
+pub struct InspectionDocument<B> {
     pub schema_version: u32,
     pub notation: String,
     pub view: InspectionView,
     pub source_id: String,
     pub diagnostics: Vec<LocatedDiagnostic>,
-    pub blocks: Vec<InspectionBlock>,
+    pub blocks: Vec<B>,
 }
+
+pub type Inspection = InspectionDocument<InspectionBlock>;
+pub type VersionedInspection = InspectionDocument<VersionedInspectionBlock>;
 
 #[derive(Debug, Serialize)]
 pub struct InspectionBlock {
@@ -55,73 +49,22 @@ pub struct InspectionBlock {
 }
 
 #[derive(Debug, Serialize)]
-pub struct SourceRange {
-    pub source_id: String,
-    pub start: usize,
-    pub end: usize,
+pub struct VersionedInspectionBlock {
+    #[serde(flatten)]
+    pub block: InspectionBlock,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projection: Option<ProjectionOutcome>,
 }
 
-impl From<&SourceSpan> for SourceRange {
-    fn from(span: &SourceSpan) -> Self {
-        let range = span.bytes();
-        Self {
-            source_id: span.path().to_string_lossy().into_owned(),
-            start: range.start,
-            end: range.end,
-        }
-    }
-}
-
+/// The outcome of projecting one block, independent of analysis completeness.
 #[derive(Debug, Serialize)]
-pub struct LocatedDiagnostic {
-    pub kind: &'static str,
-    pub message: String,
-    pub source: Option<SourceRange>,
-}
-
-impl From<&Diagnostic> for LocatedDiagnostic {
-    fn from(diagnostic: &Diagnostic) -> Self {
-        use DiagnosticKind::*;
-        Self {
-            kind: match diagnostic.kind {
-                Analysis => "analysis",
-                Syntax => "syntax",
-                Unsupported => "unsupported",
-                Unrecognized => "unrecognized",
-                Include => "include",
-                PolicyDenied => "policy_denied",
-                ExpansionLimit => "expansion_limit",
-                Resolution => "resolution",
-                MissingFamily => "missing_family",
-            },
-            message: diagnostic.message.clone(),
-            source: diagnostic.source.as_ref().map(SourceRange::from),
-        }
-    }
-}
-
-fn origin(origin: &Origin) -> Value {
-    let calls: Vec<_> = origin
-        .invocations
-        .iter()
-        .map(|call| {
-            json!({
-                "site": SourceRange::from(&call.site),
-                "definition": SourceRange::from(&call.definition),
-                "includes": ranges(&call.includes),
-            })
-        })
-        .collect();
-    json!({
-        "authored": SourceRange::from(&origin.authored),
-        "location": SourceRange::from(origin.location()),
-        "includes": ranges(&origin.includes),
-        "invocations": calls,
-    })
-}
-
-fn ranges(spans: &[SourceSpan]) -> Vec<SourceRange> {
-    spans.iter().map(SourceRange::from).collect()
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum ProjectionOutcome {
+    Available { schema_id: String },
+    MissingModel,
+    MissingSyntax,
+    MissingProjector,
+    InvalidPayload { schema_id: String, message: String },
 }
 
 impl Application {
@@ -133,7 +76,9 @@ impl Application {
         source: &SourceFile,
         view: InspectionView,
     ) -> Result<Inspection, Diagnostic> {
-        self.inspect_versioned(notation, source, view, InspectionVersion::V1)
+        self.project_inspection(notation, source, view, InspectionVersion::V1, |block, _| {
+            block
+        })
     }
 
     /// Projects recoverable analysis using a caller-selected wire format.
@@ -143,10 +88,27 @@ impl Application {
         source: &SourceFile,
         view: InspectionView,
         version: InspectionVersion,
-    ) -> Result<Inspection, Diagnostic> {
+    ) -> Result<VersionedInspection, Diagnostic> {
+        self.project_inspection(notation, source, view, version, |block, outcome| {
+            VersionedInspectionBlock {
+                block,
+                projection: (version == InspectionVersion::V2).then_some(outcome),
+            }
+        })
+    }
+
+    fn project_inspection<B>(
+        &self,
+        notation: &str,
+        source: &SourceFile,
+        view: InspectionView,
+        version: InspectionVersion,
+        wrap: impl Fn(InspectionBlock, ProjectionOutcome) -> B,
+    ) -> Result<InspectionDocument<B>, Diagnostic> {
         let (blocks, diagnostics) =
             self.inspect_blocks(notation, source, view == InspectionView::Ast)?;
-        Ok(Inspection {
+        let syntax_projector = self.frontends[notation].projector.as_ref();
+        Ok(InspectionDocument {
             schema_version: version as u32,
             notation: notation.to_owned(),
             view,
@@ -155,27 +117,71 @@ impl Application {
             blocks: blocks
                 .iter()
                 .enumerate()
-                .map(|(index, block)| InspectionBlock {
-                    id: index + 1,
-                    family: block.family_key(),
-                    completeness: match block.completeness() {
-                        Completeness::Complete => "complete",
-                        Completeness::Partial => "partial",
-                    },
-                    source: SourceRange::from(block.source()),
-                    diagnostics: block
-                        .diagnostics()
-                        .iter()
-                        .map(LocatedDiagnostic::from)
-                        .collect(),
-                    data: match view {
-                        InspectionView::Ast => block
-                            .syntax::<crate::plantuml::ast::OwnedSyntax>()
-                            .map(|syntax| syntax::project(syntax, version)),
-                        InspectionView::Model => model::project(block),
-                    },
+                .map(|(index, block)| {
+                    let projection = match view {
+                        InspectionView::Ast => project(block, syntax_projector, version, view),
+                        InspectionView::Model if !block.has_model() => {
+                            Err(ProjectionOutcome::MissingModel)
+                        }
+                        InspectionView::Model => {
+                            let projector = block
+                                .family_key()
+                                .and_then(|key| self.families.get(key))
+                                .and_then(|family| family.projector.as_ref());
+                            project(block, projector, version, view)
+                        }
+                    };
+                    let (data, outcome) = match projection {
+                        Ok((data, schema_id)) => {
+                            (Some(data), ProjectionOutcome::Available { schema_id })
+                        }
+                        Err(outcome) => (None, outcome),
+                    };
+                    let block = InspectionBlock {
+                        id: index + 1,
+                        family: block.family_key(),
+                        completeness: match block.completeness() {
+                            Completeness::Complete => "complete",
+                            Completeness::Partial => "partial",
+                        },
+                        source: SourceRange::from(block.source()),
+                        diagnostics: block
+                            .diagnostics()
+                            .iter()
+                            .map(LocatedDiagnostic::from)
+                            .collect(),
+                        data,
+                    };
+                    wrap(block, outcome)
                 })
                 .collect(),
         })
     }
+}
+
+fn project(
+    block: &Block,
+    projector: Option<&BlockProjector>,
+    version: InspectionVersion,
+    view: InspectionView,
+) -> Result<(Value, String), ProjectionOutcome> {
+    let projector = projector.ok_or(ProjectionOutcome::MissingProjector)?;
+    let schema_id = projector
+        .schema_id(version)
+        .ok_or(ProjectionOutcome::MissingProjector)?;
+    let invalid = |message| ProjectionOutcome::InvalidPayload {
+        schema_id: schema_id.to_owned(),
+        message,
+    };
+    let data = projector
+        .project(block, version)
+        .map_err(invalid)?
+        .ok_or(match view {
+            InspectionView::Ast => ProjectionOutcome::MissingSyntax,
+            InspectionView::Model => ProjectionOutcome::MissingModel,
+        })?;
+    if projector.is_built_in() {
+        built_in::validate(schema_id, version, view, block.family_key(), &data).map_err(invalid)?;
+    }
+    Ok((data, schema_id.to_owned()))
 }

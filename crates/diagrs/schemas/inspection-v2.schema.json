@@ -14,7 +14,7 @@
   },
   "if": {"properties": {"view": {"const": "ast"}}},
   "then": {
-    "properties": {"blocks": {"items": {"properties": {"data": {"oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"type": "null"}]}}}}}
+    "properties": {"blocks": {"items": {"properties": {"data": {"oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/extension"}, {"type": "null"}]}}}}}
   },
   "else": {
     "properties": {
@@ -22,7 +22,7 @@
         "items": {
           "properties": {
             "data": {
-              "oneOf": [{"oneOf": [{"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}]}, {"type": "null"}]
+              "oneOf": [{"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/extension"}, {"type": "null"}]
             }
           }
         }
@@ -87,10 +87,14 @@
     },
     "block": {
       "type": "object",
-      "required": ["id", "family", "completeness", "source", "diagnostics", "data"],
+      "required": ["id", "family", "completeness", "source", "diagnostics", "data", "projection"],
       "additionalProperties": false,
+      "if": {"properties": {"projection": {"properties": {"status": {"const": "available"}}}}},
+      "then": {"properties": {"data": {"type": "object"}}},
+      "else": {"properties": {"data": {"type": "null"}}},
       "properties": {
         "id": {"type": "integer", "minimum": 1},
+        "projection": {"$ref": "#/$defs/projection"},
         "family": {"oneOf": [{"type": "string"}, {"type": "null"}]},
         "completeness": {"enum": ["complete", "partial"]},
         "source": {"$ref": "#/$defs/sourceRange"},
@@ -98,11 +102,51 @@
         "data": {
           "oneOf": [
             {
-              "oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}]
+              "oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/extension"}]
             },
             {"type": "null"}
           ]
         }
+      }
+    },
+    "projection": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["status", "schema_id"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"const": "available"},
+            "schema_id": {"type": "string", "format": "uri"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["status"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"enum": ["missing_model", "missing_syntax", "missing_projector"]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["status", "schema_id", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"const": "invalid_payload"},
+            "schema_id": {"type": "string", "format": "uri"},
+            "message": {"type": "string"}
+          }
+        }
+      ]
+    },
+    "extension": {
+      "type": "object",
+      "required": ["kind", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "extension"},
+        "payload": {}
       }
     },
     "plantumlAst": {

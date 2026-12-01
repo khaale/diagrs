@@ -1,6 +1,6 @@
 //! Native facade results for the browser tarball's portable inspection tests.
 use diagrs::{
-    inspection::InspectionView,
+    inspection::{InspectionVersion::V2, InspectionView},
     plantuml::{InputOptions, InputPermissions, PlantUml, NOTATION},
     sequence, structural, Application, SourceFile,
 };
@@ -62,7 +62,16 @@ fn main() {
         let model = app
             .inspect(NOTATION, &source, InspectionView::Model)
             .unwrap();
-        fixtures.insert(name.into(), json!({"ast": ast, "model": model}));
+        let ast_v2 = app
+            .inspect_versioned(NOTATION, &source, InspectionView::Ast, V2)
+            .unwrap();
+        let model_v2 = app
+            .inspect_versioned(NOTATION, &source, InspectionView::Model, V2)
+            .unwrap();
+        fixtures.insert(
+            name.into(),
+            json!({"ast": ast, "model": model, "astV2": ast_v2, "modelV2": model_v2}),
+        );
     }
     println!("{}", Value::Object(fixtures));
 }

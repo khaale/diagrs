@@ -54,3 +54,33 @@ structural and sequence identities.
 
 The [shared fixture](../../../tests/portable-inspection/shared.puml) exercises
 both versions against the native CLI and packed browser API.
+
+## Registering projection extensions
+
+Each v2 block has a `projection` outcome. `available` carries a `schema_id`
+and a payload in `data`. `missing_model`, `missing_syntax` and
+`missing_projector` identify unavailable inputs or capabilities. An
+`invalid_payload` reports the schema ID and validation error. Every
+unavailable projection leaves `data` null and retains the block's family
+when known, completeness, authored source range and diagnostics. Projection
+outcomes do not alter the underlying analysis. Rust callers can separately
+query typed models through `analyze_recovering`.
+
+Built-in payloads use the `urn:diagrs:` namespace and their documented
+shape under `data`. A linked extension supplies its own Draft 2020-12
+schema via `PayloadSchema::extension`. Its absolute, version-specific
+`$id` identifies the schema that validates `data.payload` in the
+`{"kind":"extension","payload":...}` wrapper. Schemas can reference their
+own definitions. The validator does not resolve external documents.
+Use a new schema ID for an incompatible payload change. The schema ID
+identifies a contract and does not request that the host fetch it.
+
+A family can install a default typed `Projection<F::Model>` through
+`Family::model_projector`. An application can also register or replace
+that projector with `register_model_projector::<F>`. Re-registering the
+family alone preserves its existing projector. Two Rust family types cannot
+register under the same family key. A frontend supplies a typed syntax
+projector through `Frontend::syntax_projector` and retains its AST on
+blocks when syntax is requested. Replacing the frontend for a notation
+replaces its syntax projector at the same time. Both paths use the same
+portable location and origin types. See the [external consumer acceptance tests](../../../tests/pipeline-consumer/tests/portable_inspection.rs).

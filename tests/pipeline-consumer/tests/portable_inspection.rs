@@ -1,0 +1,338 @@
+use diagrs::{
+    inspection::{
+        origin, InspectionVersion::V2, InspectionView, PayloadSchema, Projection, SyntaxProjector,
+        SCHEMA, SCHEMA_V2,
+    },
+    plantuml::{PlantUml, NOTATION as PLANTUML},
+    structural::{Declaration, ElementKind, Model, Structural},
+    Application, Block, Diagnostic, Family, Frontend, Origin, SourceFile,
+};
+use pipeline_consumer::{application, Inventory, InventoryModel, FIXTURE, FIXTURE_PATH, NOTATION};
+use serde_json::{json, Value};
+
+const CATALOG: &str = "catalog";
+const CATALOG_SCHEMA: &str = "urn:example:catalog:syntax:1";
+const INVENTORY_SCHEMA: &str = "urn:example:inventory:model:1";
+
+struct CatalogSyntax {
+    spelling: String,
+    origin: Origin,
+}
+
+struct Catalog;
+impl Frontend for Catalog {
+    fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic> {
+        let (blocks, _) = self.inspect(source, false);
+        Ok(blocks)
+    }
+
+    fn inspect(&self, source: &SourceFile, retain_syntax: bool) -> (Vec<Block>, Vec<Diagnostic>) {
+        let (command, invalid) = source.text().split_once('\n').unwrap();
+        let authored = Origin::direct(source.span(0..command.len()).unwrap());
+        let mut model = Model::default();
+        model
+            .add_element(
+                ElementKind::Component,
+                None,
+                command.strip_prefix("item: ").unwrap().to_owned(),
+                Declaration::Explicit {
+                    alias: None,
+                    roles: Vec::new(),
+                },
+                authored.clone(),
+            )
+            .unwrap();
+        let diagnostic = Diagnostic::at(
+            "Unknown catalog command",
+            source
+                .span(command.len() + 1..command.len() + 1 + invalid.len())
+                .unwrap(),
+        );
+        let mut block =
+            Block::new::<Structural>(source.full_span(), model).with_diagnostics([diagnostic]);
+        if retain_syntax {
+            block = block.with_syntax(CatalogSyntax {
+                spelling: command.to_owned(),
+                origin: authored,
+            });
+        }
+        (vec![block], Vec::new())
+    }
+
+    fn syntax_projector(&self) -> Option<SyntaxProjector> {
+        let schema = PayloadSchema::extension(&json!({
+            "$id": CATALOG_SCHEMA,
+            "type": "object",
+            "required": ["spelling", "origin"],
+            "additionalProperties": false,
+            "properties": {"spelling": {"type": "string"}, "origin": {"type": "object"}},
+        }))
+        .unwrap();
+        Some(SyntaxProjector::new(Projection::new(
+            schema,
+            |ast: &CatalogSyntax, _| json!({"spelling": ast.spelling, "origin": origin(&ast.origin)}),
+        )))
+    }
+}
+
+fn inspect(app: &Application, notation: &str, source: &SourceFile, view: InspectionView) -> Value {
+    let inspection = app.inspect_versioned(notation, source, view, V2).unwrap();
+    let value = serde_json::to_value(inspection).unwrap();
+    let schema = serde_json::from_str(SCHEMA_V2).unwrap();
+    jsonschema::draft202012::new(&schema)
+        .unwrap()
+        .validate(&value)
+        .unwrap();
+    value
+}
+
+fn text<'a>(input: &'a SourceFile, range: &Value) -> &'a str {
+    assert_eq!(range["source_id"], input.path().to_str().unwrap());
+    let start = range["start"].as_u64().unwrap() as usize;
+    let end = range["end"].as_u64().unwrap() as usize;
+    &input.text()[start..end]
+}
+
+#[test]
+fn different_syntaxes_share_one_family_projector_and_keep_their_own_sources() {
+    let mut app = Application::new();
+    app.register_frontend(PLANTUML, PlantUml::default());
+    app.register_frontend(CATALOG, Catalog);
+    app.register_family::<Structural>().unwrap();
+
+    let puml = SourceFile::new(
+        "source.puml",
+        "@startuml\ncomponent Café\ninvalid command\n@enduml\n",
+    );
+    let catalog = SourceFile::new("source.catalog", "item: Café\ninvalid entry");
+    let inputs = [
+        (PLANTUML, &puml, "component Café", "invalid command"),
+        (CATALOG, &catalog, "item: Café", "invalid entry"),
+    ];
+    let mut facts = Vec::new();
+    for (notation, input, declaration, invalid) in inputs {
+        let model = inspect(&app, notation, input, InspectionView::Model);
+        let block = &model["blocks"][0];
+        assert_eq!(block["completeness"], "partial");
+        assert_eq!(
+            block["projection"],
+            json!({"status": "available", "schema_id": "urn:diagrs:structural:1"})
+        );
+        assert_eq!(text(input, &block["diagnostics"][0]["source"]), invalid);
+        let mut data = block["data"].clone();
+        let element = data["elements"][0].as_object_mut().unwrap();
+        assert_eq!(
+            text(input, &element.remove("origin").unwrap()["authored"]),
+            declaration
+        );
+        facts.push(data);
+        let ast = inspect(&app, notation, input, InspectionView::Ast);
+        let ast = &ast["blocks"][0];
+        assert_eq!(text(input, &ast["diagnostics"][0]["source"]), invalid);
+        if notation == CATALOG {
+            assert_eq!(ast["projection"]["schema_id"], CATALOG_SCHEMA);
+            assert_eq!(ast["data"]["payload"]["spelling"], declaration);
+            assert_eq!(
+                text(input, &ast["data"]["payload"]["origin"]["authored"]),
+                declaration
+            );
+        } else {
+            assert_eq!(ast["projection"]["schema_id"], "urn:diagrs:plantuml-ast:2");
+            assert_eq!(ast["data"]["nodes"][0]["syntax"]["kind"], "declaration");
+            assert_eq!(
+                text(input, &ast["data"]["nodes"][0]["origin"]["authored"]),
+                declaration
+            );
+        }
+    }
+    assert_eq!(facts[0], facts[1]);
+    assert_eq!(facts[0]["elements"][0]["name"], "Café");
+}
+
+fn inventory_projection() -> Projection<InventoryModel> {
+    let schema = PayloadSchema::extension(&json!({
+        "$id": INVENTORY_SCHEMA,
+        "type": "array",
+        "items": {"type": "string"},
+    }))
+    .unwrap();
+    Projection::new(schema, |model: &InventoryModel, _| {
+        json!(model
+            .nodes
+            .iter()
+            .map(|node| &node.name)
+            .collect::<Vec<_>>())
+    })
+}
+
+struct ConflictingInventory;
+impl Family for ConflictingInventory {
+    const KEY: &'static str = Inventory::KEY;
+    type Model = InventoryModel;
+}
+
+struct Recovery;
+impl Frontend for Recovery {
+    fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic> {
+        let ranges = [0..3, 4..13, 14..24].map(|range| source.span(range).unwrap());
+        let [bad, custom, good] = ranges;
+        Ok(vec![
+            Block::unavailable(
+                Some(Inventory::KEY),
+                bad.clone(),
+                Diagnostic::at("Invalid block", bad),
+            ),
+            Block::new::<Inventory>(custom, InventoryModel::default()),
+            Block::new::<Structural>(good, Model::default()),
+        ])
+    }
+
+    fn syntax_projector(&self) -> Option<SyntaxProjector> {
+        Catalog.syntax_projector()
+    }
+}
+
+#[test]
+fn missing_and_invalid_projections_keep_typed_models_and_siblings() {
+    let mut app = application();
+    app.register_frontend("recovery", Recovery);
+    app.register_family::<Structural>().unwrap();
+    let source = SourceFile::new("recovery", "bad\ninventory\nstructural");
+    let model = inspect(&app, "recovery", &source, InspectionView::Model);
+    let blocks = model["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), 3);
+    assert_eq!(blocks[0]["projection"]["status"], "missing_model");
+    assert_eq!(blocks[0]["family"], Inventory::KEY);
+    assert_eq!(blocks[0]["completeness"], "partial");
+    assert_eq!(text(&source, &blocks[0]["diagnostics"][0]["source"]), "bad");
+    assert_eq!(blocks[1]["projection"]["status"], "missing_projector");
+    assert_eq!(blocks[1]["completeness"], "complete");
+    assert_eq!(text(&source, &blocks[1]["source"]), "inventory");
+    assert_eq!(blocks[2]["data"]["kind"], "structural");
+    assert!(app.analyze_recovering("recovery", &source).unwrap().0[1]
+        .model::<Inventory>()
+        .is_some());
+    let ast = inspect(&app, "recovery", &source, InspectionView::Ast);
+    assert_eq!(ast["blocks"][1]["projection"]["status"], "missing_syntax");
+
+    let inventory = SourceFile::new(FIXTURE_PATH, FIXTURE);
+    let ast = inspect(&app, NOTATION, &inventory, InspectionView::Ast);
+    assert_eq!(
+        ast["blocks"][0]["projection"]["status"],
+        "missing_projector"
+    );
+    let incompatible = PayloadSchema::extension(&json!({
+        "$id": "urn:example:inventory:incorrect:1",
+        "type": "integer",
+    }))
+    .unwrap();
+    app.register_model_projector::<Inventory>(Projection::new(incompatible, |_, _| json!("wrong")))
+        .unwrap();
+    let invalid = inspect(&app, "recovery", &source, InspectionView::Model);
+    assert_eq!(
+        invalid["blocks"][1]["projection"]["status"],
+        "invalid_payload"
+    );
+    assert_eq!(invalid["blocks"][1]["data"], Value::Null);
+    assert_eq!(invalid["blocks"][2]["data"]["kind"], "structural");
+
+    app.register_model_projector::<Inventory>(inventory_projection())
+        .unwrap();
+    app.register_family::<Inventory>().unwrap(); // Re-registration preserves the projector.
+    assert_eq!(
+        app.register_model_projector::<ConflictingInventory>(inventory_projection()),
+        Err(Inventory::KEY),
+    );
+    let model = inspect(&app, NOTATION, &inventory, InspectionView::Model);
+    let block = &model["blocks"][0];
+    assert_eq!(block["projection"]["schema_id"], INVENTORY_SCHEMA);
+    assert_eq!(
+        block["data"],
+        json!({"kind": "extension", "payload": ["Café", "Store"]})
+    );
+    let restored = inspect(&app, "recovery", &source, InspectionView::Model);
+    assert_eq!(
+        restored["blocks"][0]["projection"]["status"],
+        "missing_model"
+    );
+    assert_eq!(restored["blocks"][1]["projection"]["status"], "available");
+    assert_eq!(restored["blocks"][2]["data"]["kind"], "structural");
+
+    let legacy = serde_json::to_value(
+        app.inspect(NOTATION, &inventory, InspectionView::Model)
+            .unwrap(),
+    )
+    .unwrap();
+    jsonschema::draft202012::new(&serde_json::from_str(SCHEMA).unwrap())
+        .unwrap()
+        .validate(&legacy)
+        .unwrap();
+    assert!(legacy["blocks"][0]["data"].is_null());
+    assert!(legacy["blocks"][0].get("projection").is_none());
+}
+
+#[test]
+fn extension_schema_requires_owned_identity_and_resolves_only_local_references() {
+    for schema in [
+        json!({"type": "object"}),
+        json!({"$id": "relative/id", "type": "object"}),
+        json!({"$id": "urn:diagrs:structural:1", "type": "object"}),
+        json!({"$id": "urn:example:invalid:1", "type": "bad"}),
+        json!({"$id": "urn:example:remote:1", "$ref": "https://example.invalid/schema"}),
+    ] {
+        assert!(PayloadSchema::extension(&schema).is_err(), "{schema}");
+    }
+    assert!(PayloadSchema::extension(&json!({
+        "$id": "urn:example:local:1",
+        "$defs": {"value": {"type": "integer"}},
+        "$ref": "#/$defs/value",
+    }))
+    .is_ok());
+}
+
+#[test]
+fn legacy_document_literals_keep_their_concrete_block_type() {
+    use diagrs::inspection::Inspection;
+
+    let document = Inspection {
+        schema_version: 1,
+        notation: NOTATION.to_owned(),
+        view: InspectionView::Model,
+        source_id: FIXTURE_PATH.to_owned(),
+        diagnostics: vec![],
+        blocks: vec![],
+    };
+    assert_eq!(serde_json::to_value(document).unwrap()["blocks"], json!([]));
+}
+
+#[test]
+fn built_in_schema_ids_require_the_official_payload_and_view() {
+    assert!(PayloadSchema::built_in("not a URI", "not a URI").is_err());
+    assert!(PayloadSchema::built_in("urn:example:outside:1", "urn:example:outside:1").is_err());
+    let source = SourceFile::new("source.puml", "@startuml\ncomponent Cafe\n@enduml\n");
+    let mut app = Application::new();
+    app.register_frontend(PLANTUML, PlantUml::default());
+
+    for id in [
+        "urn:diagrs:structural:1",
+        "urn:diagrs:sequence:1",
+        "urn:diagrs:forged:1",
+    ] {
+        let projection = Projection::new(
+            PayloadSchema::built_in(id, id).expect("built-in schema URI"),
+            |_: &Model, _| json!(false),
+        );
+        app.register_model_projector::<Structural>(projection)
+            .unwrap();
+        let current = inspect(&app, PLANTUML, &source, InspectionView::Model);
+        assert_eq!(
+            current["blocks"][0]["projection"]["status"],
+            "invalid_payload"
+        );
+        assert_eq!(current["blocks"][0]["data"], Value::Null);
+        let legacy = app
+            .inspect(PLANTUML, &source, InspectionView::Model)
+            .unwrap();
+        assert!(legacy.blocks[0].data.is_none());
+    }
+}

@@ -7,6 +7,7 @@ export function inspectionTypes(schema) {
   const view = name("inspectionView");
   const inspection = name("inspection");
   function type(node) {
+    if (Object.keys(node).length === 0) return "unknown";
     if (node.$ref) {
       const prefix = "#/$defs/";
       if (!node.$ref.startsWith(prefix) || !schema.$defs[node.$ref.slice(prefix.length)]) {

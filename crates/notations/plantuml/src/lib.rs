@@ -3,6 +3,7 @@
 pub mod ast;
 mod document;
 mod input;
+mod inspection;
 mod lower;
 mod preprocess;
 mod sequence_lower;
@@ -48,6 +49,15 @@ impl Default for PlantUml {
 }
 
 impl Frontend for PlantUml {
+    fn syntax_projector(&self) -> Option<diagrs_core::inspection::SyntaxProjector> {
+        use diagrs_core::inspection::{PayloadSchema, Projection, SyntaxProjector};
+        Some(SyntaxProjector::new(Projection::new(
+            PayloadSchema::built_in("urn:diagrs:plantuml-ast:1", "urn:diagrs:plantuml-ast:2")
+                .expect("built-in schema URI"),
+            inspection::project,
+        )))
+    }
+
     fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic> {
         let document = Document::scan(source);
         if let Some(diagnostic) = document.diagnostics.first() {
