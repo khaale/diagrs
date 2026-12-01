@@ -353,6 +353,36 @@
         "sha256": "6ab447b8b6b098f72a615c174425128feaa979fc34065f6d08df750cb4f16645"
       }
     },
+    "creole-image-attributes": {
+      "block_sha256": [
+        "d4d26903bba4ce53a110f827d0ebe9da5b79eecca33776c66702e266b4be865e"
+      ],
+      "diagrs_bundled_sources": [],
+      "image_resources": [
+        {
+          "file": "tests/rich-text/chip.gif",
+          "name": "chip.gif",
+          "sha256": "f8be506f9d63b15576b03360ddebc27d60fcd957875633f13c62a0eb98d1e586"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "message": "Standalone Creole uses Java's text layout.",
+            "status": "not-applicable"
+          },
+          "status": "accepted",
+          "svg_sha256": "1a4a262afab12784f067b20e918a86d96fc792400f8e722be45bc9b0a8984271",
+          "type": "CREOLE"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/image-attributes.puml",
+        "name": "input.puml",
+        "sha256": "d4d26903bba4ce53a110f827d0ebe9da5b79eecca33776c66702e266b4be865e"
+      }
+    },
     "creole-legacy": {
       "block_sha256": [
         "2cc3307642545b80a4c54693f62f2fbc257e8328291b2d3d2da868bd5f0062bb"
@@ -408,6 +438,60 @@
         "file": "tests/rich-text/multiline.puml",
         "name": "input.puml",
         "sha256": "c39870372440acce2c62863ab9a38dea11145214a10be17985b75c5e60a69db6"
+      }
+    },
+    "creole-permutations": {
+      "block_sha256": [
+        "70f07c7f8f0d15c67661eea623ee10d0421246d1d57efca4e1f0323b73780360"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "24c96ab7a6cc1eb90284be292997470d142c377c92eb1b2c8ac34d6774c973e6"
+          },
+          "status": "accepted",
+          "svg_sha256": "658920a01c341ec2ba6924cc7e336884a9f200b46433555443f44c3511556870",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/permutations.puml",
+        "name": "input.puml",
+        "sha256": "70f07c7f8f0d15c67661eea623ee10d0421246d1d57efca4e1f0323b73780360"
+      }
+    },
+    "creole-resources": {
+      "block_sha256": [
+        "24f88bc635c54a9fa2bfa9ea7be84f448cfb17ee9223ed5ee838acff4f33c0df"
+      ],
+      "diagrs_bundled_sources": [],
+      "image_resources": [
+        {
+          "file": "tests/rich-text/chip.gif",
+          "name": "chip.gif",
+          "sha256": "f8be506f9d63b15576b03360ddebc27d60fcd957875633f13c62a0eb98d1e586"
+        },
+        {
+          "file": "tests/rich-text/chip.jpg",
+          "name": "chip.jpg",
+          "sha256": "ed8cc6454c6308322b3d03d32057c4cc1925c193396d14dbfba8e9eefcbe8970"
+        }
+      ],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "da630034741918724edb7e676c1af21aae53c6129aec0d5f83ed5232ee17a48b",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/resources.puml",
+        "name": "input.puml",
+        "sha256": "24f88bc635c54a9fa2bfa9ea7be84f448cfb17ee9223ed5ee838acff4f33c0df"
       }
     },
     "creole-tables": {

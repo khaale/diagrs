@@ -1,6 +1,6 @@
 ## 1. Inventory and contract
 
-- [ ] 1.1 Map every Creole guide section, variant and appendix to a pinned Java case, applicable text positions and reviewed expected output. Start with one unchanged message containing emphasis, strike, wave, size, color, a hyperlink and a break. Record the current failure.
+- [x] 1.1 Map every Creole guide section, variant and appendix to a pinned Java case, applicable text positions and reviewed expected output. Start with one unchanged message containing emphasis, strike, wave, size, color, a hyperlink and a break. Record the current failure.
 - [x] 1.2 Implement and document the graphics-free rich document, style inheritance, source mapping and plain-text projection. Test authored UTF-8 and macro origins alongside stable family identities.
 
 ## 2. Parse and measure
@@ -9,10 +9,13 @@
 - [x] 2.2 Measure structured content with pinned fonts and authorized assets. Integrate both presenters, structural and sequence layout, width-sensitive remeasurement, scene emission and SVG/PNG export. Preserve the existing C4 pictogram and custom presenter behavior.
 - [x] 2.3 Use the public API from an independent frontend fixture and a replacement layout engine. Verify equivalent content and bounds across syntaxes, distinct source spans, and analysis without graphics.
 
-The compatibility inventory reports the evidence per context and keeps full dialect
-support open. The remaining coverage includes legacy image attributes and non-PNG
-resources, compressed sprite declarations, and Java formatting permutations without
-paired evidence. See [PlantUML Creole compatibility](../../../docs/compatibility/plantuml-creole.md).
+The compatibility inventory reports Java observations and diagrs evidence per
+context. JPEG and GIF snapshots and compressed grayscale sprites have paired
+evidence. The pinned Java Creole parser reports a decode error for the reviewed
+`valign` and `vspace` permutations, which diagrs handles as an extension.
+SVG image snapshots, additional sprite formats, and text positions without
+a family presenter remain partial. See
+[PlantUML Creole compatibility](../../../docs/compatibility/plantuml-creole.md).
 
 ## 3. Conformance
 

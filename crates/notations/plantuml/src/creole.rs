@@ -3,9 +3,9 @@ use std::ops::Range;
 
 use diagrs_core::{
     rich_text::{
-        Baseline, Decoration, IconTint, Inline, Inlines, ListItem, Located, RichBlock,
-        RichDocument, RuleKind, TableBorder, TableCell, TableRow, TextAlign, TextAsset, TextOrigin,
-        TextStyle, TreeItem,
+        Baseline, Decoration, IconTint, ImageAlignment, ImagePlacement, Inline, Inlines, ListItem,
+        Located, RichBlock, RichDocument, RuleKind, TableBorder, TableCell, TableRow, TextAlign,
+        TextAsset, TextOrigin, TextStyle, TreeItem,
     },
     ExpansionSpan,
 };
@@ -52,11 +52,14 @@ pub(crate) fn catalog_document(
     let raw = expanded.text().slice(&entry.expanded)?;
     let (heading, prefix, names): (&str, char, Vec<_>) =
         if let Some(block) = raw.strip_prefix("emoji ") {
-            let block = block.trim();
-            if !matches!(block, "26" | "27" | "1f3" | "1f4" | "1f5" | "1f6" | "1f9") {
+            let block = block.trim().to_ascii_lowercase();
+            if !matches!(
+                block.as_str(),
+                "26" | "27" | "1f3" | "1f4" | "1f5" | "1f6" | "1f9"
+            ) {
                 return None;
             }
-            ("Emoji", ':', crate::icons::emoji_block(block).collect())
+            ("Emoji", ':', crate::icons::emoji_block(&block).collect())
         } else if raw == "listopeniconic" {
             ("Open Iconic", '&', crate::icons::named_icons().collect())
         } else if let Some(name) = raw.strip_prefix("openiconic ") {
@@ -296,7 +299,11 @@ impl<'a> LabelSource<'a> {
     }
 
     pub fn parse(&self, blocks: bool) -> RichDocument {
-        Parser { input: self }.document(blocks)
+        Parser {
+            input: self,
+            literal_underline: false,
+        }
+        .document(blocks)
     }
 }
 
@@ -333,6 +340,21 @@ pub(crate) fn label(
     source.parse(blocks)
 }
 
+pub(crate) fn relation_label(
+    expanded: &ExpandedBlock,
+    command: &ExpansionSpan,
+    input: &str,
+) -> RichDocument {
+    let mut source = LabelSource::new(expanded);
+    source.append(input, command, true);
+    // Java structural relationship labels leave Creole underscore markers literal.
+    Parser {
+        input: &source,
+        literal_underline: true,
+    }
+    .document(false)
+}
+
 /// Keep the established plain layout for labels that only contain literal runs.
 pub(crate) fn styled(document: &RichDocument, raw: &str) -> bool {
     use RichBlock::Paragraph;
@@ -343,6 +365,7 @@ pub(crate) fn styled(document: &RichDocument, raw: &str) -> bool {
 
 struct Parser<'a> {
     input: &'a LabelSource<'a>,
+    literal_underline: bool,
 }
 
 impl Parser<'_> {
@@ -380,9 +403,23 @@ impl Parser<'_> {
                     .take_while(|&ch| ch == b'=')
                     .count()
                     .min(level);
+                let mut content = self.inlines(title, 0);
+                if level == 4 {
+                    content = vec![self.input.located(
+                        trimmed,
+                        Inline::Styled {
+                            style: TextStyle {
+                                bold: Some(false),
+                                italic: Some(true),
+                                ..TextStyle::default()
+                            },
+                            content,
+                        },
+                    )];
+                }
                 RichBlock::Heading {
                     level: level as u8,
-                    content: self.inlines(title, 0),
+                    content,
                 }
             } else if list_line(trimmed).is_some() {
                 let mut items = Vec::new();
@@ -533,13 +570,8 @@ impl Parser<'_> {
             return Some((token.len(), Inline::Break));
         }
         if let Some(escaped) = input.strip_prefix('~') {
-            if let Some(token) = [
-                "**", "//", "__", "--", "\"\"", "[[", "<", "|", "#", "=", "*",
-            ]
-            .into_iter()
-            .find(|token| escaped.starts_with(token))
-            {
-                return Some((token.len() + 1, Inline::Text(token.to_owned())));
+            if escaped.starts_with(['*', '/', '_', '-', '"', '[', '<', '#']) {
+                return Some((2, Inline::Text(escaped[..1].to_owned())));
             }
         }
         if let Some(link) = link_body(input) {
@@ -564,6 +596,9 @@ impl Parser<'_> {
             ("\"\"", "font"),
         ] {
             if marker == "//" && preceded_by_colon {
+                continue;
+            }
+            if marker == "__" && self.literal_underline {
                 continue;
             }
             if let Some(after) = input.strip_prefix(marker) {
@@ -591,32 +626,29 @@ impl Parser<'_> {
                 .strip_prefix("img:")
                 .or_else(|| body.strip_prefix("img "))
             {
-                let (target, scale) = scaled_image(image.strip_prefix("src=").unwrap_or(image));
-                let target = target.trim_matches('"');
-                if !target.is_empty() {
-                    return Some((
-                        tag_len,
-                        Inline::Asset(TextAsset::Image {
-                            target: target.to_owned(),
-                            snapshot: None,
-                            scale,
-                        }),
-                    ));
-                }
+                return image_asset(image).map(|asset| (tag_len, Inline::Asset(asset)));
             }
+            let body = body.trim_end();
             let (name, argument) = body
                 .split_once(':')
+                .filter(|(name, _)| !name.contains(char::is_whitespace))
+                .or_else(|| {
+                    body.split_once(char::is_whitespace)
+                        .filter(|(name, _)| matches!(*name, "font" | "color"))
+                })
                 .map_or((body, None), |(name, arg)| (name, Some(arg)));
             let name = name.to_ascii_lowercase();
-            let html_font = body.starts_with("font ") && argument.is_none();
-            let name = if html_font { "font" } else { &name };
-            let format = if html_font {
-                font_attributes(&body[5..])
+            let argument = argument.map(str::trim);
+            let format = if name == "font"
+                && body.starts_with("font ")
+                && argument.is_some_and(|arg| arg.contains('='))
+            {
+                font_attributes(argument?)
             } else {
-                style(name, argument)
+                style(&name, argument)
             };
             if let Some(style) = format {
-                let close = closing_tag(rest, name);
+                let close = closing_tag(rest, &name);
                 let contents = &rest[..close.map_or(rest.len(), |(start, _)| start)];
                 let consumed = close.map_or(input.len(), |(_, end)| tag_len + end);
                 return Some((
@@ -808,7 +840,6 @@ fn closing_marker(text: &str, marker: &str) -> Option<usize> {
 }
 
 fn closing_tag(text: &str, name: &str) -> Option<(usize, usize)> {
-    let mut depth = 1;
     for (start, _) in text.match_indices('<') {
         if text[..start].ends_with('~') {
             continue;
@@ -821,16 +852,7 @@ fn closing_tag(text: &str, name: &str) -> Option<(usize, usize)> {
             .strip_prefix('/')
             .is_some_and(|tag| tag.eq_ignore_ascii_case(name))
         {
-            depth -= 1;
-            if depth == 0 {
-                return Some((start, end));
-            }
-        } else if tag
-            .split(':')
-            .next()
-            .is_some_and(|tag| tag.eq_ignore_ascii_case(name))
-        {
-            depth += 1;
+            return Some((start, end));
         }
     }
     None
@@ -873,9 +895,10 @@ fn scale(value: &str) -> Option<f64> {
 
 fn font_attributes(input: &str) -> Option<TextStyle> {
     let mut format = TextStyle::default();
-    for attribute in input.split_whitespace() {
-        let (key, value) = attribute.split_once('=')?;
-        let value = value.trim_matches(['"', '\'']);
+    let mut remaining = input;
+    while !remaining.trim().is_empty() {
+        let ((key, value), rest) = attribute(remaining)?;
+        remaining = rest;
         match key {
             "size" => format.size = style("size", Some(value))?.size,
             "color" => format.foreground = Some(rgb(value)?),
@@ -884,6 +907,34 @@ fn font_attributes(input: &str) -> Option<TextStyle> {
         }
     }
     Some(format)
+}
+
+fn attribute(input: &str) -> Option<((&str, &str), &str)> {
+    let input = input.trim_start();
+    let key_end = input.find(|ch: char| ch == '=' || ch.is_whitespace())?;
+    let key = &input[..key_end];
+    if key.is_empty()
+        || !key
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == b'-')
+    {
+        return None;
+    }
+    let value = input[key_end..]
+        .trim_start()
+        .strip_prefix('=')?
+        .trim_start();
+    let (value, rest) = if let Some(quoted) = value
+        .strip_prefix('"')
+        .map(|s| (s, '"'))
+        .or_else(|| value.strip_prefix('\'').map(|s| (s, '\'')))
+    {
+        quoted.0.split_once(quoted.1)?
+    } else {
+        value.split_at(value.find(char::is_whitespace).unwrap_or(value.len()))
+    };
+    (!value.is_empty() && (rest.is_empty() || rest.starts_with(char::is_whitespace)))
+        .then_some(((key, value), rest))
 }
 
 fn asset(body: &str) -> Option<Inline> {
@@ -902,11 +953,7 @@ fn asset(body: &str) -> Option<Inline> {
             .unwrap_or(input.len());
         (&input[..end], &input[end..])
     };
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'_' | b'-' | b'.'))
-    {
+    if !crate::sprites::valid_name(name) {
         return None;
     }
     let mut scale_factor = 1.0;
@@ -976,25 +1023,62 @@ fn asset(body: &str) -> Option<Inline> {
     }))
 }
 
-fn scaled_image(value: &str) -> (&str, f64) {
-    if let Some((target, factor)) = value.split_once("{scale=") {
-        (
-            target.trim(),
-            factor.strip_suffix('}').and_then(scale).unwrap_or(1.0),
-        )
+fn image_asset(input: &str) -> Option<TextAsset> {
+    let input = input.trim();
+    let (input, suffix_scale) = if let Some((target, factor)) = input.split_once("{scale=") {
+        (target.trim_end(), Some(scale(factor.strip_suffix('}')?)?))
     } else {
-        value
-            .split_once(char::is_whitespace)
-            .map(|(target, options)| {
-                (
-                    target,
-                    options
-                        .trim()
-                        .strip_prefix("scale=")
-                        .and_then(scale)
-                        .unwrap_or(1.0),
-                )
+        (input, None)
+    };
+    let mut placement = ImagePlacement::default();
+    let (target, factor) = if input
+        .split(|ch: char| ch == '=' || ch.is_whitespace())
+        .next()
+        .is_some_and(|key| ["src", "valign", "vspace"].contains(&key))
+    {
+        let mut remaining = input
+            .strip_suffix('/')
+            .filter(|text| {
+                text.ends_with(|ch: char| ch.is_whitespace() || matches!(ch, '"' | '\''))
             })
-            .unwrap_or((value.trim(), 1.0))
-    }
+            .unwrap_or(input);
+        let mut target = None;
+        let mut factor = None;
+        while !remaining.trim().is_empty() {
+            let ((key, value), rest) = attribute(remaining)?;
+            remaining = rest;
+            match key {
+                "src" => target = Some(value),
+                "scale" => factor = Some(scale(value)?),
+                "vspace" => placement.vertical_padding = value.parse::<u16>().ok()?.min(512),
+                "valign" => {
+                    placement.alignment = match value {
+                        "top" => ImageAlignment::Top,
+                        "middle" => ImageAlignment::Middle,
+                        "bottom" => ImageAlignment::Bottom,
+                        _ => return None,
+                    };
+                }
+                _ => {}
+            }
+        }
+        (target?, factor.unwrap_or(1.0))
+    } else {
+        let (target, factor) = if let Some((target, factor)) = input.rsplit_once(" scale=") {
+            (target.trim_end(), scale(factor)?)
+        } else {
+            (input, 1.0)
+        };
+        let target = match target.chars().next()? {
+            quote @ ('"' | '\'') => target[1..].strip_suffix(quote)?,
+            _ => target,
+        };
+        (target, factor)
+    };
+    (!target.is_empty()).then(|| TextAsset::Image {
+        target: target.to_owned(),
+        snapshot: None,
+        scale: suffix_scale.unwrap_or(factor),
+        placement,
+    })
 }

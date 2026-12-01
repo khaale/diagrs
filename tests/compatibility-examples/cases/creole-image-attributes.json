@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-image-attributes",
+  "title": "Creole image spacing and alignment",
+  "description": "diagrs reserves vertical padding and places the images at the top, middle and bottom of the same line. Java PlantUML 1.2026.2 displays a decode error for these legacy attributes in standalone Creole.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/image-attributes.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "links": []
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "image": "chip.gif"
+        },
+        {
+          "image": "chip.gif"
+        },
+        {
+          "image": "chip.gif"
+        }
+      ]
+    }
+  ],
+  "image_resources": [
+    {
+      "name": "chip.gif",
+      "file": "tests/rich-text/chip.gif"
+    }
+  ],
+  "permissions": [
+    "local_files"
+  ]
+}

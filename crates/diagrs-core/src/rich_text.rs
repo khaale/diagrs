@@ -133,7 +133,26 @@ pub enum TextAsset {
         target: String,
         snapshot: Option<ImageSnapshot>,
         scale: f64,
+        placement: ImagePlacement,
     },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImagePlacement {
+    /// Alignment within the measured line box.
+    pub alignment: ImageAlignment,
+    /// Padding above and below the visible image, in layout units.
+    pub vertical_padding: u16,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImageAlignment {
+    /// The visible image ends at the ordinary text baseline.
+    #[default]
+    Baseline,
+    Top,
+    Middle,
+    Bottom,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -145,7 +164,7 @@ pub enum IconTint {
     Color([u8; 3]),
 }
 
-/// An inert raster snapshot. Constructed from a successfully decoded, bounded PNG.
+/// An inert raster snapshot in PNG form, validated or normalized by its producer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageSnapshot {
     bytes: Arc<[u8]>,

@@ -73,12 +73,18 @@ pub(crate) fn collect<Id>(
                         origin: origin.clone(),
                     });
                 }
-                Command::Sprite { name, format } => {
-                    payload = Some(Payload::Sprite(presentation.sprites.len()));
+                Command::Sprite {
+                    name,
+                    format,
+                    inline_data,
+                } => {
+                    payload = inline_data
+                        .is_none()
+                        .then_some(Payload::Sprite(presentation.sprites.len()));
                     presentation.sprites.push(Sprite {
                         name: name.clone(),
                         format: format.clone(),
-                        data: String::new(),
+                        data: inline_data.clone().unwrap_or_default(),
                         origin: origin.clone(),
                     });
                 }
@@ -153,7 +159,7 @@ pub(crate) fn collect<Id>(
         }
     }
     for sprite in &presentation.sprites {
-        if sprite.pixels().is_none() {
+        if !sprite.format.ends_with('z') && sprite.pixels().is_none() {
             diagnostics.push(Diagnostic::located(
                 DiagnosticKind::Unsupported,
                 format!(
@@ -309,7 +315,7 @@ fn display_with_references(
         {
             let start = result.len();
             result.push_str(name.split_whitespace().next().unwrap_or_default());
-            if sprite_name(name) {
+            if crate::sprites::valid_name(name) {
                 sprite(name, start..result.len());
             }
             input = tail;
@@ -345,13 +351,6 @@ pub(crate) fn label_override(label: &str) -> Option<String> {
     (label != display).then_some(display)
 }
 
-fn sprite_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
-}
-
 /// Collect sprite references alongside the existing rectangle label formatting.
 pub(crate) fn label_bands(
     label: &str,
@@ -367,7 +366,7 @@ pub(crate) fn label_bands(
                 .strip_prefix("<$")
                 .and_then(|line| line.strip_suffix('>'))
             {
-                if rectangle && sprite_name(name) {
+                if rectangle && crate::sprites::valid_name(name) {
                     formatted = true;
                     return Some(LabelBand::Sprite(name.to_owned()));
                 }

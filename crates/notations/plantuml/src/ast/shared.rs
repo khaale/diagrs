@@ -13,6 +13,7 @@ pub enum Command {
     Sprite {
         name: String,
         format: String,
+        inline_data: Option<String>,
     },
     TextLine(String),
     EndText,
@@ -210,11 +211,7 @@ impl Parser {
             .split_once(char::is_whitespace)
             .ok_or((Syntax, "Expected a sprite name and payload"))?;
         let name = name.trim_start_matches('$');
-        if name.is_empty()
-            || !name
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        {
+        if !crate::sprites::valid_name(name) {
             return Err((Syntax, "Invalid sprite name"));
         }
         let tail = tail.trim_start();
@@ -224,13 +221,19 @@ impl Parser {
         } else {
             ("", tail)
         };
-        if payload.trim() != "{" {
-            return Err((Unsupported, "Expected a brace-delimited sprite payload"));
-        }
-        self.text = Some(TextBlock { ending: "}" });
+        let payload = payload.trim();
+        let inline_data = if payload == "{" {
+            self.text = Some(TextBlock { ending: "}" });
+            None
+        } else if format.ends_with('z') && !payload.is_empty() {
+            Some(payload.to_owned())
+        } else {
+            return Err((Unsupported, "Expected a sprite block or compressed payload"));
+        };
         Ok(Command::Sprite {
             name: name.to_owned(),
             format: format.to_owned(),
+            inline_data,
         })
     }
 }

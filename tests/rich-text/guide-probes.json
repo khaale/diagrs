@@ -1,0 +1,243 @@
+{
+  "sequence-guard": {
+    "source": "@startuml\nA -> B : read\nalt **Inventory Guard**\n B --> A : allowed\nelse //Inventory Else//\n B --> A : later\nend\n@enduml\n",
+    "text": {
+      "Inventory Guard": {
+        "font-weight": "bold"
+      },
+      "Inventory Else": {
+        "font-weight": "bold",
+        "font-style": "italic"
+      }
+    },
+    "diagrs_text": [
+      "Inventory Guard",
+      "Inventory Else"
+    ]
+  },
+  "link-labels": {
+    "source": "@startuml\nA -> B : [[http://example.test/]]\nA -> B : [[https://example.test/ Inventory label]]\nA -> B : [[https://example.test/{Inventory tooltip} Inventory label]]\nA -> B : [[https://user:password@example.test/private Authenticated]]\n@enduml\n",
+    "text": {
+      "http://example.test/": {},
+      "Inventory label": {},
+      "Authenticated": {}
+    },
+    "links": {
+      "http://example.test/": "http://example.test/",
+      "https://example.test/": "Inventory tooltip",
+      "https://user:password@example.test/private": "https://user:password@example.test/private"
+    },
+    "diagrs_text": [
+      "http://example.test/",
+      "Inventory label",
+      "Authenticated"
+    ]
+  },
+  "class-member-link": {
+    "source": "@startuml\nclass Entry {\n  + operation() [[[https://example.test/operation]]]\n}\n@enduml\n",
+    "text": {
+      "operation()": {}
+    },
+    "links": {
+      "https://example.test/operation": "https://example.test/operation"
+    }
+  },
+  "class-member-table": {
+    "source": "@startuml\nhide empty members\nhide circle\nclass Entry {\n  <#transparent,#transparent>|<:link:>| id| iri| 1..1|\n  |<:spiral_notepad:>| name | string| 1..1|\n}\n@enduml\n",
+    "text": {
+      "id": {},
+      "iri": {},
+      "1..1": {},
+      "name": {},
+      "string": {}
+    }
+  },
+  "class-member-tree": {
+    "source": "@startuml\nclass Entry {\n  **Parent (Model)**\n  |_ First\n  |_ **Tree (Model)**\n    |_ Child\n  --\n}\n@enduml\n",
+    "text": {
+      "Parent (Model)": {
+        "font-weight": "bold"
+      },
+      "First": {},
+      "Tree (Model)": {
+        "font-weight": "bold"
+      },
+      "Child": {}
+    }
+  },
+  "title-table-tree": {
+    "source": "@startuml\ntitle\n|= |= Header |= Data |\n| a | payload | value |\n|<#FF8080> red |<#80FF80> green |<#8080FF> blue |\n<#yellow>| next | row | value |\n|_ First\n  |_ Child\nend title\n[*] --> State1\n@enduml\n",
+    "text": {
+      "Header": {
+        "font-weight": "bold"
+      },
+      "a": {},
+      "red": {},
+      "green": {},
+      "blue": {},
+      "First": {},
+      "Child": {}
+    },
+    "fills": [
+      "#FF8080",
+      "#80FF80",
+      "#8080FF",
+      "#FFFF00"
+    ]
+  },
+  "use-case-headings": {
+    "source": "@startuml\nusecase UC1 as \"\n= Extra-large heading\nNormal heading text\n== Large heading\n=== Medium heading\n==== Small heading\"\n@enduml\n",
+    "text": {
+      "Extra-large heading": {
+        "font-size": "18",
+        "font-weight": "bold"
+      },
+      "Large heading": {
+        "font-size": "16",
+        "font-weight": "bold"
+      },
+      "Medium heading": {
+        "font-size": "15",
+        "font-weight": "bold"
+      },
+      "Small heading": {
+        "font-size": "14",
+        "font-style": "italic",
+        "font-weight": null
+      }
+    }
+  },
+  "named-font": {
+    "source": "@startuml\nrectangle \"<font:Monospaced><U+1F527></font> wrench\"\nrectangle \"<U+221E> direct ∞ &#8734; &#x221E;\"\n@enduml\n",
+    "text": {
+      "🔧": {
+        "font-family": "monospace"
+      },
+      "∞ direct ∞ ∞ &#x221E;": {}
+    }
+  },
+  "standalone-headings": {
+    "source": "@startcreole\n= Extra\n== Middle\n=== Third\n==== Small\n<b><i><s><u><w>All</w></u></s></i></b>\n@endcreole\n",
+    "text": {
+      "Extra": {
+        "font-weight": "bold"
+      },
+      "Middle": {
+        "font-weight": "bold"
+      },
+      "Third": {
+        "font-weight": "bold"
+      },
+      "Small": {
+        "font-style": "italic",
+        "font-weight": null
+      },
+      "All": {
+        "font-weight": "bold",
+        "font-style": "italic",
+        "text-decoration": "underline line-through wavy underline"
+      }
+    },
+    "diagrs_text": [
+      "Extra",
+      "Middle",
+      "Third",
+      "Small",
+      "All"
+    ]
+  },
+  "component-relation-nesting": {
+    "source": "@startuml\ncomponent A\ncomponent B\nA --> B : **bold //italic __underlined__//**\nA --> B : __simple__\nA --> B : <u>legacy</u>\n@enduml\n",
+    "text": {
+      "bold": {
+        "font-weight": "bold"
+      },
+      "italic __underlined__": {
+        "font-weight": "bold",
+        "font-style": "italic"
+      },
+      "__simple__": {
+        "text-decoration": null
+      },
+      "legacy": {
+        "text-decoration": "underline"
+      }
+    },
+    "diagrs_text": [
+      "bold",
+      "italic",
+      "__underlined__",
+      "__simple__",
+      "legacy"
+    ]
+  },
+  "sequence-nesting": {
+    "source": "@startuml\nA -> B : **bold //italic __underlined__//**\n@enduml\n",
+    "text": {
+      "bold": {
+        "font-weight": "bold"
+      },
+      "underlined": {
+        "font-weight": "bold",
+        "font-style": "italic",
+        "text-decoration": "underline"
+      }
+    },
+    "diagrs_text": [
+      "bold",
+      "italic",
+      "underlined"
+    ]
+  },
+  "sequence-delay-emphasis": {
+    "source": "@startuml\nAlice -> Bob : hello --there--\n... Some ~~long delay~~ ...\nBob -> Alice : ok\n@enduml\n",
+    "text": {
+      "there": {
+        "text-decoration": "line-through"
+      },
+      "long delay": {
+        "text-decoration": "wavy underline"
+      },
+      "ok": {}
+    }
+  },
+  "sequence-return-emoji": {
+    "source": "@startuml\nAlice -> Bob : Hello <:1f600:>\nreturn <:innocent:>\nAlice -> Bob : Without color: <#0:sunglasses:>\nAlice -> Bob : Change color: <#green:sunny:>\n@enduml\n",
+    "text": {
+      "Hello": {},
+      "Without color:": {},
+      "Change color:": {}
+    },
+    "message_path_fills": {
+      "msg2": [
+        "#3B94D9",
+        "#FFCC4D"
+      ],
+      "msg3": [
+        "#CCCCCC"
+      ],
+      "msg4": [
+        "#007F00"
+      ]
+    }
+  },
+  "sequence-note-url-image": {
+    "source": "@startuml\nAlice -> Bob : Read\nnote over Bob\nLink [[https://example.test/guide Guide]] <img:https://example.test/chip.png{scale=2}>\nend note\n@enduml\n",
+    "text": {
+      "Guide": {}
+    },
+    "links": {
+      "https://example.test/guide": "https://example.test/guide"
+    },
+    "url_snapshot": {
+      "target": "https://example.test/chip.png",
+      "file": "chip.png"
+    },
+    "image_sizes": [
+      [
+        "16",
+        "12"
+      ]
+    ]
+  }
+}

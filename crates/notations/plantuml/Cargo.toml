@@ -13,3 +13,6 @@ diagrs-sequence = { path = "../../families/sequence" }
 svgtypes = "0.16"
 url = "2"
 png = "0.18"
+gif = "0.14"
+zune-jpeg = "0.5"
+flate2 = "1"

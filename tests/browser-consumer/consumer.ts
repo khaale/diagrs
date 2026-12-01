@@ -88,6 +88,11 @@ function richSignature(svg: string) {
       target: link.getAttribute("href"),
       rect: [link.querySelector("rect")?.getAttribute("width"), link.querySelector("rect")?.getAttribute("height")].map((n) => values(n ?? null)[0]),
     })),
+    images: [...document.querySelectorAll("image")].map((image) => ({
+      bounds: ["x", "y", "width", "height"].map((key) => values(image.getAttribute(key))[0]),
+      position: values(image.parentElement?.getAttribute("transform") ?? null),
+      data: image.getAttribute("href") ?? image.getAttribute("xlink:href"),
+    })),
   };
 }
 
@@ -304,6 +309,46 @@ async function exercise() {
   const allowed = rendered(app.render(richComponent, 1, { ...imageOptions, permissions: { localFiles: true } }));
   assert(allowed.diagnostics.length === 0 && allowed.artifact.format === "svg" && allowed.artifact.text.includes('width="16" height="12"'),
     "Virtual image did not participate in measurement");
+
+  const binaryFixture = async (file: string) =>
+    [...new Uint8Array(await (await fetchFile(`/fixtures/${file}`)).arrayBuffer())];
+  const [resourcesSource, attributesSource, jpeg, gif] = await Promise.all([
+    source("resources.puml"), source("image-attributes.puml"), binaryFixture("chip.jpg"), binaryFixture("chip.gif"),
+  ]);
+  const resourceAst = app.inspect(resourcesSource, undefined, "ast", 2);
+  assert(resourceAst.blocks[0].projection.status === "available", "Compressed sprite v2 AST was rejected");
+  const imageSnapshots = { images: { "chip.jpg": jpeg, "chip.gif": gif } };
+  const deniedResources = rendered(app.render(resourcesSource, 1, imageSnapshots));
+  assert(deniedResources.diagnostics.filter(({ kind }) => kind === "policy_denied").length === 4,
+    "Unpermitted JPEG/GIF did not report all four uses");
+  const resourceOptions = { ...imageSnapshots, permissions: { localFiles: true } };
+  const resourceSignature = async (src: Source) => {
+    const result = rendered(app.render(src, 1, resourceOptions));
+    assert(result.diagnostics.length === 0 && result.artifact.format === "svg", "Resource SVG failed");
+    const signature = richSignature(result.artifact.text);
+    const raster = await decodePng(app.render(src, 1, resourceOptions, { format: "png" }));
+    assert(raster.width === Math.ceil(signature.bounds[2]) && raster.height === Math.ceil(signature.bounds[3]),
+      "Resource PNG and SVG bounds differ");
+    return signature;
+  };
+  const resources = await resourceSignature(resourcesSource);
+  assert(resources.images.length === 4 && resources.links[0]?.target === "https://example.test/guide",
+    "Missing authorized raster or passive link");
+  const imageAttributes = await resourceSignature(attributesSource);
+  assert(imageAttributes.images.length === 3, "Missing aligned images");
+  const remoteJpeg = "https://example.test/chip.jpg";
+  const splitSource = { ...resourcesSource, text: resourcesSource.text.replaceAll("chip.jpg", remoteJpeg) };
+  for (const localFiles of [false, true]) {
+    const split = rendered(app.render(splitSource, 1, {
+      ...imageSnapshots,
+      permissions: { urls: true, localFiles },
+    }));
+    const localImageCount = localFiles ? 2 : 0;
+    assert(split.diagnostics.filter(({ kind }) => kind === "policy_denied").length === 4 - localImageCount,
+      "The WASM resolver should still deny URL images and gate virtual files independently");
+    assert(split.artifact.format === "svg" && richSignature(split.artifact.text).images.length === localImageCount,
+      "The URL grant affected virtual image resolution");
+  }
   const linked = rendered(app.render(await source("linked-card.puml"), 1));
   assert(linked.artifact.format === "svg", "Expected linked card SVG");
   const links = [...new DOMParser().parseFromString(linked.artifact.text, "image/svg+xml").querySelectorAll("a")];
@@ -311,7 +356,7 @@ async function exercise() {
   const inline = links.find((link) => link.getAttribute("href") === "https://example.test/inline");
   assert(frame?.querySelector('rect[fill="#add8e6"]'), "Object link must wrap the normal card");
   assert(inline?.querySelector('rect[pointer-events="all"]') && !inline.closest('a a'), "Inline link must remain independently clickable");
-  return { snapshots, snapshotsV2, capabilities, svg, png, rich };
+  return { snapshots, snapshotsV2, capabilities, svg, png, rich, resources, imageAttributes, resourceAst };
 }
 
 Object.assign(window, { outcome: exercise() });
