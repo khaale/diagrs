@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.
+The bundled Toy theme, a local skin parameter and a stereotype override determine the effective styles. The right-hand note points to Billing and the HTTPS link has the same styling in SVG and PNG.
 
 ## Input
 
@@ -62,6 +62,8 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Theme and shared directives in a component diagram, block 1](m6-shared-component-block-1.svg)](m6-shared-component-block-1.svg)
+
+[PNG export](m6-shared-component-block-1.png)
 
 <details>
 <summary>Verified analysis observations</summary>

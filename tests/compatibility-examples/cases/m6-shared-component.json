@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "m6-shared-component",
   "title": "Theme and shared directives in a component diagram",
-  "description": "Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.",
+  "description": "The bundled Toy theme, a local skin parameter and a stereotype override determine the effective styles. The right-hand note points to Billing and the HTTPS link has the same styling in SVG and PNG.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/m6-shared-component/input.puml"
@@ -20,7 +20,8 @@
   ],
   "previews": [
     {
-      "engine": "elk"
+      "engine": "elk",
+      "png": true
     }
   ],
   "assertions": [

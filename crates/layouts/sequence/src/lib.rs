@@ -304,6 +304,11 @@ impl Layout<'_> {
                     };
                     self.placed.event_rows.insert(event_id, row);
                 }
+                MeasuredEvent::Annotation { height } => {
+                    let row = y + INSET;
+                    self.placed.event_rows.insert(event_id, row);
+                    y = row + height + self.row_gap;
+                }
                 MeasuredEvent::Alternative { branches } => {
                     let depth = frame.map_or(0, |(depth, _)| depth + 1);
                     y = self.fragment(event_id, branches, depth, y)?;

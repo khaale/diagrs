@@ -1,10 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
-use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup};
+use diagrs_core::{
+    AnnotationKind, Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup,
+};
 use diagrs_sequence::{
     Activation, ActivationChange, ActivationId, ActivationKind, Alternative, Branch, BranchId,
-    Endpoint, Event, EventId, EventKind, Message, Model, ParallelGroup, ParallelId, Participant,
-    ParticipantId, ParticipantKind, Presentation, Sequence,
+    Endpoint, Event, EventId, EventKind, Message, Model, NotePosition, ParallelGroup, ParallelId,
+    Participant, ParticipantId, ParticipantKind, Presentation, Sequence,
 };
 
 use crate::ast::{sequence as syntax, shared::Command, Ast, NodeKind};
@@ -20,6 +22,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         ..Lowerer::default()
     };
     let mut group = None::<VisualGroup<ParticipantId>>;
+    let mut annotation_index = 0;
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
         match &node.kind {
@@ -37,6 +40,27 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                         }
                     }
                 }
+            }
+            NodeKind::Shared(Command::Annotation {
+                kind,
+                targets,
+                placement,
+                ..
+            }) => {
+                if *kind == AnnotationKind::Note
+                    && !targets.is_empty()
+                    && matches!(placement.as_str(), "left" | "right" | "over")
+                {
+                    let branch = lowerer.branch();
+                    lowerer.presentation.note_positions.insert(
+                        annotation_index,
+                        NotePosition {
+                            branch,
+                            before_event: lowerer.model.branches[branch.0].events.len(),
+                        },
+                    );
+                }
+                annotation_index += 1;
             }
             NodeKind::Shared(Command::GroupStart {
                 label,

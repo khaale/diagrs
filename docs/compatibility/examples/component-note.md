@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Analysis attaches the note to First and retains its requested right-hand placement. Java draws a callout pointing at First. The diagrs preview puts the text below both components and omits the pointer, so the picture alone does not identify the target.
+The note is placed to the right of First. The pointer identifies First while both components remain in the model.
 
 ## Input
 
@@ -33,6 +33,8 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Component note and its target, block 1](component-note-block-1.svg)](component-note-block-1.svg)
+
+[PNG export](component-note-block-1.png)
 
 <details>
 <summary>Verified analysis observations</summary>

@@ -26,6 +26,13 @@ impl diagrs_core::Family for Sequence {
     }
 }
 
+/// Position of a presentation note among a branch's direct events.
+#[derive(Clone, Copy, Debug)]
+pub struct NotePosition {
+    pub branch: BranchId,
+    pub before_event: usize,
+}
+
 /// Sequence view information supplied by a notation frontend.
 #[derive(Clone, Debug, Default)]
 pub struct Presentation {
@@ -36,5 +43,6 @@ pub struct Presentation {
     pub event_labels: std::collections::HashMap<EventId, String>,
     pub branch_labels: std::collections::HashMap<BranchId, String>,
     pub hidden: std::collections::HashSet<ParticipantId>,
+    pub note_positions: std::collections::BTreeMap<usize, NotePosition>,
     pub stereotypes: std::collections::HashMap<ParticipantId, Vec<String>>,
 }

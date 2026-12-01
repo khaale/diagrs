@@ -45,7 +45,21 @@ pub struct Annotation<Id> {
     pub text: String,
     /// Visible text prepared by the notation frontend.
     pub display: String,
+    pub links: Vec<InlineLink>,
     pub origin: Origin,
+}
+
+#[derive(Clone, Debug)]
+pub struct Hyperlink {
+    pub destination: String,
+    pub label: Option<String>,
+}
+
+/// Byte range in the annotation's visible text.
+#[derive(Clone, Debug)]
+pub struct InlineLink {
+    pub range: std::ops::Range<usize>,
+    pub link: Hyperlink,
 }
 
 #[derive(Clone, Debug)]
@@ -158,6 +172,8 @@ pub struct DocumentPresentation<Id> {
     pub groups: Vec<VisualGroup<Id>>,
     pub sprites: Vec<Sprite>,
     pub references: Vec<TextReference>,
+    /// Object-level links in authored order.
+    pub object_links: Vec<(Id, Hyperlink)>,
 }
 
 impl<Id> Default for DocumentPresentation<Id> {
@@ -168,6 +184,16 @@ impl<Id> Default for DocumentPresentation<Id> {
             groups: Vec::new(),
             sprites: Vec::new(),
             references: Vec::new(),
+            object_links: Vec::new(),
         }
+    }
+}
+
+impl<Id: PartialEq> DocumentPresentation<Id> {
+    pub fn object_link(&self, id: Id) -> Option<&Hyperlink> {
+        self.object_links
+            .iter()
+            .rev()
+            .find_map(|(target, link)| (*target == id).then_some(link))
     }
 }

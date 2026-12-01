@@ -76,6 +76,12 @@ pub enum Paint {
         clip: Option<Rect>,
         items: Vec<Item>,
     },
+    /// Navigation only. Child items render normally in a raster export.
+    Link {
+        destination: String,
+        label: Option<String>,
+        items: Vec<Item>,
+    },
     Text {
         origin: Point,
         text: MeasuredText,

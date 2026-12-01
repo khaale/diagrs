@@ -1,6 +1,6 @@
 use diagrs_core::{
-    Annotation, Diagnostic, DiagnosticKind, DocumentPresentation, Sprite, TextReference,
-    TextReferenceKind,
+    Annotation, Diagnostic, DiagnosticKind, DocumentPresentation, Hyperlink, InlineLink, Sprite,
+    TextReference, TextReferenceKind,
 };
 
 use crate::ast::{shared::Command, Ast, NodeKind};
@@ -46,6 +46,7 @@ pub(crate) fn collect<Id>(
                         placement: placement.clone(),
                         text: text.clone(),
                         display: String::new(),
+                        links: Vec::new(),
                         targets,
                         origin: origin.clone(),
                     });
@@ -105,6 +106,15 @@ pub(crate) fn collect<Id>(
             .find(|file| file.slice(&origin.authored) == Some(line));
         for (start, end, kind) in tokens {
             let base = node.span.bytes().start;
+            if let TextReferenceKind::Link { target, label } = &kind {
+                if outside_quoted_name(&line[..start]) {
+                    if let Some(id) = association.and_then(&resolve) {
+                        if let Some(link) = https_link(target, label.clone()) {
+                            presentation.object_links.push((id, link));
+                        }
+                    }
+                }
+            }
             presentation.references.push(TextReference {
                 kind,
                 authored: line[start..end].to_owned(),
@@ -131,8 +141,49 @@ pub(crate) fn collect<Id>(
         }
     }
     for annotation in &mut presentation.annotations {
-        annotation.display = display_text(&annotation.text);
+        annotation.display = display_with_links(&annotation.text, |range, link| {
+            annotation.links.push(InlineLink { range, link });
+        });
     }
+}
+
+fn https_link(target: &str, label: Option<String>) -> Option<Hyperlink> {
+    if !target.starts_with("https://")
+        || target
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace() || ch == '\\')
+    {
+        return None;
+    }
+    let url = url::Url::parse(target).ok()?;
+    (url.host().is_some() && url.username().is_empty() && url.password().is_none()).then(|| {
+        Hyperlink {
+            destination: url.into(),
+            label,
+        }
+    })
+}
+
+fn outside_quoted_name(prefix: &str) -> bool {
+    let (mut quote, mut escaped) = (None, false);
+    for ch in prefix.chars() {
+        if escaped {
+            escaped = false;
+        } else if let Some(end) = quote {
+            if ch == end {
+                quote = None;
+            } else if ch == '\\' {
+                escaped = true;
+            }
+        } else {
+            quote = match ch {
+                '"' => Some('"'),
+                '[' => Some(']'),
+                _ => None,
+            };
+        }
+    }
+    quote.is_none()
 }
 
 fn references(line: &str) -> impl Iterator<Item = (usize, usize, TextReferenceKind)> + '_ {
@@ -194,6 +245,13 @@ fn references(line: &str) -> impl Iterator<Item = (usize, usize, TextReferenceKi
 
 /// Plain-text display for the supported PlantUML text constructs.
 pub(crate) fn display_text(label: &str) -> String {
+    display_with_links(label, |_, _| {})
+}
+
+fn display_with_links(
+    label: &str,
+    mut emit: impl FnMut(std::ops::Range<usize>, Hyperlink),
+) -> String {
     let mut input = label;
     let mut result = String::new();
     while !input.is_empty() {
@@ -206,7 +264,13 @@ pub(crate) fn display_text(label: &str) -> String {
                 .split_once(char::is_whitespace)
                 .unwrap_or((link.trim(), link.trim()));
             let label = label.trim();
+            let start = result.len();
             result.push_str(if label.is_empty() { target } else { label });
+            if start < result.len() {
+                if let Some(link) = https_link(target, None) {
+                    emit(start..result.len(), link);
+                }
+            }
             input = tail;
         } else if let Some((name, tail)) = input
             .strip_prefix("<$")
