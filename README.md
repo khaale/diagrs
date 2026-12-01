@@ -20,3 +20,12 @@ Open `sequence.svg` to see the rendered diagram. Run `target/debug/diagrs capabi
 - The [native CLI](crates/apps/diagrs-cli/README.md) supports analysis, inspection and rendering. The [PlantUML](docs/compatibility/plantuml-cli.md) and [Mermaid CLI](docs/compatibility/mermaid-cli.md) shims document compatibility with existing commands.
 - The [browser package](crates/bindings/wasm/README.md) exposes the Rust pipeline through WebAssembly and JavaScript.
 - The [module architecture](docs/module-architecture.md) describes how to add frontends, semantic families, presenters, layout engines and exporters. The [roadmap](docs/roadmap.md) tracks work in progress.
+
+## CI builds
+
+The [Test and build workflow](.github/workflows/ci.yml) runs the locked workspace
+tests and builds all three native commands. Download the artifact for your
+target from the workflow run. Each archive contains `diagrs`, `plantuml`,
+`mmdc`, their usage guides and the inspection schemas. Linux x86-64 and
+macOS (Apple Silicon and Intel) use `.tar.gz`. Windows x86-64 uses `.zip`.
+The commands are under `bin/` after extraction.

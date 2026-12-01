@@ -1,0 +1,50 @@
+name: Test and build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  native:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - runner: windows-2022
+            target: x86_64-pc-windows-msvc
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust
+        run: |
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Test workspace
+        run: cargo test --locked --workspace --all-features
+      - name: Build native commands
+        run: cargo build --locked --release --target ${{ matrix.target }} -p diagrs-cli -p diagrs-plantuml-cli -p diagrs-mermaid-cli
+      - name: Package native commands
+        run: python .github/package-native.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagrs-${{ matrix.target }}
+          path: target/dist/diagrs-${{ matrix.target }}.*
+          if-no-files-found: error
+          compression-level: 0
