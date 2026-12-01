@@ -22,8 +22,10 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | M5c | [provide-native-cli](../openspec/changes/provide-native-cli/proposal.md) | Uses M2–M4a public analysis, rendering and permissions. Owns the initial portable analysis result shared with M5d. Independent of PlantUML CLI parity. |
 | M5d | [provide-browser-wasm](../openspec/changes/provide-browser-wasm/proposal.md) | Target and packaging probes can start alongside M5c. Browser acceptance uses the same analysis result contract and fixtures. |
 | M6 | [complete-plantuml-shared-features](../openspec/changes/complete-plantuml-shared-features/proposal.md) | M4a policy and M5 comparison cases. Shared-language work can overlap with M7 and M8. |
-| M7 | [support-plantuml-structural-uml](../openspec/changes/support-plantuml-structural-uml/proposal.md) | M2 model and source contracts, M5 harness. Class, Object, Use Case and Deployment. |
-| M8 | [support-plantuml-behavioral-uml](../openspec/changes/support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Independent of M7. |
+| M7i | [generalize-diagram-inspection](../openspec/changes/generalize-diagram-inspection/proposal.md) | Extend M5c portable inspection and the M1a consumer fixture. Shared by current and future families, including M8. |
+| M7m | [model-structural-uml](../openspec/changes/model-structural-uml/proposal.md) | Class, Object, Use Case and Deployment model contracts build on M2 and can start alongside M7i. Portable acceptance uses M7i. |
+| M7p | [lower-plantuml-structural-uml](../openspec/changes/lower-plantuml-structural-uml/proposal.md) | PlantUML AST and lowering into M7m, verified through M7i and the M5 oracle. |
+| M8 | [support-plantuml-behavioral-uml](../openspec/changes/support-plantuml-behavioral-uml/proposal.md) | Family composition and M5 harness. Activity (current and legacy syntax), State and Timing. Family inspection uses M7i. Independent of M7m and M7p. |
 | Optional | [add-mermaid-sequence-frontend](../openspec/changes/add-mermaid-sequence-frontend/proposal.md) | Shared sequence model and rendering from M4. Can proceed alongside M5. |
 | Optional | [provide-mermaid-cli](../openspec/changes/provide-mermaid-cli/proposal.md) | After the optional Mermaid sequence frontend. A second independently installable compatibility command. |
 
@@ -64,7 +66,7 @@ The target is parsing unchanged documents and exposing source-linked, queryable 
 |---|---|
 | M4a. Input permissions | With defaults, no external read or macro evaluation occurs. Enabling local includes and procedures leaves URL access disabled, including inside an included file or theme. A recording resolver and independent callers demonstrate enforcement. |
 | M6. Shared language and default appearance | Unchanged fixtures exercise common document syntax, includes, themes, styles, pragmas, annotations, markup, sprites and view directives. Public input tests check origin, effective values and incomplete results for unsupported TIM. Unstyled component and sequence examples demonstrate the [built-in light theme](../openspec/changes/complete-plantuml-shared-features/specs/core/presentation/default-theme/spec.md). |
-| M7. Structural UML | Query class members and associations, object values and links, actor/use-case relations and deployment containment through an analysis-only consumer. |
+| M7. Structural UML | An analysis-only consumer inspects family facts from a consumer-defined input and from PlantUML. Compare class members and associations, object values and links, use-case relations and deployment containment. Each input retains its own AST and source spans. |
 | M8. Behavioral UML | Query activity branches and joins in both syntaxes, state hierarchy and transitions, and timed lifeline events with their authored locations. |
 
 Use the pinned oracle and per-block semantic evidence for each claimed subset. The matrix distinguishes intended coverage from the behavior already verified.

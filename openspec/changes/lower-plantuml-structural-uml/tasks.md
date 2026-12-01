@@ -1,4 +1,4 @@
-## 1. Family analysis
+## 1. PlantUML parsing and lowering
 
 - [ ] 1.1 Implement Class parsing and lowering. Add a Java-checked fixture containing classes and interfaces with members, inheritance and a labeled association. Verify via public APIs that a consumer queries member ownership, relation kinds, endpoints and authored locations.
 - [ ] 1.2 Implement Object parsing and lowering. Add a Java-checked fixture containing objects with field values and a labeled link. Verify via public APIs that a consumer queries instance identities, values and the link without interpreting instances as classes.
@@ -7,5 +7,5 @@
 
 ## 2. Compatibility verification
 
-- [ ] 2.1 Register the family pipelines and query a mixed-block document. Exercise unsupported valid syntax, preserving a located diagnostic and recoverable facts in the affected block.
+- [ ] 2.1 Register the frontend with the shared families and inspect a mixed-block document. Exercise unsupported valid syntax, preserving a located diagnostic and recoverable facts in the affected block.
 - [ ] 2.2 Verify source-linked AST access and the analysis-only dependency graph. Publish the tested scope and open gaps per type in the input matrix.

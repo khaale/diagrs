@@ -48,6 +48,12 @@ Suppose a procedure in an included file declares a component with alias `API` in
 
 A model element and its occurrence in a view have separate identities. The same component can appear in several views with different positions. A hidden directional edge remains available to a dialect-aware validator and contributes an ordering hint in the view. Its stroke can be omitted from the scene. The LikeC4 model and view implementation is a reference for this boundary.
 
+### Inspection across notations and families
+
+A consumer selects a frontend to read a document. It can then inspect each analyzed block by its family key using the same API regardless of the input notation. Syntax inspection uses the frontend's AST. Semantic inspection uses the family's typed model and registered projection. Equivalent diagrams in two notations yield the same semantic facts and retain their own source IDs, ranges and diagnostics. Containment and relations, branch-local events and time series keep their respective family semantics.
+
+Every inspected block exposes identity, family when recognized, completeness and diagnostics. When a frontend recognizes a block but cannot produce a model, report that condition and retain its source. When a model exists but its projection is unavailable, report the missing inspector and preserve access to the typed model. Registered extensions can supply both kinds of inspector. The native CLI and browser expose the families compiled into their distributions. [Inspection change](../openspec/changes/generalize-diagram-inspection/proposal.md)
+
 ### Checking diagram entities against a component catalog
 
 Enumerate the resolved elements of the selected diagram block from its semantic model, including elements introduced by includes, macro expansions and implicit declarations. Each result exposes its model-local identity, family-specific kind, declared alias if present, display name, containment path where applicable, and source origin. Count each element once across its declarations and uses. To check only what a particular view shows, select the model identities referenced by that view. Parsing diagnostics accompany the result so the caller can detect a partial inventory.

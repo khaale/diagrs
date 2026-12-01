@@ -8,3 +8,4 @@
 
 - [ ] 2.1 Register the family pipelines and query a mixed-block document. Exercise unsupported valid syntax, preserving a located diagnostic and recoverable facts in the affected block.
 - [ ] 2.2 Verify source-linked AST access and the analysis-only dependency graph. Publish the tested scope and open gaps per type in the input matrix.
+- [ ] 2.3 Exercise family-owned inspectors on independently constructed or consumer-notation models. Compare family facts with the PlantUML cases, including branch order, transition endpoints and timed events.
