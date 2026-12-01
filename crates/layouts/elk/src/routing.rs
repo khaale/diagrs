@@ -13,6 +13,7 @@ use diagrs_structural::presentation::{
 use super::{close, Axis, EPSILON};
 
 mod lanes;
+pub(super) mod notes;
 
 const CLEARANCE: f64 = 3.0;
 const TERMINAL_GAP: f64 = 8.0;
