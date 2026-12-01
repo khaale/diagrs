@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-tables",
+  "title": "Creole table alignment, headers and borders",
+  "description": "The legend contains left- and right-aligned cells, regular and bold rows, and colored and transparent borders.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/tables.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

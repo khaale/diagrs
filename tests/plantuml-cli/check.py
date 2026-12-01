@@ -241,6 +241,10 @@ def oracle_cases():
         Case("plain-stdin-syntax", ("-syntax",), 200, b"plain\n", stdout=b"ERROR\n1\nSyntax Error?\n"),
         Case("sequence-syntax", ("-syntax",), stdin=GOOD, stdout=SYNTAX),
         Case("structural-syntax", ("-syntax",), stdin=STRUCTURE, stdout=b"DESCRIPTION\n(2 entities)\n"),
+        Case("class-syntax", ("-syntax",), stdin=fixture("m7p-class"), stdout=b"CLASS\n(3 entities)\n"),
+        Case("object-syntax", ("-syntax",), stdin=fixture("m7p-object"), stdout=b"CLASS\n(2 entities)\n"),
+        Case("use-case-syntax", ("-syntax",), stdin=fixture("m7p-use-case"), stdout=b"DESCRIPTION\n(4 entities)\n"),
+        Case("deployment-syntax", ("-syntax",), stdin=fixture("m7p-deployment"), stdout=b"DESCRIPTION\n(2 entities)\n"),
         Case("stdin-syntax-error", ("-syntax",), 200, BAD, stdout=INVALID),
         Case("syntax-takes-precedence-over-pipe", ("-syntax", "-pipe"), 200, GOOD + BAD, stdout=SYNTAX + INVALID),
         Case("legacy-file-check", ("-checkonly", "src/flow file.puml"), inputs=src),
@@ -360,8 +364,10 @@ def rust_cases():
     for flags in (("-tpdf",), ("--pdf",), ("--format", "pdf")):
         yield Case("unsupported-format-" + flags[0], (*flags, "flow.puml"), 1, inputs={"flow.puml": GOOD},
                    rust_only=True, stderr_contains=(b"No exporter available", b"pdf"))
-    yield Case("unsupported-activity", ("--svg", "flow.puml"), 200, inputs={"flow.puml": ACTIVITY},
-               rust_only=True, stderr_contains=(b"outside the component subset",))
+    yield Case("activity-analysis-only", ("--check-syntax", "flow.puml"), 0,
+               inputs={"flow.puml": ACTIVITY}, rust_only=True)
+    yield Case("activity-render-unavailable", ("--svg", "flow.puml"), 1,
+               inputs={"flow.puml": ACTIVITY}, rust_only=True, stderr_contains=(b"MissingPresenter",))
     for name, text, line in (("foreign-first", JSON_BLOCK + GOOD, 1),
                              ("foreign-last", GOOD + JSON_BLOCK, 4)):
         marker = b"unsupported diagram delimiter @startjson"

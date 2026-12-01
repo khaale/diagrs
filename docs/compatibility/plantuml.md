@@ -1,12 +1,12 @@
 # PlantUML input support
 
-**Component, sequence and C4 container inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
+**Component, Sequence, C4 Container, Class, Object, Use Case, Deployment, Activity, State and Timing inputs have partial syntax and analysis support.** The verified scope includes [M3 component input](../../openspec/changes/render-component-diagrams/proposal.md), [M4 sequence input](../../openspec/changes/support-plantuml-sequences/proposal.md), [M4a input permissions](../../openspec/changes/configure-plantuml-input-permissions/proposal.md) [M5 conformance](plantuml-m5.md) and [M6 shared language](#shared-plantuml-language-features). The rows follow the diagram lists on the [PlantUML home page](https://plantuml.com/). The comparison target is [PlantUML 1.2026.2](../../tests/plantuml-baseline/README.md).
 
 Syntax describes the source that diagrs parses into its public AST. Analysis describes the facts a caller can query from the resulting family model. A partial status applies to the diagram type as a whole. [Status definitions](README.md#reading-the-stages)
 
-The [compatibility gallery](examples/README.md) pairs Java PlantUML and diagrs
-SVGs for the same source blocks. Each page records missing or partial results
-and links the [reference provenance](examples/upstream-previews.json).
+The [HTML gallery](examples/index.html) pairs Java PlantUML and diagrs SVGs for
+the same source blocks. The [case pages](examples/README.md) record missing or
+partial results and link to the [reference provenance](examples/upstream-previews.json).
 
 ## UML diagrams
 
@@ -15,14 +15,58 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | Diagram type | Syntax | Analysis |
 |---|---|---|
 | [Sequence](#sequence-scope) | Partial | Partial |
-| Use case | Planned | Planned |
-| Class | Planned | Planned |
-| Object | Planned | Planned |
-| Activity (including legacy syntax) | Planned | Planned |
+| [Use case](#structural-uml-scope) | Partial | Partial |
+| [Class](#structural-uml-scope) | Partial | Partial |
+| [Object](#structural-uml-scope) | Partial | Partial |
+| [Activity (including legacy syntax)](#behavioral-uml-scope) | Partial | Partial |
 | [Component](#component-scope) | Partial | Partial |
-| Deployment | Planned | Planned |
-| State | Planned | Planned |
-| Timing | Planned | Planned |
+| [Deployment](#structural-uml-scope) | Partial | Partial |
+| [State](#behavioral-uml-scope) | Partial | Partial |
+| [Timing](#behavioral-uml-scope) | Partial | Partial |
+
+## Structural UML scope
+
+The [M7p change](../../openspec/changes/lower-plantuml-structural-uml/proposal.md)
+uses the pinned Java oracle for input acceptance. Java labels the Class and Object
+fixtures `CLASS` and the Use Case and Deployment fixtures `DESCRIPTION`.
+Diagrs reports four distinct model families. The [analysis-only consumer tests](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs)
+compare the four projections against independently built [M7m models and facts](../../tests/pipeline-consumer/fixtures/m7m/README.md)
+and verify the authored UTF-8 byte ranges of syntax and facts.
+
+| Type | Verified subset | Open input gaps |
+|---|---|---|
+| Class | Explicit classes and interfaces, aliases, simple attributes with optional type, no-argument operations, inheritance, realization and labeled associations. [Class fixture](../../tests/plantuml-baseline/cases/m7p-class/input.puml) | Enums, abstract classes, class packages, visibility and generic or parameterized members, multiplicities and decorated arrows, and implicit classifiers. An interface declaration alone follows component detection. |
+| Object | Explicit objects, aliases, named field values including an empty value, and labeled solid links. [Object fixture](../../tests/plantuml-baseline/cases/m7p-object/input.puml) | Map and JSON objects, implicit objects, class and object declarations in one model, and decorated links. |
+| Use Case | Actors, explicit use cases, brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use case fixture](../../tests/plantuml-baseline/cases/m7p-use-case/input.puml) | Shorthand and implicit declarations, flat rectangles and nested boundaries, actor generalization and styled arrows. Actor-only input is ambiguous with Sequence. |
+| Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment fixture](../../tests/plantuml-baseline/cases/m7p-deployment/input.puml) | Additional deployment shapes, implicit endpoints, styled connectors and mixed inventories with other diagram types. |
+
+The [mixed fixture](../../tests/plantuml-baseline/cases/m7p-mixed/input.puml)
+checks named block ranges and isolates recovery from a Java-valid enum and an implicit
+endpoint. Other declarations, relations and sibling blocks remain queryable. The
+consumer also checks include and invocation origins. Portable inspection v2 exposes
+typed syntax and the structural UML model extension. In v1, structural UML
+commands appear as recovery entries with text and origins, and model data is null.
+The four families support analysis and have no renderers.
+
+## Behavioral UML scope
+
+The behavioral models are available to analysis-only Rust consumers. The
+native CLI and browser expose typed AST and model data in inspection v2.
+Behavioral rendering is unavailable. The [pinned Java oracle](../../tests/plantuml-baseline/README.md)
+checks fixture acceptance. The [consumer tests](../../tests/pipeline-consumer/tests/behavioral.rs)
+compare authored semantic expectations, source origins and independent model projections.
+
+| Type | Verified subset | Open input gaps |
+|---|---|---|
+| Activity | Current `start`, `:action;`, `if/then/else/endif` and `stop`; legacy `(*)` and chained arrows to quoted actions, with labeled branches and a merge. [Equivalent flows](../../tests/plantuml-baseline/cases/activity-flow/expected.json) | Fork/join and split, loops and break, switch/elseif, goto and labels, early termination, swimlanes and groups, connectors, styled arrows and actions, multiline or list actions, and shared presentation. Legacy open gaps include aliases, explicit named sources, synchronization bars, and directional arrows. [Current guide](https://plantuml.com/activity-diagram-beta) · [Legacy guide](https://plantuml.com/activity-diagram-legacy) |
+| State | Composite declarations, same-scope directed transitions, implicit states, and initial/final endpoints. Transitions expose event, guard and action in authored order. [Nested state fixture](../../tests/plantuml-baseline/cases/state-transitions/expected.json) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, state descriptions, rich arrow forms and styling, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
+| Timing | Robust and concise lifelines, explicit nonnegative integer timestamps, named changes and same-time messages. Events sort by timestamp and preserve authored order at a shared time. [Timing fixture](../../tests/plantuml-baseline/cases/timing-events/expected.json) | Relative, negative, decimal and date times, anchors and participant-oriented time, clock/binary/analog lifelines, hidden or compound states, messages with different endpoint times, signal annotations, constraints, highlighted periods, scaling, time axis controls and presentation. [Timing guide](https://plantuml.com/timing-diagram) |
+
+The [mixed fixture](../../tests/plantuml-baseline/cases/m8-mixed/expected.json)
+checks recognition of State boundary arrows, Activity, Timing, a sequence with
+activations, and bracketed component references. Its fork and relative time
+remain located recovery diagnostics. Timing events after an unsupported time
+are skipped until a new explicit timestamp establishes the time.
 
 ## Non-UML diagrams
 
@@ -84,15 +128,15 @@ M6 (`complete-plantuml-shared-features`) extends the component and sequence fron
 | Structural stereotypes | Partial | Component, rectangle, package and interface declarations retain roles for queries. The presenter displays ordinary stereotype labels by default and respects diagram-wide `hide stereotype` and `show stereotype`. Per-selector stereotype visibility remains outside the verified subset. [Local rectangle](examples/local-person.md) · [Nested component](examples/nested-packages.md) · [Styled component](examples/m6-shared-component.md) |
 | Style blocks and precedence | Partial | `root`, diagram and entity selectors and nested stereotype selectors resolve fill, line and text color, and positive integer font size. The last equal-priority declaration wins per property. Inline fill overrides the computed fill. The AST retains other properties. [Component style precedence](examples/component-styles.md) · [Component stereotype](examples/m6-shared-component.md) · [Sequence stereotype](examples/m6-shared-sequence.md) |
 | Pragmas | Partial | `!pragma layout <name>` retains the last engine request with its origin. `!pragma teoz true` controls parallel sequence events. Other pragmas can produce coverage diagnostics. [Component ELK](examples/component-layout.md) · [Sequence Teoz](examples/sequence-teoz-0008.md) · [Incomplete pragma](examples/invalid-pragma.md) |
-| Skin parameters | Partial | Scoped blocks and flat declarations compute canvas and element colors and font size for supported selectors. Other declarations remain inspectable, and shape parameters such as `packageStyle` produce a coverage diagnostic. [Components](examples/m6-shared-component.md) · [Sequence](examples/m6-shared-sequence.md) · [Unsupported shape parameter](examples/project-puml-architecture.md) |
+| Skin parameters | Partial | Scoped blocks and flat declarations compute canvas and element colors and font size for supported selectors. Structural text alignment recognizes `defaultTextAlignment` and matching `HorizontalAlignment` style rules. Other declarations remain inspectable, and shape parameters such as `packageStyle` produce a coverage diagnostic. [Components](examples/m6-shared-component.md) · [Sequence](examples/m6-shared-sequence.md) · [Unsupported shape parameter](examples/project-puml-architecture.md) |
 | Themes | Partial | The built-in Toy snapshot and caller-resolved local and HTTP(S) theme sources use the resource policy and the same bounded TIM runtime as includes. Other themes depend on their syntax and resource availability. [Toy theme with overrides](examples/m6-shared-sequence.md) · [Local theme](examples/m6-local-theme.md) |
-| Document annotations and notes | Partial | Titles, captions, headers, footers, legends and notes become presentation annotations. Supported note targets resolve to model IDs. Attached notes use the requested side and a pointer to the visible target. Sequence notes reserve a row in expanded command order. Notes declared over participants span their lifelines. Titles, captions, headers, footers and legends use document bands. [Component note](examples/component-note.md) · [Document text and notes](examples/m6-shared-component.md) · [Sequence note](examples/m6-shared-sequence.md) |
+| Document annotations and notes | Partial | Titles, captions, headers, footers, legends and notes become presentation annotations. Supported note targets resolve to model IDs. Attached notes use the requested side and a pointer to the visible target. The component example uses a solid orthogonal pointer where the pinned Java preview uses a dashed connector. Sequence notes reserve a row in expanded command order. Notes declared over participants span their lifelines. Headers precede centered titles. Legends precede centered captions and footers. Horizontal alignment on headers, footers and legends is honored. The Toy theme applies folded green notes and keeps the right legend framed. Explicit note and legend fills are preserved. [Component note](examples/component-note.md) · [Document text and notes](examples/m6-shared-component.md) · [Sequence note](examples/m6-shared-sequence.md) |
 | Sprite declarations | Partial | Uncompressed grayscale definitions, inline references, and the scaled and tinted rich forms. The existing component and C4 card variants retain their measured sprite placement. Unsupported declaration formats retain located diagnostics. [Sprite and reference](examples/m6-local-theme.md) · [Creole inventory](plantuml-creole.md) |
-| Visibility, grouping and orientation | Partial | Structural `hide` and `show` by alias keep the model identity, `together` groups sibling occurrences for layout, and diagram direction supplies a scoped orientation preference. Sequence `box` retains participant membership. Complex visibility selectors and non-sibling structural groups remain outside the verified subset. [Structural directives](examples/m6-shared-component.md) · [Sequence box](examples/m6-shared-sequence.md) · [Hidden and directed edge](examples/hidden-edge.md) |
-| Creole text formatting and hyperlinks | Partial | Source-linked rich documents in supported component and sequence labels, annotations and standalone Creole blocks. Both exporters use positioned text, decorations and authorized assets. SVG assembles HTTPS link hit areas from measured fragments. [Inventory and limits](plantuml-creole.md) · [Paired gallery](creole-examples/README.md) |
+| Visibility, grouping and orientation | Partial | Structural `hide` and `show` by alias keep the model identity, `together` groups sibling occurrences for layout, and diagram direction supplies a scoped orientation preference. Component diagrams default to top-to-bottom layering when they have no authored axis or directional hint. Sequence `box` retains participant membership, centers the title and applies supported box colors and corner rounding. Complex visibility selectors and non-sibling structural groups remain outside the verified subset. [Structural directives](examples/m6-shared-component.md) · [Sequence box](examples/m6-shared-sequence.md) · [Hidden and directed edge](examples/hidden-edge.md) |
+| Creole text formatting and hyperlinks | Partial | Source-linked rich documents in supported component and sequence labels, annotations and standalone Creole blocks. Both exporters use positioned text, decorations and authorized assets. SVG preserves normal paint on linked cards and assembles inline HTTPS link hit areas from measured fragments. [Inventory and limits](plantuml-creole.md) · [HTML and print gallery](examples/index.html#creole-mixed) |
 | Runtime permissions for input effects | Supported | All seven grants are independent and default off. Tests cover two consumers, direct and facade entry points, nested requests, and depth, operation and generated byte limits. [Permission tests](../../tests/pipeline-consumer/tests/input_permissions.rs) · [URL control](examples/m6-url-denied.md) |
 | General macro and TIM program compatibility | Unsupported | Arbitrary macro programs, side-effecting built-ins and general TIM evaluation exceed the bounded dialect target. [Located coverage diagnostic](examples/m6-bounded-tim.md) |
-| Built-in light presentation theme | Supported | The default component and sequence presenters use shared light canvas, hierarchy tints, legible text, accented ports and activations, and backing behind connection labels. SVG and PNG use the same scene. [Nested component diagram](examples/m6-theme-component.md) · [Sequence alternative](examples/m6-theme-sequence.md) · [One-property override](examples/m6-theme-override.md) |
+| Built-in light presentation theme | Supported | The default component and sequence presenters use shared light canvas, hierarchy tints, legible text, and accented ports and activations. Structural relation labels are transparent by default and honor arrow-scoped background colors. SVG and PNG use the same scene. [Nested component diagram](examples/m6-theme-component.md) · [Sequence alternative](examples/m6-theme-sequence.md) · [One-property override](examples/m6-theme-override.md) |
 
 ### Default theme visual review
 
@@ -125,7 +169,7 @@ already been recognized and marks the result partial. [Grant and budget tests](.
 [Hidden and directed edge](examples/hidden-edge.md) ·
 [Component note and its target](examples/component-note.md)
 
-Queries cover component identities and aliases, package containment, ports, cross-package relations and hidden-edge direction. A local include or procedure can be traced to its authored source. Strict and recovering analysis distinguish malformed declarations, recognized but unsupported commands and unrecognized input. [Consumer tests and reproduction](../../tests/pipeline-consumer/README.md#plantuml-component-analysis-m2) · [Component fixtures](../../tests/pipeline-consumer/fixtures/m2)
+Queries cover component identities and aliases, package containment, ports, cross-package relations and hidden-edge direction. In component diagrams, an undeclared bare endpoint resolves to an implicit interface. A bracketed endpoint resolves to an implicit component. [Implicit interface example](examples/component-layout.md) A local include or procedure can be traced to its authored source. Strict and recovering analysis distinguish malformed declarations, recognized but unsupported commands and unrecognized input. [Consumer tests and reproduction](../../tests/pipeline-consumer/README.md#plantuml-component-analysis-m2) · [Component fixtures](../../tests/pipeline-consumer/fixtures/m2)
 
 Component notes resolve their attachments without creating inventory entries. [Note example](examples/component-note.md)
 

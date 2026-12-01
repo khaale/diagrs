@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The bundled Toy theme, a local skin parameter and a stereotype override determine the effective styles. The preview shows the critical stereotype above Billing service. Its right-hand note points to Billing and the HTTPS links are clickable in SVG.
+The Toy theme and local styles yield a green folded note with a pointer to Billing and an outlined legend aligned right. The component retains its normal label styling inside a clickable SVG card. The operations guide appears as a separate inline text link.
 
 ## Input
 
@@ -73,11 +73,11 @@ Preview (`elk` layout)
   "labels": [
     {
       "text": "«critical»",
-      "fill": "#004c9e"
+      "fill": "#243447"
     },
     {
       "text": "Billing service",
-      "fill": "#004c9e"
+      "fill": "#243447"
     },
     {
       "text": "Ledger",
@@ -89,7 +89,7 @@ Preview (`elk` layout)
     },
     {
       "text": "Read the ",
-      "fill": "#1e2a39"
+      "fill": "#454645"
     },
     {
       "text": "operations guide",
@@ -97,31 +97,31 @@ Preview (`elk` layout)
     },
     {
       "text": ".",
-      "fill": "#1e2a39"
-    },
-    {
-      "text": "Billing",
-      "fill": "#1e2a39"
-    },
-    {
-      "text": " components",
-      "fill": "#1e2a39"
+      "fill": "#454645"
     },
     {
       "text": "Architecture",
-      "fill": "#1e2a39"
+      "fill": "#888888"
     },
     {
-      "text": "Customer-facing systems",
-      "fill": "#1e2a39"
+      "text": "Billing",
+      "fill": "#000000"
     },
     {
-      "text": "Internal documentation",
-      "fill": "#1e2a39"
+      "text": " components",
+      "fill": "#000000"
     },
     {
       "text": "This diagram shows the live integration.",
-      "fill": "#1e2a39"
+      "fill": "#000000"
+    },
+    {
+      "text": "Customer-facing systems",
+      "fill": "#000000"
+    },
+    {
+      "text": "Internal documentation",
+      "fill": "#888888"
     }
   ]
 }

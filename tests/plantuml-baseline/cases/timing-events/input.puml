@@ -1,0 +1,13 @@
+@startuml
+robust "Client" as C
+concise "Server" as S
+@0
+C is Idle
+S is Ready
+@10
+C is Waiting
+C -> S : request
+@20
+S is Busy
+C is Done
+@enduml

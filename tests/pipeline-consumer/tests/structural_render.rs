@@ -197,7 +197,10 @@ component "Pay <${name}> here" as API
         panic!("expected wrapped inline runs")
     };
     assert!(new_label.size.height > label.size.height);
-    assert_eq!(runs[2].offset.x, 0.0);
+    let LabelContent::Text(last_line, _) = &runs[2].content else {
+        panic!("expected text on the second line");
+    };
+    assert!((runs[2].offset.x - (new_label.size.width - last_line.size.width) / 2.0).abs() < 1e-9);
     assert!(runs[2].offset.y > runs[0].offset.y);
 }
 
@@ -244,10 +247,13 @@ fn elk_places_nested_ports_and_shared_text_exports() {
         origin: route.label.unwrap(),
         size: measured.edges[0].label.as_ref().unwrap().size,
     };
-    let port_start = route.route[0];
-    let port_end = route.route.last().unwrap();
-    assert!(label.origin.x > port_start.x && label.origin.x + label.size.width < port_end.x);
-    assert!((label.origin.y - port_start.y).abs() <= label.size.height);
+    assert!(route.route.windows(2).all(|pair| {
+        let [a, b] = [pair[0], pair[1]];
+        a.x.max(b.x) + 0.5 <= label.origin.x
+            || a.x.min(b.x) - 0.5 >= label.origin.x + label.size.width
+            || a.y.max(b.y) + 0.5 <= label.origin.y
+            || a.y.min(b.y) - 0.5 >= label.origin.y + label.size.height
+    }));
     for bounds in endpoint_bounds {
         assert!(
             label.origin.x >= bounds.origin.x + bounds.size.width
@@ -465,7 +471,7 @@ fn concurrent_calls_leave_the_application_default_intact() {
         for ((gap, occurrence), expected) in [
             (short.join().unwrap(), 30.0),
             (long.join().unwrap(), 130.0),
-            (baseline, 52.0),
+            (baseline, 22.0),
         ] {
             assert_eq!(occurrence, baseline.1);
             assert!(
@@ -474,7 +480,7 @@ fn concurrent_calls_leave_the_application_default_intact() {
             );
         }
     });
-    assert!((distance(None).0 - 52.0).abs() < 0.0001);
+    assert!((distance(None).0 - 22.0).abs() < 0.0001);
 }
 
 const EXTENSION: &str = include_str!("../fixtures/m3/extension.puml");
@@ -1107,6 +1113,11 @@ A --> [Implicit service]
                 _ => None,
             })
             .collect();
+        if node.kind == ElementKind::Interface {
+            assert!(boxes.is_empty());
+            assert!(measurement.component_symbol.is_none());
+            continue;
+        }
         assert_eq!(boxes[0], geometry.bounds);
         if node.kind == ElementKind::Component {
             assert_eq!(boxes.len(), 4);
@@ -1116,7 +1127,9 @@ A --> [Implicit service]
             for (origin, label) in geometry.labels.iter().zip(&measurement.labels) {
                 assert!(origin.x + label.size.width < symbol_left);
             }
-            assert!(boxes[1..].iter().all(|rect| rect.origin.x >= symbol_left));
+            assert!(boxes[1..]
+                .iter()
+                .all(|rect| rect.origin.x >= symbol_left - 0.0001));
         } else {
             assert_eq!(boxes.len(), 1);
             assert!(measurement.component_symbol.is_none());
@@ -1196,6 +1209,10 @@ fn gallery_port_labels_clear_routes_and_shared_stem_has_a_marker() {
         assert!(text.origin.y + text.size.height <= placed.size.height);
         for edge in &measured.edges {
             let route = &placed.edges[&edge.id].route;
+            assert!(route
+                .windows(2)
+                .all(|pair| (pair[0].x - pair[1].x).abs() < 1e-5
+                    || (pair[0].y - pair[1].y).abs() < 1e-5));
             if edge.from == port.id {
                 assert_eq!(route.first(), Some(&geometry.anchor));
             }
@@ -1244,4 +1261,443 @@ fn gallery_port_labels_clear_routes_and_shared_stem_has_a_marker() {
                 pair[1]
             ))
         ));
+}
+
+#[test]
+fn explicit_components_and_implicit_interfaces_keep_distinct_shapes() {
+    use diagrs::structural::ElementKind;
+
+    let fixture = include_str!("../fixtures/m3/interface-glyphs.puml");
+    let (source, block) = analyze(fixture);
+    let model = block.model::<Structural>().unwrap();
+    let mut app = Application::new();
+    let presenter = StructuralPresenter::new(font());
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let placed = placement(&prepared);
+    let measured = presenter.measure(view);
+
+    for (name, kind, implicit) in [
+        ("Explicit", ElementKind::Component, false),
+        ("Declared", ElementKind::Interface, false),
+        ("Implicit", ElementKind::Interface, true),
+        ("Bracketed", ElementKind::Component, true),
+    ] {
+        let element = model
+            .elements()
+            .iter()
+            .find(|element| element.name == name)
+            .unwrap();
+        assert_eq!((element.kind, element.implicit), (kind, implicit));
+        let (id, association) = view
+            .occurrences()
+            .find(|(_, association)| association.model == ModelObject::Element(element.id))
+            .unwrap();
+        assert!(source
+            .slice(association.origin.location())
+            .unwrap()
+            .contains(name));
+        let placed_node = &placed.nodes[&id];
+        let node = measured
+            .nodes
+            .iter()
+            .find(|measured| measured.id == id)
+            .unwrap();
+        let items: Vec<_> = prepared
+            .scene
+            .items
+            .iter()
+            .filter(|item| item.occurrence == Some(id))
+            .collect();
+        let geom = placed_node.bounds;
+        let label = items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } if text.lines[0].text == name => {
+                    Some((*origin, text.size))
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(placed_node.labels, [label.0]);
+        if kind == ElementKind::Interface {
+            let diameter = node.interface_diameter.unwrap();
+            assert_eq!(
+                geom.size,
+                Size {
+                    width: diameter,
+                    height: diameter
+                }
+            );
+            assert!(
+                node.size.width >= label.1.width && node.size.height > diameter + label.1.height
+            );
+            assert!(label.0.x > geom.origin.x + diameter);
+            assert!(
+                (label.0.y + label.1.height / 2.0 - geom.origin.y - diameter / 2.0).abs() < 0.0001
+            );
+            assert!(items.iter().any(|item| matches!(&item.paint,
+                Paint::Path { commands, fill: Some(_), stroke: Some(_) }
+                    if commands.iter().filter(|command| matches!(command, PathCommand::Cubic(..))).count() == 4)));
+            assert!(!items
+                .iter()
+                .any(|item| matches!(item.paint, Paint::Box { .. })));
+            assert!(node.component_symbol.is_none());
+            let edge = view.edges.iter().find(|edge| edge.to == id).unwrap();
+            let endpoint = placed.edges[&edge.id].route.last().unwrap();
+            assert!((endpoint.x - geom.origin.x - diameter / 2.0).abs() < 0.0001);
+            assert!((endpoint.y - geom.origin.y).abs() < 0.0001);
+        } else {
+            assert_eq!(
+                items
+                    .iter()
+                    .filter(|item| matches!(item.paint, Paint::Box { .. }))
+                    .count(),
+                4
+            );
+            assert!(node.component_symbol.is_some() && node.interface_diameter.is_none());
+        }
+    }
+}
+
+#[test]
+fn interface_route_points_follow_the_circumference_on_both_ends() {
+    let (_, block) = analyze("@startuml\nleft to right direction\ncomponent A\ncomponent B\ncomponent C\ninterface I\nA --> I\nB --> I\nI --> C\n@enduml\n");
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let placed = placement(&prepared);
+    let interface = view
+        .nodes
+        .iter()
+        .find(|node| node.labels == ["I"])
+        .unwrap()
+        .id;
+    let bounds = placed.nodes[&interface].bounds;
+    let radius = bounds.size.width / 2.0;
+    let center = bounds.origin.offset(Point {
+        x: radius,
+        y: radius,
+    });
+    let mut attachment_y = Vec::new();
+    for edge in &view.edges {
+        let route = &placed.edges[&edge.id].route;
+        let (end, adjacent) = if edge.from == interface {
+            (route[0], route[1])
+        } else {
+            let count = route.len();
+            (route[count - 1], route[count - 2])
+        };
+        let distance = (end.x - center.x).hypot(end.y - center.y);
+        assert!((distance - radius).abs() < 0.0001);
+        assert_eq!(end.y, adjacent.y, "terminal segment must stay horizontal");
+        if edge.to == interface {
+            attachment_y.push(end.y);
+        }
+    }
+    assert_ne!(
+        attachment_y[0], attachment_y[1],
+        "the two routes must exercise off-center contacts"
+    );
+}
+
+#[test]
+fn plantuml_uses_vertical_layering_unless_the_source_supplies_direction() {
+    let source = include_str!("../fixtures/compatibility/component-layout.puml");
+    let (_, block) = analyze(source);
+    let mut app = Application::new();
+    let presenter = StructuralPresenter::new(font());
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let axis = |graph: &PlacedGraph, view: &View| {
+        let edge = &view.edges[0];
+        let from = graph.nodes[&edge.from].bounds;
+        let to = graph.nodes[&edge.to].bounds;
+        (
+            to.origin.y > from.origin.y + from.size.height,
+            to.origin.x > from.origin.x + from.size.width,
+        )
+    };
+    let default = app.prepare(&block, RenderOptions::default()).unwrap();
+    assert_eq!(default.engine, "elk");
+    assert_eq!(axis(placement(&default), view(&default)), (true, false));
+
+    let model = block.model::<Structural>().unwrap();
+    let plain = presenter.view(model);
+    let unconfigured = Elk::default()
+        .place(&presenter.measure(&plain), LayoutOptions::default())
+        .unwrap();
+    assert_eq!(axis(&unconfigured.placement, &plain), (false, true));
+
+    for (directive, arrow, expected) in [
+        ("left to right direction", "-->", (false, true)),
+        ("top to bottom direction", "-->", (true, false)),
+        ("", "-right->", (false, true)),
+    ] {
+        let source =
+            format!("@startuml\n{directive}\ncomponent Catalog\nCatalog {arrow} Search\n@enduml\n");
+        let (_, block) = analyze(&source);
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        assert_eq!(axis(placement(&prepared), view(&prepared)), expected);
+    }
+}
+
+#[test]
+fn plantuml_aligns_stereotypes_and_each_title_line_inside_the_card() {
+    use diagrs::structural::LabelAlignment;
+
+    let source = r#"@startuml
+component "Short\nMuch longer title" as API <<service>>
+@enduml"#;
+    let mut app = Application::new();
+    let font = font();
+    app.register_pipeline(structural_pipeline(font.clone()))
+        .unwrap();
+    let presenter = StructuralPresenter::new(font.clone());
+    for (style, alignment) in [
+        ("", LabelAlignment::Center),
+        ("skinparam defaultTextAlignment left", LabelAlignment::Left),
+        (
+            "skinparam defaultTextAlignment right",
+            LabelAlignment::Right,
+        ),
+        (
+            "<style>\ncomponentDiagram {\ncomponent {\nHorizontalAlignment left\n}\n}\n</style>",
+            LabelAlignment::Left,
+        ),
+    ] {
+        let (_, block) = analyze(&source.replace("@startuml", &format!("@startuml\n{style}")));
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let view = view(&prepared);
+        let measured = presenter.measure(view);
+        let node = &measured.nodes[0];
+        assert_eq!(node.label_alignment, alignment);
+        let placed = &placement(&prepared).nodes[&node.id];
+        let available = placed.bounds.size.width - LABEL_INSET - node.label_right_inset();
+        for (origin, label) in placed.labels.iter().zip(&node.labels) {
+            assert!(
+                (origin.x
+                    - placed.bounds.origin.x
+                    - LABEL_INSET
+                    - alignment.offset(available, label.size.width))
+                .abs()
+                    < 1e-6
+            );
+        }
+        let title = node
+            .labels
+            .iter()
+            .find_map(|band| match &band.content {
+                LabelContent::Text(text, _) if text.lines[0].text == "Short" => Some(text),
+                _ => None,
+            })
+            .unwrap();
+        let [first, second] = title.lines.as_slice() else {
+            panic!("expected two title lines")
+        };
+        assert!(first.width < second.width);
+        let glyph_start = |path: &[PathCommand]| match path[0] {
+            PathCommand::Move(point) => point,
+            _ => panic!("missing glyph path"),
+        };
+        let plain = font.measure("Short", view.nodes[0].style.font_size, f64::INFINITY);
+        let distance = glyph_start(&first.outline).x - glyph_start(&plain.lines[0].outline).x;
+        assert!((distance - alignment.offset(title.size.width, first.width)).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn structural_edge_labels_have_clearance_and_only_authored_backing() {
+    let source = include_str!("../../plantuml-baseline/cases/m6-theme-component/input.puml");
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    for (rules, expected) in [
+        ("skinparam BackgroundColor #aabbcc", None),
+        ("skinparam ArrowBackgroundColor #ffcc77", Some(Color(255, 204, 119))),
+        ("skinparam ArrowBackgroundColor #ffcc77\n<style>\ncomponentDiagram {\narrow {\nBackgroundColor transparent\n}\n}\n</style>", None),
+    ] {
+        let (_, block) = analyze(&source.replace("@startuml", &format!("@startuml\n{rules}")));
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let placed = placement(&prepared);
+        let view = view(&prepared);
+        for edge in &view.edges {
+            let item = prepared.scene.items.iter().find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } if item.occurrence == Some(edge.id) => Some((*origin, text)),
+                _ => None,
+            }).unwrap();
+            let backing = prepared.scene.items.iter().find_map(|item| match item.paint {
+                Paint::Box { fill, .. } if item.occurrence == Some(edge.id) => Some(fill),
+                _ => None,
+            });
+            assert_eq!(backing, expected);
+            let max = item.0.offset(Point { x: item.1.size.width, y: item.1.size.height });
+            for geom in placed.edges.values() {
+                for segment in geom.route.windows(2) {
+                    let [a, b] = [segment[0], segment[1]];
+                    assert!(a.x.max(b.x) + 0.5 <= item.0.x || a.x.min(b.x) - 0.5 >= max.x
+                            || a.y.max(b.y) + 0.5 <= item.0.y || a.y.min(b.y) - 0.5 >= max.y,
+                            "edge label intersects a shaft: {:?}", edge.label);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn structural_callout_clears_an_interface_label() {
+    let source = r#"@startuml
+component A
+interface "A fairly long interface label" as I
+A --> I
+note right of I
+  Note here
+end note
+@enduml"#;
+    let (_, block) = analyze(source);
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let (label_end, owner) = prepared
+        .scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Text { origin, text, .. }
+                if text.lines[0].text == "A fairly long interface label" =>
+            {
+                Some((origin.x + text.size.width, item.occurrence))
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(prepared.scene.items.iter().any(|item| matches!(
+        item.paint,
+        Paint::Box { bounds, fill: Color(255, 249, 218), .. }
+            if item.occurrence == owner && bounds.origin.x > label_end
+    )));
+}
+
+#[test]
+fn linked_component_preserves_centered_multiline_title() {
+    let source = r#"@startuml
+component "X\nMuch longer title" as API [[https://example.invalid/ Guide]]
+@enduml"#;
+    let (_, block) = analyze(source);
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let items = prepared
+        .scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Link { items, .. } => Some(items),
+            _ => None,
+        })
+        .unwrap();
+    assert!(items
+        .iter()
+        .any(|item| matches!(item.paint, Paint::Box { .. })));
+    let text = items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Text { text, .. } => Some(text),
+            _ => None,
+        })
+        .expect("linked card contains its title");
+    let [first, second] = text.lines.as_slice() else {
+        panic!("expected two title lines");
+    };
+    let unaligned = font().measure(
+        &first.text,
+        view(&prepared).nodes[0].style.font_size,
+        f64::INFINITY,
+    );
+    let first_x = |line: &diagrs::graphics::TextLine| match line.outline[0] {
+        PathCommand::Move(point) => point.x,
+        _ => panic!("missing glyph outline"),
+    };
+    let offset = (second.width - first.width) / 2.0;
+    assert!(offset > 0.0);
+    assert!((first_x(first) - first_x(&unaligned.lines[0]) - offset).abs() < 1e-6);
+}
+
+#[test]
+fn interface_label_sprites_blend_with_the_surface_behind_the_label() {
+    let source = r#"@startuml
+skinparam InterfaceBackgroundColor red
+skinparam BackgroundColor #eeeeee
+skinparam PackageBackgroundColor #ffeeaa
+sprite $mark [1x1/16] {
+8
+}
+interface "<$mark> API" as I
+component A
+A --> I
+@enduml"#;
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let nested = source.replace(
+        r#"interface "<$mark> API" as I"#,
+        "package Services {\ninterface \"<$mark> API\" as I\n}",
+    );
+    for (source, surface) in [
+        (source, [238, 238, 238]),
+        (nested.as_str(), [255, 238, 170]),
+    ] {
+        let (_, block) = analyze(source);
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let pixel = prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Group { items, .. } => items.iter().find_map(|part| match part.paint {
+                    Paint::Path {
+                        fill: Some(color),
+                        stroke: None,
+                        ..
+                    } => Some(color),
+                    _ => None,
+                }),
+                _ => None,
+            })
+            .unwrap();
+        let blend = |ink: u16, bg: u16| ((8 * ink + 7 * bg + 7) / 15) as u8;
+        let [r, g, b] = surface;
+        assert_eq!(pixel, Color(blend(30, r), blend(42, g), blend(57, b)));
+    }
+}
+
+#[test]
+fn compound_layers_stay_compact_and_rank_spacing_remains_overridable() {
+    let source = include_str!("../../plantuml-baseline/cases/nested-packages/input.puml");
+    let (_, block) = analyze(source);
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let compact = app.prepare(&block, RenderOptions::default()).unwrap();
+    let larger_gap = app
+        .prepare(
+            &block,
+            RenderOptions {
+                layout: LayoutOptions {
+                    rank_spacing: Some(52.0),
+                    ..LayoutOptions::default()
+                },
+                ..RenderOptions::default()
+            },
+        )
+        .unwrap();
+    assert!(compact.scene.size.width <= 250.0 && compact.scene.size.height <= 400.0);
+    assert!(larger_gap.scene.size.height > compact.scene.size.height + 80.0);
+
+    let graph = placement(&compact);
+    let route = &graph.edges[&view(&compact).edges[0].id];
+    let edge = &view(&compact).edges[0];
+    assert!(graph.nodes[&edge.from].bounds.origin.y < graph.nodes[&edge.to].bounds.origin.y);
+    assert!(route
+        .route
+        .windows(2)
+        .all(|pair| (pair[0].x - pair[1].x).abs() < 1e-5 || (pair[0].y - pair[1].y).abs() < 1e-5));
 }

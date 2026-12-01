@@ -7,12 +7,15 @@ use std::{
 };
 
 use diagrs::{
+    activity::Activity,
     plantuml::{
         BundledLibraries, Document, IncludeResolver, InputOptions, InputPermissions, PlantUml,
         ResourceError, ResourceRequest, ResourceTarget, NOTATION,
     },
     sequence::Sequence,
+    state::StateMachine,
     structural::Structural,
+    timing::Timing,
     Application, Block, SourceFile,
 };
 use serde_json::{json, Map, Value};
@@ -23,11 +26,32 @@ mod plantuml_observation;
 #[derive(Clone, Default)]
 struct Resolver {
     local: BTreeMap<PathBuf, SourceFile>,
+    images: BTreeMap<PathBuf, Vec<u8>>,
     requests: Arc<Mutex<Vec<Value>>>,
     bundled: Arc<Mutex<BTreeMap<String, SourceFile>>>,
 }
 
 impl IncludeResolver for Resolver {
+    fn resolve_image(
+        &self,
+        request: ResourceRequest<'_>,
+        limit: usize,
+    ) -> Result<Vec<u8>, ResourceError> {
+        let path = match request.target {
+            ResourceTarget::LocalFile(relative) => {
+                request.site.path().parent().unwrap().join(relative)
+            }
+            ResourceTarget::Url(url) => PathBuf::from(url),
+            ResourceTarget::BundledLibrary(_) => return Err(ResourceError::Denied),
+        };
+        self.requests.lock().unwrap().push(json!({"image": path}));
+        self.images
+            .get(&path)
+            .filter(|bytes| bytes.len() <= limit)
+            .cloned()
+            .ok_or(ResourceError::Denied)
+    }
+
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         let mut requests = self.requests.lock().unwrap();
         match request.target {
@@ -95,12 +119,16 @@ fn render(
         .iter()
         .enumerate()
         .map(|(index, block)| {
-            if block.family_key().is_none() {
+            if !block.has_model() {
                 return Ok(json!({"unavailable": "no-family-model"}));
             }
-            let rendered = app
-                .render(block, None, &Svg)
-                .map_err(|error| format!("SVG block {}: {error:?}", index + 1))?;
+            let rendered = match app.render(block, None, &Svg) {
+                Ok(rendered) => rendered,
+                Err(error) if error.kind == diagrs::RenderErrorKind::MissingPresenter => {
+                    return Ok(json!({"unavailable": "no-render-pipeline"}));
+                }
+                Err(error) => return Err(format!("SVG block {}: {error:?}", index + 1)),
+            };
             let svg =
                 std::str::from_utf8(&rendered.artifact.bytes).map_err(|error| error.to_string())?;
             let mut output = json!({"engine": rendered.prepared.engine, "svg": svg});
@@ -136,11 +164,22 @@ fn observe(request: &Value) -> Result<Value, String> {
         let resource = file(entry);
         resolver.local.insert(resource.path().to_owned(), resource);
     }
+    if let Some(images) = request["image_resources"].as_array() {
+        for entry in images {
+            let identity = entry["name"].as_str().ok_or("Missing image identity")?;
+            let bytes: Vec<u8> = serde_json::from_value(entry["bytes"].clone())
+                .map_err(|error| error.to_string())?;
+            resolver.images.insert(PathBuf::from(identity), bytes);
+        }
+    }
     let options = options(request["permissions"].as_array().unwrap());
     let mut app = Application::new();
     app.register_frontend(NOTATION, PlantUml::with_options(resolver.clone(), options));
     app.register_family::<Structural>().unwrap();
     app.register_family::<Sequence>().unwrap();
+    app.register_family::<Activity>().unwrap();
+    app.register_family::<StateMachine>().unwrap();
+    app.register_family::<Timing>().unwrap();
     let blocks = app
         .analyze(NOTATION, &source)
         .map_err(|error| format!("{error:?}"))?;

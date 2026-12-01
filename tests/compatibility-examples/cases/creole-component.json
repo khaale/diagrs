@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-component",
+  "title": "Creole component, title and attached table note",
+  "description": "A styled component and title accompany an attached note with a table, list, tree, literal code, link and scaled PNG snapshot.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/component.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "links": [
+          "https://example.test/guide"
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "image": "chip.png"
+        }
+      ]
+    }
+  ],
+  "image_resources": [
+    {
+      "name": "chip.png",
+      "file": "tests/rich-text/chip.png"
+    }
+  ],
+  "permissions": [
+    "local_files"
+  ]
+}

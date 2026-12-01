@@ -56,7 +56,11 @@ def main(binary):
 
     info = json.loads(call("capabilities").stdout)
     assert info["notations"] == ["plantuml"]
-    assert info["families"] == ["diagrs.structural", "diagrs.sequence"]
+    assert info["families"] == [
+        "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing",
+        "diagrs.structural.class", "diagrs.structural.object",
+        "diagrs.structural.use-case", "diagrs.structural.deployment",
+    ]
     assert info["layouts"] == {"diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"]}
     assert info["exporters"] == ["svg", "png"]
     assert info["inspection_schema_version"] == 1
@@ -68,7 +72,7 @@ def main(binary):
     assert mixed["source_id"] == "<stdin>" and not mixed["diagnostics"]
     structural, sequence = mixed["blocks"]
     assert [block["id"] for block in (structural, sequence)] == [1, 2]
-    assert [block["family"] for block in (structural, sequence)] == info["families"]
+    assert [block["family"] for block in (structural, sequence)] == info["families"][:2]
     assert [block["completeness"] for block in (structural, sequence)] == ["complete"] * 2
     sources = {"<stdin>": MIXED}
     for block in (structural, sequence):
@@ -186,6 +190,43 @@ def main(binary):
         else:
             assert [b["source"] for b in v2["blocks"]] == [b["source"] for b in legacy["blocks"]]
 
+    behavioral = (FIXTURES.parent / "plantuml-baseline/cases/m8-mixed/input.puml").read_bytes()
+    model = inspect("model", "-", source=behavioral, version=2)["blocks"]
+    assert [block["family"] for block in model] == [
+        "diagrs.state", "diagrs.activity", "diagrs.timing", "diagrs.sequence", "diagrs.structural"
+    ]
+    assert [block["completeness"] for block in model] == [
+        "complete", "partial", "partial", "complete", "complete"
+    ]
+    assert [block["projection"]["schema_id"] for block in model[:3]] == [
+        "urn:diagrs:state:1", "urn:diagrs:activity:1", "urn:diagrs:timing:1"
+    ]
+    ast = inspect("ast", "-", source=behavioral, version=2)["blocks"]
+    for block, family in zip(ast[:3], ("state", "activity", "timing"), strict=True):
+        assert block["data"]["diagram_kind"] == family
+        assert block["data"]["nodes"][0]["syntax"]["kind"] == family
+    assert all(block["data"] is None for block in inspect("model", "-", source=behavioral)["blocks"][:3])
+    complete_activity = b"@startuml\nstart\n:Review;\nstop\n@enduml\n"
+    assert not call("check", *INPUT, "-", source=complete_activity).stderr
+    assert b"MissingPresenter" in call("render", *INPUT, "--format", "svg", "-", source=complete_activity, expect=3).stderr
+
+    uml_cases = FIXTURES.parent / "plantuml-baseline/cases"
+    mixed_uml = (uml_cases / "m7p-mixed/input.puml").read_bytes()
+    model = inspect("model", "-", source=mixed_uml, version=2)["blocks"]
+    ast = inspect("ast", "-", source=mixed_uml, version=2)["blocks"]
+    legacy = inspect("model", "-", source=mixed_uml)["blocks"]
+    for i, (kind, key) in enumerate((
+        ("class", "class"), ("object", "object"),
+        ("use_case", "use-case"), ("deployment", "deployment"),
+    )):
+        assert model[i]["family"] == f"diagrs.structural.{key}"
+        assert model[i]["data"]["payload"]["kind"] == ast[i]["data"]["diagram_kind"] == kind
+        assert model[i]["projection"] == {"status": "available", "schema_id": "urn:diagrs-structural:uml:1"}
+        assert legacy[i]["family"] == model[i]["family"] and legacy[i]["data"] is None
+    assert model[0]["completeness"] == "partial"
+    assert all(block["completeness"] == "complete" for block in model[1:])
+    assert not call("check", *INPUT, str(uml_cases / "m7p-class/input.puml")).stderr
+
     with tempfile.TemporaryDirectory() as output:
         directory = Path(output)
         allowed = directory / "allowed"
@@ -259,6 +300,21 @@ def main(binary):
             assert image.format == "PNG" and min(image.size) > 0
             colors = image.getcolors(maxcolors=2)
             assert colors is None or len(colors) > 1
+
+    linked = (FIXTURES.parent / "rich-text/linked-card.puml").read_bytes()
+    for version in (1, 2):
+        linked_block, = inspect("model", "-", source=linked, version=version)["blocks"]
+        assert linked_block["family"] == "diagrs.structural"
+        assert linked_block["completeness"] == "complete"
+    svg = ElementTree.fromstring(call(*render, "--format", "svg", "-", source=linked).stdout)
+    links = {item.attrib["href"]: item for item in svg.iter(SVG + "a")}
+    assert set(links) == {f"https://example.test/{part}" for part in ("frame", "inline", "note")}
+    assert any(rect.get("fill") == "#add8e6" for rect in links["https://example.test/frame"].iter(SVG + "rect"))
+    for link in links.values():
+        assert len(list(link.iter(SVG + "a"))) == 1
+    png = call(*render, "--format", "png", "-", source=linked).stdout
+    with Image.open(io.BytesIO(png)) as image:
+        assert (173, 216, 230, 255) in image.convert("RGBA").getdata()
 
     assert not call("check", *INPUT, "no-such-fixture.puml", expect=2).stdout
     print("Portable inspection, recovery, strict check, capabilities and selected SVG/PNG passed")

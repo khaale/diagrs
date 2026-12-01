@@ -161,3 +161,27 @@ on selective extraction from `alliecatowo/puml` and differential checks
 against `plantuml-little` informed what the new frontend must preserve.
 The M2 implementation uses original diagrs code. No upstream implementation
 code from the three candidate parsers was copied into the workspace packages.
+
+## Kroki as a compatibility reference
+
+Kroki routes a text-to-image request to the implementation for the selected dialect. Its HTTP boundary and fixtures are useful references for a future diagrs distribution. Our typed family projectors remain the source of entity identities, relations and authored spans. The local sparse checkout under `references/kroki` contains the server tests and resources at `6ff217b`. [Pinned source](https://github.com/yuzutech/kroki/tree/6ff217b8be329f50d6952c8c49da6285f8c511a0) · [Kroki architecture](https://docs.kroki.io/kroki/architecture/)
+
+| Candidate | First useful slice for diagrs |
+|---|---|
+| Kroki-compatible HTTP adapter | Put an optional host around the facade. Start with raw text sent to `POST /plantuml/svg` and `POST /mermaid/svg`. Test content negotiation, JSON requests and encoded GET separately. Resolve exporters through the registry and retain the host's input permissions and decompression limits. An endpoint should advertise its verified subset. [HTTP contract](https://docs.kroki.io/kroki/setup/usage/) |
+| Capability and example catalog | Project each registered notation, family, exporter and tested example into the CLI, browser and gallery. Track analysis and rendering separately. Kroki publishes an example and supported outputs for each tool. [Examples](https://kroki.io/examples.html) |
+| Workspace views | Allow callers to select a named view while keeping stable entity identities across views. Kroki's Structurizr adapter supports a view key and a legend output. Its tests exercise two views of the same workspace, unknown keys and style precedence. [Diagram options](https://docs.kroki.io/kroki/setup/diagram-options/) · [Adapter tests](https://github.com/yuzutech/kroki/blob/6ff217b8be329f50d6952c8c49da6285f8c511a0/server/src/test/java/io/kroki/server/service/StructurizrServiceTest.java) |
+| Black-box tests | Use the request decoding and service tests as scenarios for future adapters. C4 standard-library include cases belong to the PlantUML frontend. Native upstream tools still provide the syntax and rendering oracles for each dialect. [Service tests](https://github.com/yuzutech/kroki/tree/6ff217b8be329f50d6952c8c49da6285f8c511a0/server/src/test/java/io/kroki/server/service) |
+
+### Candidate inputs
+
+The published catalogue gives availability. An independent study of around 13,000 GitHub projects identified Mermaid and PlantUML as the most used UML tools in its 2022 sample. GitHub also renders Mermaid in Markdown. The reviewed Kroki sources provide no current request-share ranking by dialect. The following order reflects diagrs use cases. [UML is Back. Or is it?](https://www.inf.usi.ch/lanza/PUBS/P/Rome2025a.pdf) · [GitHub diagrams](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams)
+
+1. Extend **Mermaid** alongside PlantUML. Sequence, class and state can share typed family facts. Flowcharts add a general graph use case. Paired inputs should prove equivalent facts for equivalent constructs.
+2. Prioritize **Structurizr DSL** when reconciling architecture repositories. A small workspace with two views can prove that a service has the same identity and source across both. [Structurizr DSL](https://docs.structurizr.com/dsl)
+3. Evaluate **Graphviz DOT** and **D2** for general graphs. DOT offers a published grammar and tests for directed graphs, subgraphs, scoped attributes and ports. Nested D2 containers and cross-container references exercise containment, labels and layout. Preserve generic nodes as graph entities until the source provides a domain role. [DOT language](https://graphviz.org/doc/info/lang.html) · [D2 containers](https://d2lang.com/tour/containers/)
+4. Consider **DBML** for schema inventory when there is demand for tables, columns, keys and references. Vega-Lite and free-form drawings each require a different domain model or an explicit rendering-only contract. [Kroki format catalog](https://kroki.io/examples.html)
+
+The HTTP adapter and candidate dialects in this review are research proposals. Their delivery status belongs in the roadmap and matrices once a scope is accepted.
+
+BPMN XML was selected for the [planned process frontend and authored DI views](compatibility/bpmn.md). The sparse checkout also includes the Kroki BPMN companion.

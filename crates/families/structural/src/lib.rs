@@ -237,6 +237,26 @@ impl LabelBand {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LabelAlignment {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+impl LabelAlignment {
+    /// Offset content inside its available width.
+    pub fn offset(self, available: f64, width: f64) -> f64 {
+        let remaining = (available - width).max(0.0);
+        match self {
+            Self::Left => 0.0,
+            Self::Center => remaining / 2.0,
+            Self::Right => remaining,
+        }
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Presentation {
     pub rich_elements: std::collections::HashMap<ElementId, diagrs_core::rich_text::RichDocument>,
@@ -248,11 +268,12 @@ pub struct Presentation {
     pub label_bands: std::collections::HashMap<ElementId, Vec<LabelBand>>,
     pub relation_style: ElementStyle,
     pub bold_relations: std::collections::HashSet<RelationId>,
-    pub center_labels: bool,
+    pub label_alignments: std::collections::HashMap<ElementId, LabelAlignment>,
     pub show_stereotypes: Option<bool>,
     pub relation_labels: std::collections::HashMap<RelationId, String>,
     pub hidden: std::collections::HashSet<ElementId>,
     pub sideways: Option<Styled<bool>>,
+    pub default_direction: Option<Direction>,
 }
 
 /// A stable model-local index into the append-only relation inventory.

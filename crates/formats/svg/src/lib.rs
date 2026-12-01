@@ -96,7 +96,7 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 label,
                 items,
             } => {
-                let nested = items.iter().any(contain_inline_link);
+                let nested_at = items.iter().position(contain_inline_link);
                 let allowed = open_link(svg, destination);
                 if allowed {
                     if let Some(label) = label {
@@ -106,13 +106,17 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                     }
                     link_regions(svg, items);
                 }
-                if nested && allowed {
-                    // Inline anchors are painted above the parent hit region as siblings.
+                if let (Some(first), true) = (nested_at, allowed) {
+                    // Keep the normal card silhouette inside its object anchor. Paint
+                    // linked rich text above it, with the inline anchors as siblings.
+                    paint(svg, &items[..first], clips);
                     svg.push_str("</a>");
-                }
-                paint(svg, items, clips);
-                if allowed && !nested {
-                    svg.push_str("</a>");
+                    paint(svg, &items[first..], clips);
+                } else {
+                    paint(svg, items, clips);
+                    if allowed {
+                        svg.push_str("</a>");
+                    }
                 }
             }
             Paint::Text {

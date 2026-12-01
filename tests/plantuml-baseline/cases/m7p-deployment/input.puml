@@ -1,0 +1,11 @@
+@startuml
+node Cloud as CLOUD {
+  node "Worker node" as WORKER {
+    artifact "checkout.wasm" as APP
+  }
+}
+node "Data center" as STORE {
+  artifact "orders.db" as DB
+}
+APP --> DB : TLS
+@enduml

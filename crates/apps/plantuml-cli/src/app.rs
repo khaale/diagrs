@@ -1,14 +1,18 @@
 use std::io;
 
 use diagrs::{
+    activity::Activity,
     graphics::{Color, ExportOptions, Font, Item, Paint, Point, Scene, Size},
     plantuml::{InputOptions, InputPermissions, PlantUml, NOTATION},
     png::Png,
     sequence::Sequence,
     sequence_pipeline,
+    state::StateMachine,
+    structural::uml::{class::Class, deployment::Deployment, object::Object, use_case::UseCase},
     structural::{ElementKind, Structural},
     structural_pipeline,
     svg::Svg,
+    timing::Timing,
     Application, Block, Diagnostic, DiagnosticKind, Family, RenderOptions, SourceFile,
 };
 
@@ -35,6 +39,13 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
     );
     app.register_family::<Structural>().unwrap();
     app.register_family::<Sequence>().unwrap();
+    app.register_family::<Activity>().unwrap();
+    app.register_family::<StateMachine>().unwrap();
+    app.register_family::<Timing>().unwrap();
+    app.register_family::<Class>().unwrap();
+    app.register_family::<Object>().unwrap();
+    app.register_family::<UseCase>().unwrap();
+    app.register_family::<Deployment>().unwrap();
     app.register_pipeline(structural_pipeline(font.clone()))
         .unwrap();
     app.register_pipeline(sequence_pipeline(font.clone()))
@@ -51,14 +62,55 @@ pub fn syntax_summary(block: &Block) -> Option<String> {
             model.participants.len()
         ));
     }
+    if block.model::<Activity>().is_some() {
+        return Some("ACTIVITY\n".to_owned());
+    }
+    if block.model::<StateMachine>().is_some() {
+        return Some("STATE\n".to_owned());
+    }
+    if block.model::<Timing>().is_some() {
+        return Some("TIMING\n".to_owned());
+    }
+    if let Some(model) = block.model::<Class>() {
+        return Some(entity_summary("CLASS", model.graph().elements().len()));
+    }
+    if let Some(model) = block.model::<Object>() {
+        return Some(entity_summary("CLASS", model.graph().elements().len()));
+    }
+    if let Some(model) = block.model::<UseCase>() {
+        let entities = model
+            .graph()
+            .elements()
+            .iter()
+            .filter(|element| {
+                element.kind != diagrs::structural::uml::use_case::ElementKind::Boundary
+            })
+            .count();
+        return Some(entity_summary("DESCRIPTION", entities));
+    }
+    if let Some(model) = block.model::<Deployment>() {
+        let elements = model.graph().elements();
+        let containers: std::collections::HashSet<_> = elements
+            .iter()
+            .filter_map(|element| element.parent)
+            .collect();
+        return Some(entity_summary(
+            "DESCRIPTION",
+            elements.len() - containers.len(),
+        ));
+    }
     block.model::<Structural>().map(|model| {
         let entities = model
             .elements()
             .iter()
             .filter(|element| !matches!(element.kind, ElementKind::Package | ElementKind::Port(_)))
             .count();
-        format!("DESCRIPTION\n({entities} entities)\n")
+        entity_summary("DESCRIPTION", entities)
     })
+}
+
+fn entity_summary(kind: &str, count: usize) -> String {
+    format!("{kind}\n({count} entities)\n")
 }
 
 pub fn render(app: &Application, block: &Block, format: Format) -> io::Result<Vec<u8>> {

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-mixed",
+  "title": "Creole styles in a sequence message",
+  "description": "Nested emphasis, strike, wave, size and color, an HTTPS link and a hard break share one measured label.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/mixed.puml"
+  },
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true,
+      "svg_facts": {
+        "links": [
+          "https://example.test/a?x=1&y=2"
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.sequence",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

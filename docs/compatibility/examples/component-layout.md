@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The component block retains the authored ELK request with its source location. The public rendering pipeline resolves the request and exports the analysis block.
+The component block retains the authored ELK request with its source location. The public rendering pipeline resolves the request and exports the analysis block. Catalog is an explicit component, and the undeclared Search endpoint is an implicit interface with a separate label.
 
 ## Input
 
@@ -33,6 +33,35 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 Preview (`elk` layout)
 
 [![diagrs, Authored component layout pragma, block 1](component-layout-block-1.svg)](component-layout-block-1.svg)
+
+[PNG export](component-layout-block-1.png)
+
+<details>
+<summary>Verified SVG observations</summary>
+
+```json
+{
+  "labels": [
+    {
+      "text": "Catalog",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "Search",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": "indexes",
+      "fill": "#1e2a39"
+    }
+  ],
+  "path_fills": [
+    "#f7fafc"
+  ]
+}
+```
+
+</details>
 
 <details>
 <summary>Verified analysis observations</summary>
@@ -68,6 +97,15 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
     "start_byte": 10,
     "end_byte": 28
   }
+}
+```
+
+### Search endpoint kind
+
+```json
+{
+  "kind": "Interface",
+  "implicit": true
 }
 ```
 

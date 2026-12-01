@@ -152,6 +152,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         crate::styles::resolve(&presentation.styles, "sequencediagram", kind, roles)
     };
     presentation.document.canvas = style("canvas", &[]).fill;
+    presentation.box_style = style("box", &[]);
     for (id, participant) in lowerer.model.participants() {
         if let Some(label) = crate::shared::label_override(&participant.name) {
             presentation.participant_labels.insert(id, label);
@@ -229,6 +230,8 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         &mut lowerer.presentation.document,
         |name| lowerer.names.get(name).copied(),
         &mut lowerer.diagnostics,
+        &lowerer.presentation.styles,
+        "sequencediagram",
     );
     Block::new::<Sequence>(ast.expanded.source().clone(), lowerer.model)
         .with_presentation(lowerer.presentation)

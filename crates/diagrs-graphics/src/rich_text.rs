@@ -86,6 +86,19 @@ impl Font {
         inherited: &TextStyle,
         sprites: &[Sprite],
     ) -> MeasuredText {
+        self.measure_rich_aligned(document, size, width, inherited, sprites, TextAlign::Left)
+    }
+
+    /// Align formatted lines as units while preserving their run and link geometry.
+    pub fn measure_rich_aligned(
+        &self,
+        document: &RichDocument,
+        size: f64,
+        width: f64,
+        inherited: &TextStyle,
+        sprites: &[Sprite],
+        alignment: TextAlign,
+    ) -> MeasuredText {
         let root = Style {
             size,
             ..Style::default()
@@ -101,19 +114,41 @@ impl Font {
             descent: metrics.size.height - ascent,
         };
         let mut result = empty();
-        for block in &document.blocks {
-            let content = layouter.block(block, width.max(1.0));
-            append(&mut result, content, 0.0);
+        if alignment == TextAlign::Left {
+            for block in &document.blocks {
+                append(
+                    &mut result,
+                    layouter.block(block, width.max(1.0), alignment),
+                    0.0,
+                );
+            }
+        } else {
+            let blocks: Vec<_> = document
+                .blocks
+                .iter()
+                .map(|block| layouter.block(block, width.max(1.0), alignment))
+                .collect();
+            let total_width = blocks
+                .iter()
+                .map(|block| block.size.width)
+                .fold(0.0, f64::max);
+            for block in blocks {
+                let inset = alignment_offset(alignment, total_width - block.size.width);
+                append(&mut result, block, inset);
+            }
+            result.size.width = total_width;
         }
         result
     }
 }
 
 impl Layouter<'_> {
-    fn block(&self, block: &Located<RichBlock>, width: f64) -> MeasuredText {
+    fn block(&self, block: &Located<RichBlock>, width: f64, alignment: TextAlign) -> MeasuredText {
         let mut result = empty();
         match &block.value {
-            RichBlock::Paragraph(content) => self.line_block(content, &self.base, width),
+            RichBlock::Paragraph(content) => {
+                self.aligned_lines(content, &self.base, width, alignment)
+            }
             RichBlock::Heading { level, content } => {
                 let scale = [1.50, 1.15, 1.04, 1.00][usize::from(level.saturating_sub(1)).min(3)];
                 let style = Style {
@@ -121,7 +156,7 @@ impl Layouter<'_> {
                     bold: true,
                     ..self.base.clone()
                 };
-                self.line_block(content, &style, width)
+                self.aligned_lines(content, &style, width, alignment)
             }
             RichBlock::List(items) => {
                 for item in items {
@@ -342,14 +377,31 @@ impl Layouter<'_> {
     }
 
     fn line_block(&self, content: &Inlines, style: &Style, width: f64) -> MeasuredText {
+        self.aligned_lines(content, style, width, TextAlign::Left)
+    }
+
+    fn aligned_lines(
+        &self,
+        content: &Inlines,
+        style: &Style,
+        width: f64,
+        alignment: TextAlign,
+    ) -> MeasuredText {
         let mut runs = Vec::new();
         self.runs(&mut runs, content, style, None);
         let mut result = empty();
         let mut line = Vec::new();
+        let mut fragment_ends = Vec::new();
+        let mut commit = |result: &mut MeasuredText, line: &mut Vec<Run>| {
+            self.commit_line(result, line);
+            if alignment != TextAlign::Left {
+                fragment_ends.push(result.rich.len());
+            }
+        };
         let mut advance = 0.0;
         for run in runs {
             let Some(run) = run else {
-                self.commit_line(&mut result, &mut line);
+                commit(&mut result, &mut line);
                 advance = 0.0;
                 continue;
             };
@@ -367,7 +419,7 @@ impl Layouter<'_> {
                     let mut piece =
                         self.text(chunk, &run.style, run.origins.clone(), run.link.clone());
                     if advance > 0.0 && advance + piece.size.width > width {
-                        self.commit_line(&mut result, &mut line);
+                        commit(&mut result, &mut line);
                         advance = 0.0;
                         if chunk.chars().all(char::is_whitespace) {
                             continue;
@@ -383,7 +435,7 @@ impl Layouter<'_> {
                                 run.link.clone(),
                             );
                             if advance > 0.0 && advance + piece.size.width > width {
-                                self.commit_line(&mut result, &mut line);
+                                commit(&mut result, &mut line);
                                 advance = 0.0;
                             }
                             advance += piece.size.width;
@@ -396,13 +448,21 @@ impl Layouter<'_> {
                 }
             } else {
                 if advance > 0.0 {
-                    self.commit_line(&mut result, &mut line);
+                    commit(&mut result, &mut line);
                 }
                 advance = run.size.width;
                 line.push(run);
             }
         }
-        self.commit_line(&mut result, &mut line);
+        commit(&mut result, &mut line);
+        let mut start = 0;
+        for (line, end) in result.lines.iter().zip(fragment_ends) {
+            let shift = alignment_offset(alignment, result.size.width - line.width);
+            for fragment in &mut result.rich[start..end] {
+                fragment.bounds.origin.x += shift;
+            }
+            start = end;
+        }
         result
     }
 
@@ -726,6 +786,14 @@ struct Run {
     style: Style,
     origins: Vec<TextOrigin>,
     link: Option<(String, Option<String>)>,
+}
+
+fn alignment_offset(alignment: TextAlign, remaining: f64) -> f64 {
+    match alignment {
+        TextAlign::Left => 0.0,
+        TextAlign::Center => remaining / 2.0,
+        TextAlign::Right => remaining,
+    }
 }
 
 fn empty() -> MeasuredText {

@@ -1,0 +1,51 @@
+' Mixed recovery and independent source frames
+@startuml classes
+class Base
+enum Options {
+  One
+  Two
+}
+class Child
+Child --|> Base
+Child --> Missing
+@enduml
+
+@startuml objects
+object Child
+object Order
+Child --> Order : checks out
+@enduml
+
+@startuml workflow
+actor Customer
+rectangle Store {
+  usecase Pay
+  usecase Verify
+}
+Customer --> Pay
+Pay ..> Verify : <<include>> card check
+@enduml
+
+@startuml deployment
+node Worker {
+  artifact App
+}
+node Store
+App <-- Store : TLS
+@enduml
+
+@startuml sequence
+participant Child
+Child -> Order : request
+@enduml
+
+@startuml components
+component Child
+component Order
+Child --> Order : reports
+@enduml
+
+@startuml state
+[*] --> Idle
+Idle --> Running
+@enduml

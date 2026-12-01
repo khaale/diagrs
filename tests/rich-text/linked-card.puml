@@ -1,0 +1,5 @@
+@startuml
+component "Guide [[https://example.test/inline more]] **Billing**" as A #LightBlue
+url of A is [[https://example.test/frame]]
+note right of A : <U+221E> [[https://example.test/note go]]
+@enduml

@@ -22,6 +22,7 @@ pub struct ElementStyle {
     pub stroke: Option<Styled<[u8; 3]>>,
     pub text: Option<Styled<[u8; 3]>>,
     pub font_size: Option<Styled<f64>>,
+    pub corner_radius: Option<Styled<f64>>,
     pub stereotype_text: Option<Styled<[u8; 3]>>,
     pub stereotype_size: Option<Styled<f64>>,
 }
@@ -45,6 +46,7 @@ pub struct Annotation<Id> {
     pub text: String,
     /// Visible text prepared by the notation frontend.
     pub display: String,
+    pub style: ElementStyle,
     pub links: Vec<InlineLink>,
     pub rich: Option<crate::rich_text::RichDocument>,
     pub origin: Origin,

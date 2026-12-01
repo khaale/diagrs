@@ -822,11 +822,7 @@ fn rich_notes_and_object_links_keep_all_destinations_and_effective_text() {
     .unwrap();
     let source = SourceFile::new(
         "linked-label.puml",
-        concat!(
-            "@startuml\ncomponent \"Guide [[https://example.test/inline more]]\" as A\n",
-            "url of A is [[https://example.test/frame]]\n",
-            "note right of A : <U+221E> [[https://example.test/note go]]\n@enduml\n",
-        ),
+        include_str!("../../rich-text/linked-card.puml"),
     );
     let blocks = app.analyze(NOTATION, &source).unwrap();
     blocks[0].validate_strict().unwrap();
@@ -835,6 +831,15 @@ fn rich_notes_and_object_links_keep_all_destinations_and_effective_text() {
         roxmltree::Document::parse(str::from_utf8(&rendered.artifact.bytes).unwrap()).unwrap();
     let anchors: Vec<_> = xml.descendants().filter(|n| n.has_tag_name("a")).collect();
     assert_eq!(anchors.len(), 3);
+    let card = anchors
+        .iter()
+        .find(|node| node.attribute("href") == Some("https://example.test/frame"))
+        .unwrap();
+    assert!(card.children().any(|node| node.has_tag_name("rect")
+        && node
+            .attribute("fill")
+            .is_some_and(|fill| fill != "transparent")));
+
     for address in ["frame", "inline", "note"] {
         let target = format!("https://example.test/{address}");
         let link = anchors
@@ -849,4 +854,51 @@ fn rich_notes_and_object_links_keep_all_destinations_and_effective_text() {
     assert!(xml
         .descendants()
         .any(|node| node.has_tag_name("title") && node.text() == Some("∞")));
+}
+
+#[cfg(feature = "render")]
+#[test]
+fn styled_card_centers_lines_without_separating_their_runs() {
+    use diagrs::{
+        graphics::{Font, FragmentPaint, Presenter},
+        structural::presentation::{LabelContent, StructuralPresenter, View},
+        RenderOptions,
+    };
+    let mut app = Application::new();
+    app.register_frontend(NOTATION, PlantUml::default());
+    let font = Font::new(FONT).unwrap();
+    app.register_pipeline(diagrs::structural_pipeline(font.clone()))
+        .unwrap();
+    let source = SourceFile::new(
+        "card.puml",
+        r#"@startuml
+component "**Short** //line//\nThis second line is longer" as A
+@enduml"#,
+    );
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    let prepared = app.prepare(&blocks[0], RenderOptions::default()).unwrap();
+    let measured = StructuralPresenter::new(font).measure(prepared.view::<View>().unwrap());
+    let LabelContent::Text(text, _) = &measured.nodes[0].labels[0].content else {
+        panic!("Missing rich label")
+    };
+    let [first, second] = text.lines.as_slice() else {
+        panic!("Expected two centered lines")
+    };
+    assert!(first.width < second.width);
+    let mut runs = text
+        .rich
+        .iter()
+        .filter(|fragment| matches!(fragment.paint, FragmentPaint::Text(_)));
+    let bold = runs.next().unwrap();
+    assert!((bold.bounds.origin.x - (second.width - first.width) / 2.0).abs() < 1e-8);
+    let space = runs.next().unwrap();
+    let italic = runs.next().unwrap();
+    assert!(
+        (italic.bounds.origin.x
+            - bold.bounds.origin.x
+            - bold.bounds.size.width
+            - space.bounds.size.width)
+            .abs()
+            < 1e-8
+    );
 }

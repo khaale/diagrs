@@ -88,8 +88,20 @@ impl Parser {
                 skin_property(scope, line)
             });
         }
-        let (keyword, tail) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-        let tail = tail.trim_start();
+        let (keyword, tail) = split_keyword(line);
+        let (keyword, tail, alignment) = if ["left", "center", "right"]
+            .iter()
+            .any(|value| keyword.eq_ignore_ascii_case(value))
+        {
+            let (next, remainder) = split_keyword(tail);
+            if next.eq_ignore_ascii_case("header") || next.eq_ignore_ascii_case("footer") {
+                (next, remainder, keyword)
+            } else {
+                (keyword, tail, "")
+            }
+        } else {
+            (keyword, tail, "")
+        };
         let lower = keyword.to_ascii_lowercase();
         let lower = lower.strip_suffix(':').unwrap_or(&lower);
         if super::arrow_token(tail).is_some() {
@@ -113,10 +125,15 @@ impl Parser {
                     Err(failure) => return Some(Err(failure)),
                 }
             } else if kind == AnnotationKind::Legend || tail.is_empty() {
-                (tail.to_owned(), Vec::new(), String::new(), true)
+                let placement = if kind == AnnotationKind::Legend {
+                    tail
+                } else {
+                    alignment
+                };
+                (placement.to_owned(), Vec::new(), String::new(), true)
             } else {
                 (
-                    String::new(),
+                    alignment.to_owned(),
                     Vec::new(),
                     tail.strip_prefix(':')
                         .unwrap_or(tail)
@@ -263,4 +280,9 @@ fn note(tail: &str) -> Result<(String, Vec<String>, String, bool), Failure> {
         text.unwrap_or_default(),
         block,
     ))
+}
+
+fn split_keyword(line: &str) -> (&str, &str) {
+    let (keyword, tail) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    (keyword, tail.trim_start())
 }

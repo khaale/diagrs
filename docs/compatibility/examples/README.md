@@ -1,8 +1,10 @@
 # PlantUML compatibility examples
 
+[View all previews side by side](index.html).
+
 Each example pairs the public diagrs API with pinned Java PlantUML per block. See the [reference provenance](upstream-previews.json) and the [support matrix](../plantuml.md) for the scope of each claim and the [case format and commands](../../../tests/compatibility-examples/README.md) to reproduce the pages.
 
-- [Style declarations in an unsupported activity diagram](activity-style.md)
+- [Activity analysis with style declarations](activity-style.md)
 - [Components around block comments](block-comments.md)
 - [C4 container diagram](c4-container.md)
 - [C4 include denied by default](c4-include-denied.md)
@@ -11,6 +13,13 @@ Each example pairs the public diagrs API with pinned Java PlantUML per block. Se
 - [Component note and its target](component-note.md)
 - [Port ownership and cross-package relations](component-ports.md)
 - [Component style precedence](component-styles.md)
+- [Creole authored backgrounds on colored materials](creole-background.md)
+- [Creole component, title and attached table note](creole-component.md)
+- [Standalone Creole document](creole-document.md)
+- [Creole legacy tags and recovery](creole-legacy.md)
+- [Creole styles in a sequence message](creole-mixed.md)
+- [Creole multiline participant label](creole-multiline.md)
+- [Creole table alignment, headers and borders](creole-tables.md)
 - [Hidden and directed component edge](hidden-edge.md)
 - [Incomplete pragma](invalid-pragma.md)
 - [Sequence recovery after an invalid command](invalid-sequence.md)
@@ -28,7 +37,7 @@ Each example pairs the public diagrs API with pinned Java PlantUML per block. Se
 - [URL include with default permissions](m6-url-denied.md)
 - [Nested URL include](m6-url-include.md)
 - [Mixed component and sequence blocks](mixed-component-sequence.md)
-- [Mixed document with an unsupported activity block](mixed-sequence-activity.md)
+- [Mixed sequence and activity document](mixed-sequence-activity.md)
 - [Three independent sequence blocks](multi-block.md)
 - [Nested includes and literal procedure expansion](nested-includes.md)
 - [Nested component packages](nested-packages.md)

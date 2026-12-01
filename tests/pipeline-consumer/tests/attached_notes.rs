@@ -223,42 +223,221 @@ fn sequence_notes_reserve_rows_in_expanded_command_order() {
 
 #[test]
 fn links_are_styled_in_both_formats_and_only_https_is_clickable() {
-    let prepared = prepare(concat!(
-        "component Billing [[https://example.invalid/billing Runbook]]\n",
-        "note right of Billing : Read [[https://example.invalid/ops?x=3&y=4 operations guide]] ",
-        "and [[javascript:alert(1) unsafe]]: [[http://example.invalid ordinary text]].",
-    ));
-    let svg = Svg
-        .export(&prepared.scene, &ExportOptions::default())
-        .unwrap();
-    let text = str::from_utf8(&svg.bytes).unwrap();
-    assert!(text.contains("x=3&amp;y=4"));
-    let svg = roxmltree::Document::parse(text).unwrap();
-    let links: Vec<_> = svg
-        .descendants()
-        .filter(|node| node.has_tag_name("a"))
-        .collect();
-    assert_eq!(links.len(), 2);
-    assert_eq!(
-        links[0].attribute("href"),
-        Some("https://example.invalid/billing")
-    );
-    assert!(links[0]
-        .descendants()
-        .any(|node| node.has_tag_name("title") && node.text() == Some("Runbook")));
-    assert_eq!(
-        links[1].attribute("href"),
-        Some("https://example.invalid/ops?x=3&y=4")
-    );
-    assert!(links[1]
-        .descendants()
-        .any(|node| node.has_tag_name("title") && node.text() == Some("operations guide")));
-    assert!(links[1]
-        .descendants()
-        .any(|node| node.attribute("stroke") == Some("#004c9e")));
-    assert!(svg.descendants().any(|node| node.has_tag_name("title")
-        && node
-            .text()
-            .is_some_and(|s| s.contains("unsafe") && s.contains("ordinary text"))));
-    assert!(png_contains(&prepared, [0, 76, 158, 255]));
+    for (declaration, note) in [
+        ("component Billing", "note right of Billing"),
+        ("participant Billing", "note over Billing"),
+    ] {
+        let prepared = prepare(&format!(
+            "{declaration} [[https://example.invalid/billing Runbook]]
+             {note} : Read [[https://example.invalid/ops?x=3&y=4 operations guide]]              and [[javascript:alert(1) unsafe]]: [[http://example.invalid ordinary text]]."
+        ));
+        let svg = Svg
+            .export(&prepared.scene, &ExportOptions::default())
+            .unwrap();
+        let text = str::from_utf8(&svg.bytes).unwrap();
+        assert!(text.contains("x=3&amp;y=4"));
+        let svg = roxmltree::Document::parse(text).unwrap();
+        let links: Vec<_> = svg
+            .descendants()
+            .filter(|node| node.has_tag_name("a"))
+            .collect();
+        assert_eq!(links.len(), 2);
+        assert_eq!(
+            links[0].attribute("href"),
+            Some("https://example.invalid/billing")
+        );
+        assert!(links[0]
+            .descendants()
+            .any(|node| node.has_tag_name("title") && node.text() == Some("Runbook")));
+        assert!(links[0].descendants().any(|node| node.has_tag_name("rect")));
+        assert!(!links[0].descendants().any(|node| {
+            node.attribute("fill") == Some("#004c9e") || node.attribute("stroke") == Some("#004c9e")
+        }));
+        assert_eq!(
+            links[1].attribute("href"),
+            Some("https://example.invalid/ops?x=3&y=4")
+        );
+        assert!(links[1]
+            .descendants()
+            .any(|node| node.has_tag_name("title") && node.text() == Some("operations guide")));
+        assert!(links[1]
+            .descendants()
+            .any(|node| node.attribute("stroke") == Some("#004c9e")));
+        assert!(svg.descendants().any(|node| node.has_tag_name("title")
+            && node
+                .text()
+                .is_some_and(|s| s.contains("unsafe") && s.contains("ordinary text"))));
+        assert!(png_contains(&prepared, [0, 76, 158, 255]));
+    }
+}
+
+#[test]
+fn note_styles_override_properties_in_both_families() {
+    for diagram in [
+        "component Billing\nnote right of Billing : Review",
+        "participant Billing\nnote over Billing : Review",
+    ] {
+        for (override_fill, expected, pixel) in [
+            ("", "#90ee90", [144, 238, 144, 255]),
+            (
+                "skinparam NoteBackgroundColor #ffaaaa",
+                "#ffaaaa",
+                [255, 170, 170, 255],
+            ),
+        ] {
+            let prepared = prepare(&format!(
+                "skinparam note {{\n BackgroundColor LightGreen\n BorderColor #454645\n FontColor #454645\n}}\n{override_fill}\n{diagram}"
+            ));
+            let svg = Svg
+                .export(&prepared.scene, &ExportOptions::default())
+                .unwrap();
+            let svg = roxmltree::Document::parse(str::from_utf8(&svg.bytes).unwrap()).unwrap();
+            let note = svg
+                .descendants()
+                .find(|node| node.attribute("fill") == Some(expected))
+                .unwrap();
+            assert!(
+                note.has_tag_name("path"),
+                "styled note lacks a folded outline"
+            );
+            assert_eq!(note.attribute("stroke"), Some("#454645"));
+            assert!(png_contains(&prepared, pixel));
+            let fold = note.next_sibling_element().unwrap();
+            assert_eq!(fold.attribute("fill"), Some("none"));
+            assert_eq!(fold.attribute("stroke"), Some("#454645"));
+            assert!(fold.attribute("d").unwrap().starts_with('M'));
+            assert!(svg
+                .descendants()
+                .any(|node| node.attribute("fill") == Some("#454645")
+                    && node.descendants().any(
+                        |child| child.has_tag_name("title") && child.text() == Some("Review")
+                    )));
+        }
+    }
+}
+
+#[test]
+fn document_bands_follow_roles_and_legend_alignment() {
+    for (side, header_directive, footer_directive) in [
+        ("RIGHT", "header", "footer"),
+        ("left", "LEFT header", "right footer"),
+    ] {
+        let prepared = prepare(&format!(
+            "title Title\n{header_directive} Header\ncomponent Article\ncaption Caption wide enough for a right margin\n{footer_directive} Footer\nlegend {side}\nLegend\nendlegend"
+        ));
+        let band = |name| {
+            prepared
+                .scene
+                .items
+                .iter()
+                .find_map(|item| match &item.paint {
+                    Paint::Text { origin, text, .. } if text.lines[0].text == name => {
+                        Some((*origin, text.size))
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (header, header_size) = band("Header");
+        let (title, title_size) = band("Title");
+        let (legend, size) = band("Legend");
+        let (caption, caption_size) = band("Caption wide enough for a right margin");
+        let (footer, footer_size) = band("Footer");
+        let width = prepared.scene.size.width;
+        for (origin, size) in [(title, title_size), (caption, caption_size)] {
+            assert!((origin.x + size.width / 2.0 - width / 2.0).abs() < 0.01);
+        }
+        assert!(header.y < title.y);
+        assert!(title.y < legend.y && legend.y < caption.y && caption.y < footer.y);
+        if side == "RIGHT" {
+            assert!((width - legend.x - size.width - 12.0).abs() < 0.01);
+            assert!((width - header.x - header_size.width - 12.0).abs() < 0.01);
+            assert!((footer.x + footer_size.width / 2.0 - width / 2.0).abs() < 0.01);
+        } else {
+            assert!((legend.x - 12.0).abs() < 0.01);
+            assert!((header.x - 12.0).abs() < 0.01);
+            assert!((width - footer.x - footer_size.width - 12.0).abs() < 0.01);
+        }
+    }
+}
+
+#[test]
+fn legend_and_sequence_box_use_scoped_paint() {
+    for (scope, diagram, label) in [
+        (
+            "Legend",
+            "component Billing\nlegend right\nKey\nendlegend",
+            "Key",
+        ),
+        (
+            "SequenceBox",
+            "skinparam SequenceBoxFontSize 20\nbox \"Billing boundary\"\nparticipant A\nend box\nbox \"Ledger boundary\"\nparticipant B\nend box",
+            "Billing boundary",
+        ),
+    ] {
+        let prepared = prepare(&format!(
+            "skinparam {scope}BackgroundColor pink\nskinparam {scope}BorderColor purple\nskinparam {scope}FontColor green\n{diagram}"
+        ));
+        let svg = Svg
+            .export(&prepared.scene, &ExportOptions::default())
+            .unwrap();
+        let svg = roxmltree::Document::parse(str::from_utf8(&svg.bytes).unwrap()).unwrap();
+        assert_eq!(
+            svg.descendants()
+                .filter(|node| node.attribute("fill") == Some("#ffc0cb")
+                    && node.attribute("stroke") == Some("#800080"))
+                .count(),
+            if scope == "SequenceBox" { 2 } else { 1 }
+        );
+        assert!(svg
+            .descendants()
+            .any(|node| node.attribute("fill") == Some("#008000")
+                && node
+                    .descendants()
+                    .any(|child| child.has_tag_name("title") && child.text() == Some(label))));
+        assert!(png_contains(&prepared, [255, 192, 203, 255]));
+        if scope == "SequenceBox" {
+            let mut frames = prepared
+                .scene
+                .items
+                .iter()
+                .filter_map(|item| match &item.paint {
+                    Paint::Box {
+                        bounds,
+                        fill: Color(255, 192, 203),
+                        ..
+                    } => Some(bounds),
+                    _ => None,
+                });
+            let frame = frames.next().unwrap();
+            let next_frame = frames.next().unwrap();
+            assert!(frame.origin.x + frame.size.width < next_frame.origin.x);
+            let title = prepared
+                .scene
+                .items
+                .iter()
+                .find_map(|item| match &item.paint {
+                    Paint::Text { origin, text, .. } if text.lines[0].text == label => {
+                        Some((origin, text))
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            let frame_center = frame.origin.x + frame.size.width / 2.0;
+            assert!((title.0.x + title.1.size.width / 2.0 - frame_center).abs() < 0.01);
+            let participant = prepared
+                .placement::<PlacedSequence>()
+                .unwrap()
+                .participants
+                .values()
+                .next()
+                .unwrap();
+            assert!(title.0.y + title.1.size.height <= participant.header.origin.y);
+            assert!(frame.size.width > participant.header.size.width + 12.0);
+            assert!(
+                frame.origin.x >= 0.0
+                    && frame.origin.x + frame.size.width <= prepared.scene.size.width
+            );
+        }
+    }
 }

@@ -1,0 +1,611 @@
+use diagrs::{
+    activity::{self, Activity},
+    inspection::{InspectionVersion, InspectionView},
+    plantuml::{ast, Document, PlantUml, NOTATION},
+    sequence, state, structural, timing, Application, Block, Diagnostic, DiagnosticKind, Frontend,
+    Origin, SourceFile,
+};
+use serde_json::{json, Value};
+
+const ACTIVITY: &str = include_str!("../../plantuml-baseline/cases/activity-flow/input.puml");
+const STATE: &str = include_str!("../../plantuml-baseline/cases/state-transitions/input.puml");
+const TIMING: &str = include_str!("../../plantuml-baseline/cases/timing-events/input.puml");
+const MIXED: &str = include_str!("../../plantuml-baseline/cases/m8-mixed/input.puml");
+
+fn app() -> Application {
+    let mut app = Application::new();
+    app.register_frontend(NOTATION, PlantUml::default());
+    app.register_family::<Activity>().unwrap();
+    app.register_family::<state::StateMachine>().unwrap();
+    app.register_family::<timing::Timing>().unwrap();
+    app.register_family::<sequence::Sequence>().unwrap();
+    app.register_family::<structural::Structural>().unwrap();
+    app
+}
+
+fn source_facts(case: &str, block: usize) -> Value {
+    let expectation = match case {
+        "activity" => include_str!("../../plantuml-baseline/cases/activity-flow/expected.json"),
+        "state" => include_str!("../../plantuml-baseline/cases/state-transitions/expected.json"),
+        "timing" => include_str!("../../plantuml-baseline/cases/timing-events/expected.json"),
+        _ => unreachable!(),
+    };
+    serde_json::from_str::<Value>(expectation).unwrap()["blocks"][block]["facts"]["model"].clone()
+}
+
+#[test]
+fn activity_branches_join_with_origins_in_both_syntaxes() {
+    let source = SourceFile::new("activity.puml", ACTIVITY);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 2);
+    for (index, block) in blocks.iter().enumerate() {
+        use activity::NodeKind::*;
+        block.validate_strict().unwrap();
+        let model = block.model::<Activity>().unwrap();
+        let expected = source_facts("activity", index);
+        let action = |id: activity::NodeId| {
+            let Action(label) = &model.nodes[id.0].kind else {
+                panic!("expected action");
+            };
+            label
+        };
+        let actions: Vec<_> = model
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.kind {
+                Action(label) => Some(label),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(json!(actions), expected["actions"]);
+        let decision = activity::NodeId(2);
+        let Decision(condition) = &model.nodes[decision.0].kind else {
+            panic!("expected decision");
+        };
+        assert_eq!(json!(condition), expected["decision"]);
+        assert_eq!(
+            source.slice(model.nodes[decision.0].origin.location()),
+            Some(if index == 0 {
+                "if (approved?) then (yes)"
+            } else {
+                "if \"approved?\" then"
+            })
+        );
+        let branches: Vec<_> = model
+            .outgoing(decision)
+            .map(|flow| {
+                let label_origin = source
+                    .slice(flow.label_origin.as_ref().unwrap().location())
+                    .unwrap();
+                assert!(label_origin.contains(flow.label.as_ref().unwrap()));
+                assert_eq!(
+                    source.slice(flow.origin.location()),
+                    source.slice(model.nodes[flow.to.0].origin.location())
+                );
+                json!([flow.label, action(flow.to)])
+            })
+            .collect();
+        assert_eq!(json!(branches), expected["branches"]);
+        let merge = activity::NodeId(5);
+        assert_eq!(model.nodes[merge.0].kind, Merge);
+        assert_eq!(
+            source.slice(model.nodes[merge.0].origin.location()),
+            Some("endif")
+        );
+        let [first, second] = model.incoming(merge).collect::<Vec<_>>()[..] else {
+            panic!("expected two exits");
+        };
+        let next = model.outgoing(merge).next().unwrap();
+        assert_eq!(
+            json!([[action(first.from), action(second.from), action(next.to)]]),
+            expected["joins"]
+        );
+        assert_eq!(
+            model.nodes[model.outgoing(next.to).next().unwrap().to.0].kind,
+            End
+        );
+    }
+    let document = Document::scan(&source);
+    let expanded = document
+        .expand(1, &diagrs::plantuml::BundledLibraries)
+        .unwrap();
+    let ast = expanded.parse();
+    assert_eq!(ast.diagram_kind(), ast::DiagramKind::Activity);
+    let first = &ast.nodes()[0];
+    assert!(matches!(
+        first.kind,
+        ast::NodeKind::Activity(ast::activity::Command::LegacyFlow { starts: true, .. })
+    ));
+    assert_eq!(
+        source.slice(expanded.origin(&first.span).unwrap().location()),
+        Some("(*) --> \"Review\"")
+    );
+}
+
+#[test]
+fn state_transitions_are_scoped_ordered_and_located() {
+    use state::{Endpoint, StateId, StateMachine};
+    let source = SourceFile::new("state.puml", STATE);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let model = blocks[0].model::<StateMachine>().unwrap();
+    let (parent, state) = model.children(None).next().unwrap();
+    assert_eq!(parent, StateId(0));
+    assert_eq!(
+        source.slice(state.origin.location()),
+        Some("state Session {")
+    );
+    let names: Vec<_> = model
+        .children(Some(parent))
+        .map(|(_, state)| &state.name)
+        .collect();
+    let expected = source_facts("state", 0);
+    assert_eq!(json!(names), expected["containment"][&state.name]);
+    let name = |endpoint| match endpoint {
+        Endpoint::State(id) => model.states[id.0].name.clone(),
+        Endpoint::Initial(Some(id)) => format!("{} initial", model.states[id.0].name),
+        Endpoint::Final(Some(id)) => format!("{} final", model.states[id.0].name),
+        _ => panic!("expected scoped endpoint"),
+    };
+    let transitions: Vec<_> = model
+        .transitions
+        .iter()
+        .map(|edge| {
+            json!([
+                name(edge.from),
+                name(edge.to),
+                edge.event,
+                edge.guard,
+                edge.action
+            ])
+        })
+        .collect();
+    assert_eq!(json!(transitions), expected["transitions"]);
+    assert_eq!(
+        source.slice(model.transitions[1].origin.location()),
+        Some("Idle --> Active : open [allowed] / audit")
+    );
+}
+
+#[test]
+fn timing_orders_changes_and_keeps_message_and_timestamp_origins() {
+    use timing::{EventKind, LifelineId, Timing};
+    let source = SourceFile::new("timing.puml", TIMING);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let model = blocks[0].model::<Timing>().unwrap();
+    let expected = source_facts("timing", 0);
+    for (index, lifeline) in model.lifelines.iter().enumerate() {
+        let changes: Vec<_> = model
+            .changes(LifelineId(index))
+            .map(|event| {
+                let EventKind::Change { state, .. } = &event.kind else {
+                    panic!("expected state change");
+                };
+                assert_eq!(
+                    source.slice(event.time_origin.location()).unwrap(),
+                    format!("@{}", event.time.0)
+                );
+                assert_eq!(
+                    source.slice(event.origin.location()).unwrap(),
+                    format!("{} is {state}", lifeline.alias)
+                );
+                json!([event.time.0, state])
+            })
+            .collect();
+        assert_eq!(json!(changes), expected["changes"][&lifeline.name]);
+    }
+    let messages: Vec<_> = model
+        .events
+        .iter()
+        .filter_map(|event| {
+            let EventKind::Message { from, to, label } = &event.kind else {
+                return None;
+            };
+            assert_eq!(source.slice(event.time_origin.location()), Some("@10"));
+            assert_eq!(
+                source.slice(event.origin.location()),
+                Some("C -> S : request")
+            );
+            Some(json!([
+                event.time.0,
+                model.lifelines[from.0].name,
+                model.lifelines[to.0].name,
+                label
+            ]))
+        })
+        .collect();
+    assert_eq!(json!(messages), expected["messages"]);
+}
+
+#[test]
+fn mixed_blocks_preserve_ambiguous_arrows_and_recovery() {
+    let source = SourceFile::new("mixed.puml", MIXED);
+    let application = app();
+    let blocks = application.analyze(NOTATION, &source).unwrap();
+    let [state, behavior, timing, seq, component] = blocks.as_slice() else {
+        panic!("expected five blocks");
+    };
+    let model = state.model::<state::StateMachine>().unwrap();
+    state.validate_strict().unwrap();
+    assert_eq!(model.transitions.len(), 2);
+    assert_eq!(model.transitions[0].from, state::Endpoint::Initial(None));
+    let model = behavior.model::<Activity>().unwrap();
+    assert_eq!(model.nodes.len(), 6);
+    assert_eq!(model.flows.len(), 2);
+    assert_eq!(behavior.diagnostics().len(), 3);
+    let problem = &behavior.diagnostics()[0];
+    assert_eq!(problem.kind, DiagnosticKind::Unsupported);
+    assert_eq!(source.slice(problem.source.as_ref().unwrap()), Some("fork"));
+    assert!(behavior.validate_strict().is_err());
+    let model = timing.model::<timing::Timing>().unwrap();
+    assert_eq!(
+        model
+            .events
+            .iter()
+            .map(|event| event.time.0)
+            .collect::<Vec<_>>(),
+        [0, 20]
+    );
+    assert!(timing
+        .diagnostics()
+        .iter()
+        .any(|problem| source.slice(problem.source.as_ref().unwrap()) == Some("@+5")));
+
+    seq.validate_strict().unwrap();
+    let seq = seq.model::<sequence::Sequence>().unwrap();
+    assert_eq!(
+        seq.participants
+            .iter()
+            .map(|participant| participant.name.as_str())
+            .collect::<Vec<_>>(),
+        ["state", "robust"]
+    );
+    assert_eq!(seq.activations.len(), 1);
+    let labels: Vec<_> = seq
+        .events
+        .iter()
+        .filter_map(|event| match &event.kind {
+            sequence::EventKind::Message(message) => message.label.as_deref(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels, ["request --> [*]", "accepted", "retry"]);
+    component.validate_strict().unwrap();
+    assert_eq!(
+        component
+            .model::<structural::Structural>()
+            .unwrap()
+            .relations()
+            .len(),
+        1
+    );
+
+    let ast = application
+        .inspect_versioned(
+            NOTATION,
+            &source,
+            InspectionView::Ast,
+            InspectionVersion::V2,
+        )
+        .unwrap();
+    let state_data = ast.blocks[0].block.data.as_ref().unwrap();
+    assert_eq!(state_data["diagram_kind"], "state");
+    let first = &state_data["nodes"][0];
+    assert_eq!(first["syntax"]["command"]["from"], "[*]");
+    assert_eq!(first["text"], "[*] --> Idle");
+    assert_eq!(first["origin"]["location"]["source_id"], "mixed.puml");
+    for block in &ast.blocks {
+        assert!(block.block.data.is_some());
+    }
+
+    let legacy = application
+        .inspect(NOTATION, &source, InspectionView::Model)
+        .unwrap();
+    assert!(legacy.blocks[..3].iter().all(|block| block.data.is_none()));
+    assert!(legacy.blocks[3..].iter().all(|block| block.data.is_some()));
+    let legacy_ast = application
+        .inspect(NOTATION, &source, InspectionView::Ast)
+        .unwrap();
+    let first = &legacy_ast.blocks[0].data.as_ref().unwrap()["nodes"][0];
+    assert_eq!(first["syntax"]["kind"], "recovery");
+    assert_eq!(first["text"], "[*] --> Idle");
+    assert!(legacy_ast.blocks[0].diagnostics.is_empty());
+}
+
+struct Independent;
+
+impl Frontend for Independent {
+    fn analyze(&self, source: &SourceFile) -> Result<Vec<Block>, Diagnostic> {
+        let span = source.full_span();
+        let origin = Origin {
+            authored: span.clone(),
+            includes: vec![],
+            invocations: vec![],
+        };
+        let activity = {
+            use activity::{Node, NodeId, NodeKind::*};
+            let nodes = [
+                Start,
+                Action("Review".into()),
+                Decision("approved?".into()),
+                Action("Ship".into()),
+                Action("Revise".into()),
+                Merge,
+                Action("Record".into()),
+                End,
+            ]
+            .into_iter()
+            .map(|kind| Node {
+                kind,
+                origin: origin.clone(),
+            })
+            .collect();
+            let flows = [
+                (0, 1, None),
+                (1, 2, None),
+                (2, 3, Some("yes")),
+                (2, 4, Some("no")),
+                (3, 5, None),
+                (4, 5, None),
+                (5, 6, None),
+                (6, 7, None),
+            ]
+            .into_iter()
+            .map(|(from, to, label)| activity::Flow {
+                from: NodeId(from),
+                to: NodeId(to),
+                label: label.map(str::to_owned),
+                origin: origin.clone(),
+                label_origin: label.map(|_| origin.clone()),
+            })
+            .collect();
+            activity::Model { nodes, flows }
+        };
+        let state = {
+            use state::{Endpoint::*, StateId};
+            let session = Some(StateId(0));
+            let states = [("Session", None), ("Idle", session), ("Active", session)]
+                .into_iter()
+                .map(|(name, parent)| state::State {
+                    name: name.into(),
+                    alias: None,
+                    parent,
+                    implicit: false,
+                    origin: origin.clone(),
+                })
+                .collect();
+            let idle = State(StateId(1));
+            let active = State(StateId(2));
+            let transitions = [
+                (Initial(session), idle, None, None, None),
+                (idle, active, Some("open"), Some("allowed"), Some("audit")),
+                (active, Final(session), Some("close"), None, None),
+            ]
+            .into_iter()
+            .map(|(from, to, event, guard, action)| state::Transition {
+                from,
+                to,
+                event: event.map(str::to_owned),
+                guard: guard.map(str::to_owned),
+                action: action.map(str::to_owned),
+                origin: origin.clone(),
+            })
+            .collect();
+            state::Model {
+                states,
+                transitions,
+            }
+        };
+        let timing = {
+            use timing::{EventKind::*, LifelineId};
+            let lifelines = [("Client", "C"), ("Server", "S")]
+                .into_iter()
+                .map(|(name, alias)| timing::Lifeline {
+                    name: name.into(),
+                    alias: alias.into(),
+                    origin: origin.clone(),
+                })
+                .collect();
+            let (client, server) = (LifelineId(0), LifelineId(1));
+            let change = |lifeline, state: &str| Change {
+                lifeline,
+                state: state.into(),
+            };
+            let events = [
+                (0, change(client, "Idle")),
+                (0, change(server, "Ready")),
+                (10, change(client, "Waiting")),
+                (
+                    10,
+                    Message {
+                        from: client,
+                        to: server,
+                        label: Some("request".into()),
+                    },
+                ),
+                (20, change(server, "Busy")),
+                (20, change(client, "Done")),
+            ]
+            .into_iter()
+            .map(|(time, kind)| timing::Event {
+                time: timing::Time(time),
+                kind,
+                origin: origin.clone(),
+                time_origin: origin.clone(),
+            })
+            .collect();
+            timing::Model { lifelines, events }
+        };
+        Ok(vec![
+            Block::new::<Activity>(span.clone(), activity),
+            Block::new::<state::StateMachine>(span.clone(), state),
+            Block::new::<timing::Timing>(span, timing),
+        ])
+    }
+}
+
+fn without_locations(value: &Value) -> Value {
+    match value {
+        Value::Array(values) => Value::Array(values.iter().map(without_locations).collect()),
+        Value::Object(entries) => Value::Object(
+            entries
+                .iter()
+                .filter(|(key, _)| {
+                    !matches!(key.as_str(), "origin" | "time_origin" | "label_origin")
+                })
+                .map(|(key, value)| (key.clone(), without_locations(value)))
+                .collect(),
+        ),
+        _ => value.clone(),
+    }
+}
+
+#[test]
+fn default_family_projections_match_independent_typed_models() {
+    let mut app = app();
+    app.register_frontend("independent", Independent);
+    let inspect = |notation, source: SourceFile| {
+        app.inspect_versioned(
+            notation,
+            &source,
+            InspectionView::Model,
+            InspectionVersion::V2,
+        )
+        .unwrap()
+        .blocks
+    };
+    let expected = inspect(
+        "independent",
+        SourceFile::new("consumer.example", "independent model"),
+    );
+    for (reference, (kind, source)) in
+        expected
+            .iter()
+            .zip([("activity", ACTIVITY), ("state", STATE), ("timing", TIMING)])
+    {
+        let blocks = inspect(NOTATION, SourceFile::new(format!("{kind}.puml"), source));
+        for block in blocks {
+            assert_eq!(block.block.family, reference.block.family);
+            let actual = block.block.data.as_ref().unwrap();
+            let reference = reference.block.data.as_ref().unwrap();
+            assert_eq!(without_locations(actual), without_locations(reference));
+            let inventory = match kind {
+                "activity" => "nodes",
+                "state" => "states",
+                "timing" => "lifelines",
+                _ => unreachable!(),
+            };
+            assert_eq!(
+                actual[inventory][0]["origin"]["location"]["source_id"],
+                format!("{kind}.puml")
+            );
+            assert_eq!(
+                reference[inventory][0]["origin"]["location"]["source_id"],
+                "consumer.example"
+            );
+        }
+    }
+}
+
+#[test]
+fn ambiguous_reference_text_and_keyword_aliases_keep_their_families() {
+    let source = SourceFile::new(
+        "ambiguous.puml",
+        concat!(
+            "@startuml\nparticipant A\nref over A\nstart\nend ref\nA -> A : hello\n--> \"A\"\n@enduml\n",
+            "@startuml\nrobust \"First\" as state\nconcise \"Second\" as robust\n",
+            "@0\nstate is Idle\nrobust is Waiting\nstate -> robust : request\n@enduml\n",
+            "@startuml\nstate is {\nstate Child\n}\n@enduml\n",
+        ),
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    let sequence = blocks[0].model::<sequence::Sequence>().unwrap();
+    assert_eq!(sequence.participants[0].name, "A");
+    assert!(sequence.events.iter().any(|event| matches!(
+        &event.kind,
+        sequence::EventKind::Message(message) if message.label.as_deref() == Some("hello")
+    )));
+    blocks[1].validate_strict().unwrap();
+    let timing = blocks[1].model::<timing::Timing>().unwrap();
+    assert_eq!(timing.events.len(), 3);
+    assert_eq!(
+        timing.events[0].kind,
+        timing::EventKind::Change {
+            lifeline: timing::LifelineId(0),
+            state: "Idle".into()
+        }
+    );
+    assert_eq!(
+        timing.events[1].kind,
+        timing::EventKind::Change {
+            lifeline: timing::LifelineId(1),
+            state: "Waiting".into()
+        }
+    );
+    blocks[2].validate_strict().unwrap();
+    let state = blocks[2].model::<state::StateMachine>().unwrap();
+    let (parent, composite) = state.children(None).next().unwrap();
+    assert_eq!(composite.name, "is");
+    assert_eq!(state.children(Some(parent)).next().unwrap().1.name, "Child");
+}
+
+#[test]
+fn repeated_legacy_activity_reuses_identity_and_mixed_syntax_is_partial() {
+    let source = SourceFile::new(
+        "legacy.puml",
+        concat!(
+            "@startuml\n(*) --> \"First\"\n--> \"Second\"\n--> \"First\"\n--> (*)\n@enduml\n",
+            "@startuml\n(*) --> \"First\"\n:Other;\n--> (*)\n@enduml\n",
+        ),
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let model = blocks[0].model::<Activity>().unwrap();
+    assert_eq!(model.nodes.len(), 4);
+    let edges: Vec<_> = model
+        .flows
+        .iter()
+        .map(|edge| (edge.from.0, edge.to.0))
+        .collect();
+    assert_eq!(edges, [(0, 1), (1, 2), (2, 1), (1, 3)]);
+    let returning = model.flows[2].origin.location();
+    assert_eq!(source.slice(returning), Some("--> \"First\""));
+    assert_ne!(returning, model.nodes[1].origin.location());
+    let errors = blocks[1].validate_strict().unwrap_err();
+    assert!(errors
+        .iter()
+        .any(|error| error.kind == DiagnosticKind::Syntax
+            && source.slice(error.source.as_ref().unwrap()) == Some(":Other;")));
+}
+
+#[test]
+fn a_cross_scope_implicit_state_reference_does_not_create_a_duplicate() {
+    let source = SourceFile::new(
+        "machine.puml",
+        "@startuml\nstate Outer {\nstate Inner\nA --> Inner\n}\nA --> B\n@enduml",
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    let model = blocks[0].model::<state::StateMachine>().unwrap();
+    assert_eq!(
+        model
+            .states
+            .iter()
+            .filter(|state| state.name == "A")
+            .count(),
+        1
+    );
+    assert_eq!(model.transitions.len(), 1);
+    assert_eq!(
+        source.slice(model.transitions[0].origin.location()),
+        Some("A --> Inner")
+    );
+    assert!(blocks[0]
+        .validate_strict()
+        .unwrap_err()
+        .iter()
+        .any(|error| {
+            error.kind == DiagnosticKind::Resolution
+                && source.slice(error.source.as_ref().unwrap()) == Some("A --> B")
+        }));
+}

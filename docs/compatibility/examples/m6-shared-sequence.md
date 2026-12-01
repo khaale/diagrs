@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The participant header shows «critical» above Billing service. Its HTTPS link uses the link color. The note spans the Billing and Ledger lifelines and contains a separately clickable link to the operations guide.
+The Toy sequence box has a centered title. Billing keeps its normal participant styling inside a clickable SVG card. The green folded note spans the Billing and Ledger lifelines and contains a separate inline link to the operations guide.
 
 ## Input
 
@@ -63,15 +63,15 @@ Preview (`sequence` layout)
   "labels": [
     {
       "text": "Billing boundary",
-      "fill": "#1e2a39"
+      "fill": "#000000"
     },
     {
       "text": "«critical»",
-      "fill": "#004c9e"
+      "fill": "#ffffff"
     },
     {
       "text": "Billing service",
-      "fill": "#004c9e"
+      "fill": "#ffffff"
     },
     {
       "text": "Ledger",
@@ -83,7 +83,7 @@ Preview (`sequence` layout)
     },
     {
       "text": "See ",
-      "fill": "#1e2a39"
+      "fill": "#454645"
     },
     {
       "text": "operations guide",
@@ -91,15 +91,15 @@ Preview (`sequence` layout)
     },
     {
       "text": ".",
-      "fill": "#1e2a39"
+      "fill": "#454645"
     },
     {
       "text": "Billing",
-      "fill": "#1e2a39"
+      "fill": "#000000"
     },
     {
       "text": " sequence",
-      "fill": "#1e2a39"
+      "fill": "#000000"
     }
   ]
 }

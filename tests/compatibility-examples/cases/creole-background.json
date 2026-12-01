@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-background",
+  "title": "Creole authored backgrounds on colored materials",
+  "description": "The authored orange run appears on a component, note and sequence frame, while adjacent plain and bold runs show the underlying material.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/background.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "sequence",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 2
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Block 2 analysis",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.sequence",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

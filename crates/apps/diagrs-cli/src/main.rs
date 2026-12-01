@@ -10,11 +10,15 @@ use std::{
 
 use clap::Parser;
 use diagrs::{
+    activity::Activity,
     graphics::{ExportOptions, Font},
     inspection::{SUPPORTED_VERSIONS, VERSION},
     plantuml::PlantUml,
     sequence::Sequence,
+    state::StateMachine,
+    structural::uml::{class::Class, deployment::Deployment, object::Object, use_case::UseCase},
     structural::Structural,
+    timing::Timing,
     Application, Diagnostic, Family, RenderOptions, SourceFile, SourceSpan,
 };
 use serde_json::json;
@@ -146,7 +150,10 @@ fn run(command: Command) -> Result<(), Failure> {
             "inspection_schema_version": VERSION,
             "inspection_schema_versions": SUPPORTED_VERSIONS,
             "notations": [Notation::PlantUml.key()],
-            "families": [Structural::KEY, Sequence::KEY],
+            "families": [
+                Structural::KEY, Sequence::KEY, Activity::KEY, StateMachine::KEY, Timing::KEY,
+                Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY,
+            ],
             "layouts": { Structural::KEY: ["elk"], Sequence::KEY: ["sequence"] },
             "exporters": [Format::Svg.key(), Format::Png.key()],
         })),
@@ -162,6 +169,17 @@ fn analysis(input: Input) -> Result<(Application, &'static str, SourceFile), Fai
     app.register_family::<Structural>()
         .map_err(Failure::pipeline)?;
     app.register_family::<Sequence>()
+        .map_err(Failure::pipeline)?;
+    app.register_family::<Activity>()
+        .map_err(Failure::pipeline)?;
+    app.register_family::<StateMachine>()
+        .map_err(Failure::pipeline)?;
+    app.register_family::<Timing>().map_err(Failure::pipeline)?;
+    app.register_family::<Class>().map_err(Failure::pipeline)?;
+    app.register_family::<Object>().map_err(Failure::pipeline)?;
+    app.register_family::<UseCase>()
+        .map_err(Failure::pipeline)?;
+    app.register_family::<Deployment>()
         .map_err(Failure::pipeline)?;
     Ok((app, notation, source))
 }

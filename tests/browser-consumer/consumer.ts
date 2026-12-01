@@ -115,8 +115,8 @@ async function exercise() {
     "Unexpected inspection capabilities");
   assert(capabilities.inspection_schema_versions.join(",") === "1,2", "Missing schema versions");
 
-  const [mixed, partial, invalid, definitions, shared] = await Promise.all([
-    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"), source("shared.puml"),
+  const [mixed, partial, invalid, definitions, shared, behavioral, structuralUml] = await Promise.all([
+    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"), source("shared.puml"), source("m8-mixed.puml"), source("m7p-mixed.puml"),
   ]);
   const input = { files: { [definitions.id]: definitions.text } };
   const enabled = { ...input, permissions: { localFiles: true } };
@@ -127,6 +127,14 @@ async function exercise() {
     granted: { ast: app.inspect(partial, enabled, "ast"), model: app.inspect(partial, enabled) },
     sharedV1: { ast: app.inspect(shared, undefined, "ast", 1), model: app.inspect(shared) },
     sharedV2: { ast: app.inspect(shared, undefined, "ast", 2), model: app.inspect(shared, undefined, undefined, 2) },
+    structuralUmlV1: { ast: app.inspect(structuralUml, undefined, "ast"), model: app.inspect(structuralUml) },
+    structuralUmlV2: {
+      ast: app.inspect(structuralUml, undefined, "ast", 2), model: app.inspect(structuralUml, undefined, undefined, 2),
+    },
+    behavioralV1: { ast: app.inspect(behavioral, undefined, "ast"), model: app.inspect(behavioral) },
+    behavioralV2: {
+      ast: app.inspect(behavioral, undefined, "ast", 2), model: app.inspect(behavioral, undefined, undefined, 2),
+    },
   };
 
   for (const version of capabilities.inspection_schema_versions) {
@@ -161,6 +169,13 @@ async function exercise() {
     "Missing v1 fallback for shared syntax");
   expectThrow(() => Reflect.apply(app.inspect, app, [shared, undefined, "ast", 2 ** 32 + 2]),
     "Accepted a schema version that truncates at the WASM boundary");
+
+  const [state, activity, timing] = snapshots.behavioralV2.model.blocks.map(({ data }) => data);
+  assert(state?.kind === "state" && state.transitions[0].from.kind === "initial", "Expected an initial state transition");
+  assert(activity?.kind === "activity" && activity.nodes[1].fact.kind === "action", "Expected a recovered activity");
+  assert(timing?.kind === "timing" && timing.events[1].time === 20, "Expected a recovered timing event");
+  assert(snapshots.behavioralV1.model.blocks.slice(0, 3).every(({ data }) => data === null),
+    "Expected closed v1 model projections");
 
   const v2 = (source: Source, options?: Parameters<typeof app.inspect>[1]) => ({
     astV2: app.inspect(source, options, "ast", 2),
@@ -289,6 +304,13 @@ async function exercise() {
   const allowed = rendered(app.render(richComponent, 1, { ...imageOptions, permissions: { localFiles: true } }));
   assert(allowed.diagnostics.length === 0 && allowed.artifact.format === "svg" && allowed.artifact.text.includes('width="16" height="12"'),
     "Virtual image did not participate in measurement");
+  const linked = rendered(app.render(await source("linked-card.puml"), 1));
+  assert(linked.artifact.format === "svg", "Expected linked card SVG");
+  const links = [...new DOMParser().parseFromString(linked.artifact.text, "image/svg+xml").querySelectorAll("a")];
+  const frame = links.find((link) => link.getAttribute("href") === "https://example.test/frame");
+  const inline = links.find((link) => link.getAttribute("href") === "https://example.test/inline");
+  assert(frame?.querySelector('rect[fill="#add8e6"]'), "Object link must wrap the normal card");
+  assert(inline?.querySelector('rect[pointer-events="all"]') && !inline.closest('a a'), "Inline link must remain independently clickable");
   return { snapshots, snapshotsV2, capabilities, svg, png, rich };
 }
 

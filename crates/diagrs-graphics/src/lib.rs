@@ -11,7 +11,8 @@ mod theme;
 mod view;
 
 pub use annotation::{
-    annotate, annotate_measured, note_height, paint_link, AnnotationLabel, NoteTarget,
+    annotate, annotate_measured, link_object, note_height, paint_aligned_link, paint_link,
+    AnnotationLabel, NoteTarget,
 };
 pub use export::{Artifact, ExportError, ExportOptions, Exporter};
 pub use layout::{

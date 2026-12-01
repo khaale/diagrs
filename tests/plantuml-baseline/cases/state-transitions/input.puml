@@ -1,0 +1,9 @@
+@startuml
+state Session {
+  state Idle
+  state Active
+  [*] --> Idle
+  Idle --> Active : open [allowed] / audit
+  Active --> [*] : close
+}
+@enduml

@@ -124,6 +124,7 @@ pub(crate) fn catalog_document(
         targets: Vec::new(),
         text: raw.to_owned(),
         display: document.plain_text(),
+        style: Default::default(),
         links: Vec::new(),
         rich: Some(document),
         origin: entry.origin.clone(),

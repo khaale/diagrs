@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-document",
+  "title": "Standalone Creole document",
+  "description": "Styled paragraphs, headings, lists, trees and literal code share the built-in text pipeline. Java classifies the source as Other (Creole) and uses text layout.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/document.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.structural",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

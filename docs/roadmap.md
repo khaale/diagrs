@@ -76,4 +76,15 @@ Use the pinned oracle and per-block semantic evidence for each claimed subset. T
 
 ## Extension to a second notation
 
-Once the PlantUML sequence model works, a narrow Mermaid sequence frontend would test the input extension point. A pair of equivalent diagrams should pass the same participant, message and branch assertions, produce notation-specific source spans, and use the same sequence layout and exporters. This is an optional milestone alongside broader PlantUML coverage. Its timing depends on demand for a second notation.
+The first Mermaid sequence frontend verifies messages and alternative branches through the shared sequence family. Continue toward the same semantic coverage for equivalent Mermaid and PlantUML constructs. Start with optional fragments, activations, actor declarations, boxes and attached notes. For loops, parallel branches and participant lifetimes, specify the missing family facts before lowering either dialect. Each frontend retains its syntax and source ranges. The [Mermaid matrix](compatibility/mermaid.md#planned-shared-sequence-semantics) distinguishes verified input from planned coverage.
+
+Apply the same criterion to other families as they become available. For example, a future Mermaid class or state frontend should reuse the corresponding family and prove equivalent facts on paired inputs. Coverage of each diagram type requires its own frontend and fixtures.
+
+## BPMN XML input
+
+Adopt BPMN 2.0 XML as the next planned process notation from the Kroki review.
+Give BPMN its own typed process family and frontend. Process IDs, events, tasks,
+gateways and sequence flows belong to the semantic model. BPMN DI supplies
+optional authored views with bounds and routed edges. Start with analysis of
+the same process with and without DI, then render the authored plane. Track
+scope and evidence in the [BPMN matrix](compatibility/bpmn.md).

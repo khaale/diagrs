@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
 const root = resolve(here, "../..");
@@ -23,7 +23,13 @@ try {
     copyFileSync(join(root, "tests/portable-inspection", fixture), join(temp, "fixtures", fixture));
   }
 
-  for (const [source, target] of [["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"], ["chip.png", "chip.png"]]) {
+  for (const name of ["m8-mixed", "m7p-mixed"]) {
+    fixtures.push(`${name}.puml`);
+    copyFileSync(join(root, `tests/plantuml-baseline/cases/${name}/input.puml`),
+      join(temp, `fixtures/${name}.puml`));
+  }
+
+  for (const [source, target] of [["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"], ["chip.png", "chip.png"], ["linked-card.puml", "linked-card.puml"]]) {
     copyFileSync(join(root, "tests/rich-text", source), join(temp, "fixtures", target));
   }
   execFileSync("npm", ["ci", "--ignore-scripts"], { cwd: temp, stdio: "inherit" });
@@ -47,12 +53,14 @@ try {
   ], { cwd: root, encoding: "utf8" }));
 
   for (const version of [1, 2]) {
-    const inspect = (view) => JSON.parse(execFileSync("cargo", [
+    const inspect = (view, file) => JSON.parse(execFileSync("cargo", [
       "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
       "-p", "diagrs-cli", "--", "inspect", "--notation", "plantuml", "--view", view,
-      "--schema-version", String(version), "shared.puml",
+      "--schema-version", String(version), file,
     ], { cwd: join(temp, "fixtures"), encoding: "utf8" }));
-    native[`sharedV${version}`] = { ast: inspect("ast"), model: inspect("model") };
+    for (const [name, file] of [["shared", "shared.puml"], ["behavioral", "m8-mixed.puml"], ["structuralUml", "m7p-mixed.puml"]]) {
+      native[`${name}V${version}`] = { ast: inspect("ast", file), model: inspect("model", file) };
+    }
   }
 
   const nativeRichSvg = execFileSync("cargo", [
@@ -64,7 +72,7 @@ try {
     ["/", "index.html"],
     ["/dist/consumer.js", "dist/consumer.js"],
     ...["index.js", "diagrs.js", "diagrs_bg.wasm"].map((file) => [module + file, module.slice(1) + file]),
-    ...[...fixtures, "rich-mixed.puml", "rich-component.puml", "chip.png"].map((file) => [`/fixtures/${file}`, `fixtures/${file}`]),
+    ...[...fixtures, "rich-mixed.puml", "rich-component.puml", "chip.png", "linked-card.puml"].map((file) => [`/fixtures/${file}`, `fixtures/${file}`]),
   ]);
   const mediaTypes = { ".wasm": "application/wasm", ".js": "text/javascript", ".html": "text/html" };
   server = createServer((request, response) => {
@@ -121,8 +129,12 @@ try {
       assert.deepEqual(result.capabilities.formats, ["svg", "png"]);
       assert.deepEqual(
         result.capabilities.families.map(({ family }) => family),
-        native.mixed.model.blocks.map(({ family }) => family),
+        [
+          "diagrs.structural", "diagrs.sequence", "diagrs.activity", "diagrs.state", "diagrs.timing",
+          "diagrs.structural.class", "diagrs.structural.object", "diagrs.structural.use-case", "diagrs.structural.deployment",
+        ],
       );
+      assert(result.capabilities.families.slice(2).every(({ engines }) => !engines.length));
       assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence"]);
       assert.deepEqual(result.png.map(({ engine }) => engine), ["elk", "sequence"]);
       for (const [index, dimensions] of result.svg.entries()) {
@@ -141,6 +153,51 @@ try {
       await page.close();
     }
   }
+  const gallery = join(root, "docs/compatibility/examples");
+  const metadataRoot = join(root, "tests/compatibility-examples/cases");
+  const cases = readdirSync(metadataRoot).filter((file) => file.endsWith(".json"))
+    .map((file) => JSON.parse(readFileSync(join(metadataRoot, file), "utf8")));
+  const blockCount = cases.reduce((total, fixture) => total + fixture.previews.length, 0);
+  const galleryPage = await browser.newPage();
+  try {
+    await galleryPage.addInitScript(() => { window.print = () => { document.body.dataset.printReady = "true"; }; });
+    await galleryPage.goto(pathToFileURL(join(gallery, "index.html")).href);
+    assert.deepEqual((await galleryPage.locator("article").evaluateAll((cards) => cards.map((card) => card.id))).sort(),
+      cases.map((fixture) => fixture.id).sort());
+    assert.equal(await galleryPage.locator(".sheet").count(), blockCount);
+    const sheets = await galleryPage.locator(".sheet").evaluateAll((sections) => sections.map((section) =>
+      [...section.querySelectorAll("img")].map((image) => ({
+        src: image.getAttribute("src"),
+        column: Number.parseFloat(image.style.getPropertyValue("--column")),
+        print: Number.parseFloat(image.style.getPropertyValue("--print")),
+        dimensions: image.closest("figure").querySelector('[title="Native SVG dimensions"]').textContent,
+      })),
+    ));
+    for (const sheet of sheets) {
+      const extents = sheet.map(({ src }) => readFileSync(join(gallery, src), "utf8").match(/viewBox="[^"]+"/)[0]
+        .slice(9, -1).split(/\s+/).slice(2).map(Number));
+      for (const [index, image] of sheet.entries()) {
+        const [width, height] = extents[index];
+        assert.equal(image.dimensions, `${width.toFixed(0)} × ${height.toFixed(0)}`);
+        assert(Math.abs(image.column - 100 * width / Math.max(...extents.map(([w]) => w))) < 0.00001);
+        assert(Math.abs(image.print - 220 * width / Math.max(...extents.map(([, h]) => h))) < 0.00001);
+      }
+    }
+    await galleryPage.locator("#search").fill("creole");
+    const creoleCount = cases.filter(({ id, title, description }) =>
+      `${id} ${title} ${description}`.toLowerCase().includes("creole")).length;
+    assert.equal(await galleryPage.locator("article:not([hidden])").count(), creoleCount);
+    await galleryPage.locator("#search").fill("");
+    await galleryPage.locator("#export").click();
+    await galleryPage.locator('body[data-print-ready="true"]').waitFor();
+    const pdf = await galleryPage.pdf({ preferCSSPageSize: true });
+    const pages = Array.from(pdf.toString("latin1").matchAll(/\/Type\s*\/Page\b/g)).length;
+    assert.equal(pages, blockCount, "Print gallery should have one sheet per diagram block");
+    console.log(JSON.stringify({ galleryCases: cases.length, galleryBlocks: blockCount, printedPages: pages }));
+  } finally {
+    await galleryPage.close();
+  }
+
 } finally {
   await browser?.close();
   if (server?.listening) await new Promise((done) => server.close(done));

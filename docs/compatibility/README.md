@@ -5,7 +5,8 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 | Input notation | Upstream comparison target | Detailed matrix |
 |---|---|---|
 | PlantUML | Java PlantUML 1.2026.2, build `bb8550d` | [Diagram types](plantuml.md) · [Shared language features](plantuml.md#shared-plantuml-language-features) · [M5 conformance report](plantuml-m5.md) · [Creole inventory](plantuml-creole.md) · [Command-line compatibility](plantuml-cli.md) |
-| Mermaid | Fixture-based sequence subset, upstream version parity unverified | [Mermaid constructs, gaps and evidence](mermaid.md) |
+| Mermaid | Mermaid CLI 11.12.0 with Mermaid 11.12.0 for the listed CLI fixtures | [Mermaid constructs, gaps and evidence](mermaid.md) · [Command-line compatibility](mermaid-cli.md) |
+| BPMN | OMG BPMN 2.0.2 XML and Kroki’s bpmn-js reference viewer | [Planned process and BPMN DI coverage](bpmn.md) |
 
 [Browse the PlantUML compatibility examples](examples/README.md) to see the
 original inputs, per-block Java PlantUML and diagrs SVGs, selected PNG
@@ -13,8 +14,8 @@ exports, diagnostics and verified public API observations.
 
 ## Portable PlantUML inspection
 
-The component and sequence subsets above expose AST and model inspection through
-their registered frontend and family projectors. Both wire versions are exercised
+The component, sequence, structural UML and behavioral UML subsets expose AST
+and model inspection through their registered frontend and family projectors. Both wire versions are exercised
 by the [native CLI acceptance suite](../../tests/portable-inspection/verify_native.py)
 and the [browser consumer](../../tests/browser-consumer/). V2 records per-block
 projection availability alongside the authored byte range and diagnostics.

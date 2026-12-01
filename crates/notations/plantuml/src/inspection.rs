@@ -9,11 +9,21 @@ use diagrs_core::{
 use diagrs_sequence::inspection as model;
 
 pub(super) fn project(syntax: &OwnedSyntax, version: InspectionVersion) -> Value {
-    let diagram_kind = match syntax.diagram_kind {
-        ast::DiagramKind::Component => "component",
-        ast::DiagramKind::Sequence => "sequence",
-        ast::DiagramKind::OtherStructural => "other_structural",
-        ast::DiagramKind::Unknown => "unknown",
+    let diagram_kind = match (syntax.diagram_kind, version) {
+        (ast::DiagramKind::Component, _) => "component",
+        (ast::DiagramKind::Sequence, _) => "sequence",
+        (ast::DiagramKind::OtherStructural, _) => "other_structural",
+        (ast::DiagramKind::Class, InspectionVersion::V2) => "class",
+        (ast::DiagramKind::Object, InspectionVersion::V2) => "object",
+        (ast::DiagramKind::UseCase, InspectionVersion::V2) => "use_case",
+        (ast::DiagramKind::Deployment, InspectionVersion::V2) => "deployment",
+        (kind, InspectionVersion::V1) if ast::structural_uml::recognizes(kind) => {
+            "other_structural"
+        }
+        (ast::DiagramKind::Activity, InspectionVersion::V2) => "activity",
+        (ast::DiagramKind::State, InspectionVersion::V2) => "state",
+        (ast::DiagramKind::Timing, InspectionVersion::V2) => "timing",
+        _ => "unknown",
     };
     let nodes: Vec<_> = syntax
         .nodes
@@ -57,12 +67,35 @@ fn node_kind(node: &NodeKind, version: InspectionVersion, origin: Option<&Origin
         NodeKind::Shared(command) if version == InspectionVersion::V2 => {
             json!({"kind": "shared", "command": shared_command(command)})
         }
-        NodeKind::Shared(_) => {
+        NodeKind::Activity(command) if version == InspectionVersion::V2 => {
+            json!({"kind": "activity", "command": command})
+        }
+        NodeKind::State(command) if version == InspectionVersion::V2 => {
+            json!({"kind": "state", "command": command})
+        }
+        NodeKind::Timing(command) if version == InspectionVersion::V2 => {
+            json!({"kind": "timing", "command": command})
+        }
+        NodeKind::StructuralUml(command) if version == InspectionVersion::V2 => {
+            json!({"kind": "structural_uml", "command": command})
+        }
+        NodeKind::Shared(_)
+        | NodeKind::Activity(_)
+        | NodeKind::State(_)
+        | NodeKind::Timing(_)
+        | NodeKind::StructuralUml(_) => {
             // V1 has a closed node union. Preserve the command text and origin
             // while indicating the wire format cannot describe its syntax.
             let diagnostic = Diagnostic {
                 kind: DiagnosticKind::Unsupported,
-                message: "Shared PlantUML command requires inspection schema v2".to_owned(),
+                message: match node {
+                    NodeKind::Shared(_) => "Shared PlantUML command requires inspection schema v2",
+                    NodeKind::StructuralUml(_) => {
+                        "Structural UML command requires inspection schema v2"
+                    }
+                    _ => "Behavioral PlantUML command requires inspection schema v2",
+                }
+                .to_owned(),
                 source: origin.map(|origin| origin.location().clone()),
             };
             json!({"kind": "recovery", "diagnostic": LocatedDiagnostic::from(&diagnostic)})

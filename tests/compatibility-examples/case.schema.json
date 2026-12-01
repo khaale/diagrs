@@ -12,6 +12,7 @@
     "description": { "$ref": "#/$defs/text" },
     "input": { "$ref": "#/$defs/source" },
     "resources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "image_resources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
     "bundled_sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
     "permissions": {
       "type": "array",
@@ -42,6 +43,7 @@
                       "properties": { "text": { "type": "string" }, "fill": { "$ref": "#/$defs/color" } }
                     }
                   },
+                  "links": { "type": "array", "items": { "$ref": "#/$defs/text" } },
                   "box_fills": { "$ref": "#/$defs/colors" },
                   "path_fills": { "$ref": "#/$defs/colors" },
                   "path_strokes": { "$ref": "#/$defs/colors" }
@@ -51,7 +53,7 @@
           },
           {
             "type": "object", "additionalProperties": false, "required": ["unavailable"],
-            "properties": { "unavailable": { "const": "no-family-model" } }
+            "properties": { "unavailable": { "enum": ["no-family-model", "no-render-pipeline"] } }
           }
         ]
       }

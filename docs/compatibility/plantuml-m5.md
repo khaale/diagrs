@@ -7,6 +7,10 @@ in the [support matrix](plantuml.md) and [oracle instructions](../../tests/plant
 
 ## Observed block results
 
+The Activity rows below record M5. M8 now analyzes the control flow in both
+examples. Effective action fills and rendering remain outside the verified
+scope. [Behavioral UML scope](plantuml.md#behavioral-uml-scope)
+
 | Executable example | Java outcome | diagrs analysis and claim |
 |---|---|---|
 | [C4 container](examples/c4-container.md), block 1 | Accepted, description | Complete. Includes the C4 library, declares two rectangles with their aliases, titles and stereotypes, and resolves a labeled relation with the authored locations. The reviewed facts match. |
@@ -82,13 +86,13 @@ cargo test -p pipeline-consumer
 cargo build -p pipeline-consumer --example m5_observe
 observe=target/debug/examples/m5_observe
 
-for case in c4-container local-person multi-block project-puml-architecture project-puml-pipeline; do
+for case in c4-container local-person multi-block project-puml-architecture project-puml-pipeline mixed-sequence-activity; do
   "$observe" "$case" >"$baseline_tmp/$case.json"
   baseline compare "$case" "$baseline_tmp/$case.json" || break
 done
 
 # These Java-valid inputs have documented semantic gaps (comparison exits 1).
-for case in activity-style mixed-sequence-activity; do
+for case in activity-style; do
   "$observe" "$case" >"$baseline_tmp/$case.json"
   baseline compare "$case" "$baseline_tmp/$case.json"
 done

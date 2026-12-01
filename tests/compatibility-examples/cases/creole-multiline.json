@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "creole-multiline",
+  "title": "Creole multiline participant label",
+  "description": "Headings, nested bullets and a titled rule appear in the named sequence participant.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/rich-text/multiline.puml"
+  },
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Diagram count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Block 1 analysis",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete",
+        "family": "diagrs.sequence",
+        "diagnostics": []
+      }
+    },
+    {
+      "label": "Image resolver trace",
+      "at": "/resource_requests",
+      "equals": []
+    }
+  ]
+}

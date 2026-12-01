@@ -22,7 +22,7 @@
         "items": {
           "properties": {
             "data": {
-              "oneOf": [{"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/extension"}, {"type": "null"}]
+              "oneOf": [{"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/activity"}, {"$ref": "#/$defs/state"}, {"$ref": "#/$defs/timing"}, {"$ref": "#/$defs/extension"}, {"type": "null"}]
             }
           }
         }
@@ -102,7 +102,7 @@
         "data": {
           "oneOf": [
             {
-              "oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/extension"}]
+              "oneOf": [{"$ref": "#/$defs/plantumlAst"}, {"$ref": "#/$defs/structural"}, {"$ref": "#/$defs/sequence"}, {"$ref": "#/$defs/activity"}, {"$ref": "#/$defs/state"}, {"$ref": "#/$defs/timing"}, {"$ref": "#/$defs/extension"}]
             },
             {"type": "null"}
           ]
@@ -149,13 +149,100 @@
         "payload": {}
       }
     },
+    "activityCommand": {
+      "oneOf": [
+        {"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "start"}}},
+        {"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "end"}}},
+        {"type": "object","required": ["kind","label"],"additionalProperties": false,"properties": {"kind": {"const": "action"},"label": {"type": "string"}}},
+        {"type": "object","required": ["kind","condition","label","legacy"],"additionalProperties": false,"properties": {"kind": {"const": "if"},"condition": {"type": "string"},"label": {"oneOf": [{"type": "string"},{"type": "null"}]},"legacy": {"type": "boolean"}}},
+        {"type": "object","required": ["kind","label"],"additionalProperties": false,"properties": {"kind": {"const": "else"},"label": {"oneOf": [{"type": "string"},{"type": "null"}]}}},
+        {"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "end_if"}}},
+        {"type": "object","required": ["kind","starts","label","target"],"additionalProperties": false,"properties": {"kind": {"const": "legacy_flow"},"starts": {"type": "boolean"},"label": {"oneOf": [{"type": "string"},{"type": "null"}]},"target": {"oneOf": [{"type": "object","required": ["kind","label"],"additionalProperties": false,"properties": {"kind": {"const": "action"},"label": {"type": "string"}}},{"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "end"}}}]}}}
+      ]
+    },
+    "stateCommand": {
+      "oneOf": [
+        {"type": "object","required": ["kind","name","alias","composite"],"additionalProperties": false,"properties": {"kind": {"const": "state"},"name": {"type": "string"},"alias": {"oneOf": [{"type": "string"},{"type": "null"}]},"composite": {"type": "boolean"}}},
+        {"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "close"}}},
+        {"type": "object","required": ["kind","from","to","event","guard","action"],"additionalProperties": false,"properties": {"kind": {"const": "transition"},"from": {"type": "string"},"to": {"type": "string"},"event": {"oneOf": [{"type": "string"},{"type": "null"}]},"guard": {"oneOf": [{"type": "string"},{"type": "null"}]},"action": {"oneOf": [{"type": "string"},{"type": "null"}]}}}
+      ]
+    },
+    "timingCommand": {
+      "oneOf": [
+        {"type": "object","required": ["kind","notation","name","alias"],"additionalProperties": false,"properties": {"kind": {"const": "lifeline"},"notation": {"enum": ["robust","concise"]},"name": {"type": "string"},"alias": {"type": "string"}}},
+        {"type": "object","required": ["kind","time"],"additionalProperties": false,"properties": {"kind": {"const": "at"},"time": {"type": "integer","minimum": -9007199254740991,"maximum": 9007199254740991}}},
+        {"type": "object","required": ["kind","lifeline","state"],"additionalProperties": false,"properties": {"kind": {"const": "change"},"lifeline": {"type": "string"},"state": {"type": "string"}}},
+        {"type": "object","required": ["kind","from","to","label"],"additionalProperties": false,"properties": {"kind": {"const": "message"},"from": {"type": "string"},"to": {"type": "string"},"label": {"oneOf": [{"type": "string"},{"type": "null"}]}}}
+      ]
+    },
+    "activity": {
+      "type": "object",
+      "required": ["kind","nodes","flows"],
+      "additionalProperties": false,
+      "properties": {"kind": {"const": "activity"},"nodes": {"type": "array","items": {"$ref": "#/$defs/activityNode"}},"flows": {"type": "array","items": {"$ref": "#/$defs/activityFlow"}}}
+    },
+    "activityNode": {
+      "type": "object",
+      "required": ["fact","origin"],
+      "additionalProperties": false,
+      "properties": {"fact": {"oneOf": [{"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "start"}}},{"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "end"}}},{"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "merge"}}},{"type": "object","required": ["kind","label"],"additionalProperties": false,"properties": {"kind": {"const": "action"},"label": {"type": "string"}}},{"type": "object","required": ["kind","condition"],"additionalProperties": false,"properties": {"kind": {"const": "decision"},"condition": {"type": "string"}}}]},"origin": {"$ref": "#/$defs/origin"}}
+    },
+    "activityFlow": {
+      "type": "object",
+      "required": ["from","to","label","origin","label_origin"],
+      "additionalProperties": false,
+      "properties": {"from": {"type": "integer","minimum": 0},"to": {"type": "integer","minimum": 0},"label": {"oneOf": [{"type": "string"},{"type": "null"}]},"origin": {"$ref": "#/$defs/origin"},"label_origin": {"oneOf": [{"$ref": "#/$defs/origin"},{"type": "null"}]}}
+    },
+    "state": {
+      "type": "object",
+      "required": ["kind","states","transitions"],
+      "additionalProperties": false,
+      "properties": {"kind": {"const": "state"},"states": {"type": "array","items": {"$ref": "#/$defs/stateNode"}},"transitions": {"type": "array","items": {"$ref": "#/$defs/stateTransition"}}}
+    },
+    "stateNode": {
+      "type": "object",
+      "required": ["name","alias","parent","implicit","origin"],
+      "additionalProperties": false,
+      "properties": {"name": {"type": "string"},"alias": {"oneOf": [{"type": "string"},{"type": "null"}]},"parent": {"oneOf": [{"type": "integer","minimum": 0},{"type": "null"}]},"implicit": {"type": "boolean"},"origin": {"$ref": "#/$defs/origin"}}
+    },
+    "stateEndpoint": {
+      "oneOf": [
+        {"type": "object","required": ["kind","id"],"additionalProperties": false,"properties": {"kind": {"const": "state"},"id": {"type": "integer","minimum": 0}}},
+        {"type": "object","required": ["kind","scope"],"additionalProperties": false,"properties": {"kind": {"const": "initial"},"scope": {"oneOf": [{"type": "integer","minimum": 0},{"type": "null"}]}}},
+        {"type": "object","required": ["kind","scope"],"additionalProperties": false,"properties": {"kind": {"const": "final"},"scope": {"oneOf": [{"type": "integer","minimum": 0},{"type": "null"}]}}}
+      ]
+    },
+    "stateTransition": {
+      "type": "object",
+      "required": ["from","to","event","guard","action","origin"],
+      "additionalProperties": false,
+      "properties": {"from": {"$ref": "#/$defs/stateEndpoint"},"to": {"$ref": "#/$defs/stateEndpoint"},"event": {"oneOf": [{"type": "string"},{"type": "null"}]},"guard": {"oneOf": [{"type": "string"},{"type": "null"}]},"action": {"oneOf": [{"type": "string"},{"type": "null"}]},"origin": {"$ref": "#/$defs/origin"}}
+    },
+    "timing": {
+      "type": "object",
+      "required": ["kind","lifelines","events"],
+      "additionalProperties": false,
+      "properties": {"kind": {"const": "timing"},"lifelines": {"type": "array","items": {"$ref": "#/$defs/timingLifeline"}},"events": {"type": "array","items": {"$ref": "#/$defs/timingEvent"}}}
+    },
+    "timingLifeline": {
+      "type": "object",
+      "required": ["name","alias","origin"],
+      "additionalProperties": false,
+      "properties": {"name": {"type": "string"},"alias": {"type": "string"},"origin": {"$ref": "#/$defs/origin"}}
+    },
+    "timingEvent": {
+      "type": "object",
+      "required": ["time","time_origin","origin","fact"],
+      "additionalProperties": false,
+      "properties": {"time": {"type": "integer","minimum": -9007199254740991,"maximum": 9007199254740991},"time_origin": {"$ref": "#/$defs/origin"},"origin": {"$ref": "#/$defs/origin"},"fact": {"oneOf": [{"type": "object","required": ["kind","lifeline","state"],"additionalProperties": false,"properties": {"kind": {"const": "change"},"lifeline": {"type": "integer","minimum": 0},"state": {"type": "string"}}},{"type": "object","required": ["kind","from","to","label"],"additionalProperties": false,"properties": {"kind": {"const": "message"},"from": {"type": "integer","minimum": 0},"to": {"type": "integer","minimum": 0},"label": {"oneOf": [{"type": "string"},{"type": "null"}]}}}]}}
+    },
     "plantumlAst": {
       "type": "object",
       "required": ["kind", "diagram_kind", "nodes"],
       "additionalProperties": false,
       "properties": {
         "kind": {"const": "plantuml_ast"},
-        "diagram_kind": {"enum": ["component", "sequence", "other_structural", "unknown"]},
+        "diagram_kind": {"enum": ["component", "sequence", "other_structural", "class", "object", "use_case", "deployment", "activity", "state", "timing", "unknown"]},
         "nodes": {
           "type": "array",
           "items": {
@@ -247,8 +334,46 @@
         }
       ]
     },
+    "structuralUmlCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "declaration_kind", "name", "alias", "opens_body"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "interface", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name", "type_name"],
+          "additionalProperties": false,
+          "properties": {"kind": {"enum": ["attribute", "operation"]}, "name": {"type": "string"}, "type_name": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "name", "value"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "field"}, "name": {"type": "string"}, "value": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "left", "right", "arrow", "label"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "relation"}, "left": {"type": "string"}, "right": {"type": "string"}, "arrow": {"type": "string"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "close_body"}}
+        }
+      ]
+    },
     "plantumlNode": {
       "oneOf": [
+        {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "structural_uml"},"command": {"$ref": "#/$defs/structuralUmlCommand"}}},
+        {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "activity"},"command": {"$ref": "#/$defs/activityCommand"}}},
+        {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "state"},"command": {"$ref": "#/$defs/stateCommand"}}},
+        {"type": "object","required": ["kind","command"],"additionalProperties": false,"properties": {"kind": {"const": "timing"},"command": {"$ref": "#/$defs/timingCommand"}}},
         {
           "type": "object",
           "required": ["kind", "command"],

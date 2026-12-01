@@ -5,8 +5,19 @@ The [PlantUML support matrix](../../docs/compatibility/plantuml.md) links to the
 uses one JSON description to check the public consumer API and publish the
 original input, verified observations and a per-block comparison with pinned
 Java PlantUML. Each SVG opens at full size from the page. Selected diagrs
-cases also publish PNG from the same scene. Browse the generated Markdown and
-its relative assets from a local checkout with a Markdown viewer.
+cases also publish PNG from the same scene. Open the [HTML gallery](../../docs/compatibility/examples/index.html)
+in a browser to compare all blocks offline, search cases, inspect their source and open full-size previews.
+Choose **Print / Save PDF** and save from the browser print dialog. Clear the search to
+export every case, or filter first to export just the visible cases. The print layout
+uses one diagram block per A3 landscape page. Enable background graphics when offered.
+
+The gallery preserves the reference rendered with the source's own settings. For each
+accepted Java `DESCRIPTION` block it also runs the pinned JAR with `-Playout=elk`
+on the same bytes. Each successful alternate has its own SVG digest in the manifest.
+An ELK crash produces a diagnostic even when Java returns zero. The ports and styles
+fixtures expose this issue in 1.2026.2. The shared component fixture also shows
+`Unused` in the ELK rendering despite its authored hide directive. The sequence
+and modern activity cases in this corpus use their respective PlantUML layout paths.
 
 Run these commands from the repository root with Rust, Cargo and uv. The script
 pins the same Python schema validator as the PlantUML baseline.
@@ -45,8 +56,10 @@ uv run --no-project --script tests/compatibility-examples/publish.py --refresh-u
 uv run --no-project --script tests/compatibility-examples/publish.py --verify-upstream /path/to/plantuml.jar
 ```
 
-Append `--case c4-container` to the refresh command to regenerate just that
-case, its assets and its provenance entry. Refresh the full gallery if the
+Append `--case c4-container` to refresh Java evidence for that case. Repeat
+`--case` to refresh several cases together.
+The publisher rebuilds the combined gallery with recorded Java evidence for the other cases.
+Refresh the full gallery if the
 renderer environment changes. For smaller Cargo builds, set
 `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
 
@@ -86,10 +99,11 @@ dispatches `plantuml` cases.
 | `title`, `description` | English page title and a short description of the behavior and limits. |
 | `input` | Source identity `name` and repository-relative `file`. Files are read as UTF-8 without changing their bytes or line endings. |
 | `resources` | Local inputs, in display order. Each uses the same fields as `input`. The resolver matches a request relative to its including source identity, or an exact HTTP(S) URL, against these supplied snapshots. The runner uses only the supplied snapshots. |
+| `image_resources` | Binary image snapshots using the same identity fields. Java stages these bytes alongside the source. The diagrs observer serves the bytes through the image resolver under the declared grants. |
 | `bundled_sources` | Resolved bundled source identities and repository files. The page links to the original files. The check compares their contents with the snapshots returned by the public bundled resolver. |
 | `permissions` | Explicitly enabled grants. Omitted grants remain off. |
 | `upstream` | Optional corpus expectation file providing reviewed Java syntax results and fixture provenance. |
-| `previews` | One entry per block in input order. Use `{"engine":"elk"}` or `{"engine":"sequence"}` for renderable models, including partial ones, and `{"unavailable":"no-family-model"}` for blocks with no model. Add `"png":true` to an engine entry to publish PNG alongside SVG. Add `svg_facts` to check ordered labels and box fills or sorted path colors in the exported SVG. An unexpected export error fails the case. |
+| `previews` | One entry per block in input order. Use `{"engine":"elk"}` or `{"engine":"sequence"}` for renderable models, including partial ones, and `{"unavailable":"no-family-model"}` for blocks with no model, or `{"unavailable":"no-render-pipeline"}` when analysis has a model and no renderer is registered. Add `"png":true` to an engine entry to publish PNG alongside SVG. Add `svg_facts` to check ordered labels and box fills or sorted path colors in the exported SVG. An unexpected export error fails the case. |
 | `assertions` | Reviewed observations, in display order. Each has a heading `label`, an observation JSON pointer `at` and one expectation source. |
 
 An assertion uses `equals` for an exact value, `matches` for a recursive object

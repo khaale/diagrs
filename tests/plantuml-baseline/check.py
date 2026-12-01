@@ -34,6 +34,7 @@ def diagram_blocks(source):
     """Split authored frames, including optional names and a comment preamble."""
     blocks = []
     current = None
+    closing = None
     in_comment = False
     for number, line in enumerate(source.splitlines(keepends=True), 1):
         content = line.strip()
@@ -41,13 +42,14 @@ def diagram_blocks(source):
         if in_comment or content.startswith(b"/'"):
             in_comment = b"'/" not in (content if in_comment else content[2:])
         marker = content.split(None, 1)[0] if content and not comment else b""
-        if marker == b"@startuml":
+        if marker in (b"@startuml", b"@startcreole"):
             if current is not None:
-                raise ValueError(f"line {number}: nested @startuml")
+                raise ValueError(f"line {number}: nested {marker.decode()}")
             current = []
+            closing = b"@end" + marker[len(b"@start"):]
         if current is not None:
             current.append(line)
-            if marker == b"@enduml":
+            if marker == closing:
                 blocks.append(b"".join(current))
                 current = None
         elif content and not comment:

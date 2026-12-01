@@ -7,7 +7,7 @@ use diagrs_core::{
     Block, Origin,
 };
 use diagrs_graphics::{
-    annotate_measured, paint_link, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
+    annotate_measured, link_object, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
     NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
 };
 
@@ -141,12 +141,39 @@ pub struct MeasuredParallel {
 #[derive(Clone, Debug)]
 pub struct MeasuredSequence {
     pub participants: Vec<MeasuredParticipant>,
+    pub boxes: Vec<MeasuredBox>,
     pub root: OccurrenceId,
     pub branches: BTreeMap<OccurrenceId, MeasuredBranch>,
     pub events: BTreeMap<OccurrenceId, MeasuredEvent>,
     pub activations: Vec<MeasuredActivation>,
     pub parallel_groups: Vec<MeasuredParallel>,
     pub annotations: Vec<AnnotationLabel>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MeasuredBox {
+    pub first: OccurrenceId,
+    pub last: OccurrenceId,
+    pub title: Option<MeasuredText>,
+}
+
+impl MeasuredBox {
+    /// The frame contains the participant headers and the full centered title.
+    pub fn horizontal_bounds(&self, first_left: f64, last_right: f64) -> (f64, f64) {
+        let center = (first_left + last_right) / 2.0;
+        let half_width = ((last_right - first_left) / 2.0 + 6.0).max(
+            self.title
+                .as_ref()
+                .map_or(0.0, |title| title.size.width / 2.0 + 5.0),
+        );
+        (center - half_width, center + half_width)
+    }
+
+    pub fn heading_clearance(&self) -> f64 {
+        self.title
+            .as_ref()
+            .map_or(16.0, |title| (title.size.height + 2.0).max(16.0))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -476,8 +503,40 @@ impl Presenter for SequencePresenter {
                     .collect(),
             })
             .collect();
+        let box_font_size = view
+            .presentation
+            .box_style
+            .font_size
+            .as_ref()
+            .map_or(13.0, |value| value.value);
+        let boxes = view
+            .presentation
+            .document
+            .groups
+            .iter()
+            .filter_map(|group| {
+                let mut members = group
+                    .members
+                    .iter()
+                    .filter(|id| !view.presentation.hidden.contains(id))
+                    .map(|&id| view.participant_id(id));
+                let first = members.next()?;
+                let last = members.next_back().unwrap_or(first);
+                let title = (!group.label.is_empty()).then(|| {
+                    self.font.measure_styled(
+                        &group.label,
+                        box_font_size,
+                        f64::INFINITY,
+                        true,
+                        false,
+                    )
+                });
+                Some(MeasuredBox { first, last, title })
+            })
+            .collect();
         MeasuredSequence {
             participants,
+            boxes,
             root: view.branch_id(Model::ROOT),
             branches,
             events,
@@ -507,46 +566,74 @@ impl Presenter for SequencePresenter {
             .canvas
             .as_ref()
             .map_or(LightTheme::CANVAS, |fill| fill.value.into());
-        for group in &view.presentation.document.groups {
-            let positions = || {
-                group
-                    .members
-                    .iter()
-                    .filter(|id| !view.presentation.hidden.contains(id))
-                    .filter_map(|&id| placement.participants.get(&view.participant_id(id)))
-            };
-            if let (Some(first), Some(last)) = (positions().next(), positions().next_back()) {
+        let box_style = &view.presentation.box_style;
+        let box_fill = box_style.fill.as_ref().map_or_else(
+            || {
+                view.presentation
+                    .document
+                    .canvas
+                    .as_ref()
+                    .map_or(LightTheme::GROUP, |_| canvas)
+            },
+            |value| value.value.into(),
+        );
+        let box_border = box_style.stroke.as_ref().map_or_else(
+            || {
+                if box_style.corner_radius.is_some() {
+                    Color(24, 24, 24)
+                } else {
+                    LightTheme::MUTED_LINE
+                }
+            },
+            |value| value.value.into(),
+        );
+        let box_ink = box_style
+            .text
+            .as_ref()
+            .map_or(Color::BLACK, |value| value.value.into());
+        for group in &measured.boxes {
+            if let (Some(first), Some(last)) = (
+                placement.participants.get(&group.first),
+                placement.participants.get(&group.last),
+            ) {
+                let (left, right) = group.horizontal_bounds(
+                    first.header.origin.x,
+                    last.header.origin.x + last.header.size.width,
+                );
                 let origin = Point {
-                    x: (first.header.origin.x - 6.0).max(0.0),
-                    y: (first.header.origin.y - 16.0).max(0.0),
+                    x: left,
+                    y: first.header.origin.y - group.heading_clearance(),
                 };
-                let right =
-                    (last.header.origin.x + last.header.size.width + 6.0).min(scene.size.width);
                 let height = (scene.size.height - origin.y - 6.0).max(0.0);
+                let bounds = Rect {
+                    origin,
+                    size: Size {
+                        width: right - origin.x,
+                        height,
+                    },
+                };
                 scene.items.push(Item {
                     occurrence: None,
-                    paint: Paint::Box {
-                        bounds: Rect {
-                            origin,
-                            size: Size {
-                                width: right - origin.x,
-                                height,
-                            },
-                        },
-                        fill: LightTheme::GROUP,
-                        stroke: LightTheme::MUTED_LINE,
+                    paint: if let Some(radius) = &box_style.corner_radius {
+                        Paint::frame(bounds, radius.value, Some(box_fill), box_border)
+                    } else {
+                        Paint::Box {
+                            bounds,
+                            fill: box_fill,
+                            stroke: box_border,
+                        }
                     },
                 });
-                if !group.label.is_empty() {
-                    let label =
-                        self.font
-                            .measure(&group.label, 11.0, (right - origin.x - 10.0).max(12.0));
+                if let Some(label) = &group.title {
                     text(
                         &mut scene,
                         None,
-                        origin.offset(Point { x: 5.0, y: 1.0 }),
-                        &label,
-                        LightTheme::INK,
+                        origin.offset(Point {
+                            x: (bounds.size.width - label.size.width) / 2.0,
+                            y: 1.0,
+                        }),
+                        label,
+                        box_ink,
                     );
                 }
             }
@@ -604,11 +691,11 @@ impl Presenter for SequencePresenter {
                 false,
                 LightTheme::MUTED_LINE,
             );
+            let start = scene.items.len();
             rectangle(&mut scene, id, placed.header, fill, stroke);
+            text(&mut scene, Some(id), placed.label, &participant.label, ink);
             if let Some(link) = view.presentation.document.object_link(participant_id) {
-                paint_link(&mut scene, id, placed.label, &participant.label, link);
-            } else {
-                text(&mut scene, Some(id), placed.label, &participant.label, ink);
+                link_object(&mut scene, start, id, link);
             }
         }
         for (&id, branch) in &placement.branches {

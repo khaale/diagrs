@@ -73,8 +73,7 @@ Preview (`elk` layout)
   "box_fills": [
     "#ffffff",
     "#08427b",
-    "#438dd5",
-    "#ffffff"
+    "#438dd5"
   ],
   "path_fills": [
     "#184f84",

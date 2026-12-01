@@ -45,6 +45,13 @@ export interface Capabilities {
   families: (
     | { family: "diagrs.structural"; diagram: "component"; engines: "elk"[] }
     | { family: "diagrs.sequence"; diagram: "sequence"; engines: "sequence"[] }
+    | { family: "diagrs.activity"; diagram: "activity"; engines: [] }
+    | { family: "diagrs.state"; diagram: "state"; engines: [] }
+    | { family: "diagrs.timing"; diagram: "timing"; engines: [] }
+    | { family: "diagrs.structural.class"; diagram: "class"; engines: [] }
+    | { family: "diagrs.structural.object"; diagram: "object"; engines: [] }
+    | { family: "diagrs.structural.use-case"; diagram: "use_case"; engines: [] }
+    | { family: "diagrs.structural.deployment"; diagram: "deployment"; engines: [] }
   )[];
   formats: Format[];
 }

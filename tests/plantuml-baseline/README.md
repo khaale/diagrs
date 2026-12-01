@@ -167,3 +167,38 @@ application snapshots and run independently of Java. In a separate loopback
 syntax check the pinned Java executable fetched the outer file and reported
 `cannot include nested/child.iuml`. Diagrs resolves the child against the
 resolver's canonical URL as specified by the M6 application contract.
+
+### Behavioral UML
+
+The `activity-flow`, `state-transitions`, `timing-events` and `m8-mixed`
+cases use unchanged authored inputs. Java verifies acceptance and block
+types. [Rust consumer tests](../pipeline-consumer/tests/behavioral.rs) compare
+the source-reviewed flow, transition and timing facts, verify byte ranges,
+and exercise the same portable projectors with independently built models.
+The mixed input includes Java-valid fork and relative time commands for
+recovery coverage and ambiguous arrows for family recognition.
+
+```sh
+for case in activity-flow state-transitions timing-events m8-mixed; do
+  baseline oracle "$case" || break
+done
+cargo test --locked -p pipeline-consumer --no-default-features --test behavioral
+```
+
+### Structural UML
+
+The `m7p-class`, `m7p-object`, `m7p-use-case` and `m7p-deployment` cases
+pair unchanged PlantUML input with [M7m's facts and independent models](../pipeline-consumer/fixtures/m7m/README.md).
+The `m7p-mixed` case includes Java-valid syntax outside the supported
+subset to verify recovery and block-local source ranges. Java reports
+`CLASS` for both Class and Object and `DESCRIPTION` for Use Case and
+Deployment. The [Rust consumer](../pipeline-consumer/tests/plantuml_structural_uml.rs)
+checks the four distinct family identities, typed facts, source navigation
+and v1 and v2 inspection without presentation features.
+
+```sh
+for case in m7p-class m7p-object m7p-use-case m7p-deployment m7p-mixed; do
+  baseline oracle "$case" || break
+done
+cargo test --locked -p pipeline-consumer --no-default-features --test plantuml_structural_uml
+```

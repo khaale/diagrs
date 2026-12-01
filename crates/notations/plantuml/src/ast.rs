@@ -2,6 +2,8 @@ use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
 
 use crate::ExpandedBlock;
 
+pub use crate::behavioral::{activity, state, timing};
+pub use crate::structural_uml;
 pub mod sequence;
 pub mod shared;
 
@@ -34,6 +36,13 @@ pub enum DiagramKind {
     Component,
     Sequence,
     OtherStructural,
+    Class,
+    Object,
+    UseCase,
+    Deployment,
+    Activity,
+    State,
+    Timing,
     Unknown,
 }
 
@@ -46,6 +55,10 @@ pub enum NodeKind {
     Declaration(Declaration),
     Sequence(sequence::Command),
     Shared(shared::Command),
+    Activity(activity::Command),
+    State(state::Command),
+    Timing(timing::Command),
+    StructuralUml(structural_uml::Command),
     CloseContainer,
     Relation(Arrow),
     LayoutRequest(String),
@@ -132,20 +145,39 @@ impl ExpandedBlock {
         let mut style = None::<Vec<String>>;
         let mut shared = shared::Parser::default();
         let mut opaque_depth = 0;
+        let mut opaque_rectangle = false;
+        let mut uml = None;
+        let mut component_anchor = false;
         let mut nodes = Vec::new();
         let mut evidence = FamilyEvidence::default();
+        let mut behavioral = crate::behavioral::Evidence::default();
+        // Shared/style commands and expansion diagnostics keep their nodes
+        // when a family reparses the commands selected below.
+        let mut family_commands = Vec::new();
+        let mut uml_groups = Vec::new();
         let mut entries = self.origin_map().iter().peekable();
         while let Some(entry) = entries.next() {
             let line = self.text.slice(&entry.expanded).unwrap();
             if entry.diagnostic.is_none()
                 && style.is_none()
                 && opaque_depth == 0
+                && uml.is_none()
                 && !shared.unfinished()
             {
                 if let Some((kind, count)) = multiline_label(self, line, entries.clone()) {
+                    family_commands.push(nodes.len());
                     match &kind {
                         NodeKind::Sequence(_) => evidence.observe(line, None),
-                        _ => evidence.observe(line, Some(&kind)),
+                        _ => {
+                            component_anchor |= matches!(
+                                &kind,
+                                NodeKind::Declaration(Declaration {
+                                    kind: DeclarationKind::Component,
+                                    ..
+                                })
+                            );
+                            evidence.observe(line, Some(&kind));
+                        }
                     }
                     nodes.push(Node {
                         span: entry.expanded.clone(),
@@ -160,7 +192,14 @@ impl ExpandedBlock {
                     diagnostic: diagnostic.clone(),
                 })
             } else if opaque_depth > 0 {
+                family_commands.push(nodes.len());
                 opaque_depth += brace_delta(line);
+                if opaque_rectangle
+                    && uml.is_none()
+                    && structural_uml::evidence(line) == Some(DiagramKind::UseCase)
+                {
+                    uml = Some(DiagramKind::UseCase);
+                }
                 Err((Unsupported, "Content of an unsupported command block"))
             } else if let Some(selectors) = &mut style {
                 let item = style_line(line, selectors);
@@ -169,12 +208,37 @@ impl ExpandedBlock {
                 }
                 item
             } else if let Some(command) = shared.command(line) {
+                if matches!(
+                    command,
+                    Ok(NodeKind::Shared(shared::Command::GroupStart {
+                        sequence: false,
+                        ..
+                    }))
+                ) {
+                    uml_groups.push(nodes.len());
+                }
                 command
             } else if line == "<style>" {
                 style = Some(Vec::new());
                 Ok(NodeKind::StyleStart)
             } else {
                 let item = command(line);
+                if !matches!(item, Ok(NodeKind::LayoutRequest(_))) {
+                    family_commands.push(nodes.len());
+                    if behavioral.observe(line) {
+                        uml = uml.or_else(|| structural_uml::evidence(line));
+                        component_anchor |= matches!(
+                            &item,
+                            Ok(NodeKind::Declaration(Declaration {
+                                kind: DeclarationKind::Component
+                                    | DeclarationKind::Port
+                                    | DeclarationKind::PortIn
+                                    | DeclarationKind::PortOut,
+                                ..
+                            }))
+                        );
+                    }
+                }
                 if (item.is_err() || line.starts_with('['))
                     && sequence::is_supported_message(self, &entry.expanded, line)
                 {
@@ -183,8 +247,20 @@ impl ExpandedBlock {
                     evidence.observe(line, item.as_ref().ok());
                 }
                 if let Err((kind, _)) = item {
-                    if kind != DiagnosticKind::Unrecognized && line.ends_with('{') {
+                    // Once structural UML is identified, an unsupported body
+                    // can contain tokens that resemble another family's commands.
+                    if (kind != DiagnosticKind::Unrecognized || uml.is_some())
+                        && line.ends_with('{')
+                        && !matches!(
+                            state::parse(line),
+                            Some(state::Command::State {
+                                composite: true,
+                                ..
+                            })
+                        )
+                    {
                         opaque_depth = 1;
+                        opaque_rectangle = line.split_whitespace().next() == Some("rectangle");
                     }
                 }
                 item
@@ -236,8 +312,36 @@ impl ExpandedBlock {
                 });
             }
         }
-        let family = evidence.diagram_kind();
-        if family == DiagramKind::Sequence {
+        let family = behavioral
+            .diagram_kind()
+            .or(uml.filter(|_| !component_anchor))
+            .unwrap_or_else(|| evidence.diagram_kind());
+        if matches!(
+            family,
+            DiagramKind::Activity | DiagramKind::State | DiagramKind::Timing
+        ) {
+            for index in family_commands {
+                let node = &mut nodes[index];
+                let line = self.text.slice(&node.span).unwrap();
+                node.kind =
+                    crate::behavioral::parse(family, line).unwrap_or_else(|| NodeKind::Recovery {
+                        diagnostic: Diagnostic::located(
+                            Unsupported,
+                            "Unsupported behavioral command",
+                            self.origin(&node.span).unwrap().location().clone(),
+                        ),
+                    });
+            }
+        } else if structural_uml::recognizes(family) {
+            let mut parser = structural_uml::Parser::default();
+            family_commands.extend(uml_groups);
+            family_commands.sort_unstable();
+            for index in family_commands {
+                let node = &mut nodes[index];
+                let line = self.text.slice(&node.span).unwrap();
+                node.kind = parser.parse(family, line, self.origin(&node.span).unwrap());
+            }
+        } else if family == DiagramKind::Sequence {
             nodes = sequence::parse(self, nodes);
         }
         Ast {
@@ -691,7 +795,7 @@ fn arrow_modifiers(token: &str) -> Option<(ArrowHeads, Visibility, Option<Direct
     Some((heads, visibility, direction))
 }
 
-fn brace_delta(line: &str) -> i32 {
+pub(crate) fn brace_delta(line: &str) -> i32 {
     let mut quoted = false;
     line.chars()
         .map(|ch| match ch {

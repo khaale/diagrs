@@ -24,6 +24,10 @@ def asset_name(case, index):
     return f"{case['id']}-block-{index}-upstream.svg"
 
 
+def elk_asset_name(case, index):
+    return f"{case['id']}-block-{index}-upstream-elk.svg"
+
+
 def renderer_identity(baseline):
     return {"version": VERSION, "build": BUILD, "jar_sha256": baseline.ORACLE_SHA256}
 
@@ -42,7 +46,9 @@ def prepare_case(case, baseline, fixture_path):
         "diagrs_bundled_sources": [identify(entry) for entry in case.get("bundled_sources", [])],
         "block_sha256": [digest(block) for block in blocks],
     }
-    if any(is_url(entry["name"]) for entry in facts["resources"]):
+    if images := case.get("image_resources"):
+        facts["image_resources"] = [identify(entry) for entry in images]
+    if any(is_url(entry["name"]) for entry in facts["resources"] + facts.get("image_resources", [])):
         facts["url_transport"] = {
             "mode": "offline-exact-snapshots",
             "launcher_sha256": digest(URL_ORACLE.read_bytes()),
@@ -91,7 +97,7 @@ def render_case(java, case, facts, blocks, fixture_path):
         fixture = root / "fixture"
         source = facts["source"]
         urls = {}
-        for entry in [source, *facts["resources"]]:
+        for entry in [source, *facts["resources"], *facts.get("image_resources", [])]:
             identity = entry["name"]
             data = fixture_path(entry["file"]).read_bytes()
             if digest(data) != entry["sha256"]:
@@ -144,7 +150,8 @@ def render_case(java, case, facts, blocks, fixture_path):
             syntax = invoke(block, "-syntax")
             lines = syntax.stdout.decode("utf-8").splitlines()
             if syntax.returncode == 0 and lines and lines[0] != "ERROR":
-                verdict = {"status": "accepted", "type": lines[0]}
+                diagram_type = "CREOLE" if lines[:2] == ["OTHER", "(Creole)"] else lines[0]
+                verdict = {"status": "accepted", "type": diagram_type}
             elif syntax.returncode == 200 and len(lines) == 3 and lines[0] == "ERROR":
                 verdict = {"status": "rejected", "line": int(lines[1]), "message": lines[2]}
             else:
@@ -163,14 +170,33 @@ def render_case(java, case, facts, blocks, fixture_path):
                                  f"{(image.stderr or image.stdout)[:2000]!r}")
             validate_svg(image.stdout, verdict["type"])
             assets[asset_name(case, index)] = image.stdout
-            results.append({**verdict, "svg_sha256": digest(image.stdout)})
+            result = {**verdict, "svg_sha256": digest(image.stdout)}
+            if verdict["type"] == "DESCRIPTION":
+                elk = invoke(block, "-Playout=elk", "-nometadata", "-tsvg", "-pipe")
+                svg = ElementTree.fromstring(elk.stdout)
+                if (svg.get("data-diagram-type") is None
+                        and b"net.sourceforge.plantuml.elk." in elk.stdout):
+                    result["elk"] = {"status": "crashed", "message": next(svg.itertext())}
+                else:
+                    if elk.returncode:
+                        raise ValueError(f"block {index}: ELK export exited {elk.returncode}: {elk.stderr[:1000]!r}")
+                    validate_svg(elk.stdout, verdict["type"])
+                    result["elk"] = {"status": "accepted", "svg_sha256": digest(elk.stdout)}
+                    assets[elk_asset_name(case, index)] = elk.stdout
+            if verdict["type"] == "CREOLE":
+                result["elk"] = {
+                    "status": "not-applicable",
+                    "message": "Standalone Creole uses Java's text layout.",
+                }
+            results.append(result)
     return results, assets
 
 
 def validate_svg(data, diagram_type):
     svg = ElementTree.fromstring(data)
     if (svg.tag != "{http://www.w3.org/2000/svg}svg"
-        or svg.get("data-diagram-type") != diagram_type or not len(svg)):
+        or svg.get("data-diagram-type") != (None if diagram_type == "CREOLE" else diagram_type)
+        or not len(svg)):
         raise ValueError(f"expected a populated Java PlantUML {diagram_type} SVG")
     for element in svg.iter():
         # Keep authored hyperlinks. Disallow fetched image data in the offline preview.
@@ -196,6 +222,19 @@ def recorded_assets(output, case, facts, record):
                 raise ValueError(f"block {index}: missing or stale upstream SVG {name}")
             validate_svg(data, result["type"])
             assets[name] = data
+            if result["type"] == "DESCRIPTION":
+                elk = result["elk"]
+                if elk["status"] == "accepted":
+                    name = elk_asset_name(case, index)
+                    if not (output / name).is_file() or digest(data := (output / name).read_bytes()) != elk["svg_sha256"]:
+                        raise ValueError(f"block {index}: missing or stale upstream ELK SVG {name}")
+                    validate_svg(data, result["type"])
+                    assets[name] = data
+                elif elk["status"] != "crashed" or not elk.get("message"):
+                    raise ValueError(f"block {index}: invalid ELK result")
+            elif result["type"] == "CREOLE":
+                if result.get("elk", {}).get("status") != "not-applicable" or not result["elk"].get("message"):
+                    raise ValueError(f"block {index}: missing standalone Creole layout scope")
         elif status == "rejected":
             if not isinstance(result["line"], int) or not result["message"]:
                 raise ValueError(f"block {index}: invalid upstream rejection")

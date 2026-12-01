@@ -5,10 +5,16 @@ mod render;
 use std::sync::OnceLock;
 
 use diagrs::{
+    activity::Activity,
     graphics::Font,
     inspection::{InspectionVersion, InspectionView},
     plantuml::{PlantUml, NOTATION},
-    sequence, structural, Application,
+    sequence,
+    state::StateMachine,
+    structural,
+    structural::uml::{class::Class, deployment::Deployment, object::Object, use_case::UseCase},
+    timing::Timing,
+    Application,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -77,6 +83,14 @@ fn application(options: &str) -> Result<Application, JsError> {
         .map_err(JsError::new)?;
     let mut app = Application::new();
     app.register_frontend(NOTATION, PlantUml::with_options(files, options));
+    app.register_family::<Activity>().map_err(JsError::new)?;
+    app.register_family::<StateMachine>()
+        .map_err(JsError::new)?;
+    app.register_family::<Timing>().map_err(JsError::new)?;
+    app.register_family::<Class>().map_err(JsError::new)?;
+    app.register_family::<Object>().map_err(JsError::new)?;
+    app.register_family::<UseCase>().map_err(JsError::new)?;
+    app.register_family::<Deployment>().map_err(JsError::new)?;
     Ok(app)
 }
 

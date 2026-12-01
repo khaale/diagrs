@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "component-layout",
   "title": "Authored component layout pragma",
-  "description": "The component block retains the authored ELK request with its source location. The public rendering pipeline resolves the request and exports the analysis block.",
+  "description": "The component block retains the authored ELK request with its source location. The public rendering pipeline resolves the request and exports the analysis block. Catalog is an explicit component, and the undeclared Search endpoint is an implicit interface with a separate label.",
   "input": {
     "name": "input.puml",
     "file": "tests/pipeline-consumer/fixtures/compatibility/component-layout.puml"
@@ -33,11 +33,39 @@
           "end_byte": 28
         }
       }
+    },
+    {
+      "label": "Search endpoint kind",
+      "at": "/blocks/1/model/elements/Search",
+      "matches": {
+        "kind": "Interface",
+        "implicit": true
+      }
     }
   ],
   "previews": [
     {
-      "engine": "elk"
+      "engine": "elk",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "Catalog",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "Search",
+            "fill": "#1e2a39"
+          },
+          {
+            "text": "indexes",
+            "fill": "#1e2a39"
+          }
+        ],
+        "path_fills": [
+          "#f7fafc"
+        ]
+      }
     }
   ]
 }

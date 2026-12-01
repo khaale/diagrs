@@ -1,0 +1,118 @@
+pub mod activity;
+pub mod state;
+pub mod timing;
+
+use diagrs_core::{Block, Diagnostic, DiagnosticKind, Origin};
+
+use crate::ast::{Ast, DiagramKind, Node, NodeKind};
+
+#[derive(Default)]
+pub(crate) struct Evidence {
+    activity: bool,
+    state: bool,
+    timing: bool,
+    in_sequence_reference: bool,
+}
+
+impl Evidence {
+    /// Returns whether the command may also contribute evidence for another family.
+    pub(crate) fn observe(&mut self, line: &str) -> bool {
+        // A multiline sequence reference can contain arbitrary text.
+        if self.in_sequence_reference {
+            if line.eq_ignore_ascii_case("end ref") {
+                self.in_sequence_reference = false;
+            }
+            return false;
+        }
+        let mut words = line.split_whitespace();
+        if words
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case("ref"))
+            && words
+                .next()
+                .is_some_and(|word| word.eq_ignore_ascii_case("over"))
+        {
+            self.in_sequence_reference = !line.contains(':');
+            return false;
+        }
+        self.activity |= activity::recognizes(line);
+        self.state |= state::recognizes(line);
+        self.timing |= timing::recognizes(line);
+        true
+    }
+
+    pub(crate) fn diagram_kind(&self) -> Option<DiagramKind> {
+        match (self.activity, self.state, self.timing) {
+            (true, false, false) => Some(DiagramKind::Activity),
+            (false, true, false) => Some(DiagramKind::State),
+            (false, false, true) => Some(DiagramKind::Timing),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn parse(family: DiagramKind, line: &str) -> Option<NodeKind> {
+    match family {
+        DiagramKind::Activity => activity::parse(line).map(NodeKind::Activity),
+        DiagramKind::State => state::parse(line).map(NodeKind::State),
+        DiagramKind::Timing => timing::parse(line).map(NodeKind::Timing),
+        _ => None,
+    }
+}
+
+pub(crate) fn lower(ast: &Ast<'_>) -> Block {
+    let mut diagnostics = ast.expanded.diagnostics.clone();
+    for Node { span, kind } in &ast.nodes {
+        match kind {
+            NodeKind::Recovery { diagnostic } => diagnostics.push(diagnostic.clone()),
+            NodeKind::Shared(_) | NodeKind::LayoutRequest(_) => diagnostics.push(located(
+                ast.expanded.origin(span).unwrap(),
+                DiagnosticKind::Unsupported,
+                "This shared directive has no behavioral analysis support",
+            )),
+            _ => {}
+        }
+    }
+    let block = match ast.diagram_kind() {
+        DiagramKind::Activity => activity::lower(ast, &mut diagnostics),
+        DiagramKind::State => state::lower(ast, &mut diagnostics),
+        DiagramKind::Timing => timing::lower(ast, &mut diagnostics),
+        _ => unreachable!("behavioral family dispatch"),
+    };
+    block.with_diagnostics(diagnostics)
+}
+
+fn located(origin: &Origin, kind: DiagnosticKind, message: impl Into<String>) -> Diagnostic {
+    Diagnostic::located(kind, message, origin.location().clone())
+}
+
+fn keyword<'a>(line: &'a str, word: &str) -> Option<&'a str> {
+    line.strip_prefix(word)
+        .filter(|rest| rest.starts_with(char::is_whitespace))
+        .map(str::trim_start)
+}
+
+fn declaration<'a>(line: &'a str, word: &str) -> Option<&'a str> {
+    let rest = keyword(line, word)?;
+    if keyword(rest, "is").is_some_and(|value| value != "{") {
+        return None;
+    }
+    let first = rest.split_whitespace().next()?;
+    (first.starts_with('"') || identifier(first.trim_end_matches(['{', ':'])).is_some())
+        .then_some(rest)
+}
+
+fn identifier(text: &str) -> Option<&str> {
+    (!text.is_empty() && text.chars().all(|c| c.is_alphanumeric() || c == '_')).then_some(text)
+}
+
+fn quoted(text: &str) -> Option<(&str, &str)> {
+    let text = text.strip_prefix('"')?;
+    let end = text.find('"')?;
+    (end > 0).then(|| (&text[..end], text[end + 1..].trim_start()))
+}
+
+fn nonempty(text: &str) -> Option<&str> {
+    let text = text.trim();
+    (!text.is_empty()).then_some(text)
+}

@@ -43,6 +43,7 @@ pub struct Presentation {
     pub styles: Vec<diagrs_core::StyleProperty>,
     pub participants: std::collections::HashMap<ParticipantId, diagrs_core::ElementStyle>,
     pub document: diagrs_core::DocumentPresentation<ParticipantId>,
+    pub box_style: diagrs_core::ElementStyle,
     pub participant_labels: std::collections::HashMap<ParticipantId, String>,
     pub event_labels: std::collections::HashMap<EventId, String>,
     pub branch_labels: std::collections::HashMap<BranchId, String>,

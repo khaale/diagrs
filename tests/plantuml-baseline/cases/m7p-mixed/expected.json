@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs M7p",
+    "source": "input.puml",
+    "review": "Seven independently classifiable blocks. The enum and implicit endpoint are legal Java input. Later blocks reuse identifiers without sharing declarations or diagnostics."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {
+        "inheritance": ["Child", "Base"],
+        "unsupported_declaration": "enum Options {",
+        "implicit_endpoint": "Missing"
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {
+        "directed_link": ["Child", "Order", "checks out"]
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "DESCRIPTION"},
+      "facts": {"model": {
+        "include": ["Pay", "Verify", "card check"]
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "DESCRIPTION"},
+      "facts": {"model": {
+        "directed_connection": ["Store", "App", "TLS"]
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "SEQUENCE"},
+      "facts": {"model": {
+        "message": ["Child", "Order", "request"]
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "DESCRIPTION"},
+      "facts": {"model": {
+        "components": ["Child", "Order"]
+      }}
+    },
+    {
+      "java": {"status": "accepted", "type": "STATE"},
+      "facts": {"model": {
+        "transitions": [["initial", "Idle"], ["Idle", "Running"]]
+      }}
+    }
+  ]
+}

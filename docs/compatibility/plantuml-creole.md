@@ -3,8 +3,9 @@
 **Partial.** The executable inventory compares the supported component and
 sequence frontends and standalone Creole with Java PlantUML 1.2026.2
 (bb8550d). It records Java observations for the other appendix families.
-The [paired gallery](creole-examples/README.md) shows Java SVG alongside
-diagrs SVG and native PNG. The [Creole guide](https://plantuml.com/creole)
+The [unified HTML and print gallery](examples/index.html) shows Java SVG alongside
+diagrs SVG and native PNG. The structural cases include Java ELK previews. The
+standalone source uses Java’s Creole text layout. The [Creole guide](https://plantuml.com/creole)
 defines the inventory.
 
 | Guide section or variation | Evidence | Verified scope and boundaries |
@@ -26,6 +27,16 @@ defines the inventory.
 | Sprites | Component and existing C4 previews | Simple uncompressed grayscale sprites and scaled/tinted rich fragments. Existing C4 and embedded sprite placement uses the established compact geometry. Compressed sprite declarations remain unsupported. |
 | Appendices, lists and horizontal lines | [26 pinned Java observations](../../tests/rich-text/appendix-expected.json) | Activity, class, component/deployment/use case, Gantt, object, MindMap, nwdiag, note, sequence, state and WBS. Component, note and sequence also run through diagrs. Other contexts serve as upstream evidence for their own frontend changes. |
 | Creole on Creole | Standalone document | `@startcreole` supports block and inline rich documents. Width and assets follow the same text service. |
+
+## Gallery cases
+
+- [Mixed sequence message](examples/creole-mixed.md)
+- [Component, title and attached table note](examples/creole-component.md)
+- [Legacy tags and recovery](examples/creole-legacy.md)
+- [Standalone Creole document](examples/creole-document.md)
+- [Multiline participant](examples/creole-multiline.md)
+- [Table alignment, headers and borders](examples/creole-tables.md)
+- [Authored backgrounds in two diagram blocks](examples/creole-background.md)
 
 ## Reproduce
 
