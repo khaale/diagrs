@@ -16,7 +16,7 @@ NAMESPACE = {"s": "http://www.w3.org/2000/svg"}
 XLINK = "{http://www.w3.org/1999/xlink}href"
 CASES = (
     "mixed", "component", "legacy", "document", "multiline", "tables",
-    "resources", "permutations", "image-attributes", "artwork",
+    "resources", "permutations", "image-attributes", "artwork", "delay-return",
 )
 
 
@@ -122,6 +122,19 @@ def verify_java(name, doc):
         assert {("13", "16"), ("12", "9"), ("16", "12"), ("18", "12")} <= set(sizes)
         assert any(e.get("fill") == "#FFB000" for e in elements(doc, "ellipse"))
         assert has_link("https://example.test/guide")
+    elif name == "delay-return":
+        assert text("long delay").get("text-decoration") == "wavy underline"
+        assert text("Wait").get("font-size") == "18"
+        assert text("retry window").get("font-style") == "italic"
+        assert text("worker").get("font-weight") == "bold"
+        messages = [e for e in elements(doc, "g") if e.get("class") == "message"]
+        assert [(e.get("data-entity-1"), e.get("data-entity-2")) for e in messages[3:6]] == [
+            ("part3", "part2"), ("part2", "part1"), ("part1", "part2"),
+        ]
+        assert all(any("stroke-dasharray:2,2" in line.get("style", "") for line in elements(e, "line"))
+                   for e in messages[3:6])
+        assert any("stroke-dasharray:1,4" in line.get("style", "") for line in elements(doc, "line"))
+        assert has_link("https://example.test/guide")
 
 
 def verify_diagrs(name, doc):
@@ -138,6 +151,8 @@ def verify_diagrs(name, doc):
                          "<b nonsense>Invalid</b>", "Recovered"],
         "image-attributes": ["Alignment", "Following line"],
         "artwork": ["Publisher", "Snapshot", "Palette", "Inline shapes", "Guide"],
+        "delay-return": ["long delay", "Wait", "retry window", "worker", "Guide", "broker",
+                         "plain response", "subsequent"],
     }
     for value in wanted[name]:
         assert content(doc, "title", value) is not None
@@ -187,6 +202,10 @@ def verify_diagrs(name, doc):
         assert images["24", "20"].startswith("data:image/svg+xml;base64,")
         assert images["18", "12"].startswith("data:image/png;base64,")
         assert len([e for e in elements(doc, "rect") if e.get("opacity")]) > 25
+    if name == "delay-return":
+        assert any(e.get("href") == "https://example.test/guide" for e in elements(doc, "a"))
+        assert len(elements(doc, "image")) == 1
+        assert any("C" in e.get("d", "") and e.get("stroke") != "none" for e in elements(doc, "path"))
 
 
 def wrapper(context, payload):

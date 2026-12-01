@@ -356,6 +356,25 @@
         "sha256": "9c3d7dd92b9adeba81b28aeac08b5a3d30ba6ad37bb8f0faf259ab2d318a01f4"
       }
     },
+    "creole-delay-return": {
+      "block_sha256": [
+        "e3246274cfc38b89a0fbb0d49e7ee4ca8d04852ee9a20051984693ef0ef35dc8"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "f6246bfa34ae7cc48e208b1230e584852ecab1fd7e2a563196acf5d2f7736260",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/rich-text/delay-return.puml",
+        "name": "input.puml",
+        "sha256": "e3246274cfc38b89a0fbb0d49e7ee4ca8d04852ee9a20051984693ef0ef35dc8"
+      }
+    },
     "creole-document": {
       "block_sha256": [
         "6ab447b8b6b098f72a615c174425128feaa979fc34065f6d08df750cb4f16645"

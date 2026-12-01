@@ -10,6 +10,11 @@ use crate::ExpandedBlock;
 pub enum Command {
     Participant(Declaration),
     Message(Message),
+    Delay {
+        label: Option<String>,
+        label_span: Option<ExpansionSpan>,
+    },
+    Return(Option<String>),
     Activation {
         participant: String,
         kind: ActivationKind,
@@ -61,6 +66,18 @@ fn is_teoz(line: &str) -> bool {
 
 pub(super) fn is_message(line: &str) -> bool {
     message_parts(line).is_some()
+}
+
+fn delay_body(line: &str) -> Option<&str> {
+    let tail = line
+        .strip_prefix("...")
+        .or_else(|| line.strip_prefix('…'))?;
+    if tail.is_empty() {
+        return Some(tail);
+    }
+    tail.strip_suffix("...")
+        .or_else(|| tail.strip_suffix('…'))
+        .map(str::trim)
 }
 
 // Resolve ambiguous family evidence with the full sequence message grammar.
@@ -138,6 +155,22 @@ fn command(
     line: &str,
     keyword: &str,
 ) -> Result<Command, Failure> {
+    if let Some(label) = delay_body(line) {
+        let label_span = if label.is_empty() {
+            None
+        } else {
+            let before_close = line
+                .strip_suffix("...")
+                .or_else(|| line.strip_suffix('…'))
+                .unwrap();
+            let end = span.bytes().start + before_close.trim_end().len();
+            expanded.text().span(end - label.len()..end)
+        };
+        return Ok(Command::Delay {
+            label: nonempty(label),
+            label_span,
+        });
+    }
     let candidate =
         message_parts(line).map(|parts| message(expanded, span.bytes().start, line, parts));
     if let Some(Ok(message)) = candidate {
@@ -163,6 +196,12 @@ fn command(
         "alt" => Ok(Command::Alt(nonempty(rest))),
         "opt" => Ok(Command::Opt(nonempty(rest))),
         "else" => Ok(Command::Else(nonempty(rest))),
+        "return" => {
+            if rest.starts_with('#') && rest.split_once(char::is_whitespace).is_some() {
+                return Err((Unsupported, "Return arrow colors are unsupported"));
+            }
+            Ok(Command::Return(nonempty(rest)))
+        }
         "end" if rest.is_empty() => Ok(Command::End),
         "!pragma" if is_teoz(line) => {
             let value = rest.split_whitespace().nth(1).unwrap_or_default();
@@ -184,7 +223,6 @@ fn command(
                         | "skinparam"
                         | "title"
                         | "autonumber"
-                        | "return"
                         | "create"
                         | "destroy"
                         | "box"

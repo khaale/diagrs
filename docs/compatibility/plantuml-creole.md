@@ -13,11 +13,11 @@ defines the inventory.
 
 | Guide section or variation | Evidence | Verified scope and boundaries |
 | --- | --- | --- |
-| Emphasis and style equivalence | Mixed, legacy, background, permutations, relation/message/delay probes | Bold, italic, nested bold/italic, monospace, strike, underline and wave. Creole and HTML markup remain inspectable through authored ranges. The `__` shortcut stays literal on structural relations, where the legacy `<u>` tag still underlines. Wave formatting within a sequence delay has Java evidence and awaits sequence delay support. |
+| Emphasis and style equivalence | Mixed, legacy, background, permutations, sequence delays | Bold, italic, nested bold/italic, monospace, strike, underline and wave. Creole and HTML markup remain inspectable through authored ranges. The `__` shortcut stays literal on structural relations, where the legacy `<u>` tag still underlines. Delay captions retain wave, size, hard breaks and source ranges. |
 | Lists | Component note and legend, standalone, participant, appendix | Bullets and numbers through three levels, including ordered depth and numbering. The mixed bullet and numbered case is covered by the appendix fixture. Nested markers inside class/object members can behave differently in Java. |
 | Tilde escapes | Legacy, permutations | Tilde protects one recognized character. Three underscores after a tilde leave a literal underscore followed by active underline. The style-equivalence examples include escaped inline monospace, HTML tags and waves written with Unicode code points. More delimiter combinations than the reviewed cases may differ. |
 | Headings | Standalone, multiline participant, component note, use-case probe | Four levels have measured heights. The smallest is italic. The use-case label has Java evidence and awaits a diagrs presenter. |
-| Emoji | Legacy, catalog tests, sequence return probe | Named and numeric icon lookup, original color, recoloring, monochrome and scaling forms. The offline catalog is derived from the exact JAR. Unicode blocks 26, 27, 1F3, 1F4, 1F5, 1F6 and 1F9 have analysis and paired SVG checks. Unknown emoji uses a placeholder. The guide's emoji in a `return` shorthand has Java evidence and awaits diagrs sequence support. |
+| Emoji | Legacy, catalog tests, sequence returns | Named and numeric icon lookup, original color, recoloring, monochrome and scaling forms. The offline catalog is derived from the exact JAR. Unicode blocks 26, 27, 1F3, 1F4, 1F5, 1F6 and 1F9 have analysis and paired SVG checks. Unknown emoji uses a placeholder. A `return` label uses the same rich-text path as an explicit message. |
 | Horizontal lines | Component note, participant, appendix | Single, double, heavy, dotted, and titles in rules. The pinned Java SVG renderer throws on rules in standalone `@startcreole`; the executable records the exception. |
 | Hyperlinks | Mixed, component, legacy, link probes | Plain addresses, explicit labels and tooltip syntax have Java evidence. Creole markers in a link display label stay literal. Object attachments and inline SVG links retain the HTTPS export policy. Authored targets survive image denial. Java supports triple-bracket class-member links. That rendering path, URL base rewriting and untested URL grammar remain partial. |
 | Code | Component note, legacy, standalone | A physical-line `<code>` fence gives literal, monospace content. Inline tags are displayed literally and their contents can still contain active markup. Literal image markup dispatches no resource call. |
@@ -44,6 +44,7 @@ defines the inventory.
 - [Formatting permutations and recovery](examples/creole-permutations.md)
 - [Image alignment and the pinned Java limitation](examples/creole-image-attributes.md)
 - [Vector snapshots and sprite encodings](examples/creole-artwork.md)
+- [Sequence delays and rich return labels](examples/creole-delay-return.md)
 
 ## Reproduce
 

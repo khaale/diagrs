@@ -63,6 +63,17 @@ fn node_kind(node: &NodeKind, version: InspectionVersion, origin: Option<&Origin
             }
             value
         }
+        NodeKind::Sequence(seq::Command::Delay { .. } | seq::Command::Return(_))
+            if version == InspectionVersion::V1 =>
+        {
+            let diagnostic = Diagnostic {
+                kind: DiagnosticKind::Unsupported,
+                message: "Sequence delay and return syntax requires inspection schema v2"
+                    .to_owned(),
+                source: origin.map(|origin| origin.location().clone()),
+            };
+            json!({"kind": "recovery", "diagnostic": LocatedDiagnostic::from(&diagnostic)})
+        }
         NodeKind::Sequence(command) => sequence_command(command, version),
         NodeKind::Shared(command) if version == InspectionVersion::V2 => {
             json!({"kind": "shared", "command": shared_command(command)})
@@ -208,6 +219,8 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
             "changes": item.changes.iter().copied().map(model::activation_kind).collect::<Vec<_>>(),
             "label": item.label,
         }),
+        seq::Command::Delay { label, .. } => json!({"kind": "delay", "label": label}),
+        seq::Command::Return(label) => json!({"kind": "return", "label": label}),
         seq::Command::Activation { participant, kind } => json!({
             "kind": "activation", "participant": participant, "activation_kind": model::activation_kind(*kind),
         }),

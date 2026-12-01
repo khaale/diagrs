@@ -51,6 +51,10 @@ pub(crate) fn resolve(
         data.rich_branches
             .values_mut()
             .for_each(|label| loader.document(label));
+        data.delays
+            .iter_mut()
+            .filter_map(|delay| delay.label.as_mut())
+            .for_each(|label| loader.document(label));
     }
     block.with_diagnostics(loader.diagnostics)
 }

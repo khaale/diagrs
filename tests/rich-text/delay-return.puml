@@ -1,0 +1,16 @@
+@startuml
+participant Client as A
+participant Broker as B
+participant Worker as C
+A -> B ++ : start
+B -> C : request
+activate C
+... Some ~~long delay~~\n<size:18>Wait</size> ...
+C --> B : explicit dashed
+return **worker** [[https://example.test/guide Guide]] <:innocent:>
+… //retry window// …
+return //broker//
+return plain response
+...
+A --> B : subsequent
+@enduml

@@ -19,6 +19,7 @@ Each example pairs the public diagrs API with a pinned upstream renderer. See th
 - [Creole vector snapshots and sprite encodings](creole-artwork.md)
 - [Creole authored backgrounds on colored materials](creole-background.md)
 - [Creole component, title and attached table note](creole-component.md)
+- [Creole sequence delays and returns](creole-delay-return.md)
 - [Standalone Creole document](creole-document.md)
 - [Creole image spacing and alignment](creole-image-attributes.md)
 - [Creole legacy tags and recovery](creole-legacy.md)

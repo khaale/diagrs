@@ -31,6 +31,16 @@ impl diagrs_core::Family for Sequence {
 pub struct NotePosition {
     pub branch: BranchId,
     pub before_event: usize,
+    /// Relative order of presentation rows that share a semantic event index.
+    pub order: usize,
+}
+
+/// A source-linked pause in the sequence presentation.
+#[derive(Clone, Debug)]
+pub struct Delay {
+    pub position: NotePosition,
+    pub label: Option<diagrs_core::rich_text::RichDocument>,
+    pub origin: diagrs_core::Origin,
 }
 
 /// Frontend preference for the default spacing around measured sequence text.
@@ -59,6 +69,7 @@ pub struct Presentation {
     pub branch_labels: std::collections::HashMap<BranchId, String>,
     pub hidden: std::collections::HashSet<ParticipantId>,
     pub note_positions: std::collections::BTreeMap<usize, NotePosition>,
+    pub delays: Vec<Delay>,
     pub hide_stereotypes: bool,
     /// Repeat visible participant cards at the end of the interaction.
     pub show_footboxes: bool,

@@ -68,6 +68,15 @@ impl View {
         OccurrenceId(self.objects.len() + index)
     }
 
+    fn delay_id(&self, index: usize) -> OccurrenceId {
+        self.note_id(self.presentation.document.annotations.len() + index)
+    }
+
+    pub fn delay_origin(&self, id: OccurrenceId) -> Option<&Origin> {
+        let index = id.0.checked_sub(self.delay_id(0).0)?;
+        Some(&self.presentation.delays.get(index)?.origin)
+    }
+
     fn endpoint(&self, endpoint: Endpoint) -> MeasuredEndpoint {
         match endpoint {
             Endpoint::Participant(id) => MeasuredEndpoint::Participant(self.participant_id(id)),
@@ -107,6 +116,10 @@ pub enum MeasuredEvent {
     },
     /// A presentation annotation occupying a row between semantic events.
     Annotation {
+        height: f64,
+    },
+    Delay {
+        label: Option<MeasuredText>,
         height: f64,
     },
     Alternative {
@@ -242,6 +255,7 @@ impl MeasuredSequence {
                     size: event.label.as_ref()?.size,
                 })
             }))
+            .chain(placement.delays.values().copied())
             .chain(placement.messages.values().flat_map(|message| {
                 message.route.windows(2).map(|segment| {
                     let [a, b] = [segment[0], segment[1]];
@@ -320,6 +334,7 @@ pub struct PlacedSequence {
     pub branches: BTreeMap<OccurrenceId, PlacedBranch>,
     pub fragments: BTreeMap<OccurrenceId, Rect>,
     pub activations: BTreeMap<OccurrenceId, Rect>,
+    pub delays: BTreeMap<OccurrenceId, Rect>,
 }
 
 pub struct SequencePresenter {
@@ -600,24 +615,47 @@ impl Presenter for SequencePresenter {
             })
             .collect();
 
+        let note_rows = view
+            .presentation
+            .note_positions
+            .iter()
+            .filter_map(|(&index, position)| {
+                let note = notes.get(&index)?;
+                Some((
+                    position,
+                    note.occurrence,
+                    MeasuredEvent::Annotation {
+                        height: annotations[index].note_height(),
+                    },
+                ))
+            });
+        let delay_rows = view
+            .presentation
+            .delays
+            .iter()
+            .enumerate()
+            .map(|(index, delay)| {
+                let id = view.delay_id(index);
+                let label = delay
+                    .label
+                    .as_ref()
+                    .map(|doc| rich(doc, LightTheme::EDGE_SIZE, id));
+                let height = label
+                    .as_ref()
+                    .map_or(24.0, |label| (label.size.height + 12.0).max(24.0));
+                (&delay.position, id, MeasuredEvent::Delay { label, height })
+            });
         // Insert in reverse source order to keep each branch's semantic index valid.
-        for (&index, position) in view.presentation.note_positions.iter().rev() {
-            let Some(note) = notes.get(&index) else {
-                continue;
-            };
+        let mut rows: Vec<_> = note_rows.chain(delay_rows).collect();
+        rows.sort_by_key(|(position, _, _)| (position.before_event, position.order));
+        for (position, id, item) in rows.into_iter().rev() {
             let Some(branch) = branches.get_mut(&view.branch_id(position.branch)) else {
                 continue;
             };
-            let id = note.occurrence;
             branch
                 .events
                 .insert(position.before_event.min(branch.events.len()), id);
-            events.insert(
-                id,
-                MeasuredEvent::Annotation {
-                    height: annotations[index].note_height(),
-                },
-            );
+            events.insert(id, item);
         }
 
         let activations = model
@@ -806,6 +844,8 @@ impl Presenter for SequencePresenter {
                 LightTheme::LINE,
             );
         }
+        let mut delay_gaps: Vec<_> = placement.delays.values().copied().collect();
+        delay_gaps.sort_by(|a, b| a.origin.y.total_cmp(&b.origin.y));
         for participant in &measured.participants {
             let id = participant.id;
             let Some(placed) = placement.participants.get(&id) else {
@@ -825,14 +865,22 @@ impl Presenter for SequencePresenter {
             let ink = style
                 .and_then(|style| style.text.as_ref())
                 .map_or(LightTheme::INK, |value| value.value.into());
-            path(
-                &mut scene,
-                id,
-                &placed.lifeline,
-                true,
-                false,
-                LightTheme::MUTED_LINE,
-            );
+            let [from, to] = placed.lifeline;
+            for (top, bottom, delay) in vertical_spans(from.y, to.y, &delay_gaps) {
+                let points = [Point { x: from.x, y: top }, Point { x: to.x, y: bottom }];
+                if delay {
+                    path_with_pattern(
+                        &mut scene,
+                        id,
+                        &points,
+                        Some((5.0, 0.2)),
+                        false,
+                        LightTheme::MUTED_LINE,
+                    );
+                } else {
+                    path(&mut scene, id, &points, true, false, LightTheme::MUTED_LINE);
+                }
+            }
             let link = view.presentation.document.object_link(participant_id);
             let footbox = placed.footbox.map(|bounds| {
                 let at = placed.label.offset(Point {
@@ -871,7 +919,47 @@ impl Presenter for SequencePresenter {
                 .hidden
                 .contains(&view.model.activations[activation.0].participant)
             {
-                rectangle(&mut scene, id, bounds, LightTheme::ACCENT, LightTheme::LINE);
+                if delay_gaps.is_empty() {
+                    rectangle(&mut scene, id, bounds, LightTheme::ACCENT, LightTheme::LINE);
+                    continue;
+                }
+                for (top, bottom, delay) in vertical_spans(
+                    bounds.origin.y,
+                    bounds.origin.y + bounds.size.height,
+                    &delay_gaps,
+                ) {
+                    if !delay {
+                        let segment = Rect {
+                            origin: Point {
+                                x: bounds.origin.x,
+                                y: top,
+                            },
+                            size: Size {
+                                width: bounds.size.width,
+                                height: bottom - top,
+                            },
+                        };
+                        rectangle(
+                            &mut scene,
+                            id,
+                            segment,
+                            LightTheme::ACCENT,
+                            LightTheme::LINE,
+                        );
+                    }
+                }
+            }
+        }
+        for (&id, bounds) in &placement.delays {
+            if let Some(MeasuredEvent::Delay {
+                label: Some(label), ..
+            }) = measured.events.get(&id)
+            {
+                let origin = bounds.origin.offset(Point {
+                    x: 0.0,
+                    y: (bounds.size.height - label.size.height) / 2.0,
+                });
+                text(&mut scene, Some(id), origin, label, LightTheme::INK);
             }
         }
         for (&id, placed) in &placement.messages {
@@ -997,13 +1085,31 @@ fn path(
     filled: bool,
     color: Color,
 ) {
+    path_with_pattern(
+        scene,
+        id,
+        points,
+        dashed.then_some((9.0, 5.0 / 9.0)),
+        filled,
+        color,
+    );
+}
+
+fn path_with_pattern(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    points: &[Point],
+    pattern: Option<(f64, f64)>,
+    filled: bool,
+    color: Color,
+) {
     let Some(&first) = points.first() else { return };
     let mut commands = vec![PathCommand::Move(first)];
-    if dashed {
+    if let Some((minimum_step, ratio)) = pattern {
         for segment in points.windows(2) {
             let [from, to] = [segment[0], segment[1]];
             let length = (to.x - from.x).hypot(to.y - from.y);
-            let step = (length / 2048.0).max(9.0);
+            let step = (length / 2048.0).max(minimum_step);
             let mut start = 0.0;
             while start < length && length.is_finite() {
                 let along = |distance: f64| Point {
@@ -1011,9 +1117,7 @@ fn path(
                     y: from.y + (to.y - from.y) * distance / length,
                 };
                 commands.push(PathCommand::Move(along(start)));
-                commands.push(PathCommand::Line(along(
-                    (start + step * (5.0 / 9.0)).min(length),
-                )));
+                commands.push(PathCommand::Line(along((start + step * ratio).min(length))));
                 start += step;
             }
         }
@@ -1031,6 +1135,30 @@ fn path(
             stroke: Some(color),
         },
     });
+}
+
+fn vertical_spans(start: f64, end: f64, gaps: &[Rect]) -> Vec<(f64, f64, bool)> {
+    if gaps.is_empty() {
+        return vec![(start, end, false)];
+    }
+    let mut spans = Vec::new();
+    let mut cursor = start;
+    for gap in gaps {
+        let top = gap.origin.y.max(cursor);
+        let bottom = (gap.origin.y + gap.size.height).min(end);
+        if bottom <= top {
+            continue;
+        }
+        if top > cursor {
+            spans.push((cursor, top, false));
+        }
+        spans.push((top, bottom, true));
+        cursor = bottom;
+    }
+    if cursor < end {
+        spans.push((cursor, end, false));
+    }
+    spans
 }
 
 fn arrowhead(scene: &mut Scene, id: OccurrenceId, route: &[Point], head: ArrowHead) {
