@@ -50,7 +50,7 @@ The target is parsing unchanged documents and exposing source-linked, queryable 
 | Milestone | Acceptance |
 |---|---|
 | M4a. Input permissions | With defaults, no external read or macro evaluation occurs. Enabling local includes and procedures leaves URL access disabled, including inside an included file or theme. A recording resolver and independent callers demonstrate enforcement. |
-| M6. Shared language | Unchanged fixtures exercise common document syntax, includes, themes, styles, pragmas, annotations, markup, sprites and view directives. Public input tests check origin, effective values and incomplete results for unsupported TIM. |
+| M6. Shared language and default appearance | Unchanged fixtures exercise common document syntax, includes, themes, styles, pragmas, annotations, markup, sprites and view directives. Public input tests check origin, effective values and incomplete results for unsupported TIM. Unstyled component and sequence examples demonstrate the [built-in light theme](../openspec/changes/complete-plantuml-shared-features/specs/core/presentation/default-theme/spec.md). |
 | M7. Structural UML | Query class members and associations, object values and links, actor/use-case relations and deployment containment through an analysis-only consumer. |
 | M8. Behavioral UML | Query activity branches and joins in both syntaxes, state hierarchy and transitions, and timed lifeline events with their authored locations. |
 

@@ -8,3 +8,4 @@
 - [ ] 2.1 Implement skin parameters, style selectors and precedence, theme loading and local overrides. Verify effective properties on multiple families.
 - [ ] 2.2 Cover notes and other document text, markup and links, sprites, pragmas, visibility, grouping and orientation. Check structural identity independently of presentation.
 - [ ] 2.3 Run the cases against the oracle and public diagrs APIs. Link evidence per matrix row and record remaining gaps.
+- [ ] 2.4 Apply the built-in theme to the default component and sequence presenters. Export small unstyled examples to SVG and PNG for visual review. Inspect hierarchy, label contrast and spacing at normal size, and test that an authored color overrides only its property.
