@@ -1,7 +1,10 @@
 use std::{num::NonZeroUsize, path::PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use diagrs::{inspection::InspectionView, plantuml};
+use diagrs::{
+    inspection::{InspectionVersion, InspectionView},
+    plantuml,
+};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -18,6 +21,9 @@ pub(crate) enum Command {
     Inspect {
         #[arg(long, value_enum)]
         view: View,
+        /// Select the portable inspection schema version.
+        #[arg(long, value_enum, default_value = "1")]
+        schema_version: SchemaVersion,
         #[command(flatten)]
         input: Input,
     },
@@ -60,7 +66,7 @@ pub(crate) struct Grants {
     /// Permit includes from the embedded standard library subset.
     #[arg(long)]
     pub(crate) allow_bundled_libraries: bool,
-    /// Grant URL input permission. URL expansion is outside the current PlantUML subset.
+    /// Grant URL input permission. This CLI uses a local and bundled resource resolver.
     #[arg(long)]
     pub(crate) allow_urls: bool,
     /// Permit macro definitions and procedure calls.
@@ -102,6 +108,23 @@ impl From<View> for InspectionView {
         match view {
             View::Ast => Self::Ast,
             View::Model => Self::Model,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum SchemaVersion {
+    #[value(name = "1")]
+    V1,
+    #[value(name = "2")]
+    V2,
+}
+
+impl From<SchemaVersion> for InspectionVersion {
+    fn from(version: SchemaVersion) -> Self {
+        match version {
+            SchemaVersion::V1 => Self::V1,
+            SchemaVersion::V2 => Self::V2,
         }
     }
 }

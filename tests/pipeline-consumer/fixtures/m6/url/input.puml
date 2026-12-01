@@ -1,0 +1,5 @@
+@startuml
+component Existing
+!include https://compatibility.example.invalid/fixtures/outer.iuml
+Existing --> Child
+@enduml

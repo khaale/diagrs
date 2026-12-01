@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-theme-component",
+  "title": "Built-in light theme for components",
+  "description": "Nested packages show hierarchy and edge labels use an opaque backing. The same scene is exported as SVG and PNG.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-theme-component/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-theme-component/expected.json",
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Default-deny input requires no resolver call",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Reviewed inventory",
+      "at": "/blocks/1/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/m6-theme-component/expected.json",
+        "at": "/blocks/0/facts/model"
+      }
+    }
+  ]
+}

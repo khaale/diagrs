@@ -1,0 +1,281 @@
+use diagrs_core::{
+    Annotation, Diagnostic, DiagnosticKind, DocumentPresentation, Sprite, TextReference,
+    TextReferenceKind,
+};
+
+use crate::ast::{shared::Command, Ast, NodeKind};
+
+/// Collect text and resources after family lowering so references can resolve forward.
+pub(crate) fn collect<Id>(
+    ast: &Ast,
+    presentation: &mut DocumentPresentation<Id>,
+    resolve: impl Fn(&str) -> Option<Id>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    enum Payload {
+        Annotation(usize),
+        Sprite(usize),
+    }
+    let mut payload = None;
+    for node in ast.nodes() {
+        let origin = ast.expanded.origin(&node.span).unwrap();
+        if let NodeKind::Shared(command) = &node.kind {
+            match command {
+                Command::Annotation {
+                    kind,
+                    placement,
+                    targets,
+                    text,
+                } => {
+                    let targets = targets
+                        .iter()
+                        .filter_map(|name| {
+                            resolve(name).or_else(|| {
+                                diagnostics.push(Diagnostic::located(
+                                    DiagnosticKind::Resolution,
+                                    format!("Unknown note target '{name}'"),
+                                    origin.location().clone(),
+                                ));
+                                None
+                            })
+                        })
+                        .collect();
+                    payload = Some(Payload::Annotation(presentation.annotations.len()));
+                    presentation.annotations.push(Annotation {
+                        kind: *kind,
+                        placement: placement.clone(),
+                        text: text.clone(),
+                        display: String::new(),
+                        targets,
+                        origin: origin.clone(),
+                    });
+                }
+                Command::Sprite { name, format } => {
+                    payload = Some(Payload::Sprite(presentation.sprites.len()));
+                    presentation.sprites.push(Sprite {
+                        name: name.clone(),
+                        format: format.clone(),
+                        data: String::new(),
+                        origin: origin.clone(),
+                    });
+                }
+                Command::EndText => payload = None,
+                Command::TextLine(line) => {
+                    let text = match payload {
+                        Some(Payload::Annotation(index)) => {
+                            &mut presentation.annotations[index].text
+                        }
+                        Some(Payload::Sprite(index)) => &mut presentation.sprites[index].data,
+                        None => continue,
+                    };
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    text.push_str(line);
+                }
+                _ => {}
+            }
+        }
+        let association = match &node.kind {
+            NodeKind::Declaration(item) => item.alias.as_deref().or(Some(&item.name)),
+            NodeKind::Sequence(crate::ast::sequence::Command::Participant(item)) => {
+                item.alias.as_deref().or(Some(&item.name))
+            }
+            NodeKind::Shared(Command::Link { target }) => {
+                if resolve(target).is_none() {
+                    diagnostics.push(Diagnostic::located(
+                        DiagnosticKind::Resolution,
+                        format!("Unknown hyperlink owner '{target}'"),
+                        origin.location().clone(),
+                    ));
+                }
+                Some(target.as_str())
+            }
+            _ => None,
+        };
+        let line = ast.expanded.text().slice(&node.span).unwrap();
+        let mut tokens = references(line).peekable();
+        if tokens.peek().is_none() {
+            continue;
+        }
+        let authored_file = ast
+            .expanded
+            .files()
+            .iter()
+            .find(|file| file.slice(&origin.authored) == Some(line));
+        for (start, end, kind) in tokens {
+            let base = node.span.bytes().start;
+            presentation.references.push(TextReference {
+                kind,
+                authored: line[start..end].to_owned(),
+                expanded: ast.expanded.text().span(base + start..base + end).unwrap(),
+                source: authored_file.and_then(|file| {
+                    let offset = origin.authored.bytes().start;
+                    file.span(offset + start..offset + end)
+                }),
+                origin: origin.clone(),
+                owner: association.map(str::to_owned),
+            });
+        }
+    }
+    for sprite in &presentation.sprites {
+        if !is_uncompressed_sprite(sprite) {
+            diagnostics.push(Diagnostic::located(
+                DiagnosticKind::Unsupported,
+                format!(
+                    "Unsupported sprite format or invalid pixel data for '{}'",
+                    sprite.name
+                ),
+                sprite.origin.location().clone(),
+            ));
+        }
+    }
+    for annotation in &mut presentation.annotations {
+        annotation.display = display_text(&annotation.text);
+    }
+}
+
+fn is_uncompressed_sprite(sprite: &Sprite) -> bool {
+    let (width, height, levels) = if sprite.format.is_empty() {
+        (
+            sprite.data.lines().next().map_or(0, str::len),
+            sprite.data.lines().count(),
+            16,
+        )
+    } else {
+        let Some((dimensions, levels)) = sprite.format.split_once('/') else {
+            return false;
+        };
+        let Some((width, height)) = dimensions.split_once('x') else {
+            return false;
+        };
+        let (Ok(width), Ok(height), Ok(levels @ (4 | 8 | 16))) = (
+            width.parse::<usize>(),
+            height.parse::<usize>(),
+            levels.parse::<u32>(),
+        ) else {
+            return false;
+        };
+        (width, height, levels)
+    };
+    width > 0
+        && height > 0
+        && sprite.data.lines().count() == height
+        && sprite.data.lines().all(|row| {
+            row.len() == width
+                && row
+                    .chars()
+                    .all(|ch| ch.to_digit(16).is_some_and(|digit| digit < levels))
+        })
+}
+
+fn references(line: &str) -> impl Iterator<Item = (usize, usize, TextReferenceKind)> + '_ {
+    let mut cursor = 0;
+    std::iter::from_fn(move || {
+        while cursor < line.len() {
+            let rest = &line[cursor..];
+            let match_at = if let Some(inner) = rest.strip_prefix("[[") {
+                inner.split_once("]]").and_then(|(link, _)| {
+                    let (target, label) = link
+                        .trim()
+                        .split_once(char::is_whitespace)
+                        .map_or((link.trim(), None), |(target, label)| {
+                            (target, Some(label.trim().to_owned()))
+                        });
+                    (!target.is_empty()).then(|| {
+                        (
+                            link.len() + 4,
+                            TextReferenceKind::Link {
+                                target: target.to_owned(),
+                                label,
+                            },
+                        )
+                    })
+                })
+            } else if let Some(inner) = rest.strip_prefix("<$") {
+                inner.split_once('>').map(|(name, _)| {
+                    (
+                        name.len() + 3,
+                        TextReferenceKind::Sprite {
+                            name: name
+                                .split_whitespace()
+                                .next()
+                                .unwrap_or_default()
+                                .to_owned(),
+                        },
+                    )
+                })
+            } else {
+                [
+                    "**", "//", "__", "~~", "<b>", "</b>", "<i>", "</i>", "<u>", "</u>", r"\n",
+                ]
+                .into_iter()
+                .find(|token| {
+                    rest.starts_with(token) && (*token != "//" || !line[..cursor].ends_with(':'))
+                })
+                .map(|token| (token.len(), TextReferenceKind::Markup))
+            };
+            let start = cursor;
+            if let Some((length, reference)) = match_at {
+                cursor += length;
+                return Some((start, cursor, reference));
+            }
+            cursor += rest.chars().next().unwrap().len_utf8();
+        }
+        None
+    })
+}
+
+/// Plain-text display for the supported PlantUML text constructs.
+pub(crate) fn display_text(label: &str) -> String {
+    let mut input = label;
+    let mut result = String::new();
+    while !input.is_empty() {
+        if let Some((link, tail)) = input
+            .strip_prefix("[[")
+            .and_then(|value| value.split_once("]]"))
+        {
+            let (target, label) = link
+                .trim()
+                .split_once(char::is_whitespace)
+                .unwrap_or((link.trim(), link.trim()));
+            let label = label.trim();
+            result.push_str(if label.is_empty() { target } else { label });
+            input = tail;
+        } else if let Some((name, tail)) = input
+            .strip_prefix("<$")
+            .and_then(|value| value.split_once('>'))
+        {
+            result.push_str(name.split_whitespace().next().unwrap_or_default());
+            input = tail;
+        } else if let Some(tail) = input
+            .strip_prefix(r"\n")
+            .or_else(|| input.strip_prefix("<br>"))
+        {
+            result.push('\n');
+            input = tail;
+        } else if let Some((body, tail)) = ["**", "//", "__", "~~"]
+            .iter()
+            .find_map(|token| input.strip_prefix(token)?.split_once(token))
+        {
+            result.push_str(body);
+            input = tail;
+        } else if let Some(tail) = ["<b>", "</b>", "<i>", "</i>", "<u>", "</u>"]
+            .iter()
+            .find_map(|token| input.strip_prefix(token))
+        {
+            input = tail;
+        } else {
+            let ch = input.chars().next().unwrap();
+            result.push(ch);
+            input = &input[ch.len_utf8()..];
+        }
+    }
+    result
+}
+
+/// Store a presentation override only when display differs from semantic text.
+pub(crate) fn label_override(label: &str) -> Option<String> {
+    let display = display_text(label);
+    (label != display).then_some(display)
+}

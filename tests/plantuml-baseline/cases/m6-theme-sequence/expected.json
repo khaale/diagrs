@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M6, locally authored",
+    "source": "M6 theme-sequence scenario",
+    "review": "The model inventory is reviewed from the authored input. Diagrs theme geometry and palette are verified separately."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participants": {
+            "API": {
+              "name": "Payment API"
+            },
+            "Portal": {
+              "name": "Customer portal"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

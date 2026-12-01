@@ -72,7 +72,7 @@ Renderer --> Outputs
 
 The SVG shows the surviving model. See diagnostics below.
 
-- `Unsupported` at `input.puml:130..158`. Recognized command outside the component subset. Authored command `skinparam packageStyle frame`.
+- `Unsupported` at `input.puml:130..158`. Unsupported structural shape skin parameter. Authored command `skinparam packageStyle frame`.
 
 <details>
 <summary>Verified analysis observations</summary>

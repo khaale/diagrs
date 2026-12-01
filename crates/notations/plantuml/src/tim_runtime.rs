@@ -4,7 +4,7 @@ use diagrs_core::{Diagnostic, DiagnosticKind, Invocation, Origin};
 
 use super::{
     block_directive, compound_end, directive_permission, resource_directive, resource_effect,
-    resource_target, variable, BodyLine, Effect, Expander, Procedure,
+    variable, BodyLine, Effect, Expander, Procedure, ResourceAddress,
 };
 use crate::tim_expression::{self, Expr, Value};
 
@@ -18,6 +18,35 @@ impl Expander<'_> {
 
     pub(super) fn run_assignment(&mut self, line: BodyLine, depth: usize) {
         if let Err(diagnostic) = self.assign(&line, &mut Scope::new(), depth, true) {
+            self.emit(line, Some(diagnostic));
+        }
+    }
+
+    pub(super) fn run_control(&mut self, line: BodyLine, body: &[BodyLine], depth: usize) {
+        let (keyword, argument) = block_directive(&line.text);
+        let mut scope = Scope::new();
+        let result = (|| {
+            self.charge(&line, depth)?;
+            if keyword == "!if" {
+                if let Some(branch) = self.select_branch(argument, body, &line, &scope, depth)? {
+                    self.execute(branch, &mut scope, depth + 1, false, true)?;
+                }
+            } else {
+                while self.condition(argument, &line, &scope, depth)? {
+                    self.charge(&line, depth)?;
+                    self.execute(body, &mut scope, depth + 1, false, true)?;
+                }
+            }
+            Ok(())
+        })();
+        if let Err(diagnostic) = result {
+            self.emit(line, Some(diagnostic));
+        }
+    }
+
+    pub(super) fn run_interpolation(&mut self, line: BodyLine, depth: usize) {
+        let result = self.tim_command(&line, &Scope::new(), depth, false);
+        if let Err(diagnostic) = result {
             self.emit(line, Some(diagnostic));
         }
     }
@@ -56,7 +85,7 @@ impl Expander<'_> {
         let mut scope = parameters(procedure, arguments);
         let result = self
             .body_at_call(procedure, &call)
-            .and_then(|body| self.execute(&body, &mut scope, depth, false));
+            .and_then(|body| self.execute(&body, &mut scope, depth, false, false));
         if let Err(diagnostic) = result {
             self.emit(call, Some(diagnostic));
         }
@@ -78,6 +107,7 @@ impl Expander<'_> {
         scope: &mut Scope,
         depth: usize,
         function: bool,
+        top_level: bool,
     ) -> TimResult<Option<(Value, Origin)>> {
         let mut cursor = 0;
         while let Some(line) = body.get(cursor) {
@@ -96,7 +126,8 @@ impl Expander<'_> {
                         if let Some(branch) =
                             self.select_branch(argument, nested, line, scope, depth)?
                         {
-                            let returned = self.execute(branch, scope, depth + 1, function)?;
+                            let returned =
+                                self.execute(branch, scope, depth + 1, function, top_level)?;
                             if returned.is_some() {
                                 return Ok(returned);
                             }
@@ -105,7 +136,8 @@ impl Expander<'_> {
                     "!while" => {
                         while self.condition(argument, line, scope, depth)? {
                             self.charge(line, depth)?;
-                            let returned = self.execute(nested, scope, depth + 1, function)?;
+                            let returned =
+                                self.execute(nested, scope, depth + 1, function, top_level)?;
                             if returned.is_some() {
                                 return Ok(returned);
                             }
@@ -114,7 +146,7 @@ impl Expander<'_> {
                     _ => return Err(unsupported(line)),
                 }
             } else if Self::tim_assignment(&line.text) {
-                self.assign(line, scope, depth, false)?;
+                self.assign(line, scope, depth, top_level)?;
             } else if keyword == "!return" && function {
                 return Ok(Some((
                     self.expression(argument, line, scope, depth)?,
@@ -169,8 +201,8 @@ impl Expander<'_> {
         if function {
             let (keyword, argument) = block_directive(&line.text);
             if resource_directive(keyword) && !argument.is_empty() {
-                let target = resource_target(keyword, argument);
-                check(resource_effect(target), self, line)?;
+                let address = ResourceAddress::parse(keyword, argument, &line.origin.authored);
+                check(resource_effect(address.target()), self, line)?;
             }
             return Err(unsupported(line));
         }
@@ -212,7 +244,12 @@ impl Expander<'_> {
         while let Some(offset) = input.find(['$', '%']) {
             self.append(&mut output, &input[..offset], line)?;
             input = &input[offset..];
-            let Some((expr, tail)) = tim_expression::reference(input) else {
+            let reference = if input.starts_with('$') && output.ends_with('<') {
+                None
+            } else {
+                tim_expression::reference(input)
+            };
+            let Some((expr, tail)) = reference else {
                 self.append(&mut output, &input[..1], line)?;
                 input = &input[1..];
                 continue;
@@ -383,7 +420,7 @@ impl Expander<'_> {
             .ok_or_else(|| unsupported(site))?;
         let mut scope = parameters(&procedure, arguments);
         let body = self.body_at_call(&procedure, site)?;
-        self.execute(&body, &mut scope, depth + 1, true)?
+        self.execute(&body, &mut scope, depth + 1, true, false)?
             .ok_or_else(|| unsupported(site))
     }
 
@@ -396,6 +433,8 @@ impl Expander<'_> {
     ) -> TimResult<Value> {
         use Value::{Bool, Int, Text};
         let result = match (name, args) {
+            ("%not", [Bool(value)]) => Bool(!value),
+            ("%variable_exists", [Text(name)]) => Bool(self.get(name, scope).is_some()),
             ("%true", []) => Bool(true),
             ("%false", []) => Bool(false),
             ("%strlen", [Text(text)]) => Int(text.chars().count() as i64),

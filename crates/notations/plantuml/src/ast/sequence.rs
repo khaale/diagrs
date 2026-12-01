@@ -3,7 +3,7 @@
 use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
 use diagrs_sequence::{ActivationKind, ArrowHead, LineStyle, ParticipantKind, Side};
 
-use super::{name_token, note_end, Failure, Node, NodeKind, Syntax, Unsupported};
+use super::{after_link, name_token, Failure, Node, NodeKind, Syntax, Unsupported};
 use crate::ExpandedBlock;
 
 #[derive(Debug)]
@@ -25,6 +25,8 @@ pub struct Declaration {
     pub kind: ParticipantKind,
     pub name: String,
     pub alias: Option<String>,
+    pub stereotypes: Vec<String>,
+    pub color: Option<String>,
 }
 
 #[derive(Debug)]
@@ -72,35 +74,24 @@ pub(super) fn is_supported_message(
 
 pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
     let mut unsupported_groups = 0;
-    let mut opaque_end = None;
     nodes
         .into_iter()
-        .zip(expanded.origin_map())
-        .map(|(node, entry)| {
-            if entry.diagnostic.is_some() {
+        .map(|node| {
+            let index = expanded.origin_map().partition_point(|entry| entry.expanded.bytes().end < node.span.bytes().end);
+            let entry = &expanded.origin_map()[index];
+            if entry.diagnostic.is_some() || matches!(&node.kind,
+                NodeKind::Shared(_) | NodeKind::StyleStart | NodeKind::StyleEnd |
+                NodeKind::StyleSelectorStart(_) | NodeKind::StyleSelectorEnd |
+                NodeKind::StyleProperty { .. }) {
                 return node;
             }
             let line = expanded.text.slice(&node.span).unwrap();
             let keyword = keyword(line);
             let message_like = is_message(line);
-            let result = if let Some(end) = opaque_end {
-                if line.eq_ignore_ascii_case(end) {
-                    opaque_end = None;
-                }
-                Err((
-                    Unsupported,
-                    "Content of an unsupported sequence command block",
-                ))
-            } else if let Some(end) = (line == "<style>").then_some("</style>").or_else(|| {
-                if message_like {
-                    None
-                } else {
-                    note_end(line)
-                }
-            }) {
-                opaque_end = Some(end);
-                Err((Unsupported, "Unsupported sequence command block"))
-            } else if unsupported_group(&keyword) && !message_like {
+            if matches!(&node.kind, NodeKind::Recovery { diagnostic } if diagnostic.message == "Unclosed shared command") {
+                return node;
+            }
+            let result = if unsupported_group(&keyword) && !message_like {
                 unsupported_groups += 1;
                 Err((Unsupported, "Unsupported sequence fragment"))
             } else if unsupported_groups > 0 {
@@ -242,28 +233,50 @@ fn named(input: &str) -> Result<(String, &str), Failure> {
 }
 
 fn declaration(kind: ParticipantKind, rest: &str) -> Result<Declaration, Failure> {
-    let (first, tail) = named(rest)?;
-    let (name, alias) = if tail.is_empty() {
-        (first, None)
-    } else {
-        let Some((keyword, second)) = tail.split_once(char::is_whitespace) else {
-            return Err((Unsupported, "Unsupported participant suffix"));
-        };
-        if !keyword.eq_ignore_ascii_case("as") {
+    let (first, mut tail) = named(rest)?;
+    let mut name = first;
+    let mut alias = None;
+    let mut stereotypes = Vec::new();
+    let mut color = None;
+    while !tail.is_empty() {
+        if let Some((_, suffix)) = tail
+            .split_once(char::is_whitespace)
+            .filter(|(keyword, _)| keyword.eq_ignore_ascii_case("as"))
+        {
+            let suffix = suffix.trim_start();
+            let (second, after) = named(suffix)?;
+            if alias.is_some() || (rest.starts_with('"') && suffix.starts_with('"')) {
+                return Err((Syntax, "Expected one unquoted participant alias"));
+            }
+            if suffix.starts_with('"') {
+                alias = Some(std::mem::replace(&mut name, second));
+            } else {
+                alias = Some(second);
+            }
+            tail = after;
+        } else if let Some(suffix) = tail.strip_prefix("<<") {
+            let (role, after) = suffix
+                .split_once(">>")
+                .ok_or((Syntax, "Unclosed stereotype"))?;
+            stereotypes.push(role.trim().to_owned());
+            tail = after.trim_start();
+        } else if let Some(after) = after_link(tail) {
+            tail = after;
+        } else if let Some(suffix) = tail.strip_prefix('#') {
+            let end = suffix.find(char::is_whitespace).unwrap_or(suffix.len());
+            color = Some(tail[..end + 1].to_owned());
+            tail = suffix[end..].trim_start();
+        } else {
             return Err((Unsupported, "Unsupported participant suffix"));
         }
-        let second = second.trim_start();
-        let (second_name, suffix) = named(second)?;
-        if !suffix.is_empty() {
-            return Err((Unsupported, "Unsupported participant suffix"));
-        }
-        match (rest.starts_with('"'), second.starts_with('"')) {
-            (true, true) => return Err((Syntax, "Expected an unquoted participant alias")),
-            (false, true) => (second_name, Some(first)),
-            _ => (first, Some(second_name)),
-        }
-    };
-    Ok(Declaration { kind, name, alias })
+    }
+    Ok(Declaration {
+        kind,
+        name,
+        alias,
+        stereotypes,
+        color,
+    })
 }
 
 struct MessageParts<'a> {

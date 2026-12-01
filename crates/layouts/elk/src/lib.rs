@@ -49,9 +49,9 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
         };
         options.validate(self.capabilities())?;
         let axis = graph
-            .edges
-            .iter()
-            .find_map(|edge| edge.direction.as_ref())
+            .orientation
+            .as_ref()
+            .or_else(|| graph.edges.iter().find_map(|edge| edge.direction.as_ref()))
             .map_or(Axis::Horizontal, |hint| Axis::of(hint.value));
         let input = Input::new(graph, axis);
         let laid_out = elk_layout::layout_value(input.graph(options), "{}")

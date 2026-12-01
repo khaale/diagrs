@@ -2,8 +2,8 @@
   "version": 1,
   "notation": "plantuml",
   "id": "component-note",
-  "title": "Partial component model with a note",
-  "description": "The note produces a coverage diagnostic. The partial model retains both components around it.",
+  "title": "Component note and its target",
+  "description": "A note is a presentation annotation attached to an existing component. The component inventory remains unchanged.",
   "input": {
     "name": "input.puml",
     "file": "tests/pipeline-consumer/fixtures/m2/unsupported.puml"
@@ -18,19 +18,20 @@
       "label": "Block 1 status",
       "at": "/blocks/1",
       "matches": {
-        "completeness": "Partial"
+        "completeness": "Complete"
       }
     },
     {
-      "label": "Block 1 diagnostic locations",
-      "at": "/blocks/1/diagnostics",
+      "label": "Note and attached component",
+      "at": "/blocks/1/presentation/document/annotations",
       "matches": [
         {
-          "kind": "Unsupported",
-          "command": "note right of First : Java accepts this note",
-          "source_span": {
-            "file": "input.puml"
-          }
+          "kind": "Note",
+          "placement": "right",
+          "targets": [
+            "First"
+          ],
+          "text": "Java accepts this note"
         }
       ]
     },

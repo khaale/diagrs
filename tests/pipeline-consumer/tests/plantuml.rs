@@ -291,11 +291,6 @@ fn partial_blocks_keep_inventories_and_distinguish_diagnostics() {
             "component \"unterminated",
         ),
         (
-            include_str!("../fixtures/m2/unsupported.puml"),
-            DiagnosticKind::Unsupported,
-            "note right of First : Java accepts this note",
-        ),
-        (
             include_str!("../fixtures/m2/unknown.puml"),
             DiagnosticKind::Unrecognized,
             "this is unrecognized input !?!",
@@ -611,7 +606,7 @@ fn treats_unevaluated_expressions_and_double_quoted_aliases_as_coverage_loss() {
         "expressions.puml",
         include_str!("../fixtures/m2/expressions.puml"),
     );
-    let unsupported = ["$p(3-2)", "component \"Version %version()\" as API"];
+    let unsupported = ["component \"Version %version()\" as API"];
     let mut options = expansion_options();
     options.permissions.functions_and_expressions = true;
     let blocks = application_with_options(options)
@@ -634,7 +629,7 @@ fn treats_unevaluated_expressions_and_double_quoted_aliases_as_coverage_loss() {
         .iter()
         .map(|element| element.name.as_str())
         .collect::<Vec<_>>();
-    assert_eq!(names, ["Existing", "Last"]);
+    assert_eq!(names, ["Existing", "Arg 1", "Last"]);
 
     let source = SourceFile::new(
         "alias.puml",

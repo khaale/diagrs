@@ -192,19 +192,17 @@ impl Model {
     }
 }
 
-/// A source-linked style property, in authored order.
-#[derive(Clone, Debug)]
-pub struct StyleProperty {
-    pub selectors: Vec<String>,
-    pub name: String,
-    pub value: String,
-    pub origin: Origin,
-}
+pub use diagrs_core::{ElementStyle, StyleProperty, Styled};
 
 #[derive(Default, Debug)]
 pub struct Presentation {
     pub styles: Vec<StyleProperty>,
     pub elements: std::collections::HashMap<ElementId, ElementStyle>,
+    pub document: diagrs_core::DocumentPresentation<ElementId>,
+    pub element_labels: std::collections::HashMap<ElementId, String>,
+    pub relation_labels: std::collections::HashMap<RelationId, String>,
+    pub hidden: std::collections::HashSet<ElementId>,
+    pub sideways: Option<Styled<bool>>,
 }
 
 /// A stable model-local index into the append-only relation inventory.
@@ -215,21 +213,6 @@ impl Model {
     pub fn relation(&self, id: RelationId) -> Option<&Relation> {
         self.relations.get(id.0)
     }
-}
-
-#[derive(Clone, Debug)]
-pub struct Styled<T> {
-    pub value: T,
-    pub origin: Origin,
-}
-
-/// Resolved properties, with the winning declaration for each property.
-#[derive(Clone, Debug, Default)]
-pub struct ElementStyle {
-    pub fill: Option<Styled<[u8; 3]>>,
-    pub stroke: Option<Styled<[u8; 3]>>,
-    pub text: Option<Styled<[u8; 3]>>,
-    pub font_size: Option<Styled<f64>>,
 }
 
 #[cfg(feature = "presentation")]

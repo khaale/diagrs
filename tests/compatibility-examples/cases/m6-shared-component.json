@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "m6-shared-component",
+  "title": "Theme and shared directives in a component diagram",
+  "description": "Both families use the bundled Toy theme, a local skin parameter, and a stereotype override. The preview uses the same winning properties exposed by analysis.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/m6-shared-component/input.puml"
+  },
+  "upstream": "tests/plantuml-baseline/cases/m6-shared-component/expected.json",
+  "permissions": [
+    "bundled_libraries"
+  ],
+  "bundled_sources": [
+    {
+      "name": "<stdlib>/themes/puml-theme-toy.puml",
+      "file": "crates/notations/plantuml/stdlib/themes/puml-theme-toy.puml"
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Reviewed declarations",
+      "at": "/blocks/1/model",
+      "from": {
+        "file": "tests/plantuml-baseline/cases/m6-shared-component/expected.json",
+        "at": "/blocks/0/facts/model"
+      }
+    },
+    {
+      "label": "Only the theme uses the resolver",
+      "at": "/resource_requests",
+      "equals": [
+        {
+          "bundled_library": "themes/toy"
+        }
+      ]
+    },
+    {
+      "label": "Effective element styling",
+      "at": "/blocks/1/presentation/styles",
+      "matches": {
+        "Billing": {
+          "fill": {
+            "value": [
+              214,
+              235,
+              251
+            ]
+          },
+          "text": {
+            "value": [
+              36,
+              52,
+              71
+            ]
+          }
+        },
+        "Ledger": {
+          "fill": {
+            "value": [
+              248,
+              250,
+              252
+            ]
+          },
+          "text": {
+            "value": [
+              36,
+              52,
+              71
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Theme canvas",
+      "at": "/blocks/1/presentation/document/canvas",
+      "matches": {
+        "value": [
+          221,
+          221,
+          221
+        ],
+        "source_span": {
+          "file": "<stdlib>/themes/puml-theme-toy.puml"
+        }
+      }
+    },
+    {
+      "label": "Group membership",
+      "at": "/blocks/1/presentation/document/groups",
+      "matches": [
+        {
+          "label": "",
+          "members": [
+            "Billing",
+            "Ledger"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Annotations and relationships to their targets",
+      "at": "/blocks/1/presentation/document/annotations",
+      "matches": [
+        {
+          "kind": "Title",
+          "text": "**Billing** components",
+          "targets": []
+        },
+        {
+          "kind": "Header",
+          "text": "Architecture"
+        },
+        {
+          "kind": "Caption",
+          "text": "Customer-facing systems"
+        },
+        {
+          "kind": "Footer",
+          "text": "Internal documentation"
+        },
+        {
+          "kind": "Legend",
+          "placement": "right",
+          "text": "This diagram shows the live integration."
+        },
+        {
+          "kind": "Note",
+          "targets": [
+            "Billing"
+          ],
+          "placement": "right"
+        }
+      ]
+    },
+    {
+      "label": "Located markup and links",
+      "at": "/blocks/1/presentation/document/references",
+      "matches": [
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Link",
+          "owner": "Billing",
+          "target": "https://example.invalid/billing",
+          "label": "Runbook",
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 459,
+            "end_byte": 502
+          }
+        },
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Markup",
+          "text": "**"
+        },
+        {
+          "kind": "Link",
+          "target": "https://example.invalid/ops",
+          "label": "operations guide",
+          "source_span": {
+            "file": "input.puml",
+            "start_byte": 616,
+            "end_byte": 664
+          }
+        }
+      ]
+    },
+    {
+      "label": "Hidden entity remains in the model",
+      "at": "/blocks/1/model/components/Unused",
+      "matches": {
+        "name": "Unused"
+      }
+    },
+    {
+      "label": "Hidden view entity",
+      "at": "/blocks/1/presentation/hidden",
+      "equals": [
+        "Unused"
+      ]
+    },
+    {
+      "label": "Authored axis preference",
+      "at": "/blocks/1/presentation/sideways",
+      "matches": {
+        "value": true
+      }
+    }
+  ]
+}

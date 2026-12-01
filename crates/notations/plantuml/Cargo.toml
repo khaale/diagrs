@@ -7,3 +7,5 @@ edition = "2021"
 diagrs-core = { path = "../../diagrs-core" }
 diagrs-structural = { path = "../../families/structural" }
 diagrs-sequence = { path = "../../families/sequence" }
+svgtypes = "0.16"
+url = "2"

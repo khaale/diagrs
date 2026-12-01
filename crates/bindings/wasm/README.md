@@ -1,7 +1,7 @@
 # diagrs browser package
 
 `diagrs-wasm` is an ES module for applications that analyze and render PlantUML
-in the browser. It supports portable inspection v1 (AST and model), component
+in the browser. It supports portable inspection v1 and v2 (AST and model), component
 diagrams with ELK Layered, and sequence diagrams with the sequence engine.
 Both engines export SVG and PNG. The package embeds Golos Text in its WASM and
 renders glyph outlines, so images require no external fonts. See
@@ -76,8 +76,9 @@ const model = app.inspect(source, input);
 Bundled C4 resources additionally require `permissions.bundledLibraries`.
 Macro, expression, conditional and loop grants follow the ordinary PlantUML
 frontend policy and supported syntax. Resource maps, grants and expansion
-limits are scoped to one call. URL includes remain unsupported when their
-grant is enabled. Diagram text never triggers a network or filesystem read.
+limits are scoped to one call. The browser resolver refuses URL destinations
+even when their grant is enabled. Diagram text never triggers a network or
+filesystem read.
 A frontend can fetch approved text itself before passing the snapshots in.
 
 ## Build and verification
@@ -101,3 +102,10 @@ installs the tarball in a temporary project, type-checks its consumer and runs
 it in Chromium. Set `BROWSER_EXECUTABLE` to use an existing Chrome or
 Chromium installation, or install Playwright's Chromium first as described in
 the [consumer test README](../../../tests/browser-consumer/README.md).
+
+
+Inspection defaults to v1. Use `app.inspect(source, options, "ast", 2)`
+for typed shared PlantUML commands and authored declaration colors and
+stereotypes. The package exports `InspectionV2` and both JSON Schemas.
+See the [portable inspection contract](../../diagrs/schemas/README.md) for
+version behavior.

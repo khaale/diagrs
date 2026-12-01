@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use diagrs::{
     graphics::Font,
-    inspection::InspectionView,
+    inspection::{InspectionVersion, InspectionView},
     plantuml::{PlantUml, NOTATION},
     sequence, structural, Application,
 };
@@ -23,7 +23,17 @@ enum View {
 }
 
 #[wasm_bindgen]
-pub fn inspect(source: &str, options: &str, view: &str) -> Result<JsValue, JsError> {
+pub fn inspect(
+    source: &str,
+    options: &str,
+    view: &str,
+    schema_version: Option<u32>,
+) -> Result<JsValue, JsError> {
+    let version = match schema_version {
+        None | Some(1) => InspectionVersion::V1,
+        Some(2) => InspectionVersion::V2,
+        _ => return Err(JsError::new("Unsupported inspection schema version")),
+    };
     let source = decode::<Source>(source)?
         .into_file()
         .map_err(JsError::new)?;
@@ -37,7 +47,7 @@ pub fn inspect(source: &str, options: &str, view: &str) -> Result<JsValue, JsErr
         View::Model => InspectionView::Model,
     };
     let inspection = app
-        .inspect(NOTATION, &source, view)
+        .inspect_versioned(NOTATION, &source, view, version)
         .map_err(|error| JsError::new(&error.message))?;
     encode(&inspection)
 }

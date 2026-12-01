@@ -4,7 +4,7 @@ The mixed fixture declares structural elements and relations, then participants
 and alternative branches in a sequence diagram. The partial fixture asks for
 a local include that is denied by default. Both have multibyte names. Native
 and browser consumers can use the same fixtures, resource identities and
-options to compare results.
+options to compare results. The shared fixture checks typed M6 syntax, styled declarations and v1 fallbacks with the same model facts.
 
 From the repository root, build and run the external native consumer with
 Python 3, `jsonschema` and Pillow.

@@ -96,8 +96,11 @@ def load_case(path):
     names = set()
     for entry in [case["input"], *case.get("resources", []), *case.get("bundled_sources", [])]:
         name = PurePosixPath(entry["name"])
-        if name.is_absolute() or ".." in name.parts or str(name) != entry["name"] or name == PurePosixPath("."):
-            raise ValueError(f"invalid source identity: {entry['name']}")
+        identity = entry["name"]
+        url = urlsplit(identity)
+        remote = url.scheme in ("http", "https") and url.netloc and not url.fragment
+        if not remote and (name.is_absolute() or ".." in name.parts or str(name) != identity or name == PurePosixPath(".")):
+            raise ValueError(f"invalid source identity: {identity}")
         if name in names:
             raise ValueError(f"duplicate source identity: {name}")
         names.add(name)
@@ -139,6 +142,7 @@ def run_case(executable, case, with_svg):
         "resources": [contents(entry) for entry in case.get("resources", [])],
         "permissions": case.get("permissions", []),
         "with_svg": with_svg,
+        "png_blocks": [index for index, preview in enumerate(case["previews"], 1) if preview.get("png")],
     }
     result = subprocess.run([executable], input=json.dumps(request).encode(), capture_output=True)
     if result.returncode:
@@ -175,7 +179,12 @@ def run_case(executable, case, with_svg):
         if len(observed["previews"]) != len(case["previews"]):
             raise ValueError("consumer did not report a preview result for every block")
         for index, (expected, actual) in enumerate(zip(case["previews"], observed["previews"]), 1):
-            differences = list(fact_differences(expected, actual, f"SVG block {index}"))
+            expectations = {key: value for key, value in expected.items() if key != "png"}
+            differences = list(fact_differences(expectations, actual, f"Block {index} preview"))
+            if expected.get("png") != (True if "png" in actual else None):
+                differences.append(f"PNG block {index}: preview did not match the output plan")
+            if "png" in actual and not bytes(actual["png"]).startswith(b"\x89PNG\r\n\x1a\n"):
+                differences.append(f"PNG block {index}: invalid signature")
             if differences:
                 raise ValueError("\n".join(differences))
             if "engine" in expected:
@@ -196,8 +205,8 @@ def fence(value, language):
     return f"{marker}{language}\n{value}{newline}{marker}"
 
 
-def image_name(case, index):
-    return f"{case['id']}-block-{index}.svg"
+def image_name(case, index, extension="svg"):
+    return f"{case['id']}-block-{index}.{extension}"
 
 
 def describe_diagnostic(diagnostic):
@@ -239,6 +248,8 @@ def markdown(case, observed, verified):
                 f"**Block {index} · {caption}** (`{preview['engine']}` layout)",
                 f"![{case['title']}, block {index}]({image_name(case, index)})",
             ]
+            if "png" in preview:
+                parts.append(f"[PNG export]({image_name(case, index, 'png')})")
             if partial:
                 parts.append("The SVG shows the surviving model. See diagnostics below.")
         else:
@@ -315,6 +326,8 @@ def main():
                 for index, preview in enumerate(observed["previews"], 1):
                     if "svg" in preview:
                         outputs[image_name(case, index)] = preview["svg"]
+                    if "png" in preview:
+                        outputs[image_name(case, index, "png")] = bytes(preview["png"])
         except (ValueError, KeyError, TypeError, OSError, ElementTree.ParseError) as error:
             raise ValueError(f"{case['id']}: {error}") from error
     if with_svg:
@@ -324,14 +337,18 @@ def main():
         else:
             OUTPUT.mkdir(parents=True, exist_ok=True)
             for name, value in outputs.items():
-                (OUTPUT / name).write_bytes(value.encode())
+                (OUTPUT / name).write_bytes(output_bytes(value))
     print(f"Verified {len(cases)} cases" + (f" and {len(outputs)} generated files." if with_svg else "."))
+
+
+def output_bytes(value):
+    return value.encode() if isinstance(value, str) else value
 
 
 def check_outputs(outputs):
     stale = [
         name for name, value in outputs.items()
-        if not (OUTPUT / name).is_file() or (OUTPUT / name).read_bytes() != value.encode()
+        if not (OUTPUT / name).is_file() or (OUTPUT / name).read_bytes() != output_bytes(value)
     ]
     extra = {path.name for path in OUTPUT.iterdir()} - outputs.keys() if OUTPUT.is_dir() else set()
     if stale or extra:

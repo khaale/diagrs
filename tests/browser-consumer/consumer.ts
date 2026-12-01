@@ -88,9 +88,10 @@ async function exercise() {
   const capabilities = app.capabilities();
   assert(capabilities.notation === "plantuml" && capabilities.inspection_schema_version === 1,
     "Unexpected inspection capabilities");
+  assert(capabilities.inspection_schema_versions.join(",") === "1,2", "Missing schema versions");
 
-  const [mixed, partial, invalid, definitions] = await Promise.all([
-    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"),
+  const [mixed, partial, invalid, definitions, shared] = await Promise.all([
+    source("mixed.puml"), source("partial.puml"), source("invalid.puml"), source("denied.iuml"), source("shared.puml"),
   ]);
   const input = { files: { [definitions.id]: definitions.text } };
   const enabled = { ...input, permissions: { localFiles: true } };
@@ -99,7 +100,40 @@ async function exercise() {
     partial: { ast: app.inspect(partial, input, "ast"), model: app.inspect(partial, input) },
     invalid: { ast: app.inspect(invalid, undefined, "ast"), model: app.inspect(invalid) },
     granted: { ast: app.inspect(partial, enabled, "ast"), model: app.inspect(partial, enabled) },
+    sharedV1: { ast: app.inspect(shared, undefined, "ast", 1), model: app.inspect(shared) },
+    sharedV2: { ast: app.inspect(shared, undefined, "ast", 2), model: app.inspect(shared, undefined, undefined, 2) },
   };
+
+  for (const version of capabilities.inspection_schema_versions) {
+    const inspection = app.inspect(shared, undefined, "ast", version);
+    assert(inspection.view === "ast" && inspection.schema_version === version,
+      "Could not select an advertised version");
+  }
+  const explicitV1: Inspection<"model"> = app.inspect(shared, undefined, undefined, 1);
+  assert(explicitV1.schema_version === 1 && explicitV1.view === "model",
+    "Could not explicitly select v1 with the default view");
+
+  const [componentAst, sequenceAst] = snapshots.sharedV2.ast.blocks.map(({ data }) => data);
+  const componentDeclaration = componentAst?.nodes.find(({ syntax }) =>
+    syntax.kind === "declaration" && syntax.alias === "api");
+  assert(componentDeclaration?.syntax.kind === "declaration"
+    && componentDeclaration.syntax.color === "#bada55"
+    && componentDeclaration.syntax.stereotypes[0] === "critical", "Missing structural declaration fields");
+  assert(componentDeclaration.origin
+    && authored(shared, componentDeclaration.origin.authored) === componentDeclaration.text,
+    "Wrong authored range for the styled component");
+  const participant = sequenceAst?.nodes.find(({ syntax }) =>
+    syntax.kind === "participant" && syntax.alias === "client");
+  assert(participant?.syntax.kind === "participant" && participant.syntax.color === "#aabbcc"
+    && participant.syntax.stereotypes[0] === "external", "Missing sequence declaration fields");
+  const note = sequenceAst?.nodes.some(({ syntax }) => syntax.kind === "shared"
+    && syntax.command.kind === "annotation" && syntax.command.annotation_kind === "note"
+    && syntax.command.targets.join(",") === "client,Ledger");
+  assert(note, "Missing shared note payload");
+  assert(snapshots.sharedV1.ast.blocks[0].data?.nodes.some(({ syntax }) => syntax.kind === "recovery"),
+    "Missing v1 fallback for shared syntax");
+  expectThrow(() => Reflect.apply(app.inspect, app, [shared, undefined, "ast", 2 ** 32 + 2]),
+    "Accepted a schema version that truncates at the WASM boundary");
 
   const blocks = snapshots.mixed.model.blocks;
   assert(blocks.length === 2 && blocks[0].id === 1 && blocks[0].family === "diagrs.structural"
@@ -149,13 +183,15 @@ async function exercise() {
   const remote = { id: "url.puml", text: "@startuml\ncomponent Existing\n!include https://diagrs.invalid/external.iuml\n@enduml" };
   const urlDenied = app.inspect(remote).blocks[0].diagnostics;
   const urlGranted = app.inspect(remote, { permissions: { urls: true } }).blocks[0].diagnostics;
+  const refusedUrl = ({ kind, message }: { kind: string; message: string }) =>
+    kind === "policy_denied" && message.includes("destination refused by resolver");
   assert(urlDenied.some(({ kind }) => kind === "policy_denied")
-    && urlGranted.some(({ kind }) => kind === "unsupported"), "Unexpected URL include policy");
+    && !urlDenied.some(refusedUrl) && urlGranted.some(refusedUrl), "Unexpected URL include policy");
   const sameOrigin = { ...remote, text: remote.text.replace(
     "https://diagrs.invalid/external.iuml", new URL("./fixtures/denied.iuml", location.href).href,
   ) };
   assert(app.inspect(sameOrigin, { permissions: { urls: true } })
-    .blocks[0].diagnostics.some(({ kind }) => kind === "unsupported"), "Accepted a same-origin URL include");
+    .blocks[0].diagnostics.some(refusedUrl), "Accepted a same-origin URL include");
 
   const c4 = { id: "c4.puml", text: '@startuml\n!include <C4/C4_Container>\nContainer(web, "Web", "Rust")\n@enduml' };
   const c4Model = app.inspect(c4, { permissions: {

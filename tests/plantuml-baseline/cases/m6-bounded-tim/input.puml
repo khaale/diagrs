@@ -1,0 +1,10 @@
+@startuml
+component Before
+!$index = 0
+!while $index < 2
+  component "Generated $index"
+  !$index = $index + 1
+!endwhile
+!$color = %upper("navy")
+component After
+@enduml

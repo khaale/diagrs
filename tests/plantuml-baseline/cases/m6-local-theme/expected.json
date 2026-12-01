@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs M6, locally authored",
+    "source": "M6 local-theme scenario",
+    "review": "The Java SVG confirms that both components use #D6EBFB and the title label includes a rendered sprite."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "model": {
+          "components": {
+            "Ledger": {
+              "name": "Ledger"
+            }
+          },
+          "relation_count": 1
+        }
+      }
+    }
+  ]
+}

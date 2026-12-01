@@ -1,0 +1,19 @@
+' Three independent diagrams.
+/'
+@startuml ignored
+@enduml
+'/
+@startuml inventory
+component "Literal /' quote '/" as A /' trailing comment '/
+/' leading comment '/ component B
+B --> A
+hide B
+@enduml
+@startuml invalid
+participant Caller
+activate
+@enduml
+@startuml final
+participant B
+B -> A : stays independent
+@enduml

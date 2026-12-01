@@ -1,0 +1,11 @@
+@startuml
+package "Billing" {
+  package "Payments" {
+    component "Payment API" as API
+    component "Ledger" as Ledger
+    API --> Ledger : record
+  }
+}
+component "Customer portal" as Portal
+Portal --> API : authorize payment
+@enduml

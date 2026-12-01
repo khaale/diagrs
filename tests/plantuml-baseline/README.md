@@ -30,11 +30,11 @@ baseline oracle
 
 `version` reports `1.2026.2 / bb8550d`. `oracle` validates every expectation
 against the JSON Schema 2020-12 fixture schema and checks the Java verdict of
-every block. The harness sends each plain `@startuml` / `@enduml` block as
+every block. The harness sends each `@startuml` / `@enduml` block as
 authored to `java -Djava.awt.headless=true -jar … -charset UTF-8 -syntax`, using
 the input's directory as the working directory for relative includes. Baseline
 files use independent blocks with no shared preprocessor directives. The
-harness accepts single-line PlantUML comments before the first block and
+harness accepts single-line and block comments before the first block and
 passes a single-block document to Java in full, including its preamble.
 Block IDs start at 1 in source order. Git preserves fixture source bytes
 across checkout line-ending settings.
@@ -152,3 +152,18 @@ negative comparison exits 1 and identifies the block, edge and missing
 
 See the [parser reuse decision](../../docs/reference-audit.md#m1-parser-reuse-decision)
 for the Rust candidate probes and resolved dependency trees.
+
+
+### Shared input and presentation
+
+M6 adds cases for named boundaries and block-local diagnostics, local and
+bundled theme source, stereotype overrides, bounded expressions and loops, and
+the default structural and sequence examples. See the
+[executable examples](../../docs/compatibility/plantuml.md#shared-plantuml-language-features)
+for reviewed facts and analysis-stage assertions. The mixed-block case uses the
+authored diagram frames for the Java verdicts and tests the commented preamble
+independently through the diagrs document scanner. The URL resolver fixtures use
+application snapshots and run independently of Java. In a separate loopback
+syntax check the pinned Java executable fetched the outer file and reported
+`cannot include nested/child.iuml`. Diagrs resolves the child against the
+resolver's canonical URL as specified by the M6 application contract.

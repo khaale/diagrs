@@ -13,6 +13,20 @@ use crate::{
 pub const VERSION: u32 = 1;
 pub const SCHEMA: &str = include_str!("../../schemas/inspection-v1.schema.json");
 
+pub const SCHEMA_V2: &str = include_str!("../../schemas/inspection-v2.schema.json");
+
+/// Wire format requested by the caller. The original inspection API defaults to v1.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(u32)]
+pub enum InspectionVersion {
+    #[default]
+    V1 = VERSION,
+    V2 = 2,
+}
+
+pub const SUPPORTED_VERSIONS: [u32; 2] =
+    [InspectionVersion::V1 as u32, InspectionVersion::V2 as u32];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InspectionView {
@@ -119,10 +133,21 @@ impl Application {
         source: &SourceFile,
         view: InspectionView,
     ) -> Result<Inspection, Diagnostic> {
+        self.inspect_versioned(notation, source, view, InspectionVersion::V1)
+    }
+
+    /// Projects recoverable analysis using a caller-selected wire format.
+    pub fn inspect_versioned(
+        &self,
+        notation: &str,
+        source: &SourceFile,
+        view: InspectionView,
+        version: InspectionVersion,
+    ) -> Result<Inspection, Diagnostic> {
         let (blocks, diagnostics) =
             self.inspect_blocks(notation, source, view == InspectionView::Ast)?;
         Ok(Inspection {
-            schema_version: VERSION,
+            schema_version: version as u32,
             notation: notation.to_owned(),
             view,
             source_id: source.path().to_string_lossy().into_owned(),
@@ -146,7 +171,7 @@ impl Application {
                     data: match view {
                         InspectionView::Ast => block
                             .syntax::<crate::plantuml::ast::OwnedSyntax>()
-                            .map(syntax::project),
+                            .map(|syntax| syntax::project(syntax, version)),
                         InspectionView::Model => model::project(block),
                     },
                 })
