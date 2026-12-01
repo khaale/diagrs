@@ -1,0 +1,30 @@
+@startuml
+<style>
+database {
+  BackgroundColor #f4a261
+  LineColor #7f2704
+}
+queue {
+  BackgroundColor #9bdeac
+  LineColor #205836
+}
+</style>
+component "Service" as A
+folder "Infrastructure" as Infra {
+  database "💾 Store" as DB
+  queue "📬 Jobs" as MQ
+  circle "Endpoint" as C
+  :Operator: as OP
+  (Dispatch jobs) as UC
+}
+A --> DB : read
+A --> MQ : publish
+OP --> UC : submit
+C -- A
+note bottom of DB
+  Durable store
+end note
+note right of MQ
+  Delivery notes
+end note
+@enduml

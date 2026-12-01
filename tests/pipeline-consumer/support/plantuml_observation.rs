@@ -383,9 +383,9 @@ fn observe_ast(expanded: &ExpandedBlock) -> Value {
     let mut arrows = Vec::new();
     let mut commands = Vec::new();
     for node in ast.nodes() {
-        let origin = expanded.origin(&node.span);
+        let origin = node.origin(expanded);
         commands.push(json!({
-            "text": expanded.text().slice(&node.span),
+            "text": expanded.text().slice(node.command_span()),
             "source_span": origin.as_ref().map(|origin| span(origin.location())),
         }));
         match &node.kind {

@@ -138,6 +138,7 @@ pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
             Node {
                 span: node.span,
                 kind,
+                multiline: node.multiline,
             }
         })
         .collect()

@@ -9,3 +9,8 @@
 
 - [x] 2.1 Register the frontend with the shared families and inspect a mixed-block document. Exercise unsupported valid syntax, preserving a located diagnostic and recoverable facts in the affected block.
 - [x] 2.2 Verify source-linked AST access and the analysis-only dependency graph. Publish the tested scope and open gaps per type in the input matrix.
+
+## 3. Component description inventory follow-up
+
+- [x] 3.1 Preserve explicit kinds, authored locations, aliases, containment and relations across the 33 declaration forms in the pinned description inventory. Check the component-context actor and use-case shorthands and independent Sequence, Deployment, Use Case and Activity dispatch.
+- [x] 3.2 Render the declaration inventory, verify actual SVG and PNG output, and check the unchanged Spring and client fixtures plus a declaration-removal negative control. Publish verified scope and pending parity by shape.

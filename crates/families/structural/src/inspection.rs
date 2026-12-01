@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use diagrs_core::inspection::origin;
+use diagrs_core::inspection::{origin, InspectionVersion};
 use serde_json::{json, Value};
 
 use crate as st;
 
-pub(crate) fn project(model: &st::Model, _: diagrs_core::inspection::InspectionVersion) -> Value {
+pub(crate) fn project(model: &st::Model, version: InspectionVersion) -> Value {
     let ids: HashMap<_, _> = model
         .elements()
         .iter()
@@ -22,6 +22,8 @@ pub(crate) fn project(model: &st::Model, _: diagrs_core::inspection::InspectionV
                 Component => "component",
                 Rectangle => "rectangle",
                 Interface => "interface",
+                Symbol(symbol) if version == InspectionVersion::V2 => symbol.key(),
+                Symbol(_) => "rectangle",
                 Port(Bidirectional) => "port",
                 Port(Input) => "port_in",
                 Port(Output) => "port_out",

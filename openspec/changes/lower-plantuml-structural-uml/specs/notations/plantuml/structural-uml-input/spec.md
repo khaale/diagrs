@@ -39,3 +39,21 @@ The PlantUML frontend SHALL expose a source-linked AST and typed analysis for De
 
 - **WHEN** an analysis-only consumer opens unchanged input containing nested nodes and artifacts linked across deployment boundaries
 - **THEN** a consumer resolves deployed artifacts, containment and the typed relation to the original declaration and connection.
+
+### Requirement: Typed descriptions in a component context
+
+The PlantUML frontend SHALL preserve the explicit element kinds, declaration origins,
+aliases, names, containment and resolved relationships of the pinned description
+declaration inventory in blocks identified as Component. The structural presenter
+SHALL pass the visible shape and its authored style through to SVG and PNG exports.
+
+#### Scenario: Explicit data services in a component diagram
+
+- **WHEN** a component diagram declares databases and a queue and connects components or notes to them
+- **THEN** analysis resolves those references to the original typed declarations and their source ranges
+- **AND** the renderer draws database cylinders and horizontal queues, attaching edges and notes to the corresponding silhouettes.
+
+#### Scenario: Overlapping declaration keywords
+
+- **WHEN** a Sequence block declares a database or queue participant, or a Deployment block declares nodes and artifacts
+- **THEN** analysis retains the respective Sequence or Deployment family.

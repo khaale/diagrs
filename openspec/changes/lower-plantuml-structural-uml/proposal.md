@@ -6,6 +6,10 @@ PlantUML users need their unchanged Class, Object, Use Case and Deployment input
 
 Map notation-specific declarations, members, containment and relations from the source-linked PlantUML AST into the public structural family. Register syntax inspection for the frontend. Semantic inspection is provided by the family.
 
+The component-context follow-up preserves the pinned PlantUML description
+declaration inventory in the existing component family and its SVG and PNG
+presenter, including syntax shared with other PlantUML families.
+
 ## Capabilities
 
 - `notations/plantuml/structural-uml-input` — Parse the four PlantUML diagram types and lower them with authored origins and per-block recovery.

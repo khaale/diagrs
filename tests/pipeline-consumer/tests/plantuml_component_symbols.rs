@@ -1,0 +1,708 @@
+use diagrs::{
+    plantuml::PlantUml,
+    structural::{ElementId, ElementKind, Model, Presentation, Structural, Symbol},
+    Block, Frontend, SourceFile,
+};
+
+const SYMBOLS: &str = include_str!("../fixtures/component-shapes/symbols.puml");
+
+fn external_fixture(name: &str) -> String {
+    let dir = std::env::var_os("DIAGRS_ROUTING_FIXTURES").expect("set DIAGRS_ROUTING_FIXTURES");
+    std::fs::read_to_string(std::path::PathBuf::from(dir).join(name)).unwrap()
+}
+
+fn analyze(source: &SourceFile) -> Block {
+    let (mut blocks, diagnostics) = PlantUml::default().inspect(source, true);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(blocks.len(), 1);
+    blocks.pop().unwrap()
+}
+
+fn inspect_symbol(
+    source: &SourceFile,
+    model: &Model,
+    alias: &str,
+    name: &str,
+    kind: Symbol,
+    command: &str,
+) -> ElementId {
+    let mut elements = model
+        .elements()
+        .iter()
+        .filter(|item| item.alias.as_deref() == Some(alias));
+    let element = elements.next().unwrap();
+    assert!(elements.next().is_none());
+    assert_eq!(element.kind, ElementKind::Symbol(kind));
+    assert_eq!(element.name, name);
+    assert!(!element.implicit);
+    assert_eq!(source.slice(element.origin.location()), Some(command));
+    element.id
+}
+
+#[test]
+#[ignore = "set DIAGRS_ROUTING_FIXTURES to the external routing fixture directory"]
+fn unchanged_spring_inventory_resolves_relations_and_notes_to_explicit_symbols() {
+    let input = external_fixture("spring.puml");
+    let source = SourceFile::new("spring.puml", input.as_str());
+    let block = analyze(&source);
+    let model = block.model::<Structural>().unwrap();
+    let expected = [
+        (
+            "DB",
+            "💾 PostgreSQL",
+            Symbol::Database,
+            "database \"💾 PostgreSQL\" as DB",
+            2,
+        ),
+        (
+            "Cache",
+            "⚡ Redis Cache",
+            Symbol::Database,
+            "database \"⚡ Redis Cache\" as Cache",
+            3,
+        ),
+        (
+            "MQ",
+            "📬 RabbitMQ",
+            Symbol::Queue,
+            "queue \"📬 RabbitMQ\" as MQ",
+            2,
+        ),
+    ];
+    let presentation = block.presentation::<Presentation>().unwrap();
+    for (alias, name, kind, command, incoming) in expected {
+        let id = inspect_symbol(&source, model, alias, name, kind, command);
+        assert!(model.element(id).unwrap().parent.is_none());
+        let relations: Vec<_> = model
+            .relations()
+            .iter()
+            .filter(|edge| edge.to == id)
+            .collect();
+        assert_eq!(relations.len(), incoming);
+        assert!(relations.iter().all(|edge| {
+            source
+                .slice(edge.origin.location())
+                .unwrap()
+                .contains(&format!("> {alias} : "))
+        }));
+        assert_eq!(
+            presentation
+                .document
+                .annotations
+                .iter()
+                .filter(|note| note.targets.contains(&id))
+                .count(),
+            usize::from(alias != "DB"),
+        );
+    }
+
+    #[cfg(feature = "render")]
+    assert_external_preview(
+        &block,
+        &[
+            "💾 PostgreSQL",
+            "⚡ Redis Cache",
+            "📬 RabbitMQ",
+            "Dead letter queue",
+        ],
+    );
+
+    let without_declaration = input.replace("database \"💾 PostgreSQL\" as DB", "");
+    let negative = analyze(&SourceFile::new("negative.puml", without_declaration));
+    let model = negative.model::<Structural>().unwrap();
+    let placeholder = model
+        .elements()
+        .iter()
+        .find(|item| item.name == "DB")
+        .unwrap();
+    assert!(placeholder.implicit);
+    assert_eq!(placeholder.kind, ElementKind::Interface);
+    assert_eq!(
+        model
+            .relations()
+            .iter()
+            .filter(|edge| edge.to == placeholder.id)
+            .count(),
+        2
+    );
+    #[cfg(feature = "render")]
+    {
+        let svg = assert_external_preview(&negative, &["DB"]);
+        assert!(!svg.contains("PostgreSQL"));
+    }
+}
+
+#[test]
+#[ignore = "set DIAGRS_ROUTING_FIXTURES to the external routing fixture directory"]
+fn external_client_stays_component_and_retains_database_in_its_folder() {
+    let source = SourceFile::new("client.puml", external_fixture("client.puml"));
+    let block = analyze(&source);
+    let model = block.model::<Structural>().unwrap();
+    let id = inspect_symbol(
+        &source,
+        model,
+        "ms1_db",
+        "ms-db-1",
+        Symbol::Database,
+        "database \"ms-db-1\" as ms1_db <<NOSQL>>",
+    );
+    let parent = model.ancestors(id).next().unwrap();
+    assert_eq!(parent.kind, ElementKind::Symbol(Symbol::Folder));
+    assert_eq!(parent.alias.as_deref(), Some("ms1package"));
+    let filesystem = model
+        .elements()
+        .iter()
+        .find(|item| item.alias.as_deref() == Some("folder"))
+        .unwrap();
+    assert!(filesystem.name.contains("Local Filesystem"));
+    let authored = source.slice(filesystem.origin.location()).unwrap();
+    assert!(authored.starts_with("folder folder [") && authored.ends_with(']'));
+    assert_eq!(
+        model.ancestors(filesystem.id).next().unwrap().name,
+        "Client Device"
+    );
+    assert!(model
+        .elements()
+        .iter()
+        .any(|item| item.alias.as_deref() == Some("app")));
+    #[cfg(feature = "render")]
+    assert_external_preview(&block, &["Client Device", "ms-db-1", "Vendor Database"]);
+}
+
+#[cfg(feature = "render")]
+fn assert_external_preview(block: &Block, labels: &[&str]) -> String {
+    use diagrs::{
+        graphics::{ExportOptions, Exporter, Font},
+        png::Png,
+        svg::Svg,
+        Application,
+    };
+
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
+    let mut app = Application::new();
+    app.register_pipeline(diagrs::structural_pipeline(font))
+        .unwrap();
+    let preview = app.render(block, None, &Svg).unwrap();
+    let svg = std::str::from_utf8(&preview.artifact.bytes).unwrap();
+    let doc = roxmltree::Document::parse(svg).unwrap();
+    for label in labels {
+        assert!(
+            doc.descendants().any(|node| node.has_tag_name("title")
+                && node.text().is_some_and(|text| text.contains(label))),
+            "missing {label}"
+        );
+    }
+    let png = Png::default()
+        .export(&preview.scene, &ExportOptions::default())
+        .unwrap();
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png.bytes))
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert!(info.width > 100 && info.height > 100);
+    assert!(pixels[..info.buffer_size()]
+        .chunks_exact(4)
+        .any(|pixel| pixel[..3] != [255, 255, 255]));
+    svg.to_owned()
+}
+
+#[test]
+fn component_symbols_preserve_shorthands_and_family_dispatch() {
+    let source = SourceFile::new("symbols.puml", SYMBOLS);
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    for (alias, name, shape, command) in [
+        ("OP", "Operator", Symbol::Actor, ":Operator: as OP"),
+        (
+            "UC",
+            "Dispatch jobs",
+            Symbol::UseCase,
+            "(Dispatch jobs) as UC",
+        ),
+        ("C", "Endpoint", Symbol::Circle, "circle \"Endpoint\" as C"),
+    ] {
+        let id = inspect_symbol(&source, model, alias, name, shape, command);
+        assert_eq!(model.ancestors(id).next().unwrap().name, "Infrastructure");
+    }
+
+    let mixed = SourceFile::new("mixed.puml", concat!(
+        "@startuml\nparticipant Anchor as A\ndatabase \"Store\" as DB\nqueue \"Jobs\" as MQ\nA -> DB\nA -> MQ\n@enduml\n",
+        "@startuml\nnode Host {\nartifact App\n}\nnode Client\nApp --> Client\n@enduml\n",
+        "@startuml\nactor Operator\nusecase Dispatch\nOperator -- Dispatch\n@enduml\n",
+        "@startuml\nstart\n:Dispatch jobs;\nstop\n@enduml\n",
+    ));
+    let (blocks, diagnostics) = PlantUml::default().inspect(&mixed, true);
+    assert!(diagnostics.is_empty());
+    assert_eq!(
+        blocks.iter().map(Block::family_key).collect::<Vec<_>>(),
+        [
+            Some("diagrs.sequence"),
+            Some("diagrs.structural.deployment"),
+            Some("diagrs.structural.use-case"),
+            Some("diagrs.activity")
+        ],
+    );
+    for block in blocks {
+        block.validate_strict().unwrap();
+    }
+}
+
+#[test]
+fn sequence_reference_text_cannot_supply_a_component_declaration() {
+    let source = SourceFile::new("reference.puml",
+        "@startuml\nparticipant A\nref over A\n:Operator:\nfolder Demo {\nend ref\nA -> A : stays sequence\n@enduml");
+    let block = analyze(&source);
+    assert_eq!(block.family_key(), Some("diagrs.sequence"));
+    let sequence = block.model::<diagrs::sequence::Sequence>().unwrap();
+    assert!(sequence
+        .participants
+        .iter()
+        .any(|participant| participant.name == "A"),);
+    assert!(block
+        .diagnostics()
+        .iter()
+        .all(|diagnostic| diagnostic.source.is_some()));
+}
+
+#[test]
+fn forward_symbol_updates_the_provisional_id_containment_and_origin() {
+    let text = "@startuml\ncomponent Service\nService --> Jobs : publish\nfolder Infra {\nqueue \"Work\" as Jobs\n}\n@enduml";
+    let source = SourceFile::new("forward.puml", text);
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let id = inspect_symbol(
+        &source,
+        model,
+        "Jobs",
+        "Work",
+        Symbol::Queue,
+        "queue \"Work\" as Jobs",
+    );
+    assert_eq!(model.relations()[0].to, id);
+    assert_eq!(model.ancestors(id).next().unwrap().name, "Infra");
+    let negative = analyze(&SourceFile::new(
+        "negative.puml",
+        text.replace("queue \"Work\" as Jobs", ""),
+    ));
+    let model = negative.model::<Structural>().unwrap();
+    let unresolved = model.element(model.relations()[0].to).unwrap();
+    assert_eq!(unresolved.name, "Jobs");
+    assert!(unresolved.implicit);
+    assert_eq!(unresolved.kind, ElementKind::Interface);
+}
+
+const INVENTORY: &[(&str, Option<Symbol>)] = &[
+    ("action", Some(Symbol::Action)),
+    ("actor", Some(Symbol::Actor)),
+    ("actor/", Some(Symbol::ActorBusiness)),
+    ("agent", Some(Symbol::Agent)),
+    ("artifact", Some(Symbol::Artifact)),
+    ("boundary", Some(Symbol::Boundary)),
+    ("card", Some(Symbol::Card)),
+    ("circle", Some(Symbol::Circle)),
+    ("cloud", Some(Symbol::Cloud)),
+    ("collections", Some(Symbol::Collections)),
+    ("component", None),
+    ("control", Some(Symbol::Control)),
+    ("database", Some(Symbol::Database)),
+    ("entity", Some(Symbol::Entity)),
+    ("file", Some(Symbol::File)),
+    ("folder", Some(Symbol::Folder)),
+    ("frame", Some(Symbol::Frame)),
+    ("hexagon", Some(Symbol::Hexagon)),
+    ("interface", None),
+    ("label", Some(Symbol::Label)),
+    ("node", Some(Symbol::Node)),
+    ("package", None),
+    ("person", Some(Symbol::Person)),
+    ("port", None),
+    ("portin", None),
+    ("portout", None),
+    ("process", Some(Symbol::Process)),
+    ("queue", Some(Symbol::Queue)),
+    ("rectangle", None),
+    ("stack", Some(Symbol::Stack)),
+    ("storage", Some(Symbol::Storage)),
+    ("usecase", Some(Symbol::UseCase)),
+    ("usecase/", Some(Symbol::UseCaseBusiness)),
+];
+
+fn inventory_source(keyword: &str, fill: &str) -> (SourceFile, String) {
+    let (owner, declaration) = if keyword.starts_with("port") {
+        ("component Host {\n", format!("{keyword} X{fill}"))
+    } else {
+        ("", format!("{keyword} \"Inventory item\" as X{fill}"))
+    };
+    let close = if owner.is_empty() { "" } else { "}\n" };
+    let source = SourceFile::new(
+        "inventory.puml",
+        format!("@startuml\ncomponent Anchor\n{owner}{declaration}\n{close}Anchor --> X\n@enduml"),
+    );
+    (source, declaration)
+}
+
+#[test]
+fn pinned_description_inventory_survives_as_explicit_typed_elements_in_a_component() {
+    use diagrs::structural::PortKind;
+    assert_eq!(INVENTORY.len(), 33);
+    for &(keyword, symbol) in INVENTORY {
+        let (source, command) = inventory_source(keyword, "");
+        let block = analyze(&source);
+        assert!(
+            block.validate_strict().is_ok(),
+            "{keyword}: {:?}",
+            block.diagnostics()
+        );
+        let model = block.model::<Structural>().unwrap();
+        let kind = match (keyword, symbol) {
+            (_, Some(symbol)) => ElementKind::Symbol(symbol),
+            ("component", _) => ElementKind::Component,
+            ("interface", _) => ElementKind::Interface,
+            ("package", _) => ElementKind::Package,
+            ("rectangle", _) => ElementKind::Rectangle,
+            ("port", _) => ElementKind::Port(PortKind::Bidirectional),
+            ("portin", _) => ElementKind::Port(PortKind::Input),
+            ("portout", _) => ElementKind::Port(PortKind::Output),
+            _ => unreachable!(),
+        };
+        let element = model.element(model.relations()[0].to).unwrap();
+        assert_eq!(element.kind, kind, "{keyword}");
+        assert!(!element.implicit, "{keyword}");
+        assert_eq!(
+            source.slice(element.origin.location()),
+            Some(command.as_str())
+        );
+        if keyword.starts_with("port") {
+            assert_eq!(model.ancestors(element.id).next().unwrap().name, "Host");
+        } else {
+            assert_eq!(element.alias.as_deref(), Some("X"));
+            assert_eq!(element.name, "Inventory item");
+        }
+    }
+}
+
+#[cfg(feature = "render")]
+#[test]
+fn inventory_exports_shape_ink_in_svg_and_png() {
+    use diagrs::{
+        graphics::{ExportOptions, Exporter, Font},
+        png::Png,
+        svg::Svg,
+        Application,
+    };
+
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
+    let mut app = Application::new();
+    app.register_pipeline(diagrs::structural_pipeline(font))
+        .unwrap();
+    for &(keyword, symbol) in INVENTORY {
+        // A label has no enclosing shape. Its text is still rendered.
+        let has_fill = symbol != Some(Symbol::Label);
+        let (source, _) = inventory_source(keyword, if has_fill { " #a12966" } else { "" });
+        let source = if symbol == Some(Symbol::Label) {
+            SourceFile::new(
+                "label.puml",
+                source.text().replace(
+                    "@startuml",
+                    "@startuml\n<style>\nlabel {\nFontColor #8e1672\n}\n</style>",
+                ),
+            )
+        } else {
+            source
+        };
+        let block = analyze(&source);
+        assert!(
+            block.validate_strict().is_ok(),
+            "{keyword}: {:?}",
+            block.diagnostics()
+        );
+        let svg = app.render(&block, None, &Svg).unwrap();
+        let doc =
+            roxmltree::Document::parse(std::str::from_utf8(&svg.artifact.bytes).unwrap()).unwrap();
+        let label = if keyword.starts_with("port") {
+            "X"
+        } else {
+            "Inventory item"
+        };
+        assert!(
+            doc.descendants()
+                .any(|node| node.has_tag_name("title") && node.text() == Some(label)),
+            "{keyword}"
+        );
+        let fill = doc
+            .descendants()
+            .find(|node| node.attribute("fill") == Some("#a12966"));
+        assert_eq!(fill.is_some(), has_fill, "{keyword}");
+        if let (Some(symbol), Some(fill)) = (symbol, fill) {
+            assert!(fill.has_tag_name("path"), "{symbol:?}");
+            let d = fill.attribute("d").unwrap();
+            assert!(d.ends_with('Z'), "{symbol:?}: {d}");
+            use Symbol::*;
+            let (command, count) = match symbol {
+                Actor | ActorBusiness | Boundary | Circle | Control | Database | Entity
+                | Person | Queue | UseCase | UseCaseBusiness => ('C', 4),
+                Agent | Artifact | Card | Collections | Frame | Stack | Storage => ('Q', 4),
+                Cloud => ('Q', 14),
+                Action | File => ('L', 4),
+                Folder | Hexagon | Node | Process => ('L', 5),
+                Label => unreachable!("label has no outline"),
+            };
+            assert_eq!(d.matches(command).count(), count, "{symbol:?}: {d}");
+        }
+        let png = Png::default()
+            .export(&svg.scene, &ExportOptions::default())
+            .unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(png.bytes))
+            .read_info()
+            .unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        assert!(info.width > 0 && info.height > 0);
+        assert_eq!(info.color_type, png::ColorType::Rgba);
+        let colored = pixels[..info.buffer_size()]
+            .chunks_exact(4)
+            .any(|pixel| pixel[..3] == [161, 41, 102]);
+        assert_eq!(colored, has_fill, "{keyword}");
+        if symbol == Some(Symbol::Label) {
+            assert!(doc
+                .descendants()
+                .any(|node| node.attribute("fill") == Some("#8e1672")));
+            assert!(pixels[..info.buffer_size()]
+                .chunks_exact(4)
+                .any(|pixel| pixel[..3] == [142, 22, 114]));
+        }
+    }
+}
+
+#[cfg(feature = "render")]
+#[test]
+fn svg_and_png_distinguish_cylinder_and_queue_and_keep_note_text() {
+    use diagrs::{
+        graphics::{ExportOptions, Exporter, Font},
+        png::Png,
+        svg::Svg,
+        Application,
+    };
+
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
+    let mut app = Application::new();
+    app.register_pipeline(diagrs::structural_pipeline(font))
+        .unwrap();
+    let source = SourceFile::new("symbols.puml", SYMBOLS);
+    let block = analyze(&source);
+    let prepared = app.render(&block, None, &Svg).unwrap();
+    let svg = std::str::from_utf8(&prepared.artifact.bytes).unwrap();
+    let doc = roxmltree::Document::parse(svg).unwrap();
+    for (fill, stroke) in [("#f4a261", "#7f2704"), ("#9bdeac", "#205836")] {
+        let glyph = doc
+            .descendants()
+            .find(|node| node.has_tag_name("path") && node.attribute("fill") == Some(fill))
+            .unwrap();
+        assert_eq!(glyph.attribute("stroke"), Some(stroke));
+        assert_eq!(glyph.attribute("d").unwrap().matches('C').count(), 4);
+        assert!(doc.descendants().any(|node| node.has_tag_name("path")
+            && node.attribute("stroke") == Some(stroke)
+            && node.attribute("fill") == Some("none")
+            && node.attribute("d").unwrap_or_default().matches('C').count() == 2));
+    }
+    for text in [
+        "Durable store",
+        "Delivery notes",
+        "Operator",
+        "Dispatch jobs",
+        "Endpoint",
+    ] {
+        assert!(
+            doc.descendants()
+                .any(|node| node.has_tag_name("title") && node.text() == Some(text)),
+            "{text}"
+        );
+    }
+
+    let png = Png::default()
+        .export(&prepared.prepared.scene, &ExportOptions::default())
+        .unwrap();
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png.bytes))
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    for rgb in [[244, 162, 97], [155, 222, 172]] {
+        assert!(
+            pixels[..info.buffer_size()]
+                .chunks_exact(4)
+                .filter(|pixel| pixel[..3] == rgb)
+                .count()
+                > 100
+        );
+    }
+}
+
+#[test]
+fn supported_description_containers_keep_their_children() {
+    for &(keyword, symbol) in INVENTORY {
+        let Some(symbol) = symbol.filter(|symbol| symbol.can_contain()) else {
+            continue;
+        };
+        let declaration = format!("{keyword} \"Group\" as G {{");
+        let text = format!("@startuml\ncomponent Anchor\n{declaration}\ncomponent Child\n}}\nAnchor --> Child\n@enduml");
+        let source = SourceFile::new("nesting.puml", text);
+        let block = analyze(&source);
+        assert!(
+            block.validate_strict().is_ok(),
+            "{keyword}: {:?}",
+            block.diagnostics()
+        );
+        let model = block.model::<Structural>().unwrap();
+        let container = inspect_symbol(&source, model, "G", "Group", symbol, &declaration);
+        assert_eq!(
+            model.element(model.relations()[0].to).unwrap().parent,
+            Some(container),
+            "{keyword}"
+        );
+    }
+}
+
+#[test]
+fn bracketed_multiline_symbols_keep_component_and_sequence_context() {
+    let declaration = "database Jobs [\nWork\nQueue\n]";
+    let source = SourceFile::new(
+        "multiline.puml",
+        format!("@startuml\ncomponent Service\n{declaration}\nService --> Jobs\n@enduml"),
+    );
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let id = inspect_symbol(
+        &source,
+        model,
+        "Jobs",
+        "Work\nQueue",
+        Symbol::Database,
+        declaration,
+    );
+    assert_eq!(model.relations()[0].to, id);
+
+    let source = SourceFile::new(
+        "sequence.puml",
+        format!("@startuml\nparticipant Service\n{declaration}\nService -> Jobs : submit\n@enduml"),
+    );
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<diagrs::sequence::Sequence>().unwrap();
+    assert!(model
+        .participants
+        .iter()
+        .any(|item| item.alias.as_deref() == Some("Jobs")
+            && item.kind == diagrs::sequence::ParticipantKind::Database
+            && item.name == "Work\nQueue"));
+}
+
+#[test]
+fn styled_and_inline_shorthands_keep_component_dispatch() {
+    let source = SourceFile::new("shorthands.puml",
+        "@startuml\n:Operator: #89ee23\ncomponent Service\n:Reviewer: --> Service\nService --> (Work)\nactor \"Reviewing operator\" as Reviewer\nusecase \"Execute work\" as Work\n@enduml");
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let operator = model
+        .elements()
+        .iter()
+        .find(|item| item.name == "Operator")
+        .unwrap();
+    assert!(!operator.implicit);
+    assert_eq!(operator.kind, ElementKind::Symbol(Symbol::Actor));
+    assert_eq!(
+        source.slice(operator.origin.location()),
+        Some(":Operator: #89ee23")
+    );
+    let presentation = block.presentation::<Presentation>().unwrap();
+    assert_eq!(
+        presentation.elements[&operator.id]
+            .fill
+            .as_ref()
+            .unwrap()
+            .value,
+        [137, 238, 35]
+    );
+    let reviewer = inspect_symbol(
+        &source,
+        model,
+        "Reviewer",
+        "Reviewing operator",
+        Symbol::Actor,
+        "actor \"Reviewing operator\" as Reviewer",
+    );
+    let work = inspect_symbol(
+        &source,
+        model,
+        "Work",
+        "Execute work",
+        Symbol::UseCase,
+        "usecase \"Execute work\" as Work",
+    );
+    assert_eq!(model.relations()[0].from, reviewer);
+    assert_eq!(model.relations()[1].to, work);
+}
+
+#[test]
+fn portable_symbol_kinds_keep_the_v1_closed_schema() {
+    use diagrs::{
+        inspection::{
+            InspectionVersion::{V1, V2},
+            InspectionView, SCHEMA, SCHEMA_V2,
+        },
+        Application,
+    };
+    let mut app = Application::new();
+    app.register_frontend("plantuml", PlantUml::default());
+    app.register_family::<Structural>().unwrap();
+    let source = SourceFile::new("portable.puml",
+        "@startuml\ncomponent Service\nqueue Jobs [\nWork\nQueue\n]\nService --> Jobs\nService --> (Work)\n@enduml");
+    for (version, schema, kind) in [(V1, SCHEMA, "rectangle"), (V2, SCHEMA_V2, "queue")] {
+        let schema = jsonschema::draft202012::new(&serde_json::from_str(schema).unwrap()).unwrap();
+        let data = |view| {
+            let inspection = app
+                .inspect_versioned("plantuml", &source, view, version)
+                .unwrap();
+            let wire = serde_json::to_value(inspection).unwrap();
+            schema.validate(&wire).unwrap();
+            wire["blocks"][0]["data"].clone()
+        };
+        let model = data(InspectionView::Model);
+        assert_eq!(model["elements"][1]["kind"], kind);
+        assert_eq!(model["elements"][1]["alias"], "Jobs");
+        let ast = data(InspectionView::Ast);
+        let declaration = &ast["nodes"][1];
+        assert_eq!(declaration["text"], "queue Jobs [\nWork\nQueue\n]");
+        assert_eq!(declaration["origin"], model["elements"][1]["origin"]);
+        if version == V1 {
+            assert_eq!(declaration["syntax"]["kind"], "recovery");
+            assert!(ast["nodes"][3]["syntax"]["right"]["symbol"].is_null());
+        } else {
+            assert_eq!(declaration["syntax"]["declaration_kind"], "queue");
+            assert_eq!(ast["nodes"][3]["syntax"]["right"]["symbol"], "usecase");
+        }
+    }
+}
+
+#[cfg(feature = "render")]
+#[test]
+fn svg_paints_forward_declared_symbol_after_its_opaque_parent() {
+    use diagrs::{graphics::Font, svg::Svg, Application};
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
+    let mut app = Application::new();
+    app.register_pipeline(diagrs::structural_pipeline(font))
+        .unwrap();
+    let source = SourceFile::new("paint-order.puml",
+        "@startuml\ncomponent Service\nService --> Jobs\nfolder Infra #246888 {\nqueue \"Work\" as Jobs #c592aa\n}\n@enduml");
+    let block = analyze(&source);
+    let render = app.render(&block, None, &Svg).unwrap();
+    let svg = std::str::from_utf8(&render.artifact.bytes).unwrap();
+    assert!(svg.find("fill=\"#246888\"").unwrap() < svg.find("fill=\"#c592aa\"").unwrap());
+    assert!(svg.find("fill=\"#c592aa\"").unwrap() < svg.find("<title>Work</title>").unwrap());
+}

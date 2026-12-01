@@ -1,4 +1,5 @@
-use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
+use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan, Origin};
+use diagrs_structural::Symbol;
 
 use crate::ExpandedBlock;
 
@@ -49,6 +50,27 @@ pub enum DiagramKind {
 pub struct Node {
     pub span: ExpansionSpan,
     pub kind: NodeKind,
+    pub(crate) multiline: Option<Box<MultilineOrigin>>,
+}
+
+pub(crate) struct MultilineOrigin {
+    span: ExpansionSpan,
+    origin: Origin,
+}
+
+impl Node {
+    pub fn command_span(&self) -> &ExpansionSpan {
+        self.multiline
+            .as_ref()
+            .map_or(&self.span, |command| &command.span)
+    }
+
+    pub fn origin<'a>(&'a self, expanded: &'a ExpandedBlock) -> Option<&'a Origin> {
+        self.multiline
+            .as_ref()
+            .map(|command| &command.origin)
+            .or_else(|| expanded.origin(&self.span))
+    }
 }
 
 pub enum NodeKind {
@@ -82,6 +104,7 @@ pub enum DeclarationKind {
     Component,
     Rectangle,
     Interface,
+    Symbol(Symbol),
     Port,
     PortIn,
     PortOut,
@@ -122,6 +145,7 @@ pub struct Endpoint {
     pub name: String,
     /// Square brackets explicitly identify a component reference.
     pub bracketed: bool,
+    pub symbol: Option<Symbol>,
 }
 
 pub struct Arrow {
@@ -145,7 +169,6 @@ impl ExpandedBlock {
         let mut style = None::<Vec<String>>;
         let mut shared = shared::Parser::default();
         let mut opaque_depth = 0;
-        let mut opaque_rectangle = false;
         let mut uml = None;
         let mut class_body_depth = 0;
         let mut component_anchor = false;
@@ -155,18 +178,23 @@ impl ExpandedBlock {
         // Shared/style commands and expansion diagnostics keep their nodes
         // when a family reparses the commands selected below.
         let mut family_commands = Vec::new();
+        let mut alternate_participants = Vec::new();
         let mut uml_groups = Vec::new();
         let mut entries = self.origin_map().iter().peekable();
         while let Some(entry) = entries.next() {
             let line = self.text.slice(&entry.expanded).unwrap();
-            if entry.diagnostic.is_none()
+            let top_level_command = entry.diagnostic.is_none()
                 && style.is_none()
                 && opaque_depth == 0
                 && class_body_depth == 0
-                && uml.is_none()
-                && !shared.unfinished()
-            {
-                if let Some((kind, count)) = multiline_label(self, line, entries.clone()) {
+                && !shared.unfinished();
+            let sequence_reference = top_level_command && behavioral.sequence_reference(line);
+            if top_level_command && !sequence_reference && (uml.is_none() || component_anchor) {
+                if let Some((kind, count, alternate)) = multiline_label(self, line, entries.clone())
+                {
+                    if let Some(alternate) = alternate {
+                        alternate_participants.push((nodes.len(), alternate));
+                    }
                     family_commands.push(nodes.len());
                     match &kind {
                         NodeKind::Sequence(_) => evidence.observe(line, None),
@@ -181,9 +209,18 @@ impl ExpandedBlock {
                             evidence.observe(line, Some(&kind));
                         }
                     }
+                    let multiline = matches!(
+                        &kind,
+                        NodeKind::Declaration(Declaration {
+                            kind: DeclarationKind::Symbol(_),
+                            ..
+                        })
+                    )
+                    .then(|| multiline_origin(self, entry, entries.clone().take(count)));
                     nodes.push(Node {
                         span: entry.expanded.clone(),
                         kind,
+                        multiline,
                     });
                     entries.by_ref().take(count).for_each(drop);
                     continue;
@@ -193,6 +230,10 @@ impl ExpandedBlock {
                 Ok(NodeKind::Recovery {
                     diagnostic: diagnostic.clone(),
                 })
+            } else if sequence_reference {
+                evidence.sequence_command = true;
+                family_commands.push(nodes.len());
+                Err((Unsupported, "Unsupported sequence reference"))
             } else if class_body_depth > 0 {
                 // Member text belongs to the classifier, even when it resembles
                 // a shared directive or another family's command.
@@ -202,12 +243,6 @@ impl ExpandedBlock {
             } else if opaque_depth > 0 {
                 family_commands.push(nodes.len());
                 opaque_depth += brace_delta(line);
-                if opaque_rectangle
-                    && uml.is_none()
-                    && structural_uml::evidence(line) == Some(DiagramKind::UseCase)
-                {
-                    uml = Some(DiagramKind::UseCase);
-                }
                 Err((Unsupported, "Content of an unsupported command block"))
             } else if let Some(selectors) = &mut style {
                 let item = style_line(line, selectors);
@@ -233,19 +268,21 @@ impl ExpandedBlock {
                 let item = command(line);
                 if !matches!(item, Ok(NodeKind::LayoutRequest(_))) {
                     family_commands.push(nodes.len());
-                    if behavioral.observe(line) {
-                        uml = uml.or_else(|| structural_uml::evidence(line));
-                        component_anchor |= matches!(
-                            &item,
-                            Ok(NodeKind::Declaration(Declaration {
-                                kind: DeclarationKind::Component
-                                    | DeclarationKind::Port
-                                    | DeclarationKind::PortIn
-                                    | DeclarationKind::PortOut,
-                                ..
-                            }))
-                        );
-                    }
+                    let actor_shorthand = shorthand_name(line)
+                        .is_some_and(|(symbol, _, _)| symbol == Symbol::Actor)
+                        && (!line.ends_with(';') || matches!(item, Ok(NodeKind::Relation(_))));
+                    behavioral.observe(line, !actor_shorthand);
+                    uml = uml.or_else(|| structural_uml::evidence(line));
+                    component_anchor |= matches!(
+                        &item,
+                        Ok(NodeKind::Declaration(Declaration {
+                            kind: DeclarationKind::Component
+                                | DeclarationKind::Port
+                                | DeclarationKind::PortIn
+                                | DeclarationKind::PortOut,
+                            ..
+                        }))
+                    );
                     // An interface body can precede the first Class anchor.
                     // Keep it opaque until family dispatch has enough evidence.
                     if !component_anchor
@@ -277,7 +314,6 @@ impl ExpandedBlock {
                         )
                     {
                         opaque_depth = 1;
-                        opaque_rectangle = line.split_whitespace().next() == Some("rectangle");
                     }
                 }
                 item
@@ -288,6 +324,7 @@ impl ExpandedBlock {
             nodes.push(Node {
                 span: entry.expanded.clone(),
                 kind,
+                multiline: None,
             });
         }
         if style.is_some() {
@@ -319,6 +356,7 @@ impl ExpandedBlock {
                 // Leave the authored command available and report the incomplete block.
                 nodes.push(Node {
                     span: node.span.clone(),
+                    multiline: None,
                     kind: NodeKind::Recovery {
                         diagnostic: Diagnostic::located(
                             Syntax,
@@ -358,6 +396,10 @@ impl ExpandedBlock {
                 node.kind = parser.parse(family, self, &node.span);
             }
         } else if family == DiagramKind::Sequence {
+            for (index, declaration) in alternate_participants {
+                nodes[index].kind = NodeKind::Sequence(declaration);
+                nodes[index].multiline = None;
+            }
             nodes = sequence::parse(self, nodes);
         }
         Ast {
@@ -380,9 +422,27 @@ struct FamilyEvidence {
 impl FamilyEvidence {
     fn observe(&mut self, line: &str, kind: Option<&NodeKind>) {
         match kind {
+            Some(NodeKind::Declaration(Declaration {
+                kind:
+                    DeclarationKind::Symbol(
+                        Symbol::Actor
+                        | Symbol::Boundary
+                        | Symbol::Collections
+                        | Symbol::Control
+                        | Symbol::Database
+                        | Symbol::Entity
+                        | Symbol::Queue,
+                    ),
+                opens_container: false,
+                ..
+            })) if !line.starts_with(':') => self.sequence_command = true,
             Some(NodeKind::Declaration(_)) => self.component = true,
             Some(NodeKind::Relation(arrow)) => {
-                if arrow.left.bracketed || arrow.right.bracketed {
+                if arrow.left.bracketed
+                    || arrow.right.bracketed
+                    || arrow.left.symbol.is_some()
+                    || arrow.right.symbol.is_some()
+                {
                     self.component = true;
                 } else if arrow.direction.is_some()
                     || arrow.token.contains('.')
@@ -433,9 +493,9 @@ fn multiline_label<'a>(
     expanded: &ExpandedBlock,
     opening: &str,
     entries: impl Iterator<Item = &'a crate::OriginEntry> + Clone,
-) -> Option<(NodeKind, usize)> {
+) -> Option<(NodeKind, usize, Option<sequence::Command>)> {
     let (keyword, tail) = opening.split_once(char::is_whitespace)?;
-    let structural = matches!(keyword, "component" | "rectangle" | "interface" | "package");
+    let structural = declaration_kind(keyword).is_some();
     if !structural && !sequence::is_participant_keyword(keyword) {
         return None;
     }
@@ -470,6 +530,7 @@ fn multiline_label<'a>(
                 .trim_end_matches('\n')
                 .to_owned()
         });
+        let mut participant = sequence::multiline_participant(keyword, input, payload.clone());
         let kind = if structural {
             let mut item = match command(&format!("{keyword} {input}")).ok()? {
                 NodeKind::Declaration(item) => item,
@@ -481,11 +542,84 @@ fn multiline_label<'a>(
             }
             NodeKind::Declaration(item)
         } else {
-            NodeKind::Sequence(sequence::multiline_participant(keyword, input, payload)?)
+            NodeKind::Sequence(participant.take()?)
         };
-        return Some((kind, index + 1));
+        return Some((kind, index + 1, if structural { participant } else { None }));
     }
     None
+}
+
+fn declaration_kind(keyword: &str) -> Option<DeclarationKind> {
+    match keyword {
+        "package" => Some(DeclarationKind::Package),
+        "component" => Some(DeclarationKind::Component),
+        "rectangle" => Some(DeclarationKind::Rectangle),
+        "interface" | "()" => Some(DeclarationKind::Interface),
+        "action" => Some(DeclarationKind::Symbol(Symbol::Action)),
+        "actor" => Some(DeclarationKind::Symbol(Symbol::Actor)),
+        "actor/" => Some(DeclarationKind::Symbol(Symbol::ActorBusiness)),
+        "agent" => Some(DeclarationKind::Symbol(Symbol::Agent)),
+        "artifact" => Some(DeclarationKind::Symbol(Symbol::Artifact)),
+        "boundary" => Some(DeclarationKind::Symbol(Symbol::Boundary)),
+        "card" => Some(DeclarationKind::Symbol(Symbol::Card)),
+        "circle" => Some(DeclarationKind::Symbol(Symbol::Circle)),
+        "cloud" => Some(DeclarationKind::Symbol(Symbol::Cloud)),
+        "collections" => Some(DeclarationKind::Symbol(Symbol::Collections)),
+        "control" => Some(DeclarationKind::Symbol(Symbol::Control)),
+        "database" => Some(DeclarationKind::Symbol(Symbol::Database)),
+        "entity" => Some(DeclarationKind::Symbol(Symbol::Entity)),
+        "file" => Some(DeclarationKind::Symbol(Symbol::File)),
+        "folder" => Some(DeclarationKind::Symbol(Symbol::Folder)),
+        "frame" => Some(DeclarationKind::Symbol(Symbol::Frame)),
+        "hexagon" => Some(DeclarationKind::Symbol(Symbol::Hexagon)),
+        "label" => Some(DeclarationKind::Symbol(Symbol::Label)),
+        "node" => Some(DeclarationKind::Symbol(Symbol::Node)),
+        "person" => Some(DeclarationKind::Symbol(Symbol::Person)),
+        "process" => Some(DeclarationKind::Symbol(Symbol::Process)),
+        "queue" => Some(DeclarationKind::Symbol(Symbol::Queue)),
+        "stack" => Some(DeclarationKind::Symbol(Symbol::Stack)),
+        "storage" => Some(DeclarationKind::Symbol(Symbol::Storage)),
+        "usecase" => Some(DeclarationKind::Symbol(Symbol::UseCase)),
+        "usecase/" => Some(DeclarationKind::Symbol(Symbol::UseCaseBusiness)),
+        "port" => Some(DeclarationKind::Port),
+        "portin" => Some(DeclarationKind::PortIn),
+        "portout" => Some(DeclarationKind::PortOut),
+        _ => None,
+    }
+}
+
+fn multiline_origin<'a>(
+    expanded: &ExpandedBlock,
+    first: &crate::OriginEntry,
+    entries: impl Iterator<Item = &'a crate::OriginEntry>,
+) -> Box<MultilineOrigin> {
+    let mut origin = first.origin.clone();
+    let file = expanded
+        .files()
+        .iter()
+        .find(|file| file.slice(&origin.authored).is_some());
+    let mut contiguous = file.is_some();
+    let mut authored_end = origin.authored.bytes().end;
+    let mut expanded_end = first.expanded.bytes().end;
+    for entry in entries {
+        let authored = &entry.origin.authored;
+        contiguous &= file.is_some_and(|file| file.slice(authored).is_some())
+            && authored.bytes().start >= authored_end
+            && entry.origin.invocations == origin.invocations
+            && entry.origin.includes == origin.includes;
+        authored_end = authored.bytes().end;
+        expanded_end = entry.expanded.bytes().end;
+    }
+    if let Some(file) = file.filter(|_| contiguous) {
+        origin.authored = file
+            .span(origin.authored.bytes().start..authored_end)
+            .unwrap();
+    }
+    let span = expanded
+        .text()
+        .span(first.expanded.bytes().start..expanded_end)
+        .unwrap();
+    Box::new(MultilineOrigin { span, origin })
 }
 
 fn command(line: &str) -> Result<NodeKind, Failure> {
@@ -507,21 +641,17 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
         }
         return Err((Unsupported, "Unsupported pragma"));
     }
-    let declaration_kind = match keyword {
-        "package" => Some(DeclarationKind::Package),
-        "component" => Some(DeclarationKind::Component),
-        "rectangle" => Some(DeclarationKind::Rectangle),
-        "interface" | "()" => Some(DeclarationKind::Interface),
-        "port" => Some(DeclarationKind::Port),
-        "portin" => Some(DeclarationKind::PortIn),
-        "portout" => Some(DeclarationKind::PortOut),
-        _ => None,
-    };
-    if let Some(kind) = declaration_kind {
+    if let Some(kind) = declaration_kind(keyword)
+        .filter(|kind| !matches!(kind, DeclarationKind::Symbol(_)) || arrow_token(rest).is_none())
+    {
         return declaration(kind, rest).map(NodeKind::Declaration);
     }
     if let Some(arrow) = relation(line)? {
         return Ok(NodeKind::Relation(arrow));
+    }
+    if let Some((symbol, name, suffix)) = shorthand_name(line).filter(|_| !line.ends_with(';')) {
+        let input = format!("\"{name}\" {suffix}");
+        return declaration(DeclarationKind::Symbol(symbol), &input).map(NodeKind::Declaration);
     }
     if line.starts_with('[') {
         return declaration(DeclarationKind::Component, line).map(NodeKind::Declaration);
@@ -536,17 +666,7 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
             | "legend"
             | "class"
             | "object"
-            | "actor"
-            | "usecase"
-            | "node"
-            | "database"
-            | "folder"
-            | "frame"
             | "participant"
-            | "boundary"
-            | "control"
-            | "entity"
-            | "queue"
             | "alt"
             | "else"
             | "end"
@@ -634,10 +754,12 @@ fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failur
         }
     }
     let opens_container = rest == "{";
-    if !(rest.is_empty()
-        || (opens_container
-            && matches!(kind, DeclarationKind::Component | DeclarationKind::Package)))
-    {
+    let can_contain = match kind {
+        DeclarationKind::Component | DeclarationKind::Package | DeclarationKind::Rectangle => true,
+        DeclarationKind::Symbol(symbol) => symbol.can_contain(),
+        _ => false,
+    };
+    if !(rest.is_empty() || (opens_container && can_contain)) {
         return Err((Unsupported, "Unsupported declaration suffix"));
     }
     Ok(Declaration {
@@ -696,8 +818,40 @@ pub(super) fn name_token(input: &str) -> Result<(&str, &str), ()> {
     Ok((&input[..end], input[end..].trim_start()))
 }
 
+fn shorthand_name(line: &str) -> Option<(Symbol, &str, &str)> {
+    let (symbol, closing, body) = if let Some(tail) = line.strip_prefix(':') {
+        (Symbol::Actor, ':', tail)
+    } else {
+        (Symbol::UseCase, ')', line.strip_prefix('(')?)
+    };
+    let (name, suffix) = body.split_once(closing)?;
+    (!matches!(name, "" | "*")).then_some((symbol, name, suffix.trim_start()))
+}
+
+fn endpoint_token(input: &str) -> Result<(Endpoint, &str), ()> {
+    if let Some((symbol, name, tail)) = shorthand_name(input) {
+        return Ok((
+            Endpoint {
+                name: name.to_owned(),
+                bracketed: false,
+                symbol: Some(symbol),
+            },
+            tail,
+        ));
+    }
+    let (name, tail) = name_token(input)?;
+    Ok((
+        Endpoint {
+            name: name.to_owned(),
+            bracketed: input.starts_with('['),
+            symbol: None,
+        },
+        tail,
+    ))
+}
+
 fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
-    let Ok((left, tail)) = name_token(line) else {
+    let Ok((left, tail)) = endpoint_token(line) else {
         return Ok(None);
     };
     let Some((token, tail)) = arrow_token(tail) else {
@@ -705,8 +859,7 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
     };
     let (heads, visibility, direction) =
         arrow_modifiers(token).ok_or((Unsupported, "Unsupported arrow form or modifier"))?;
-    let right_bracketed = tail.starts_with('[');
-    let (right, tail) = name_token(tail).map_err(|_| {
+    let (right, tail) = endpoint_token(tail).map_err(|_| {
         if tail.is_empty() {
             (Syntax, "Expected an arrow endpoint")
         } else {
@@ -721,14 +874,8 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
         return Err((Unsupported, "Unsupported arrow suffix"));
     };
     Ok(Some(Arrow {
-        left: Endpoint {
-            name: left.to_owned(),
-            bracketed: line.starts_with('['),
-        },
-        right: Endpoint {
-            name: right.to_owned(),
-            bracketed: right_bracketed,
-        },
+        left,
+        right,
         token: token.to_owned(),
         heads,
         visibility,

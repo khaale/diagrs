@@ -221,6 +221,11 @@ already been recognized and marks the result partial. [Grant and budget tests](.
 
 ## Component scope
 
+The [component declaration inventory](plantuml-component-shapes.md) records
+the tested PlantUML shapes, context-dependent family dispatch, SVG and PNG
+evidence, and remaining gaps by shape.
+
+
 [Nested packages and component relations](examples/nested-packages.md) ·
 [Port ownership and cross-package relations](examples/component-ports.md) ·
 [Hidden and directed edge](examples/hidden-edge.md) ·
