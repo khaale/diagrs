@@ -348,6 +348,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagrs-mermaid-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "diagrs",
+ "diagrs-mermaid",
+ "tempfile",
+]
+
+[[package]]
 name = "diagrs-plantuml"
 version = "0.1.0"
 dependencies = [

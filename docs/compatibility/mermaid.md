@@ -1,6 +1,6 @@
 # Mermaid support
 
-The [sequence frontend change](../../openspec/changes/add-mermaid-sequence-frontend/proposal.md) verifies a standalone `sequenceDiagram` subset against hand-authored expectations and paired PlantUML fixtures. The [Mermaid sequence syntax reference](https://mermaid.js.org/syntax/sequenceDiagram.html) defines the notation. Upstream version parity is unverified.
+The [sequence frontend change](../../openspec/changes/add-mermaid-sequence-frontend/proposal.md) verifies a standalone `sequenceDiagram` subset against hand-authored expectations and paired PlantUML fixtures. The [Mermaid sequence syntax reference](https://mermaid.js.org/syntax/sequenceDiagram.html) defines the notation. The [Mermaid CLI matrix](mermaid-cli.md) records upstream 11.12.0 process and SVG evidence for the two supported fixtures.
 
 | Construct or case | Syntax | Analysis | Scope and evidence |
 |---|---|---|---|
@@ -9,7 +9,7 @@ The [sequence frontend change](../../openspec/changes/add-mermaid-sequence-front
 | Supported messages around an unsupported `opt` group | Partial | Partial | The group opener has a diagnostic and strict validation rejects the recovered result. Messages in the enclosing alternative stay in their authored branches. [Recovery fixture](../../tests/mermaid-consumer/fixtures/unsupported.mmd) |
 | Other diagram families, including flowcharts, class and state diagrams | Unsupported | N/A | The frontend requires a standalone sequence header. |
 
-The supported subset uses one statement per line, participant identifiers made of letters, digits or underscores, and plain-text labels. Other arrows, activations, stereotypes, notes, links, Markdown and HTML label styling, Markdown containers and `mmdc` compatibility are outside this subset.
+The supported subset uses one statement per line, participant identifiers made of letters, digits or underscores, and plain-text labels. Other arrows, activations, stereotypes, notes, links, Markdown and HTML label styling, and Markdown containers are outside this syntax subset.
 
 The [analysis-only consumer](../../tests/mermaid-consumer/tests/analysis.rs) selects the Mermaid frontend and the sequence model projector through the core contracts. The [paired consumer](../../tests/mermaid-consumer/tests/paired.rs) registers both frontends with the facade, checks the existing sequence projector and renders the pairs through the same sequence engine and SVG exporter.
 
