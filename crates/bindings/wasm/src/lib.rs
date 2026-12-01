@@ -1,0 +1,92 @@
+//! Browser host adapter for the diagrs facade.
+mod input;
+mod render;
+
+use std::sync::OnceLock;
+
+use diagrs::{
+    graphics::Font,
+    inspection::InspectionView,
+    plantuml::{PlantUml, NOTATION},
+    sequence, structural, Application,
+};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use wasm_bindgen::prelude::*;
+
+use crate::input::{Input, Source};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum View {
+    Ast,
+    Model,
+}
+
+#[wasm_bindgen]
+pub fn inspect(source: &str, options: &str, view: &str) -> Result<JsValue, JsError> {
+    let source = decode::<Source>(source)?
+        .into_file()
+        .map_err(JsError::new)?;
+    let mut app = application(options)?;
+    app.register_family::<structural::Structural>()
+        .map_err(JsError::new)?;
+    app.register_family::<sequence::Sequence>()
+        .map_err(JsError::new)?;
+    let view = match decode(view)? {
+        View::Ast => InspectionView::Ast,
+        View::Model => InspectionView::Model,
+    };
+    let inspection = app
+        .inspect(NOTATION, &source, view)
+        .map_err(|error| JsError::new(&error.message))?;
+    encode(&inspection)
+}
+
+#[wasm_bindgen]
+pub fn render(
+    source: &str,
+    block_id: u32,
+    options: &str,
+    settings: &str,
+) -> Result<JsValue, JsError> {
+    let source = decode::<Source>(source)?
+        .into_file()
+        .map_err(JsError::new)?;
+    let mut app = application(options)?;
+    let font = font()?;
+    app.register_pipeline(diagrs::structural_pipeline(font.clone()))
+        .map_err(JsError::new)?;
+    app.register_pipeline(diagrs::sequence_pipeline(font.clone()))
+        .map_err(JsError::new)?;
+    render::selected(&app, &source, block_id, decode(settings)?)
+}
+
+fn application(options: &str) -> Result<Application, JsError> {
+    let (files, options) = decode::<Input>(options)?
+        .into_options()
+        .map_err(JsError::new)?;
+    let mut app = Application::new();
+    app.register_frontend(NOTATION, PlantUml::with_options(files, options));
+    Ok(app)
+}
+
+fn font() -> Result<&'static Font, JsError> {
+    static FONT: OnceLock<Result<Font, &'static str>> = OnceLock::new();
+    let bytes =
+        include_bytes!("../../../../tests/pipeline-consumer/fixtures/m3/font/GolosText.ttf");
+    FONT.get_or_init(|| Font::new(bytes.as_slice()))
+        .as_ref()
+        .map_err(|error| JsError::new(error))
+}
+
+fn decode<T: DeserializeOwned>(value: &str) -> Result<T, JsError> {
+    serde_json::from_str(value).map_err(|error| JsError::new(&error.to_string()))
+}
+
+fn encode<T: Serialize>(value: &T) -> Result<JsValue, JsError> {
+    let serializer =
+        serde_wasm_bindgen::Serializer::json_compatible().serialize_bytes_as_arrays(false);
+    value
+        .serialize(&serializer)
+        .map_err(|error| JsError::new(&error.to_string()))
+}

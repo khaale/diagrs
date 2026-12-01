@@ -118,6 +118,17 @@ Queries cover component identities and aliases, package containment, ports, cros
 A component note can leave a partial model. Strict validation reports the unsupported command and recovery retains the surrounding declarations. [Note fixture](../../tests/pipeline-consumer/fixtures/m2/unsupported.puml)
 
 
+## Browser package
+
+`provide-browser-wasm` packages the same PlantUML analysis facade for browser
+consumers. Component and sequence blocks can be inspected as AST or model and
+rendered by block ID as SVG or PNG. The packed consumer verifies mixed and
+recoverable inputs, shared v1 schema and native parity, UTF-8 ranges, and
+component and sequence output in Chromium. Local includes use caller-supplied
+virtual files and default-off grants. Bundled C4 uses the same facade policy.
+URL includes remain unsupported. [Browser package](../../crates/bindings/wasm/README.md) ·
+[Packed consumer checks](../../tests/browser-consumer/README.md)
+
 ## C4 container scope
 
 The [C4 container example](examples/c4-container.md)
