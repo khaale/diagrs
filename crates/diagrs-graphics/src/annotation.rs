@@ -33,6 +33,14 @@ impl NoteTarget {
     }
 }
 
+/// Layout geometry for one attached note in root scene coordinates.
+#[derive(Clone, Debug)]
+pub struct PlacedNote {
+    pub bounds: Rect,
+    /// Ordered from the authored target to the note.
+    pub leader: Vec<Point>,
+}
+
 /// Paint an inline hyperlink with the shared text styling.
 pub fn paint_link(
     scene: &mut Scene,
@@ -249,6 +257,13 @@ impl AnnotationLabel {
         self.size.height + NOTE_PADDING_Y
     }
 
+    pub fn note_size(&self) -> Size {
+        Size {
+            width: self.size.width + 16.0,
+            height: self.note_height(),
+        }
+    }
+
     /// Compute the same bounds used when painting an attached note.
     pub fn note_bounds(
         &self,
@@ -258,10 +273,10 @@ impl AnnotationLabel {
         earlier_notes: &[Rect],
     ) -> Rect {
         let over = side == "over";
-        let size = Size {
-            width: (self.size.width + 16.0).max(if over { anchor.size.width + 16.0 } else { 0.0 }),
-            height: self.size.height + NOTE_PADDING_Y,
-        };
+        let mut size = self.note_size();
+        if over {
+            size.width = size.width.max(anchor.size.width + 16.0);
+        }
         let center = anchor.origin.offset(Point {
             x: anchor.size.width / 2.0,
             y: anchor.size.height / 2.0,
@@ -520,18 +535,34 @@ fn note_bounds_avoiding(
     shafts: &[Rect],
 ) -> Rect {
     let baseline = label.note_bounds(anchor, side, obstacles, notes);
-    if side == "over" || !shafts.iter().any(|&shaft| overlaps(shaft, baseline)) {
+    if side == "over" || shafts.is_empty() {
+        return baseline;
+    }
+    let desired = label.note_bounds(anchor, side, &[], &[]);
+    let displacement =
+        (baseline.origin.x - desired.origin.x).abs() + (baseline.origin.y - desired.origin.y).abs();
+    let clear = !shafts.iter().any(|&shaft| overlaps(shaft, baseline));
+    // When the side is crowded, even a clear body can be pushed so far
+    // along the card that its leader becomes hard to trace.
+    if clear && displacement < 128.0 {
         return baseline;
     }
 
-    let desired = label.note_bounds(anchor, side, &[], &[]);
     let vertical = !matches!(side, "top" | "bottom");
-    let obstacles = obstacles
+    let bodies = obstacles
         .iter()
         .copied()
         .filter(|&rect| !contains(rect, anchor))
-        .chain(notes.iter().copied())
-        .chain(shafts.iter().copied());
+        .chain(notes.iter().copied());
+    let obstacles = bodies.clone().chain(shafts.iter().copied());
+    let hits_body = |bounds, obstacle: Rect| {
+        note_leader(anchor, side, bounds).windows(2).any(|p| {
+            p[0].x.max(p[1].x) > obstacle.origin.x
+                && p[0].x.min(p[1].x) < right(obstacle)
+                && p[0].y.max(p[1].y) > obstacle.origin.y
+                && p[0].y.min(p[1].y) < bottom(obstacle)
+        })
+    };
     let slide = |rect: Rect| {
         if vertical {
             rect.origin.y
@@ -551,8 +582,8 @@ fn note_bounds_avoiding(
         "left" | "top" => -1.0,
         _ => 1.0,
     };
-    let mut best = None::<(f64, Rect)>;
-    for gap in [0.0, 16.0, 32.0, 64.0, 128.0] {
+    let mut best = clear.then_some((displacement, baseline));
+    for gap in [0.0, 16.0, 32.0, 64.0, 128.0, 192.0, 256.0, 384.0] {
         let mut candidate = desired;
         if vertical {
             candidate.origin.x += outward * gap;
@@ -574,8 +605,16 @@ fn note_bounds_avoiding(
             candidate.origin.x += shift;
         }
         let cost = gap + shift.abs();
+        let extends_search = clear || gap > 128.0;
         if best.is_none_or(|(known, _)| cost < known) {
-            best = Some((cost, candidate));
+            let previous = best.map_or(baseline, |(_, bounds)| bounds);
+            if !extends_search
+                || !bodies
+                    .clone()
+                    .any(|body| hits_body(candidate, body) && !hits_body(previous, body))
+            {
+                best = Some((cost, candidate));
+            }
         }
     }
     best.map_or(baseline, |(_, bounds)| bounds)
@@ -631,10 +670,34 @@ pub fn annotate_measured_avoiding<Id: Copy>(
     shafts: &[Rect],
     target: impl Fn(usize, &Annotation<Id>, Id) -> Option<NoteTarget>,
 ) {
+    annotate_with_placed_notes(
+        scene,
+        annotations,
+        measured,
+        obstacles,
+        shafts,
+        |_| None,
+        target,
+    );
+}
+
+/// Consume backend note placements when available, retaining scene placement
+/// for annotation kinds a layout engine does not handle.
+pub fn annotate_with_placed_notes<'a, Id: Copy>(
+    scene: &mut Scene,
+    annotations: &[Annotation<Id>],
+    measured: &[AnnotationLabel],
+    obstacles: &[Rect],
+    shafts: &[Rect],
+    placed: impl Fn(usize) -> Option<&'a PlacedNote>,
+    target: impl Fn(usize, &Annotation<Id>, Id) -> Option<NoteTarget>,
+) {
     if annotations.is_empty() {
         return;
     }
-    let mut notes = Vec::new();
+    let mut notes: Vec<_> = (0..annotations.len())
+        .filter_map(|index| placed(index).map(|note| note.bounds))
+        .collect();
     let mut above = Vec::new();
     let mut below = Vec::new();
     let mut extent = Rect {
@@ -650,6 +713,18 @@ pub fn annotate_measured_avoiding<Id: Copy>(
             let Some(first) = targets.next() else {
                 continue;
             };
+            let style = NotePaint::new(&annotation.style, NOTE_FILL);
+            if let Some(geometry) = placed(index) {
+                paint_leader(scene, first.occurrence, &geometry.leader, style.border);
+                paint_note_body(
+                    scene,
+                    first.occurrence,
+                    label.clone(),
+                    style,
+                    geometry.bounds,
+                );
+                continue;
+            }
             let anchor = first.anchor(&annotation.placement, targets);
             let bounds = note_bounds_avoiding(
                 label,
@@ -665,7 +740,7 @@ pub fn annotate_measured_avoiding<Id: Copy>(
                 anchor,
                 &annotation.placement,
                 label.clone(),
-                NotePaint::new(&annotation.style, NOTE_FILL),
+                style,
                 bounds,
             );
             notes.push(bounds);
@@ -822,103 +897,126 @@ fn paint_note(
     appearance: NotePaint,
     bounds: Rect,
 ) {
+    if side != "over" {
+        paint_leader(
+            scene,
+            id,
+            &note_leader(anchor, side, bounds),
+            appearance.border,
+        );
+    }
+    paint_note_body(scene, id, label, appearance, bounds);
+}
+
+fn note_leader(anchor: Rect, side: &str, bounds: Rect) -> [Point; 4] {
     let size = bounds.size;
     let center = anchor.origin.offset(Point {
         x: anchor.size.width / 2.0,
         y: anchor.size.height / 2.0,
     });
     let vertical = !matches!(side, "top" | "bottom");
-    if side != "over" {
-        let (start, end) = match side {
-            "left" => (
-                Point {
-                    x: anchor.origin.x,
-                    y: center.y,
-                },
-                Point {
-                    x: right(bounds),
-                    y: bounds.origin.y + size.height / 2.0,
-                },
-            ),
-            "top" => (
-                Point {
-                    x: center.x,
-                    y: anchor.origin.y,
-                },
-                Point {
-                    x: bounds.origin.x + size.width / 2.0,
-                    y: bottom(bounds),
-                },
-            ),
-            "bottom" => (
-                Point {
-                    x: center.x,
-                    y: bottom(anchor),
-                },
-                Point {
-                    x: bounds.origin.x + size.width / 2.0,
-                    y: bounds.origin.y,
-                },
-            ),
-            _ => (
-                Point {
-                    x: right(anchor),
-                    y: center.y,
-                },
-                Point {
-                    x: bounds.origin.x,
-                    y: bounds.origin.y + size.height / 2.0,
-                },
-            ),
-        };
-        let corner = if vertical {
+    let (start, end) = match side {
+        "left" => (
             Point {
-                x: (start.x + end.x) / 2.0,
-                y: start.y,
-            }
-        } else {
-            Point {
-                x: start.x,
-                y: (start.y + end.y) / 2.0,
-            }
-        };
-        let bend = if vertical {
-            Point {
-                x: corner.x,
-                y: end.y,
-            }
-        } else {
-            Point {
-                x: end.x,
-                y: corner.y,
-            }
-        };
-        scene.items.push(Item {
-            occurrence: Some(id),
-            paint: Paint::Path {
-                commands: vec![
-                    PathCommand::Move(start),
-                    PathCommand::Line(corner),
-                    PathCommand::Line(bend),
-                    PathCommand::Line(end),
-                ],
-                fill: None,
-                stroke: Some(appearance.border),
+                x: anchor.origin.x,
+                y: center.y,
             },
-        });
-        scene.items.push(box_item(
-            Some(id),
-            Rect {
-                origin: start.offset(Point { x: -1.5, y: -1.5 }),
-                size: Size {
-                    width: 3.0,
-                    height: 3.0,
-                },
+            Point {
+                x: right(bounds),
+                y: bounds.origin.y + size.height / 2.0,
             },
-            appearance.border,
-            appearance.border,
-        ));
-    }
+        ),
+        "top" => (
+            Point {
+                x: center.x,
+                y: anchor.origin.y,
+            },
+            Point {
+                x: bounds.origin.x + size.width / 2.0,
+                y: bottom(bounds),
+            },
+        ),
+        "bottom" => (
+            Point {
+                x: center.x,
+                y: bottom(anchor),
+            },
+            Point {
+                x: bounds.origin.x + size.width / 2.0,
+                y: bounds.origin.y,
+            },
+        ),
+        _ => (
+            Point {
+                x: right(anchor),
+                y: center.y,
+            },
+            Point {
+                x: bounds.origin.x,
+                y: bounds.origin.y + size.height / 2.0,
+            },
+        ),
+    };
+    let corner = if vertical {
+        Point {
+            x: (start.x + end.x) / 2.0,
+            y: start.y,
+        }
+    } else {
+        Point {
+            x: start.x,
+            y: (start.y + end.y) / 2.0,
+        }
+    };
+    let bend = if vertical {
+        Point {
+            x: corner.x,
+            y: end.y,
+        }
+    } else {
+        Point {
+            x: end.x,
+            y: corner.y,
+        }
+    };
+    [start, corner, bend, end]
+}
+
+fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], border: Color) {
+    let Some((&start, rest)) = route.split_first() else {
+        return;
+    };
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::Path {
+            commands: std::iter::once(PathCommand::Move(start))
+                .chain(rest.iter().copied().map(PathCommand::Line))
+                .collect(),
+            fill: None,
+            stroke: Some(border),
+        },
+    });
+    scene.items.push(box_item(
+        Some(id),
+        Rect {
+            origin: start.offset(Point { x: -1.5, y: -1.5 }),
+            size: Size {
+                width: 3.0,
+                height: 3.0,
+            },
+        },
+        border,
+        border,
+    ));
+}
+
+fn paint_note_body(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    label: AnnotationLabel,
+    appearance: NotePaint,
+    bounds: Rect,
+) {
     appearance.draw(&mut scene.items, Some(id), bounds);
     scene
         .items
@@ -964,5 +1062,71 @@ mod tests {
             note_bounds_avoiding(&label, anchor, "over", &[], &[], &[shaft]),
             label.note_bounds(anchor, "over", &[], &[])
         );
+    }
+
+    #[test]
+    fn crowded_note_side_keeps_a_clear_leader_around_a_card() {
+        let label = AnnotationLabel {
+            size: Size {
+                width: 40.0,
+                height: 20.0,
+            },
+            items: Vec::new(),
+        };
+        let anchor = Rect {
+            origin: Point { x: 30.0, y: 230.0 },
+            size: Size {
+                width: 25.0,
+                height: 40.0,
+            },
+        };
+        let desired = label.note_bounds(anchor, "right", &[], &[]);
+        let wall = Rect {
+            origin: Point {
+                x: desired.origin.x,
+                y: 0.0,
+            },
+            size: Size {
+                width: 175.0,
+                height: 500.0,
+            },
+        };
+        let shaft = Rect {
+            origin: Point {
+                x: desired.origin.x,
+                y: 700.0,
+            },
+            size: Size {
+                width: 500.0,
+                height: 2.0,
+            },
+        };
+        let baseline = label.note_bounds(anchor, "right", &[wall], &[]);
+        assert!(baseline.origin.y - desired.origin.y > 200.0);
+        let moved = note_bounds_avoiding(&label, anchor, "right", &[wall], &[], &[shaft]);
+        assert_eq!(moved.origin.x, baseline.origin.x);
+
+        let corridor = [
+            Rect {
+                size: Size {
+                    height: 242.0,
+                    ..wall.size
+                },
+                ..wall
+            },
+            Rect {
+                origin: Point {
+                    y: 258.0,
+                    ..wall.origin
+                },
+                size: Size {
+                    height: 242.0,
+                    ..wall.size
+                },
+            },
+        ];
+        let moved = note_bounds_avoiding(&label, anchor, "right", &corridor, &[], &[shaft]);
+        assert_eq!(moved.origin.y, desired.origin.y);
+        assert!(moved.origin.x > right(wall));
     }
 }

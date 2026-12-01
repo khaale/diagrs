@@ -476,6 +476,85 @@ bands and notes intentionally placed over an element keep their original
 placement behavior. The note body can move within its side, which can
 lengthen its leader.
 
+## Native lanes and attached notes
+
+A compact fixed-anchor shortcut sees both already-processed and still-native
+neighboring shafts. It cannot add proper crossings, contacts, or shared
+parallel length within six pixels against any one neighbor. Shorter paths
+and fewer bends are still useful where that lane comparison and measured
+clearance agree. Actual shape intrusions are repaired separately with the
+clear lanes reserved and higher costs for crossings and close parallel runs.
+If guarded repairs fail, the adapter can retry clearance on the same
+placement. That retry can restore an original lane if its terminals,
+clearance, label and interactions with the final neighbors permit it.
+
+In the captured earlier Spring configuration, ordinary shortening accepted
+the two crossings between SecurityConfig's three controller relations
+because the proposed routes kept or reduced their length and bends. Earlier
+routes contributed congestion costs, while unprocessed routes did not.
+The replays measured 14 → 20 crossings overall and 118 → 1,250 px of
+parallel length below six pixels in that fixed-anchor pass. Services measured
+2 → 12 crossings and 0 → 699 px. ETL measured 22 → 30 and 0 → 775 px.
+The same input and Rust backend produced both sides of each stage comparison.
+
+The adapter can try a separate ELK input for measured single-target structural
+notes. It adds root-level body nodes and attachment edges after authored
+relationships, keyed by annotation index. The sampled PlantUML layout uses
+incoming edges for left/top notes and outgoing edges for right/bottom notes.
+This preserves authored side along the layering axis. Across that axis,
+a centered note can still lead into the target from an adjacent rank. A body
+on the opposite side fails the candidate check. The adapter can choose the
+matching axis for a relationship-free graph with a common note side and no
+authored orientation. It retains measured labels and the original graph
+hierarchy. In Spring, both inputs have 30 measured relation labels. Replays
+adding the six empty ordinary association labels and four empty note-edge
+labels without dimensions produced the same layout.
+
+Only the original structural view nodes and relations participate in semantic
+inspection. The presenter paints accepted note geometry with its existing
+rich text and markers, with the leader attached to the painted target
+outline. Over-notes, multi-target notes, free notes, document bands, and
+engines without note placement retain scene placement. Before adopting a
+candidate the adapter checks note bodies, leaders, labels, compound bounds,
+and viewport clearance. Proper leader/shaft crossings can remain, while
+coincident strokes or contacts away from a shared terminal reject the
+candidate. The note search uses at most two extra ELK calls for up to 16
+notes, 96 structural nodes and 64 relationships. Its second attempt favors
+authored node order and is limited to cross-axis notes that fit the
+footprint budget. Layouts recovered from hierarchical-port failures keep
+scene note placement.
+
+| Native SVG, same source | Viewport before → after (px) | Crossings | Bends | Parallel length below 6 px |
+|---|---:|---:|---:|---:|
+| Spring bundled | 1687 × 1505 → 1515 × 1534 | 22 → 15 | 82 → 108 | 1,194 → 82 px |
+| Spring without grants | 1747 × 1572 → 1747 × 1486 | 29 → 16 | 96 → 106 | 632 → 59 px |
+| Services | 598 × 1318 → 735 × 1030 | 10 → 3 | 36 → 46 | 692 → 8 px |
+| ETL bundled | 1958 × 2614 → 1927 × 2635 | 32 → 20 | 94 → 104 | 1,322 → 1 px |
+| ETL without grants | 2101 × 2820 → 2207 × 2810 | 37 → 24 | 98 → 106 | 866 → 166 px |
+| Shop | 521 × 545 → 521 × 545 | 0 → 0 | 16 → 16 | 0 → 0 px |
+
+Counts exclude note leaders. The three bundled Spring security routes finish
+with zero internal crossings. The four note bodies use ELK geometry, and
+total leader length drops from 1,576 to 619 px. The JWT note sits east of
+SecurityConfig as in Java. ELK centers the OpenAPI note above the REST
+interface in the accepted layout, while Java places it to the west.
+Without theme access, the bounded search retains scene note placement.
+Services advances from 10 to three crossings. Java has two crossings
+and a 746 × 1174 px viewport. ETL also keeps scene note placement. Its
+reference-style ELK experiments either failed clearance or made the result
+larger and harder to follow. The root-node trial reached 2240 × 3073 px and
+lengthened the note leaders. With the bundled theme, the measured
+validation/metrics corridor goes from 507 px of near-parallel shaft to
+zero. When a crowded authored side pushes a fallback note far past its
+target, scene placement searches a bounded set of farther outward offsets
+on the same side for a shorter clear position. The presenter reserves the
+painted headings even when the target belongs to that container. Total ETL note-leader length
+drops from 4,336 to 2,223 px with the theme and from 4,299 to 2,454 px
+without it. Proper leader/shaft crossings fall from 28 to 11 and 23 to 12
+respectively. The shortened Airflow leaders clear the unrelated cards
+they previously crossed. Extended viewports show that the cloud contours
+and visible connectors stay inside the SVG canvas in both runs.
+
 ## Native footprint
 
 The viewport and the sides and bottom of a compound container have a

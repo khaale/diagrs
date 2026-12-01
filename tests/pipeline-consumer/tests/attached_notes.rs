@@ -94,6 +94,30 @@ fn note(prepared: &Prepared) -> (OccurrenceId, Rect) {
         .unwrap()
 }
 
+fn structural_note_leader(prepared: &Prepared, id: OccurrenceId) -> &[PathCommand] {
+    items(prepared)
+        .windows(2)
+        .find_map(|pair| {
+            let Paint::Box { bounds, .. } = pair[1].paint else {
+                return None;
+            };
+            let Paint::Path {
+                commands,
+                fill: None,
+                ..
+            } = &pair[0].paint
+            else {
+                return None;
+            };
+            (pair[0].occurrence == Some(id)
+                && pair[1].occurrence == Some(id)
+                && bounds.size.width == 3.0
+                && bounds.size.height == 3.0)
+                .then_some(commands.as_slice())
+        })
+        .expect("note leader followed by its endpoint marker")
+}
+
 fn pointer(prepared: &Prepared, id: OccurrenceId) -> Option<(Point, Point)> {
     items(prepared).iter().find_map(|item| match &item.paint {
         Paint::Path { commands, .. } if item.occurrence == Some(id) => {
@@ -129,8 +153,15 @@ fn structural_callout_moves_to_the_requested_side_and_target() {
         ));
         let (id, rect) = note(&prepared);
         assert_eq!(id, OccurrenceId(index));
-        let target = prepared.placement::<PlacedGraph>().unwrap().nodes[&id].bounds;
-        let (start, end) = pointer(&prepared, id).unwrap();
+        let placed = prepared.placement::<PlacedGraph>().unwrap();
+        let target = placed.nodes[&id].bounds;
+        let geometry = placed
+            .notes
+            .get(&0)
+            .expect("ELK should place the attached note");
+        assert_eq!(rect, geometry.bounds);
+        let start = geometry.leader[0];
+        let end = *geometry.leader.last().unwrap();
         if side == "right" {
             assert_eq!(start.x, target.origin.x + target.size.width);
             assert!(rect.origin.x > start.x);
@@ -148,13 +179,66 @@ fn structural_callout_moves_to_the_requested_side_and_target() {
         assert!(svg
             .descendants()
             .any(|node| node.has_tag_name("rect") && node.attribute("fill") == Some("#fff9da")));
-        assert!(svg
-            .descendants()
-            .any(|node| node.attribute("stroke") == Some("#465b73")
-                && node
-                    .attribute("d")
-                    .is_some_and(|path| path.starts_with(&format!("M{} {} ", start.x, start.y)))));
+        let commands = structural_note_leader(&prepared, id);
+        assert!(matches!(commands.first(), Some(PathCommand::Move(point)) if *point == start));
+        assert!(matches!(commands.last(), Some(PathCommand::Line(point)) if *point == end));
         assert!(png_contains(&prepared, [255, 249, 218, 255]));
+    }
+}
+
+#[test]
+fn structural_callout_terminates_on_the_painted_symbol() {
+    for (source, along_x, minimum_inset) in [
+        (
+            "cloud \"Long enough name to see\" as X\nnote right of X : Footnote",
+            true,
+            5.0,
+        ),
+        (
+            "package \"Long enough to extend span to the right\" as X\nnote top of X : Footnote",
+            false,
+            20.0,
+        ),
+    ] {
+        let prepared = prepare(source);
+        let placement = prepared.placement::<PlacedGraph>().unwrap();
+        let geometry = &placement.notes[&0];
+        let (id, _) = note(&prepared);
+        let PathCommand::Move(rendered) = structural_note_leader(&prepared, id)[0] else {
+            panic!("expected leader departure");
+        };
+        let raw = geometry.leader[0];
+        let inset = if along_x {
+            raw.x - rendered.x
+        } else {
+            rendered.y - raw.y
+        };
+        assert!(
+            inset > minimum_inset,
+            "{source}: raw={raw:?}, painted={rendered:?}"
+        );
+    }
+}
+
+#[test]
+fn structural_callout_keeps_actor_leader_orthogonal() {
+    let prepared = prepare("component X\nactor \"Small\" as Z\nnote right of Z : Footnote");
+    let (id, _) = note(&prepared);
+    assert!(prepared
+        .placement::<PlacedGraph>()
+        .unwrap()
+        .notes
+        .contains_key(&0));
+    let leader = structural_note_leader(&prepared, id);
+    for pair in leader.windows(2) {
+        let start = match pair[0] {
+            PathCommand::Move(point) | PathCommand::Line(point) => point,
+            _ => panic!("expected a straight segment"),
+        };
+        let PathCommand::Line(end) = pair[1] else {
+            panic!("expected a straight segment");
+        };
+        assert!((start.x - end.x).abs() < 1e-5 || (start.y - end.y).abs() < 1e-5);
     }
 }
 

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use diagrs_graphics::{
     LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, MeasuredText,
-    OccurrenceId as Id, Point, Rect, Size, Strength,
+    OccurrenceId as Id, PlacedNote, Point, Rect, Size, Strength,
 };
 use diagrs_structural::{
     presentation::{
@@ -20,6 +20,7 @@ mod routing;
 const CHANNEL_RESTARTS: u64 = 8;
 const MAX_RESTART_GRAPH_ITEMS: usize = 32;
 const MAX_DENSE_GRAPH_ITEMS: usize = 256;
+const MAX_COMPACT_NOTE_NODES: usize = 96;
 const COMPACT_EDGE_RANGE: std::ops::RangeInclusive<usize> = 8..=64;
 const MAX_DENSE_ROUTE_POINTS: usize = 4096;
 
@@ -99,7 +100,8 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             best
         };
         let best = try_compact_placement(graph, &input, options, best);
-        Ok(try_dense_placement(graph, &input, options, best))
+        let best = try_dense_placement(graph, &input, options, best);
+        Ok(try_note_placement(graph, &input, options, best))
     }
 }
 
@@ -186,34 +188,60 @@ fn try_compact_placement(
         if !candidate.warnings.is_empty() {
             continue;
         }
-        let placed = &mut candidate.placement;
-        if !dense_route_budget(placed) || !compound_bounds_clear(graph, placed) {
-            continue;
-        }
-        if labeled || profile == PlacementProfile::FreeSimple {
-            routing::refine(graph, placed);
-        }
-        routing::detour_endpoint_labels(graph, placed, true);
-        if !routing::repair_native_shaft_clearance(graph, placed)
-            || !routing::repair_label_clearance(graph, placed)
-            || !dense_route_budget(placed)
-            || !shafts_fit_viewport(placed)
+        if !dense_route_budget(&candidate.placement)
+            || !compound_bounds_clear(graph, &candidate.placement)
         {
             continue;
         }
-        let size = placed.size;
-        if size.width * size.height > original.width * original.height * 1.05 {
-            continue;
-        }
-        let quality = routing::quality(placed);
-        if !quality.contacts
-            && quality.crossings < baseline.crossings
-            && quality.bends <= baseline.bends
-            && quality.length <= baseline.length
-            && quality.better_than(best_quality)
-        {
-            best = candidate;
-            best_quality = quality;
+        let native = candidate.placement.clone();
+        let refine = labeled || profile == PlacementProfile::FreeSimple;
+        for keep_lanes in [true, false] {
+            let placed = &mut candidate.placement;
+            if !keep_lanes {
+                *placed = native.clone();
+            }
+            if refine {
+                if keep_lanes {
+                    routing::refine_compact(graph, placed);
+                } else {
+                    routing::refine(graph, placed);
+                }
+            }
+            routing::detour_endpoint_labels(graph, placed, true);
+            let repaired = if keep_lanes {
+                routing::repair_compact_clearance(graph, placed)
+            } else {
+                routing::repair_native_shaft_clearance(graph, placed)
+            };
+            if !repaired
+                || !routing::repair_label_clearance(graph, placed)
+                || !dense_route_budget(placed)
+                || !shafts_fit_viewport(placed)
+            {
+                continue;
+            }
+            if !keep_lanes {
+                routing::restore_clear_lanes(graph, placed, &native);
+                if !dense_route_budget(placed) || !shafts_fit_viewport(placed) {
+                    continue;
+                }
+            }
+            let size = placed.size;
+            if size.width * size.height > original.width * original.height * 1.05 {
+                continue;
+            }
+            let quality = routing::quality(placed);
+            if !quality.contacts
+                && quality.crossings < baseline.crossings
+                && quality.bends <= baseline.bends
+                && quality.length <= baseline.length
+            {
+                if quality.better_than(best_quality) {
+                    best = candidate;
+                    best_quality = quality;
+                }
+                break;
+            }
         }
         if best_quality.crossings == 0 {
             break;
@@ -227,6 +255,7 @@ fn shafts_fit_viewport(placed: &PlacedGraph) -> bool {
         .edges
         .values()
         .flat_map(|edge| &edge.route)
+        .chain(placed.notes.values().flat_map(|note| &note.leader))
         .all(|point| {
             (-EPSILON..=placed.size.width + EPSILON).contains(&point.x)
                 && (-EPSILON..=placed.size.height + EPSILON).contains(&point.y)
@@ -240,16 +269,24 @@ fn compound_bounds_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
             && inner.origin.x + inner.size.width <= outer.origin.x + outer.size.width + EPSILON
             && inner.origin.y + inner.size.height <= outer.origin.y + outer.size.height + EPSILON
     };
-    graph.nodes.iter().all(|node| {
-        let outer = node.parent.map_or(
-            Rect {
-                origin: Point::default(),
-                size: placed.size,
-            },
-            |id| placed.nodes[&id].bounds,
-        );
-        fits(placed.nodes[&node.id].bounds, outer)
-    })
+    let viewport = Rect {
+        origin: Point::default(),
+        size: placed.size,
+    };
+    placed
+        .notes
+        .values()
+        .all(|note| fits(note.bounds, viewport))
+        && graph.nodes.iter().all(|node| {
+            let outer = node.parent.map_or(
+                Rect {
+                    origin: Point::default(),
+                    size: placed.size,
+                },
+                |id| placed.nodes[&id].bounds,
+            );
+            fits(placed.nodes[&node.id].bounds, outer)
+        })
 }
 
 fn try_dense_placement(
@@ -304,8 +341,172 @@ fn dense_route_budget(placed: &PlacedGraph) -> bool {
         .edges
         .values()
         .map(|edge| edge.route.len())
+        .chain(placed.notes.values().map(|note| note.leader.len()))
         .sum::<usize>()
         <= MAX_DENSE_ROUTE_POINTS
+}
+
+fn try_note_placement(
+    graph: &MeasuredGraph,
+    previous_input: &Input<'_>,
+    options: LayoutOptions,
+    baseline: LayoutOutput<PlacedGraph>,
+) -> LayoutOutput<PlacedGraph> {
+    if graph.notes.is_empty()
+        || graph.notes.len() > 16
+        || !graph.ports.is_empty()
+        || graph.nodes.len() > MAX_COMPACT_NOTE_NODES
+        || graph.edges.len() > *COMPACT_EDGE_RANGE.end()
+        || graph
+            .edges
+            .iter()
+            .any(|edge| edge.hidden || edge.from == edge.to)
+        || !dense_route_budget(&baseline.placement)
+    {
+        return baseline;
+    }
+    let note_axis = |side| match side {
+        Side::East | Side::West => Axis::Horizontal,
+        Side::North | Side::South => Axis::Vertical,
+    };
+    let axis = if graph.edges.is_empty() && graph.orientation.is_none() {
+        let first = note_axis(graph.notes[0].side);
+        if graph.notes.iter().all(|note| note_axis(note.side) == first) {
+            first
+        } else {
+            previous_input.axis
+        }
+    } else {
+        previous_input.axis
+    };
+    let input = Input::new(graph, axis);
+    let mut request = input.graph(options, PlacementProfile::FreeStandard);
+    add_reference_notes(graph, &mut request);
+    let previous = routing::quality(&baseline.placement);
+    let size = baseline.placement.size;
+    let maximum_area = size.width * size.height * 1.35;
+    // Cross-axis sides depend on the layer order. Try the ordinary order and
+    // an alternate start that favors the authored node order.
+    let cross_axis = graph.notes.iter().any(|note| note_axis(note.side) != axis);
+    for alternate in [false, true] {
+        if alternate && !cross_axis {
+            break;
+        }
+        let mut attempt = request.clone();
+        if alternate {
+            update_layout_options(&mut attempt, &|options| {
+                options["elk.randomSeed"] = json!(6);
+            });
+            attempt["layoutOptions"]["elk.layered.considerModelOrder.strategy"] =
+                json!("PREFER_NODES");
+        }
+        let Ok(mut candidate) = read_graph(graph, attempt, axis) else {
+            continue;
+        };
+        if !candidate.warnings.is_empty()
+            || !compound_bounds_clear(graph, &candidate.placement)
+            || !dense_route_budget(&candidate.placement)
+        {
+            continue;
+        }
+        let initial = candidate.placement.size;
+        if !graph.edges.is_empty() && initial.width * initial.height > maximum_area {
+            if !alternate {
+                break;
+            }
+            continue;
+        }
+        if !notes_on_authored_sides(graph, &candidate.placement) {
+            continue;
+        }
+        let native = candidate.placement.clone();
+        for refine in [true, false] {
+            let placed = &mut candidate.placement;
+            if refine {
+                routing::refine_compact(graph, placed);
+            } else {
+                *placed = native.clone();
+            }
+            routing::detour_endpoint_labels(graph, placed, true);
+            if !routing::repair_compact_clearance(graph, placed)
+                || !routing::repair_label_clearance(graph, placed)
+                || !routing::note_leaders_clear(graph, placed)
+                || !dense_route_budget(placed)
+                || !shafts_fit_viewport(placed)
+            {
+                continue;
+            }
+            let quality = routing::quality(placed);
+            if !quality.contacts
+                && quality.crossings <= previous.crossings
+                && quality.bends <= previous.bends + previous.bends / 4
+                && quality.length <= previous.length * 1.2
+                && (graph.edges.is_empty()
+                    || placed.size.width * placed.size.height <= maximum_area)
+            {
+                candidate.warnings = baseline.warnings;
+                return candidate;
+            }
+        }
+    }
+    baseline
+}
+
+fn notes_on_authored_sides(graph: &MeasuredGraph, placement: &PlacedGraph) -> bool {
+    graph.notes.iter().all(|note| {
+        let Some(body) = placement
+            .notes
+            .get(&note.annotation)
+            .map(|note| note.bounds)
+        else {
+            return false;
+        };
+        let Some(target) = placement.nodes.get(&note.target).map(|node| node.bounds) else {
+            return false;
+        };
+        let x = |rect: Rect| rect.origin.x + rect.size.width / 2.0;
+        let y = |rect: Rect| rect.origin.y + rect.size.height / 2.0;
+        let delta = match note.side {
+            Side::East => x(body) - x(target),
+            Side::West => x(target) - x(body),
+            Side::South => y(body) - y(target),
+            Side::North => y(target) - y(body),
+        };
+        // Layered layout can keep a cross-axis note centered on its target.
+        delta >= -1.0
+    })
+}
+
+fn note_ids(index: usize) -> (String, String) {
+    (format!("note-{index}"), format!("note-leader-{index}"))
+}
+
+fn note_precedes_target(side: Side) -> bool {
+    matches!(side, Side::North | Side::West)
+}
+
+fn add_reference_notes(graph: &MeasuredGraph, request: &mut Value) {
+    for note in &graph.notes {
+        let (id, leader) = note_ids(note.annotation);
+        request["children"]
+            .as_array_mut()
+            .expect("ELK root children")
+            .push(json!({
+                "id": id, "width": note.size.width, "height": note.size.height,
+            }));
+        let target = name(note.target);
+        let (from, to) = if note_precedes_target(note.side) {
+            (id, target)
+        } else {
+            (target, id)
+        };
+        request["edges"]
+            .as_array_mut()
+            .expect("ELK root edges")
+            .push(json!({
+                "id": leader, "sources": [from], "targets": [to],
+            }));
+    }
 }
 
 fn place_graph(
@@ -729,6 +930,33 @@ impl<'a> Geometry<'a> {
                 .map(|_| point(&native["labels"][0]))
                 .transpose()?;
             placement.edges.insert(edge.id, PlacedEdge { route, label });
+        }
+        for note in &graph.notes {
+            let (id, leader) = note_ids(note.annotation);
+            let Some(native) = geometry.nodes.get(id.as_str()) else {
+                continue;
+            };
+            let edge = geometry
+                .edges
+                .get(leader.as_str())
+                .ok_or_else(|| LayoutIssue::new("ELK omitted a note leader"))?;
+            let mut leader = orthogonal_route(route(edge)?, axis);
+            if note_precedes_target(note.side) {
+                leader.reverse();
+            }
+            if let Some(bounds) = interfaces.get(&note.target) {
+                let start = leader[0];
+                if let Some(&next) = leader.iter().find(|&&point| point != start) {
+                    leader[0] = interface_anchor(start, next, *bounds);
+                }
+            }
+            placement.notes.insert(
+                note.annotation,
+                PlacedNote {
+                    bounds: rect(native)?,
+                    leader,
+                },
+            );
         }
         Ok(LayoutOutput {
             placement,

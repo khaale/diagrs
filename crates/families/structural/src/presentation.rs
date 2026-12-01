@@ -13,9 +13,9 @@ use diagrs_core::{
     AnnotationKind, Block, Origin, SpritePixels,
 };
 use diagrs_graphics::{
-    annotate_measured_avoiding, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
-    MeasuredText, NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene,
-    Size, Strength,
+    annotate_with_placed_notes, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
+    MeasuredText, NoteTarget, OccurrenceId, Paint, PathCommand, PlacedNote, Point, Presenter, Rect,
+    Scene, Size, Strength,
 };
 
 use crate::{
@@ -266,6 +266,15 @@ pub struct MeasuredEdge {
     pub label: Option<MeasuredText>,
 }
 
+/// A visible single-target note that a layout engine can place beside the graph.
+#[derive(Clone, Debug)]
+pub struct MeasuredNote {
+    pub annotation: usize,
+    pub target: OccurrenceId,
+    pub side: Side,
+    pub size: Size,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct MeasuredGraph {
     pub nodes: Vec<MeasuredNode>,
@@ -273,6 +282,7 @@ pub struct MeasuredGraph {
     pub edges: Vec<MeasuredEdge>,
     pub orientation: Option<Constraint<Direction>>,
     pub annotations: Vec<AnnotationLabel>,
+    pub notes: Vec<MeasuredNote>,
     pub default_direction: Option<Direction>,
 }
 
@@ -304,6 +314,7 @@ pub struct PlacedGraph {
     pub nodes: BTreeMap<OccurrenceId, PlacedNode>,
     pub ports: BTreeMap<OccurrenceId, PlacedPort>,
     pub edges: BTreeMap<OccurrenceId, PlacedEdge>,
+    pub notes: BTreeMap<usize, PlacedNote>,
 }
 
 pub const LABEL_INSET: f64 = 10.0;
@@ -616,6 +627,16 @@ impl StructuralPresenter {
                 external_label_bounds(geometry, node).map(|bounds| (node.id, bounds))
             })
             .collect();
+        let avoid_note_shafts = view.document.annotations.iter().any(|annotation| {
+            annotation.kind == AnnotationKind::Note && !annotation.targets.is_empty()
+        });
+        let note_heading_ids: HashSet<_> = view
+            .nodes
+            .iter()
+            .filter(|_| avoid_note_shafts)
+            .filter_map(|node| node.parent)
+            .collect();
+        let mut note_headings = Vec::new();
         let mut symbol_outlines = HashMap::new();
         let symbols: HashMap<_, _> = view
             .nodes
@@ -675,6 +696,12 @@ impl StructuralPresenter {
                                 origin.offset(symbols::label_offset(symbol, measured.size))
                             })
                         };
+                        if note_heading_ids.contains(&node.id) {
+                            note_headings.push(Rect {
+                                origin,
+                                size: label.size,
+                            });
+                        }
                         draw_label(&mut scene, node, origin, &label.content, label_surface);
                     }
                 }
@@ -683,9 +710,6 @@ impl StructuralPresenter {
                 }
             }
         }
-        let avoid_note_shafts = view.document.annotations.iter().any(|annotation| {
-            annotation.kind == AnnotationKind::Note && !annotation.targets.is_empty()
-        });
         let mut note_shafts = Vec::new();
         for edge in view.edges.iter().filter(|edge| !edge.hidden) {
             if let Some(geometry) = placed.edges.get(&edge.id) {
@@ -804,13 +828,62 @@ impl StructuralPresenter {
                         size: text.size,
                     })
                 }))
+                .chain(note_headings)
                 .collect();
-            annotate_measured_avoiding(
+            let symbol_notes: BTreeMap<_, _> = measured
+                .notes
+                .iter()
+                .filter_map(|note| {
+                    let geometry = placed.notes.get(&note.annotation)?;
+                    let outline = symbol_outlines.get(&note.target)?;
+                    let bounds = placed.nodes.get(&note.target)?.bounds;
+                    let tip = *geometry.leader.first()?;
+                    let next = geometry.leader.iter().position(|&point| point != tip)?;
+                    let adjacent = geometry.leader[next];
+                    let mut geometry = geometry.clone();
+                    let intersection = || symbols::outline_intersection(outline, tip, adjacent);
+                    let projected = if let Some(&symbol) = symbols.get(&note.target) {
+                        symbols::attachment(symbol, bounds, outline, tip, adjacent)
+                    } else {
+                        intersection().unwrap_or(tip)
+                    };
+                    let horizontal = (tip.y - adjacent.y).abs() <= 1e-5;
+                    if (horizontal && (tip.y - projected.y).abs() <= 1e-5)
+                        || (!horizontal && (tip.x - projected.x).abs() <= 1e-5)
+                    {
+                        geometry.leader[0] = projected;
+                    } else if let Some(aligned) = intersection() {
+                        geometry.leader[0] = aligned;
+                    } else {
+                        // An open glyph can have no outline on this ray. Keep
+                        // the correction inside the original glyph envelope.
+                        let corner = if horizontal {
+                            Point {
+                                x: tip.x,
+                                y: projected.y,
+                            }
+                        } else {
+                            Point {
+                                x: projected.x,
+                                y: tip.y,
+                            }
+                        };
+                        geometry.leader.splice(..next, [projected, corner, tip]);
+                    }
+                    Some((note.annotation, geometry))
+                })
+                .collect();
+            annotate_with_placed_notes(
                 &mut scene,
                 &view.document.annotations,
                 &measured.annotations,
                 &obstacles,
                 &note_shafts,
+                |index| {
+                    symbol_notes
+                        .get(&index)
+                        .or_else(|| placed.notes.get(&index))
+                },
                 |_, annotation, id| {
                     let occurrence = view.occurrences().find_map(|(occurrence, association)| {
                         (association.model == ModelObject::Element(id)).then_some(occurrence)
@@ -1016,6 +1089,43 @@ impl Presenter for StructuralPresenter {
                 .collect(),
             ..MeasuredGraph::default()
         };
+        result.notes = view
+            .document
+            .annotations
+            .iter()
+            .enumerate()
+            .filter_map(|(index, annotation)| {
+                if annotation.kind != AnnotationKind::Note {
+                    return None;
+                }
+                let [target] = annotation.targets.as_slice() else {
+                    return None;
+                };
+                let side = match annotation.placement.as_str() {
+                    "left" => Side::West,
+                    "right" => Side::East,
+                    "top" => Side::North,
+                    "bottom" => Side::South,
+                    _ => return None,
+                };
+                let target = view
+                    .nodes
+                    .iter()
+                    .find(|node| {
+                        node.side.is_none()
+                            && view
+                                .association(node.id)
+                                .is_some_and(|entry| entry.model == ModelObject::Element(*target))
+                    })?
+                    .id;
+                Some(MeasuredNote {
+                    annotation: index,
+                    target,
+                    side,
+                    size: result.annotations[index].note_size(),
+                })
+            })
+            .collect();
         for node in &view.nodes {
             let width = widths
                 .get(&node.id)

@@ -38,6 +38,7 @@ enum ObstacleKind {
     /// Only endpoint shapes may be crossed by their own terminal stub.
     Shape(Id),
     GlyphLabel(Id),
+    Note(usize),
     EdgeLabel(Id),
 }
 
@@ -170,6 +171,10 @@ fn obstacles(graph: &MeasuredGraph, placed: &PlacedGraph) -> Vec<Obstacle> {
             kind: ObstacleKind::Solid,
         });
     }
+    result.extend(placed.notes.iter().map(|(&id, note)| Obstacle {
+        bounds: padded(note.bounds, CLEARANCE),
+        kind: ObstacleKind::Note(id),
+    }));
     result
 }
 
@@ -468,6 +473,61 @@ impl RouteQuality {
     }
 }
 
+#[derive(Default)]
+struct LaneInteraction {
+    crossings: usize,
+    contacts: usize,
+    close_length: f64,
+}
+
+fn lane_interaction(route: &[Point], neighbor: &[(Point, Point)]) -> LaneInteraction {
+    let mut result = LaneInteraction::default();
+    for pair in route.windows(2) {
+        let [a, b] = [pair[0], pair[1]];
+        let along = axis(a, b);
+        for &(c, d) in neighbor {
+            if along == axis(c, d) {
+                let gap = (along.across(a) - along.across(c)).abs();
+                if gap < 6.0 - EPSILON {
+                    let (a, b, c, d) = (
+                        along.along(a),
+                        along.along(b),
+                        along.along(c),
+                        along.along(d),
+                    );
+                    result.close_length +=
+                        (a.max(b).min(c.max(d)) - a.min(b).max(c.min(d))).max(0.0);
+                }
+            }
+            if touches(a, b, c, d) {
+                if along != axis(c, d)
+                    && inside_segment(along.along(c), along.along(a), along.along(b))
+                    && inside_segment(along.across(a), along.across(c), along.across(d))
+                {
+                    result.crossings += 1;
+                } else {
+                    result.contacts += 1;
+                }
+            }
+        }
+    }
+    result
+}
+
+fn inside_segment(value: f64, start: f64, end: f64) -> bool {
+    start.min(end) + EPSILON < value && value < start.max(end) - EPSILON
+}
+
+fn preserves_lanes(route: &[Point], original: &[Point], neighbors: &[Vec<(Point, Point)>]) -> bool {
+    neighbors.iter().all(|neighbor| {
+        let prior = lane_interaction(original, neighbor);
+        let next = lane_interaction(route, neighbor);
+        next.crossings <= prior.crossings
+            && next.contacts <= prior.contacts
+            && next.close_length <= prior.close_length + EPSILON
+    })
+}
+
 pub(super) fn quality(placed: &PlacedGraph) -> RouteQuality {
     let mut quality = RouteQuality::default();
     let mut previous = Vec::new();
@@ -604,6 +664,18 @@ pub(super) fn repair_native_shaft_clearance(
     graph: &MeasuredGraph,
     placed: &mut PlacedGraph,
 ) -> bool {
+    repair_shaft_clearance(graph, placed, false)
+}
+
+pub(super) fn repair_compact_clearance(graph: &MeasuredGraph, placed: &mut PlacedGraph) -> bool {
+    repair_shaft_clearance(graph, placed, true)
+}
+
+fn repair_shaft_clearance(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+    preserve_lanes: bool,
+) -> bool {
     let shapes = obstacles(graph, placed);
     let interfaces = graph
         .nodes
@@ -646,21 +718,211 @@ pub(super) fn repair_native_shaft_clearance(
     if !clear_labels.is_empty() {
         let mut candidate = placed.clone();
         let occupied = shapes.iter().copied().chain(clear_labels).collect();
-        refine_fixed(graph, &mut candidate, occupied, &[], Some(&preserved));
+        refine_fixed(
+            graph,
+            &mut candidate,
+            occupied,
+            &[],
+            Some(&preserved),
+            preserve_lanes,
+        );
         if repaired(&candidate) {
             *placed = candidate;
             return true;
         }
     }
-    refine_fixed(graph, placed, shapes.clone(), &[], Some(&preserved));
+    refine_fixed(
+        graph,
+        placed,
+        shapes.clone(),
+        &[],
+        Some(&preserved),
+        preserve_lanes,
+    );
     repaired(placed)
+}
+
+pub(super) fn note_leaders_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
+    let occupied = obstacles(graph, placed);
+    let labels: Vec<_> = graph
+        .edges
+        .iter()
+        .filter_map(|edge| label_obstacle(edge, placed))
+        .collect();
+    graph.notes.iter().all(|note| {
+        let Some(geometry) = placed.notes.get(&note.annotation) else {
+            return false;
+        };
+        if occupied.iter().chain(&labels).any(|item| {
+            item.kind != ObstacleKind::Note(note.annotation)
+                && overlaps(geometry.bounds, padded(item.bounds, -CLEARANCE + EPSILON))
+        }) || placed.edges.values().any(|shaft| {
+            shaft
+                .route
+                .windows(2)
+                .any(|p| hits(p[0], p[1], geometry.bounds))
+        }) {
+            return false;
+        }
+        let route = simplify(geometry.leader.iter().copied());
+        if route.len() < 2 {
+            return false;
+        }
+        let Some(&terminal) = route.first() else {
+            return false;
+        };
+        if !route.windows(2).all(|pair| {
+            (close(pair[0].x, pair[1].x) || close(pair[0].y, pair[1].y))
+                && occupied.iter().chain(&labels).all(|item| {
+                    item.kind == ObstacleKind::Shape(note.target)
+                        || item.kind == ObstacleKind::Note(note.annotation)
+                        || !hits(pair[0], pair[1], padded(item.bounds, -CLEARANCE - EPSILON))
+                })
+        }) {
+            return false;
+        }
+        let foreign_contact = |other: &[Point], common_terminal: bool| {
+            let other = simplify(other.iter().copied());
+            route.windows(2).any(|p| {
+                other.windows(2).any(|q| {
+                    if !touches(p[0], p[1], q[0], q[1]) {
+                        return false;
+                    }
+                    let seg = [(q[0], q[1])];
+                    let score = lane_interaction(p, &seg);
+                    if score.contacts == 0 {
+                        return false;
+                    }
+                    !common_terminal
+                        || score.close_length > EPSILON
+                        || !p.contains(&terminal)
+                        || !q.contains(&terminal)
+                })
+            })
+        };
+        !graph.edges.iter().any(|edge| {
+            placed.edges.get(&edge.id).is_some_and(|shaft| {
+                let common = (edge.from == note.target && shaft.route.first() == Some(&terminal))
+                    || (edge.to == note.target && shaft.route.last() == Some(&terminal));
+                foreign_contact(&shaft.route, common)
+            })
+        }) && placed.notes.iter().all(|(&id, leader)| {
+            id == note.annotation
+                || !foreign_contact(
+                    &leader.leader,
+                    leader.leader.first() == Some(&terminal)
+                        && graph
+                            .notes
+                            .iter()
+                            .any(|other| other.annotation == id && other.target == note.target),
+                )
+        })
+    })
 }
 
 fn shaft_hits(placed: &PlacedGraph, bounds: Rect) -> bool {
     placed
         .edges
         .values()
-        .any(|edge| edge.route.windows(2).any(|p| hits(p[0], p[1], bounds)))
+        .map(|edge| edge.route.as_slice())
+        .chain(placed.notes.values().map(|note| note.leader.as_slice()))
+        .any(|route| route.windows(2).any(|p| hits(p[0], p[1], bounds)))
+}
+
+/// A clearance-first retry can still recover an original lane when its
+/// neighbors and label work with the repaired geometry.
+pub(super) fn restore_clear_lanes(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+    native: &PlacedGraph,
+) {
+    let shapes = obstacles(graph, placed);
+    let interfaces = graph
+        .nodes
+        .iter()
+        .filter(|n| n.interface_diameter.is_some())
+        .map(|n| n.id)
+        .collect();
+    let containers: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
+    let borders: Vec<_> = containers
+        .iter()
+        .map(|id| placed.nodes[id].bounds)
+        .collect();
+    for edge in &graph.edges {
+        let current = &placed.edges[&edge.id];
+        let before = simplify(current.route.iter().copied());
+        let original = simplify(native.edges[&edge.id].route.iter().copied());
+        if original == before
+            || original.first() != before.first()
+            || original.last() != before.last()
+            || path_length(&original) > path_length(&before) * 1.2
+            || original.len() > before.len() + 4
+            || !native_shaft_clear(edge, &original, &shapes, &interfaces)
+        {
+            continue;
+        }
+        let mut closer = 0.0;
+        let mut clear = true;
+        for (&id, other) in &placed.edges {
+            if id == edge.id {
+                continue;
+            }
+            let segments: Vec<_> = simplify(other.route.iter().copied())
+                .windows(2)
+                .map(|pair| (pair[0], pair[1]))
+                .collect();
+            let old = lane_interaction(&before, &segments);
+            let restored = lane_interaction(&original, &segments);
+            if restored.crossings > old.crossings
+                || restored.contacts > old.contacts
+                || restored.close_length > old.close_length + EPSILON
+            {
+                clear = false;
+                break;
+            }
+            closer += old.close_length - restored.close_length;
+        }
+        if !clear || closer <= EPSILON {
+            continue;
+        }
+        let occupied: Vec<_> = shapes
+            .iter()
+            .copied()
+            .chain(
+                graph
+                    .edges
+                    .iter()
+                    .filter(|other| other.id != edge.id)
+                    .filter_map(|other| label_obstacle(other, placed)),
+            )
+            .collect();
+        if original.windows(2).any(|p| {
+            occupied
+                .iter()
+                .any(|o| matches!(o.kind, ObstacleKind::EdgeLabel(_)) && hits(p[0], p[1], o.bounds))
+        }) {
+            continue;
+        }
+        let label = if let Some(text) = &edge.label {
+            let Some(label) = place_label(
+                &original,
+                text.size,
+                placed,
+                edge.id,
+                &occupied,
+                &borders,
+                Some(placed.size),
+            ) else {
+                continue;
+            };
+            Some(label)
+        } else {
+            None
+        };
+        let ego = placed.edges.get_mut(&edge.id).expect("edge was placed");
+        ego.route = original;
+        ego.label = label;
+    }
 }
 
 /// Move measured relation labels that intersect shafts, cards, or other labels.
@@ -776,6 +1038,14 @@ fn label_obstacle(graph_edge: &MeasuredEdge, placed: &PlacedGraph) -> Option<Obs
 }
 
 pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
+    refine_routes(graph, placed, false);
+}
+
+pub(super) fn refine_compact(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
+    refine_routes(graph, placed, true);
+}
+
+fn refine_routes(graph: &MeasuredGraph, placed: &mut PlacedGraph, preserve_lanes: bool) {
     let viewport = placed.size;
     let shapes = obstacles(graph, placed);
     let containers: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
@@ -792,7 +1062,7 @@ pub(super) fn refine(graph: &MeasuredGraph, placed: &mut PlacedGraph) {
             .iter()
             .filter_map(|edge| label_obstacle(edge, placed)),
     );
-    refine_fixed(graph, placed, occupied, &borders, None);
+    refine_fixed(graph, placed, occupied, &borders, None, preserve_lanes);
 
     // Check shorter lanes against the finalized fixed-anchor routes. Moving
     // anchors during the grid search could perturb another edge's route.
@@ -886,7 +1156,9 @@ fn align_edge(
         .edges
         .iter()
         .filter(|(&id, _)| id != edge.id)
-        .flat_map(|(_, edge)| edge.route.windows(2).map(|p| (p[0], p[1])))
+        .map(|(_, edge)| edge.route.as_slice())
+        .chain(placed.notes.values().map(|note| note.leader.as_slice()))
+        .flat_map(|route| route.windows(2).map(|p| (p[0], p[1])))
         .collect();
     let cards = [
         placed.nodes[&edge.from].bounds,
@@ -947,6 +1219,7 @@ fn refine_fixed(
     mut obstacles: Vec<Obstacle>,
     borders: &[Rect],
     preserve: Option<&BTreeSet<Id>>,
+    preserve_lanes: bool,
 ) {
     let mut used = preserve
         .into_iter()
@@ -957,6 +1230,12 @@ fn refine_fixed(
                 .windows(2)
                 .map(|pair| (pair[0], pair[1]))
         })
+        .chain(
+            placed
+                .notes
+                .values()
+                .flat_map(|note| note.leader.windows(2).map(|p| (p[0], p[1]))),
+        )
         .collect::<Vec<_>>();
     for edge in &graph.edges {
         let Some(native) = placed.edges.get(&edge.id) else {
@@ -967,6 +1246,29 @@ fn refine_fixed(
         }
         obstacles.retain(|item| item.kind != ObstacleKind::EdgeLabel(edge.id));
         let route = &native.route;
+        let neighbors = (preserve_lanes && preserve.is_none()).then(|| {
+            placed
+                .edges
+                .iter()
+                .filter(|(id, _)| **id != edge.id)
+                .map(|(_, geometry)| {
+                    simplify(geometry.route.iter().copied())
+                        .windows(2)
+                        .map(|pair| (pair[0], pair[1]))
+                        .collect::<Vec<_>>()
+                })
+                .chain(placed.notes.values().map(|note| {
+                    simplify(note.leader.iter().copied())
+                        .windows(2)
+                        .map(|pair| (pair[0], pair[1]))
+                        .collect::<Vec<_>>()
+                }))
+                .collect::<Vec<_>>()
+        });
+        if let Some(neighbors) = &neighbors {
+            used.clear();
+            used.extend(neighbors.iter().flatten().copied());
+        }
         let endpoints = route.first().zip(route.last()).and_then(|(&start, &end)| {
             let &next = route.iter().find(|&&point| distance(start, point) > 1e-5)?;
             let &previous = route
@@ -997,12 +1299,16 @@ fn refine_fixed(
         let candidate = endpoints
             .filter(|_| edge.from != edge.to)
             .and_then(|(start, end)| {
-                Grid::new(placed.size, &obstacles, start, end, &used)?.route(start, end)
+                Grid::new(placed.size, &obstacles, start, end, &used, preserve_lanes)?
+                    .route(start, end)
             });
         let revised = candidate
             .filter(|route| {
                 let original = simplify(native.route.iter().copied());
                 route != &original
+                    && neighbors
+                        .as_ref()
+                        .is_none_or(|lanes| preserves_lanes(route, &original, lanes))
                     && (preserve.is_some()
                         || (path_length(route) <= path_length(&original) + EPSILON
                             && route.len() <= original.len()))
@@ -1042,7 +1348,9 @@ fn refine_fixed(
                 placed.size.height = bottom(rect) + CLEARANCE;
             }
         }
-        used.extend(actual.route.windows(2).map(|pair| (pair[0], pair[1])));
+        if neighbors.is_none() {
+            used.extend(actual.route.windows(2).map(|pair| (pair[0], pair[1])));
+        }
     }
 }
 
@@ -1059,6 +1367,7 @@ impl Grid {
         start: Terminal,
         end: Terminal,
         used: &[(Point, Point)],
+        preserve_lanes: bool,
     ) -> Option<Self> {
         let mut xs = vec![
             ROUTE_MARGIN,
@@ -1086,8 +1395,8 @@ impl Grid {
             return None;
         }
         let tracks = [
-            Tracks::new(Axis::Horizontal, &xs, &ys, obstacles, used),
-            Tracks::new(Axis::Vertical, &ys, &xs, obstacles, used),
+            Tracks::new(Axis::Horizontal, &xs, &ys, obstacles, used, preserve_lanes),
+            Tracks::new(Axis::Vertical, &ys, &xs, obstacles, used, preserve_lanes),
         ];
         Some(Self { xs, ys, tracks })
     }
@@ -1259,6 +1568,7 @@ impl Tracks {
         across: &[f64],
         obstacles: &[Obstacle],
         used: &[(Point, Point)],
+        preserve_lanes: bool,
     ) -> Self {
         let width = along.len();
         let size = width * across.len();
@@ -1312,23 +1622,33 @@ impl Tracks {
             let (near, far) = (axis.across(a), axis.across(b));
             if close(near, far) {
                 let (low, high) = (start.min(end), start.max(end));
-                let first = across.partition_point(|&row| row < near && !close(row, near));
+                let clearance = if preserve_lanes { 6.0 } else { EPSILON };
+                let first = if preserve_lanes {
+                    across.partition_point(|&row| row <= near - clearance)
+                } else {
+                    across.partition_point(|&row| row < near && !close(row, near))
+                };
                 for (offset, _) in across[first..]
                     .iter()
-                    .take_while(|&&row| close(row, near))
+                    .take_while(|&&row| (row - near).abs() < clearance)
                     .enumerate()
                 {
                     let row = first + offset;
+                    let weight = if preserve_lanes && close(across[row], near) {
+                        12.0
+                    } else {
+                        3.0
+                    };
                     for col in segments(low, high) {
                         let overlap = high.min(along[col + 1]) - low.max(along[col]);
-                        cost[row * width + col] += 3.0 * overlap.max(0.0);
+                        cost[row * width + col] += weight * overlap.max(0.0);
                     }
                 }
             } else {
                 let cut = along.partition_point(|&point| point < start);
                 if (1..width).contains(&cut) {
                     for row in rows_inside(near.min(far), near.max(far)) {
-                        cost[row * width + cut - 1] += 12.0;
+                        cost[row * width + cut - 1] += if preserve_lanes { 60.0 } else { 12.0 };
                     }
                 }
             }
@@ -1470,6 +1790,11 @@ fn locate_label(
                         .iter()
                         .all(|&border| !crosses_border(area, border))
                     && route.windows(2).all(|pair| !hits(pair[0], pair[1], area))
+                    && placed.notes.values().all(|note| {
+                        note.leader
+                            .windows(2)
+                            .all(|pair| !hits(pair[0], pair[1], area))
+                    })
                     && placed
                         .edges
                         .iter()
@@ -1498,6 +1823,18 @@ fn locate_label(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shorter_fixed_route_cannot_cut_across_or_merge_with_a_neighbor() {
+        let point = |x, y| Point { x, y };
+        let neighbors = vec![vec![(point(8.0, 0.0), point(8.0, 20.0))]];
+        let original = [point(0.0, 0.0), point(0.0, 25.0), point(20.0, 25.0)];
+        let crossing = [point(0.0, 0.0), point(0.0, 10.0), point(20.0, 10.0)];
+        let close = [point(0.0, 0.0), point(6.0, 0.0), point(6.0, 20.0)];
+        assert!(!preserves_lanes(&crossing, &original, &neighbors));
+        assert!(!preserves_lanes(&close, &original, &neighbors));
+        assert!(preserves_lanes(&original, &original, &neighbors));
+    }
 
     #[test]
     fn native_clearance_keeps_clear_shafts_and_repairs_a_heading_intrusion() {
@@ -1620,7 +1957,7 @@ mod tests {
             (point(3.0, 1.0 + 1e-6), point(4.0, 1.0 + 1e-6)),
         ];
         for axis in [Axis::Horizontal, Axis::Vertical] {
-            let indexed = Tracks::new(axis, &coords, &coords, &obstacles, &used);
+            let indexed = Tracks::new(axis, &coords, &coords, &obstacles, &used, false);
             for (row, cross) in coords.iter().copied().enumerate() {
                 for (column, pair) in coords.windows(2).enumerate() {
                     let [start, end] = [pair[0], pair[1]];

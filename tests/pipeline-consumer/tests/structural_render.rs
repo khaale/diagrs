@@ -2359,3 +2359,50 @@ fn bottom_exiting_glyph_stems_clear_their_external_labels() {
         }
     }
 }
+
+#[test]
+fn elk_attached_notes_keep_side_target_and_semantic_inventory() {
+    let (_, block) = analyze(
+        r#"@startuml
+left to right direction
+component "API" as Api
+note left of Api : On the left
+note right of Api : On the right
+@enduml"#,
+    );
+    let model = block.model::<Structural>().unwrap();
+    assert_eq!(model.elements().len(), 1);
+    assert!(model.relations().is_empty());
+
+    let mut app = Application::new();
+    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let placed = placement(&prepared);
+    assert_eq!(view.occurrences().count(), 1);
+    assert_eq!(placed.nodes.len(), 1);
+    assert!(placed.edges.is_empty());
+    assert_eq!(placed.notes.len(), 2);
+
+    let target = view.nodes[0].id;
+    let card = placed.nodes[&target].bounds;
+    let left = &placed.notes[&0];
+    let right = &placed.notes[&1];
+    assert!(left.bounds.origin.x + left.bounds.size.width < card.origin.x);
+    assert!(right.bounds.origin.x > card.origin.x + card.size.width);
+    assert!((left.leader[0].x - card.origin.x).abs() <= ROUTE_EPS);
+    assert!((right.leader[0].x - card.origin.x - card.size.width).abs() <= ROUTE_EPS);
+    for text in ["On the left", "On the right"] {
+        let expected = prepared
+            .scene
+            .items
+            .iter()
+            .filter(|item| {
+                item.occurrence == Some(target)
+                    && matches!(&item.paint, Paint::Text { text: measured, .. }
+                    if measured.lines.iter().any(|line| line.text == text))
+            })
+            .count();
+        assert_eq!(expected, 1);
+    }
+}
