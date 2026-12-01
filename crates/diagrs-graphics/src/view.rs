@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use diagrs_core::{Block, Family};
 
 use crate::Scene;
@@ -24,6 +26,15 @@ pub trait Presenter: Send + Sync {
     }
 
     fn measure(&self, view: &Self::View) -> Self::Measured;
+    /// Recompute a compatible measured view when the engine selects label widths.
+    fn measure_with_widths(
+        &self,
+        view: &Self::View,
+        _widths: &BTreeMap<OccurrenceId, f64>,
+    ) -> Self::Measured {
+        self.measure(view)
+    }
+
     fn paint(&self, view: &Self::View, placement: &Self::Placement) -> Scene;
 
     fn paint_with_measurements(

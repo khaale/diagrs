@@ -11,4 +11,4 @@ svg-rasterizer = ["dep:diagrs-svg", "dep:resvg"]
 diagrs-graphics = { path = "../../diagrs-graphics" }
 diagrs-svg = { path = "../svg", optional = true }
 png = "0.18"
-resvg = { version = "0.47", default-features = false, optional = true }
+resvg = { version = "0.47", default-features = false, features = ["raster-images"], optional = true }

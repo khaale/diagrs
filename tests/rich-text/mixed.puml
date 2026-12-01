@@ -1,0 +1,5 @@
+@startuml
+participant Alice
+participant Bob
+Alice -> Bob : **Bold //italic//** --strike-- ~~wave~~ <size:24><color:red>large</color></size> [[https://example.test/a?x=1&y=2 __guide__]]\nnext
+@enduml

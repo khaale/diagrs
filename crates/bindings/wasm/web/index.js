@@ -8,8 +8,19 @@ function ownData(value) {
       typeof value === "boolean" || Number.isFinite(value)) {
     return value;
   }
-  if (typeof value !== "object" || Array.isArray(value)) {
-    throw new TypeError("Expected records, strings, booleans or finite numeric settings");
+  if (Array.isArray(value)) {
+    const bytes = Object.setPrototypeOf([], null);
+    for (let index = 0; index < value.length; index++) {
+      const byte = Object.getOwnPropertyDescriptor(value, index)?.value;
+      if (!Number.isInteger(byte) || byte < 0 || byte > 255) {
+        throw new TypeError("Expected a dense array of image bytes");
+      }
+      bytes[index] = byte;
+    }
+    return bytes;
+  }
+  if (typeof value !== "object") {
+    throw new TypeError("Expected plain input data");
   }
   const record = Object.create(null);
   for (const [key, field] of Object.entries(value)) {

@@ -1,0 +1,11 @@
+@startuml
+component "plain <back:orange>marked</back> **Billing**" as Billing #LightBlue
+note right of Billing : plain <back:orange>marked</back> **post**
+@enduml
+@startuml
+participant Client
+participant Billing
+alt Charge
+Client -> Billing : plain <back:orange>marked</back> **post**
+end
+@enduml

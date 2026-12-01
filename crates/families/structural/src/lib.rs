@@ -239,6 +239,8 @@ impl LabelBand {
 
 #[derive(Default, Debug)]
 pub struct Presentation {
+    pub rich_elements: std::collections::HashMap<ElementId, diagrs_core::rich_text::RichDocument>,
+    pub rich_relations: std::collections::HashMap<RelationId, diagrs_core::rich_text::RichDocument>,
     pub styles: Vec<StyleProperty>,
     pub elements: std::collections::HashMap<ElementId, ElementStyle>,
     pub document: diagrs_core::DocumentPresentation<ElementId>,

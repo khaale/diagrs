@@ -12,6 +12,7 @@ pub struct AuthoredBlock {
     pub span: SourceSpan,
     pub body: SourceSpan,
     pub(crate) diagnostics: Vec<Diagnostic>,
+    pub(crate) creole: bool,
 }
 
 impl AuthoredBlock {
@@ -63,23 +64,27 @@ impl Document {
                 .span(start_offset + range.start..start_offset + range.end)
                 .unwrap();
             match raw[range].split_whitespace().next() {
-                Some("@startuml") => {
-                    if let Some((opening, body)) = start {
-                        document.push_unclosed(opening, body, span.bytes().start);
+                Some(tag @ ("@startuml" | "@startcreole")) => {
+                    if let Some((opening, body, creole)) = start {
+                        document.push_unclosed(opening, body, span.bytes().start, creole);
                     }
-                    start = Some((span.bytes().start, next));
+                    start = Some((span.bytes().start, next, tag == "@startcreole"));
                 }
-                Some("@enduml") => {
-                    if let Some((opening, body)) = start.take() {
+                Some(tag @ ("@enduml" | "@endcreole")) => {
+                    if let Some((opening, body, creole)) =
+                        start.filter(|(_, _, creole)| *creole == (tag == "@endcreole"))
+                    {
+                        start = None;
                         document.blocks.push(AuthoredBlock {
                             span: source.span(opening..span.bytes().end).unwrap(),
                             body: source.span(body..span.bytes().start).unwrap(),
                             diagnostics: Vec::new(),
+                            creole,
                         });
                     } else {
                         document.diagnostics.push(Diagnostic::located(
                             DiagnosticKind::Syntax,
-                            "Unexpected @enduml",
+                            format!("Unexpected {tag}"),
                             span,
                         ));
                     }
@@ -87,22 +92,27 @@ impl Document {
                 _ => {}
             }
         }
-        if let Some((opening, body)) = start {
-            document.push_unclosed(opening, body, source.text().len());
+        if let Some((opening, body, creole)) = start {
+            document.push_unclosed(opening, body, source.text().len(), creole);
         }
         document
     }
 
-    fn push_unclosed(&mut self, opening: usize, body: usize, end: usize) {
+    fn push_unclosed(&mut self, opening: usize, body: usize, end: usize, creole: bool) {
         let span = self.source.span(opening..end).unwrap();
         self.blocks.push(AuthoredBlock {
             span: span.clone(),
             body: self.source.span(body..end).unwrap(),
             diagnostics: vec![Diagnostic::located(
                 DiagnosticKind::Syntax,
-                "Missing @enduml",
+                if creole {
+                    "Missing @endcreole"
+                } else {
+                    "Missing @enduml"
+                },
                 span,
             )],
+            creole,
         });
     }
 }

@@ -23,6 +23,9 @@ try {
     copyFileSync(join(root, "tests/portable-inspection", fixture), join(temp, "fixtures", fixture));
   }
 
+  for (const [source, target] of [["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"], ["chip.png", "chip.png"]]) {
+    copyFileSync(join(root, "tests/rich-text", source), join(temp, "fixtures", target));
+  }
   execFileSync("npm", ["ci", "--ignore-scripts"], { cwd: temp, stdio: "inherit" });
   execFileSync("npm", ["install", "--no-save", "--ignore-scripts", tarball], {
     cwd: temp,
@@ -52,12 +55,16 @@ try {
     native[`sharedV${version}`] = { ast: inspect("ast"), model: inspect("model") };
   }
 
+  const nativeRichSvg = execFileSync("cargo", [
+    "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
+    "-p", "diagrs-cli", "--", "render", "--notation", "plantuml", "--format", "svg", "rich-mixed.puml",
+  ], { cwd: join(temp, "fixtures"), encoding: "utf8" });
   const module = "/node_modules/diagrs-wasm/";
   const staticFiles = new Map([
     ["/", "index.html"],
     ["/dist/consumer.js", "dist/consumer.js"],
     ...["index.js", "diagrs.js", "diagrs_bg.wasm"].map((file) => [module + file, module.slice(1) + file]),
-    ...fixtures.map((file) => [`/fixtures/${file}`, `fixtures/${file}`]),
+    ...[...fixtures, "rich-mixed.puml", "rich-component.puml", "chip.png"].map((file) => [`/fixtures/${file}`, `fixtures/${file}`]),
   ]);
   const mediaTypes = { ".wasm": "application/wasm", ".js": "text/javascript", ".html": "text/html" };
   server = createServer((request, response) => {
@@ -98,6 +105,9 @@ try {
       await page.goto(`${origin}/?mode=${mode}`);
       const result = await page.evaluate(() => window.outcome);
       assert(result, "Consumer did not run");
+      const nativeRich = await page.evaluate((svg) => window.richSignature(svg), nativeRichSvg);
+      assert.deepEqual(result.rich, nativeRich, "Mixed Creole lines, bounds and links diverged from native");
+
       for (const snapshots of [result.snapshots, result.snapshotsV2]) {
         for (const [fixture, views] of Object.entries(snapshots)) {
           for (const [view, snapshot] of Object.entries(views)) {

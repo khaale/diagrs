@@ -4,10 +4,13 @@ mod inline_sprite;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use diagrs_core::{Block, Hyperlink, Origin, SpritePixels};
+use diagrs_core::{
+    rich_text::{Inline, Inlines, RichBlock, RichDocument, TextAsset, TextStyle},
+    Block, Hyperlink, Origin, SpritePixels,
+};
 use diagrs_graphics::{
-    annotate, paint_link, Color, Font, Item, LightTheme, MeasuredText, NoteTarget, OccurrenceId,
-    Paint, PathCommand, Point, Presenter, Rect, Scene, Size, Strength,
+    annotate_measured, paint_link, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
+    NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size, Strength,
 };
 
 use crate::{
@@ -62,6 +65,7 @@ pub struct ViewNode {
     pub labels: Vec<String>,
     /// Formatting metadata associated with the original label values and positions.
     pub label_bands: Option<Vec<LabelBand>>,
+    pub rich_label: Option<RichDocument>,
     pub stereotype: Option<(String, f64, Color)>,
     pub style: Style,
 }
@@ -75,6 +79,7 @@ pub struct ViewEdge {
     pub hidden: bool,
     pub direction: Option<Constraint<Direction>>,
     pub label: Option<String>,
+    pub rich_label: Option<RichDocument>,
     pub stroke: Color,
     pub text: Color,
     pub font_size: f64,
@@ -218,6 +223,7 @@ pub struct MeasuredGraph {
     pub ports: Vec<MeasuredPort>,
     pub edges: Vec<MeasuredEdge>,
     pub orientation: Option<Constraint<Direction>>,
+    pub annotations: Vec<AnnotationLabel>,
 }
 
 #[derive(Clone, Debug)]
@@ -367,6 +373,9 @@ impl StructuralPresenter {
                     style,
                     stereotype,
                     label_bands: label_bands.cloned(),
+                    rich_label: presentation
+                        .and_then(|data| data.rich_elements.get(&element.id))
+                        .cloned(),
                     labels,
                 }
             })
@@ -414,6 +423,9 @@ impl StructuralPresenter {
                         scope: scope.map(|element| ids[&element.id]),
                         origin: relation.origin.clone(),
                     }),
+                    rich_label: presentation
+                        .and_then(|data| data.rich_relations.get(&RelationId(index)))
+                        .cloned(),
                     label: presentation
                         .and_then(|data| data.relation_labels.get(&RelationId(index)))
                         .cloned()
@@ -558,10 +570,10 @@ impl StructuralPresenter {
                     })
                 }))
                 .collect();
-            annotate(
+            annotate_measured(
                 &mut scene,
                 &view.document.annotations,
-                &self.font,
+                &measured.annotations,
                 &obstacles,
                 |_, _, id| {
                     let occurrence = view.occurrences().find_map(|(occurrence, association)| {
@@ -584,6 +596,37 @@ impl StructuralPresenter {
         LightTheme::canvas(&mut scene, view.canvas);
         scene
     }
+}
+
+// These are the C4 bands and simple inline sprites already positioned by this presenter.
+fn legacy_bands(document: &RichDocument) -> bool {
+    fn compatible(content: &Inlines) -> bool {
+        content.iter().all(|node| match &node.value {
+            Inline::Text(_) => true,
+            Inline::Asset(TextAsset::Sprite { scale, color, .. }) => {
+                *scale == 1.0 && color.is_none()
+            }
+            _ => false,
+        })
+    }
+
+    document.blocks.iter().all(|block| match &block.value {
+        RichBlock::Heading { level: 2, content } => compatible(content),
+        RichBlock::Paragraph(content) => {
+            if let [node] = content.as_slice() {
+                if let Inline::Styled { style, content } = &node.value {
+                    let legacy = TextStyle {
+                        size: style.size,
+                        italic: style.italic,
+                        ..TextStyle::default()
+                    };
+                    return &legacy == style && compatible(content);
+                }
+            }
+            compatible(content)
+        }
+        _ => false,
+    })
 }
 
 fn port_side(kind: PortKind, element: &Element, model: &Model) -> Side {
@@ -619,72 +662,119 @@ impl Presenter for StructuralPresenter {
     }
 
     fn measure(&self, view: &View) -> MeasuredGraph {
+        self.measure_with_widths(view, &BTreeMap::new())
+    }
+
+    fn measure_with_widths(
+        &self,
+        view: &View,
+        widths: &BTreeMap<OccurrenceId, f64>,
+    ) -> MeasuredGraph {
         let mut result = MeasuredGraph {
             orientation: view.orientation.clone(),
+            annotations: view
+                .document
+                .annotations
+                .iter()
+                .enumerate()
+                .map(|(index, annotation)| {
+                    AnnotationLabel::measure(
+                        annotation,
+                        &self.font,
+                        &view.document.sprites,
+                        widths
+                            .get(&OccurrenceId(view.group_base + view.groups.len() + index))
+                            .copied(),
+                    )
+                })
+                .collect(),
             ..MeasuredGraph::default()
         };
         for node in &view.nodes {
+            let width = widths
+                .get(&node.id)
+                .copied()
+                .unwrap_or(node.style.wrap_width);
             let measure_text = |text: &str, size, bold, italic| {
-                self.font
-                    .measure_styled(text, size, node.style.wrap_width, bold, italic)
+                self.font.measure_styled(text, size, width, bold, italic)
             };
-            let mut labels: Vec<MeasuredLabel> = node
-                .labels
-                .iter()
-                .enumerate()
-                .map(|(index, text)| {
-                    let band = node
-                        .label_bands
-                        .as_ref()
-                        .and_then(|bands| bands.get(index))
-                        .filter(|band| band.label() == text);
-                    match band {
-                        Some(LabelBand::Text {
-                            size,
-                            bold,
-                            italic,
-                            sprites,
-                            ..
-                        }) => {
-                            let size = size.unwrap_or(node.style.font_size);
-                            if sprites.is_empty() {
-                                measure_text(text, size, *bold, *italic).into()
-                            } else {
-                                inline_sprite::measure(
-                                    text,
-                                    sprites,
-                                    &view.document.sprites,
-                                    node.style.wrap_width,
-                                    |run, width| {
-                                        self.font.measure_styled(run, size, width, *bold, *italic)
-                                    },
-                                )
-                            }
-                        }
-                        Some(LabelBand::Sprite(name)) => view
-                            .document
-                            .sprites
-                            .iter()
-                            .rev()
-                            .find(|sprite| sprite.name == *name)
-                            .and_then(|sprite| sprite.pixels())
-                            .map_or_else(
-                                || measure_text(text, node.style.font_size, false, false).into(),
-                                |pixels| {
-                                    let (width, height) = pixels.dimensions();
-                                    MeasuredLabel {
-                                        size: Size {
-                                            width: width as f64,
-                                            height: height as f64,
+            let rich = node
+                .rich_label
+                .as_ref()
+                .filter(|document| node.label_bands.is_none() || !legacy_bands(document));
+            let mut labels: Vec<MeasuredLabel> = if let Some(document) = rich {
+                vec![self
+                    .font
+                    .measure_rich(
+                        document,
+                        node.style.font_size,
+                        width,
+                        &TextStyle::default(),
+                        &view.document.sprites,
+                    )
+                    .into()]
+            } else {
+                node.labels
+                    .iter()
+                    .enumerate()
+                    .map(|(index, text)| {
+                        let band = node
+                            .label_bands
+                            .as_ref()
+                            .and_then(|bands| bands.get(index))
+                            .filter(|band| band.label() == text);
+                        match band {
+                            Some(LabelBand::Text {
+                                size,
+                                bold,
+                                italic,
+                                sprites,
+                                ..
+                            }) => {
+                                let size = size.unwrap_or(node.style.font_size);
+                                if sprites.is_empty() {
+                                    measure_text(text, size, *bold, *italic).into()
+                                } else {
+                                    inline_sprite::measure(
+                                        text,
+                                        sprites,
+                                        &view.document.sprites,
+                                        width,
+                                        |run, width| {
+                                            self.font
+                                                .measure_styled(run, size, width, *bold, *italic)
                                         },
-                                        content: LabelContent::Sprite(pixels),
-                                    }
-                                },
-                            ),
-                        None => measure_text(text, node.style.font_size, false, false).into(),
-                    }
-                })
-                .collect();
+                                    )
+                                }
+                            }
+                            Some(LabelBand::Sprite(name)) => view
+                                .document
+                                .sprites
+                                .iter()
+                                .rev()
+                                .find(|sprite| sprite.name == *name)
+                                .and_then(|sprite| sprite.pixels())
+                                .map_or_else(
+                                    || {
+                                        measure_text(text, node.style.font_size, false, false)
+                                            .into()
+                                    },
+                                    |pixels| {
+                                        let (width, height) = pixels.dimensions();
+                                        MeasuredLabel {
+                                            size: Size {
+                                                width: width as f64,
+                                                height: height as f64,
+                                            },
+                                            content: LabelContent::Sprite(pixels),
+                                        }
+                                    },
+                                ),
+                            None => measure_text(text, node.style.font_size, false, false).into(),
+                        }
+                    })
+                    .collect()
+            };
             if let Some((text, size, color)) = &node.stereotype {
                 let text = measure_text(text, *size, false, true);
                 labels.insert(
@@ -770,10 +860,33 @@ impl Presenter for StructuralPresenter {
                 to: edge.to,
                 hidden: edge.hidden,
                 direction: edge.direction.clone(),
-                label: edge.label.as_ref().filter(|_| !edge.hidden).map(|label| {
-                    self.font
-                        .measure_styled(label, edge.font_size, 150.0, edge.bold, false)
-                }),
+                label: (!edge.hidden)
+                    .then(|| {
+                        let width = widths.get(&edge.id).copied().unwrap_or(150.0);
+                        if let Some(document) = &edge.rich_label {
+                            Some(self.font.measure_rich(
+                                document,
+                                edge.font_size,
+                                width,
+                                &TextStyle {
+                                    bold: Some(edge.bold),
+                                    ..TextStyle::default()
+                                },
+                                &view.document.sprites,
+                            ))
+                        } else {
+                            edge.label.as_ref().map(|label| {
+                                self.font.measure_styled(
+                                    label,
+                                    edge.font_size,
+                                    width,
+                                    edge.bold,
+                                    false,
+                                )
+                            })
+                        }
+                    })
+                    .flatten(),
             })
             .collect();
         result

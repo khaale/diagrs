@@ -72,7 +72,11 @@ impl Resources {
         Ok((Self { roots }, options))
     }
 
-    fn local_file(&self, including: &Path, relative: &Path) -> Result<SourceFile, ResourceError> {
+    fn local_path(
+        &self,
+        including: &Path,
+        relative: &Path,
+    ) -> Result<(&Dir, PathBuf, PathBuf), ResourceError> {
         // Bundled libraries have their own identities and resource scope.
         let identity = including.to_string_lossy();
         if identity.starts_with("<stdlib>/") {
@@ -88,26 +92,39 @@ impl Resources {
             .iter()
             .find_map(|root| path.strip_prefix(&root.path).ok().map(|name| (root, name)))
             .ok_or(ResourceError::Denied)?;
-        read_snapshot(&root.dir, relative, &path)
+        let relative = relative.to_owned();
+        Ok((&root.dir, relative, path))
     }
 }
 
 impl IncludeResolver for Resources {
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         match request.target {
-            ResourceTarget::LocalFile(relative) => self.local_file(request.site.path(), relative),
+            ResourceTarget::LocalFile(relative) => {
+                let (root, relative, identity) = self.local_path(request.site.path(), relative)?;
+                let bytes = read_snapshot(root, &relative, 8 * 1024 * 1024)?;
+                let text = String::from_utf8(bytes).map_err(|_| ResourceError::Denied)?;
+                Ok(SourceFile::new(identity, text))
+            }
             ResourceTarget::BundledLibrary(_) => BundledLibraries.resolve_resource(request),
             ResourceTarget::Url(_) => Err(ResourceError::Denied),
         }
     }
+
+    fn resolve_image(
+        &self,
+        request: ResourceRequest<'_>,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, ResourceError> {
+        let ResourceTarget::LocalFile(relative) = request.target else {
+            return Err(ResourceError::Denied);
+        };
+        let (root, relative, _) = self.local_path(request.site.path(), relative)?;
+        read_snapshot(root, &relative, max_bytes as u64)
+    }
 }
 
-fn read_snapshot(
-    root: &Dir,
-    relative: &Path,
-    identity: &Path,
-) -> Result<SourceFile, ResourceError> {
-    const MAX_BYTES: u64 = 8 * 1024 * 1024;
+fn read_snapshot(root: &Dir, relative: &Path, max_bytes: u64) -> Result<Vec<u8>, ResourceError> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -118,17 +135,17 @@ fn read_snapshot(
     }
     let file = root.open_with(relative, &options).map_err(resource_error)?;
     let metadata = file.metadata().map_err(resource_error)?;
-    if !metadata.is_file() || metadata.len() > MAX_BYTES {
+    if !metadata.is_file() || metadata.len() > max_bytes {
         return Err(ResourceError::Denied);
     }
-    let mut text = String::new();
-    file.take(MAX_BYTES + 1)
-        .read_to_string(&mut text)
+    let mut bytes = Vec::new();
+    file.take(max_bytes + 1)
+        .read_to_end(&mut bytes)
         .map_err(resource_error)?;
-    if text.len() as u64 > MAX_BYTES {
+    if bytes.len() as u64 > max_bytes {
         return Err(ResourceError::Denied);
     }
-    Ok(SourceFile::new(identity, text))
+    Ok(bytes)
 }
 
 fn resource_error(error: io::Error) -> ResourceError {
@@ -158,8 +175,12 @@ mod tests {
         fs::create_dir(&root).unwrap();
         fs::write(root.join("include.iuml"), "component Replacement").unwrap();
 
+        let site = SourceFile::new(root.join("entry.puml"), "").full_span();
         let snapshot = resources
-            .local_file(&root.join("entry.puml"), Path::new("include.iuml"))
+            .resolve_resource(ResourceRequest {
+                site: &site,
+                target: ResourceTarget::LocalFile(Path::new("include.iuml")),
+            })
             .unwrap();
         assert_eq!(snapshot.text(), "component Original");
     }

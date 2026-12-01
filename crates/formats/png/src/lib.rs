@@ -102,17 +102,28 @@ impl Rasterizer for SvgRasterizer {
     fn rasterize(&self, scene: &Scene, options: &ExportOptions<'_>) -> Result<Pixels, ExportError> {
         use resvg::{tiny_skia, usvg};
 
-        let svg = diagrs_svg::Svg.export(scene, options)?;
-        let tree = usvg::Tree::from_data(&svg.bytes, &usvg::Options::default())
-            .map_err(|error| ExportError(error.to_string()))?;
+        const MAX_RASTER_BYTES: u64 = 128 * 1024 * 1024;
+        options.validate()?;
         let width = (scene.size.width * options.scale).ceil();
         let height = (scene.size.height * options.scale).ceil();
-        if width > f64::from(u32::MAX) || height > f64::from(u32::MAX) {
+        if [width, height]
+            .iter()
+            .any(|side| !side.is_finite() || *side < 1.0 || *side > f64::from(u32::MAX))
+        {
             return Err(ExportError(
                 "PNG dimensions exceed the rasterizer range".into(),
             ));
         }
         let (width, height) = (width as u32, height as u32);
+        let raster_bytes = u64::from(width)
+            .checked_mul(u64::from(height))
+            .and_then(|pixels| pixels.checked_mul(4));
+        if raster_bytes.is_none_or(|bytes| bytes > MAX_RASTER_BYTES) {
+            return Err(ExportError("PNG exceeds the 128 MiB raster limit".into()));
+        }
+        let svg = diagrs_svg::Svg.export(scene, options)?;
+        let tree = usvg::Tree::from_data(&svg.bytes, &usvg::Options::default())
+            .map_err(|error| ExportError(error.to_string()))?;
         let mut pixmap = tiny_skia::Pixmap::new(width, height)
             .ok_or_else(|| ExportError("Invalid PNG raster dimensions".into()))?;
         resvg::render(
@@ -128,5 +139,27 @@ impl Rasterizer for SvgRasterizer {
             alpha: Alpha::Premultiplied,
             bytes: pixmap.take(),
         })
+    }
+}
+
+#[cfg(all(test, feature = "svg-rasterizer"))]
+mod tests {
+    use super::*;
+    use diagrs_graphics::Size;
+
+    #[test]
+    fn rejects_large_raster_before_allocating_pixels() {
+        let scene = Scene {
+            size: Size {
+                width: 8192.0,
+                height: 8192.0,
+            },
+            ..Scene::default()
+        };
+        let error = SvgRasterizer
+            .rasterize(&scene, &ExportOptions::default())
+            .err()
+            .unwrap();
+        assert_eq!(error.0, "PNG exceeds the 128 MiB raster limit");
     }
 }

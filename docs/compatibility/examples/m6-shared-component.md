@@ -100,7 +100,11 @@ Preview (`elk` layout)
       "fill": "#1e2a39"
     },
     {
-      "text": "Billing components",
+      "text": "Billing",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": " components",
       "fill": "#1e2a39"
     },
     {

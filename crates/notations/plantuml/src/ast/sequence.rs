@@ -81,7 +81,7 @@ pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
             let index = expanded.origin_map().partition_point(|entry| entry.expanded.bytes().end < node.span.bytes().end);
             let entry = &expanded.origin_map()[index];
             if entry.diagnostic.is_some() || matches!(&node.kind,
-                NodeKind::Shared(_) | NodeKind::StyleStart | NodeKind::StyleEnd |
+                NodeKind::Sequence(_) | NodeKind::Shared(_) | NodeKind::StyleStart | NodeKind::StyleEnd |
                 NodeKind::StyleSelectorStart(_) | NodeKind::StyleSelectorEnd |
                 NodeKind::StyleProperty { .. }) {
                 return node;
@@ -205,6 +205,23 @@ fn command(
 
 fn nonempty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+pub(super) fn is_participant_keyword(keyword: &str) -> bool {
+    participant_kind(keyword).is_some()
+}
+
+pub(super) fn multiline_participant(
+    keyword: &str,
+    input: &str,
+    payload: Option<String>,
+) -> Option<Command> {
+    let mut participant = declaration(participant_kind(keyword)?, input).ok()?;
+    if let Some(payload) = payload {
+        let name = std::mem::replace(&mut participant.name, payload);
+        participant.alias.get_or_insert(name);
+    }
+    Some(Command::Participant(participant))
 }
 
 fn participant_kind(keyword: &str) -> Option<ParticipantKind> {

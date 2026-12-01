@@ -6,17 +6,52 @@ use crate::{PathCommand, Point, Size};
 
 /// An explicit OpenType font. Face zero is used for font collections.
 #[derive(Clone, Debug)]
-pub struct Font(Arc<[u8]>);
+pub struct Font {
+    bytes: Arc<[u8]>,
+    faces: Vec<(String, Font)>,
+}
 
 impl Font {
     pub fn new(bytes: impl Into<Arc<[u8]>>) -> Result<Self, &'static str> {
         let bytes = bytes.into();
         rustybuzz::Face::from_slice(&bytes, 0).ok_or("Invalid OpenType font")?;
-        Ok(Self(bytes))
+        Ok(Self {
+            bytes,
+            faces: Vec::new(),
+        })
     }
 
     pub fn bytes(&self) -> &[u8] {
-        &self.0
+        &self.bytes
+    }
+
+    /// Register an explicit named face or glyph fallback in priority order.
+    pub fn with_face(mut self, name: impl Into<String>, font: Font) -> Self {
+        self.faces.push((name.into(), font));
+        self
+    }
+
+    pub(crate) fn for_run(&self, name: Option<&str>, text: &str) -> &Self {
+        if let Some((_, font)) = name.and_then(|name| {
+            self.faces
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+        }) {
+            return font;
+        }
+        let supports = |font: &Font| {
+            let face = rustybuzz::Face::from_slice(font.bytes(), 0).expect("validated font");
+            text.chars()
+                .all(|ch| ch.is_whitespace() || face.glyph_index(ch).is_some())
+        };
+        if !self.faces.is_empty() && !supports(self) {
+            self.faces
+                .iter()
+                .find(|(_, font)| supports(font))
+                .map_or(self, |(_, font)| font)
+        } else {
+            self
+        }
     }
 
     /// Measures with the same shaped glyph outlines that the exporters paint.
@@ -34,7 +69,19 @@ impl Font {
         bold: bool,
         italic: bool,
     ) -> MeasuredText {
-        let mut face = rustybuzz::Face::from_slice(&self.0, 0).expect("validated font");
+        self.measure_run(text, size, wrap_width, bold, italic, false)
+    }
+
+    pub(crate) fn measure_run(
+        &self,
+        text: &str,
+        size: f64,
+        wrap_width: f64,
+        bold: bool,
+        italic: bool,
+        monospaced: bool,
+    ) -> MeasuredText {
+        let mut face = rustybuzz::Face::from_slice(&self.bytes, 0).expect("validated font");
         if bold {
             face.set_variations(&[rustybuzz::Variation {
                 tag: Tag::from_bytes(b"wght"),
@@ -69,7 +116,13 @@ impl Font {
         let mut bounds = Size::default();
         let mut measured = Vec::with_capacity(lines.len());
         for (index, line) in lines.into_iter().enumerate() {
-            let (glyphs, width) = shape(&face, &line, scale);
+            let (glyphs, advance_width) = shape(&face, &line, scale);
+            let cell = size * 0.65;
+            let width = if monospaced {
+                cell * glyphs.len() as f64
+            } else {
+                advance_width
+            };
             let mut pen = Point::default();
             let baseline = f64::from(face.ascender()) * scale + index as f64 * advance;
             let mut outline = Outline {
@@ -84,7 +137,11 @@ impl Font {
                     y: baseline - pen.y - f64::from(position.y_offset) * scale,
                 };
                 face.outline_glyph(GlyphId(info.glyph_id as u16), &mut outline);
-                pen.x += f64::from(position.x_advance) * scale;
+                pen.x += if monospaced {
+                    cell
+                } else {
+                    f64::from(position.x_advance) * scale
+                };
                 pen.y += f64::from(position.y_advance) * scale;
             }
             bounds.width = bounds.width.max(width);
@@ -99,6 +156,7 @@ impl Font {
         MeasuredText {
             size: bounds,
             lines: measured,
+            rich: Vec::new(),
         }
     }
 }
@@ -119,6 +177,8 @@ fn shape(face: &rustybuzz::Face<'_>, text: &str, scale: f64) -> (rustybuzz::Glyp
 pub struct MeasuredText {
     pub size: Size,
     pub lines: Vec<TextLine>,
+    /// Independently positioned, source-linked fragments for a structured label.
+    pub rich: Vec<crate::RichFragment>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

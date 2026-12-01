@@ -25,6 +25,7 @@ use crate::input::{
 };
 
 pub struct ExpandedBlock {
+    pub(crate) creole: bool,
     pub(crate) source: SourceSpan,
     pub(crate) text: ExpandedText,
     files: Vec<SourceFile>,
@@ -100,15 +101,17 @@ impl Document {
         )
     }
 
-    pub(crate) fn expand_all<'a>(
+    pub(crate) fn expand_all<'a, T>(
         &'a self,
         resolver: &'a dyn IncludeResolver,
         options: InputOptions,
-    ) -> impl Iterator<Item = ExpandedBlock> + 'a {
+        mut analyze: impl FnMut(ExpandedBlock, &mut Budget) -> T + 'a,
+    ) -> impl Iterator<Item = T> + 'a {
         let mut budget = Budget::new(options.limits);
         self.blocks.iter().map(move |block| {
-            Expander::new(&self.source, resolver, options.permissions, &mut budget)
-                .expand(&self.source, block)
+            let expanded = Expander::new(&self.source, resolver, options.permissions, &mut budget)
+                .expand(&self.source, block);
+            analyze(expanded, &mut budget)
         })
     }
 }
@@ -138,7 +141,7 @@ struct Parameter {
     default: Option<String>,
 }
 
-struct Budget {
+pub(crate) struct Budget {
     depth: usize,
     operations: usize,
     output_bytes: usize,
@@ -146,7 +149,7 @@ struct Budget {
 }
 
 impl Budget {
-    fn new(limits: ExpansionLimits) -> Self {
+    pub(crate) fn new(limits: ExpansionLimits) -> Self {
         Self {
             depth: limits.max_depth.min(ExpansionLimits::default().max_depth),
             operations: limits.max_operations,
@@ -155,7 +158,7 @@ impl Budget {
         }
     }
 
-    fn charge_operation(&mut self, depth: usize) -> Result<(), &'static str> {
+    pub(crate) fn charge_operation(&mut self, depth: usize) -> Result<(), &'static str> {
         if depth >= self.depth {
             return Err("Expansion depth limit reached");
         }
@@ -166,6 +169,18 @@ impl Budget {
             return Err("Expansion output limit reached");
         }
         self.operations -= 1;
+        Ok(())
+    }
+
+    pub(crate) fn remaining_bytes(&self) -> usize {
+        self.output_bytes
+    }
+
+    pub(crate) fn charge_bytes(&mut self, size: usize) -> Result<(), &'static str> {
+        self.output_bytes = self
+            .output_bytes
+            .checked_sub(size)
+            .ok_or("Expansion output limit reached")?;
         Ok(())
     }
 }
@@ -212,7 +227,23 @@ impl<'a> Expander<'a> {
 
     fn expand(mut self, source: &SourceFile, block: &AuthoredBlock) -> ExpandedBlock {
         self.diagnostics.extend(block.diagnostics.iter().cloned());
-        self.expand_file(source, block.body.clone(), None, 0);
+        if block.creole {
+            let mut start = block.body.bytes().start;
+            for raw in source.slice(&block.body).unwrap().split_inclusive('\n') {
+                let text = raw.trim_end_matches(['\r', '\n']);
+                let span = source.span(start..start + text.len()).unwrap();
+                self.emit(
+                    BodyLine {
+                        text: text.to_owned(),
+                        origin: Origin::direct(span),
+                    },
+                    None,
+                );
+                start += raw.len();
+            }
+        } else {
+            self.expand_file(source, block.body.clone(), None, 0);
+        }
         let text = ExpandedText::new(self.text);
         let map = self
             .entries
@@ -224,6 +255,7 @@ impl<'a> Expander<'a> {
             })
             .collect();
         ExpandedBlock {
+            creole: block.creole,
             source: block.span.clone(),
             text,
             files: self.files,

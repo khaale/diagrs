@@ -205,7 +205,7 @@ fn apply<T>(
     }
 }
 
-fn rgb(text: &str) -> Option<[u8; 3]> {
+pub(crate) fn rgb(text: &str) -> Option<[u8; 3]> {
     let unprefixed = text.strip_prefix('#').unwrap_or(text);
     let color = if matches!(unprefixed.len(), 3 | 6)
         && unprefixed.bytes().all(|byte| byte.is_ascii_hexdigit())

@@ -2,9 +2,12 @@
 
 use std::fmt::Write;
 
+use base64::{engine::general_purpose::STANDARD, Engine};
+
+use diagrs_core::rich_text::IconTint;
 use diagrs_graphics::{
-    Artifact, Color, ExportError, ExportOptions, Exporter, Item, Paint, PathCommand, Point, Rect,
-    Scene,
+    Artifact, Color, ExportError, ExportOptions, Exporter, FragmentPaint, Item, Paint, PathCommand,
+    Point, Rect, RichFragment, Scene,
 };
 
 pub struct Svg;
@@ -93,28 +96,22 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 label,
                 items,
             } => {
-                let allowed = destination.strip_prefix("https://").is_some_and(|rest| {
-                    !rest.is_empty()
-                        && !rest.starts_with(['/', '?', '#'])
-                        && !destination
-                            .chars()
-                            .any(|ch| ch.is_control() || ch.is_whitespace() || ch == '\\')
-                });
+                let nested = items.iter().any(contain_inline_link);
+                let allowed = open_link(svg, destination);
                 if allowed {
-                    svg.push_str("<a href=\"");
-                    escape(svg, destination, true);
-                    // SVG 1.1 rasterizers still use the XLink spelling.
-                    svg.push_str("\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"");
-                    escape(svg, destination, true);
-                    svg.push_str("\">");
                     if let Some(label) = label {
                         svg.push_str("<title>");
                         escape(svg, label, false);
                         svg.push_str("</title>");
                     }
+                    link_regions(svg, items);
+                }
+                if nested && allowed {
+                    // Inline anchors are painted above the parent hit region as siblings.
+                    svg.push_str("</a>");
                 }
                 paint(svg, items, clips);
-                if allowed {
+                if allowed && !nested {
                     svg.push_str("</a>");
                 }
             }
@@ -129,16 +126,195 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                     color(*fill)
                 )
                 .unwrap();
-                for line in &text.lines {
-                    svg.push_str("<g><title>");
-                    escape(svg, &line.text, false);
-                    svg.push_str("</title><path d=\"");
-                    path(svg, &line.outline);
-                    svg.push_str("\"/></g>");
+                if text.rich.is_empty() {
+                    for line in &text.lines {
+                        glyphs(svg, line);
+                    }
+                } else {
+                    svg.push_str(r#"<g pointer-events="none">"#);
+                    for fragment in &text.rich {
+                        rich(svg, fragment, *fill, clips);
+                    }
+                    svg.push_str("</g>");
                 }
                 svg.push_str("</g>");
             }
         }
+    }
+}
+
+fn link_regions(svg: &mut String, items: &[Item]) {
+    for item in items {
+        match &item.paint {
+            Paint::Text { origin, text, .. } => {
+                write!(
+                    svg,
+                    r#"<rect {} fill="transparent" pointer-events="all"/>"#,
+                    rect(Rect {
+                        origin: *origin,
+                        size: text.size
+                    })
+                )
+                .unwrap();
+            }
+            Paint::Group {
+                offset: Point { x, y },
+                items,
+                ..
+            } => {
+                write!(svg, r#"<g transform="translate({x} {y})">"#).unwrap();
+                link_regions(svg, items);
+                svg.push_str("</g>");
+            }
+            _ => {}
+        }
+    }
+}
+
+fn contain_inline_link(item: &Item) -> bool {
+    match &item.paint {
+        Paint::Text { text, .. } => text.rich.iter().any(|fragment| {
+            fragment
+                .link
+                .as_ref()
+                .is_some_and(|(target, _)| allowed_target(target))
+        }),
+        Paint::Group { items, .. } | Paint::Link { items, .. } => {
+            items.iter().any(contain_inline_link)
+        }
+        _ => false,
+    }
+}
+
+fn allowed_target(destination: &str) -> bool {
+    destination.starts_with("https://")
+        && !destination
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace() || ch == '\\')
+        && url::Url::parse(destination).is_ok_and(|url| {
+            url.has_host() && url.username().is_empty() && url.password().is_none()
+        })
+}
+
+fn open_link(svg: &mut String, destination: &str) -> bool {
+    let allowed = allowed_target(destination);
+    if allowed {
+        svg.push_str("<a href=\"");
+        escape(svg, destination, true);
+        svg.push_str("\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"");
+        escape(svg, destination, true);
+        svg.push_str("\">");
+    }
+    allowed
+}
+
+fn glyphs(svg: &mut String, line: &diagrs_graphics::TextLine) {
+    svg.push_str("<g><title>");
+    escape(svg, &line.text, false);
+    svg.push_str("</title><path d=\"");
+    path(svg, &line.outline);
+    svg.push_str("\"/></g>");
+}
+
+fn rich(svg: &mut String, fragment: &RichFragment, inherited: Color, ids: &mut usize) {
+    let width = fragment.bounds.size.width;
+    let height = fragment.bounds.size.height;
+    let Point { x, y } = fragment.bounds.origin;
+    let foreground = fragment.foreground.unwrap_or(inherited);
+    let linked = fragment
+        .link
+        .as_ref()
+        .is_some_and(|(target, _)| open_link(svg, target));
+    if let Some((_, Some(title))) = &fragment.link {
+        svg.push_str("<title>");
+        escape(svg, title, false);
+        svg.push_str("</title>");
+    }
+    write!(
+        svg,
+        r#"<g transform="translate({x} {y})" fill="{}">"#,
+        color(foreground)
+    )
+    .unwrap();
+    if linked {
+        // SVG hit testing includes the entire measured fragment, including whitespace.
+        write!(
+            svg,
+            r#"<rect width="{width}" height="{height}" fill="transparent" pointer-events="all"/>"#
+        )
+        .unwrap();
+    }
+    match &fragment.paint {
+        FragmentPaint::Text(line) => glyphs(svg, line),
+        FragmentPaint::Fill(fill) => {
+            write!(
+                svg,
+                r#"<rect width="{width}" height="{height}" fill="{}"/>"#,
+                color(*fill)
+            )
+            .unwrap();
+        }
+        FragmentPaint::Stroke { commands, width } => {
+            write!(
+                svg,
+                r#"<path fill="none" stroke="{}" stroke-width="{width}" d=""#,
+                color(foreground)
+            )
+            .unwrap();
+            path(svg, commands);
+            svg.push_str("\"/>");
+        }
+        FragmentPaint::Sprite(sprite) => {
+            let (cols, rows) = sprite.dimensions();
+            let step_x = width / cols as f64;
+            let step_y = height / rows as f64;
+            let max = f64::from(sprite.levels() - 1);
+            for (row, pixels) in sprite.rows().enumerate() {
+                let mut column = 0;
+                for run in pixels.chunk_by(|a, b| a == b) {
+                    if run[0] > 0 {
+                        let x = column as f64 * step_x;
+                        let y = row as f64 * step_y;
+                        let width = run.len() as f64 * step_x;
+                        let opacity = f64::from(run[0]) / max;
+                        write!(svg, r#"<rect x="{x}" y="{y}" width="{width}" height="{step_y}" opacity="{opacity}"/>"#).unwrap();
+                    }
+                    column += run.len();
+                }
+            }
+        }
+        FragmentPaint::Image(image, tint) => {
+            let filter = match tint {
+                IconTint::Original => String::new(),
+                _ => {
+                    let id = *ids;
+                    *ids += 1;
+                    let values = match tint {
+                        IconTint::Grayscale => "type=\"saturate\" values=\"0\"".to_owned(),
+                        _ => {
+                            let Color(r, g, b) = match tint {
+                                IconTint::Color(value) => (*value).into(),
+                                _ => foreground,
+                            };
+                            let component = |value| f64::from(value) / 255.0;
+                            format!(
+                                "values=\"0 0 0 0 {} 0 0 0 0 {} 0 0 0 0 {} 0 0 0 1 0\"",
+                                component(r),
+                                component(g),
+                                component(b)
+                            )
+                        }
+                    };
+                    write!(svg, r#"<defs><filter id="tint{id}" color-interpolation-filters="sRGB"><feColorMatrix {values}/></filter></defs>"#).unwrap();
+                    format!(r#" filter="url(#tint{id})""#)
+                }
+            };
+            write!(svg, r#"<image width="{width}" height="{height}"{filter} xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,{}"/>"#, STANDARD.encode(image.bytes())).unwrap();
+        }
+    }
+    svg.push_str("</g>");
+    if linked {
+        svg.push_str("</a>");
     }
 }
 

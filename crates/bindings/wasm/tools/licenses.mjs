@@ -8,6 +8,13 @@ export function packageLicenses(root, staging, metadata, binding) {
   copyFileSync(join(root, "tests/pipeline-consumer/fixtures/m3/font/OFL.txt"), join(directory, "Golos-Text-OFL.txt"));
   copyFileSync(join(root, "crates/notations/plantuml/stdlib/c4/LICENSE"), join(directory, "C4-PlantUML-MIT.txt"));
 
+  const creole = join(root, "crates/notations/plantuml/assets/creole");
+  const artwork = join(directory, "plantuml-creole");
+  mkdirSync(artwork);
+  for (const file of ["README.md", "Open-Iconic-LICENSE.txt"]) {
+    copyFileSync(join(creole, file), join(artwork, file));
+  }
+
   const themes = join(root, "crates/notations/plantuml/stdlib/themes");
   const toy = join(directory, "plantuml-toy");
   mkdirSync(toy);

@@ -1,0 +1,9 @@
+@startuml
+component Ledger
+legend
+<#lightblue,#transparent>|<r>Debit | Credit |
+|<#silver> 8 | <back:lightgreen>4</back> |
+| Debits reference amount | Credits equivalent |
+<#lightyellow,#blue>|=<r>Total |= Difference |
+end legend
+@enduml

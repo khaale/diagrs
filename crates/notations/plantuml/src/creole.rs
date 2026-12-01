@@ -1,0 +1,999 @@
+//! Lower Creole only inside a label or a text payload selected by the diagram parser.
+use std::ops::Range;
+
+use diagrs_core::{
+    rich_text::{
+        Baseline, Decoration, IconTint, Inline, Inlines, ListItem, Located, RichBlock,
+        RichDocument, RuleKind, TableBorder, TableCell, TableRow, TextAlign, TextAsset, TextOrigin,
+        TextStyle, TreeItem,
+    },
+    ExpansionSpan,
+};
+
+use crate::{styles::rgb, ExpandedBlock};
+
+pub(crate) fn standalone(expanded: &ExpandedBlock) -> crate::ast::Ast<'_> {
+    use crate::ast::{shared::Command, Ast, DiagramKind, Node, NodeKind};
+    let mut nodes = Vec::new();
+    if let Some(first) = expanded.origin_map().first() {
+        nodes.push(Node {
+            span: first.expanded.clone(),
+            kind: NodeKind::Shared(Command::Annotation {
+                kind: diagrs_core::AnnotationKind::Caption,
+                placement: String::new(),
+                targets: Vec::new(),
+                text: String::new(),
+            }),
+        });
+    }
+    nodes.extend(expanded.origin_map().iter().map(|entry| Node {
+        span: entry.expanded.clone(),
+        kind: NodeKind::Shared(Command::TextLine(
+            expanded.text().slice(&entry.expanded).unwrap().to_owned(),
+        )),
+    }));
+    Ast {
+        expanded,
+        nodes,
+        family: DiagramKind::Component,
+    }
+}
+
+/// PlantUML's icon catalog commands produce a text document with no diagram elements.
+pub(crate) fn catalog_document(
+    expanded: &ExpandedBlock,
+) -> Option<diagrs_core::Annotation<diagrs_structural::ElementId>> {
+    let [entry] = expanded.origin_map() else {
+        return None;
+    };
+    if entry.diagnostic.is_some() {
+        return None;
+    }
+    let raw = expanded.text().slice(&entry.expanded)?;
+    let (heading, prefix, names): (&str, char, Vec<_>) =
+        if let Some(block) = raw.strip_prefix("emoji ") {
+            let block = block.trim();
+            if !matches!(block, "26" | "27" | "1f3" | "1f4" | "1f5" | "1f6" | "1f9") {
+                return None;
+            }
+            ("Emoji", ':', crate::icons::emoji_block(block).collect())
+        } else if raw == "listopeniconic" {
+            ("Open Iconic", '&', crate::icons::named_icons().collect())
+        } else if let Some(name) = raw.strip_prefix("openiconic ") {
+            ("Open Iconic", '&', vec![name.trim()])
+        } else {
+            return None;
+        };
+    let origins = vec![TextOrigin {
+        source: Some(entry.origin.authored.clone()),
+        expanded: Some(entry.expanded.clone()),
+        origin: entry.origin.clone(),
+    }];
+    let text = |value: &str| Located {
+        value: Inline::Text(value.to_owned()),
+        origins: origins.clone(),
+    };
+    let rows = names
+        .chunks(4)
+        .map(|row| TableRow {
+            origins: origins.clone(),
+            background: None,
+            border: TableBorder::Hidden,
+            cells: row
+                .iter()
+                .map(|name| {
+                    let key = if prefix == ':' {
+                        format!(":{name}:")
+                    } else {
+                        format!("&{name}")
+                    };
+                    let mut content = Vec::new();
+                    if let Some(value) = asset(&key) {
+                        content.push(Located {
+                            value,
+                            origins: origins.clone(),
+                        });
+                    }
+                    content.push(text(&format!(" {name}")));
+                    TableCell {
+                        content,
+                        ..TableCell::default()
+                    }
+                })
+                .collect(),
+        })
+        .collect();
+    let document = RichDocument {
+        blocks: vec![
+            Located {
+                value: RichBlock::Heading {
+                    level: 2,
+                    content: vec![text(heading)],
+                },
+                origins: origins.clone(),
+            },
+            Located {
+                value: RichBlock::Table(rows),
+                origins,
+            },
+        ],
+    };
+    Some(diagrs_core::Annotation {
+        kind: diagrs_core::AnnotationKind::Caption,
+        placement: String::new(),
+        targets: Vec::new(),
+        text: raw.to_owned(),
+        display: document.plain_text(),
+        links: Vec::new(),
+        rich: Some(document),
+        origin: entry.origin.clone(),
+    })
+}
+
+pub(crate) struct LabelSource<'a> {
+    expanded: &'a ExpandedBlock,
+    pieces: Vec<(Range<usize>, ExpansionSpan)>,
+    pub text: String,
+}
+
+impl<'a> LabelSource<'a> {
+    pub fn new(expanded: &'a ExpandedBlock) -> Self {
+        Self {
+            expanded,
+            pieces: Vec::new(),
+            text: String::new(),
+        }
+    }
+
+    pub fn append(&mut self, label: &str, command: &ExpansionSpan, from_end: bool) {
+        self.push(label, command, from_end, false);
+    }
+
+    pub fn append_payload_line(&mut self, label: &str, command: &ExpansionSpan) {
+        if let Some((_, previous)) = self.pieces.last() {
+            if let (Some(previous), Some(current)) = (
+                self.expanded.origin(previous),
+                self.expanded.origin(command),
+            ) {
+                if previous.invocations == current.invocations
+                    && previous.includes == current.includes
+                {
+                    if let Some(file) = self.expanded.files().iter().find(|file| {
+                        file.slice(&previous.authored).is_some()
+                            && file.slice(&current.authored).is_some()
+                    }) {
+                        let gap = previous.authored.bytes().end..current.authored.bytes().start;
+                        if let Some(gap) = file
+                            .text()
+                            .get(gap)
+                            .filter(|gap| gap.chars().all(char::is_whitespace))
+                        {
+                            let skipped = gap
+                                .bytes()
+                                .filter(|&ch| ch == b'\n')
+                                .count()
+                                .saturating_sub(1);
+                            self.text.extend(std::iter::repeat_n('\n', skipped));
+                        }
+                    }
+                }
+            }
+        }
+        self.push(label, command, false, true);
+    }
+
+    fn push(
+        &mut self,
+        label: &str,
+        command: &ExpansionSpan,
+        from_end: bool,
+        preserve_indent: bool,
+    ) {
+        if !self.pieces.is_empty() {
+            self.text.push('\n');
+        }
+        let line = self.expanded.text().slice(command).unwrap();
+        let find = |s: &str| {
+            if from_end {
+                line.rfind(s)
+            } else {
+                line.match_indices(s)
+                    .find_map(|(start, _)| {
+                        let end = start + s.len();
+                        (start > 0
+                            && line.as_bytes()[start - 1] == b'"'
+                            && line.as_bytes().get(end) == Some(&b'"'))
+                        .then_some(start)
+                    })
+                    .or_else(|| line.find(s))
+            }
+        };
+        let escaped;
+        let (offset, raw) = if let Some(offset) = find(label) {
+            (Some(offset), label)
+        } else {
+            escaped = label.replace('\n', r"\n");
+            (find(&escaped), escaped.as_str())
+        };
+        if preserve_indent {
+            if let Some(origin) = self.expanded.origin(command) {
+                if let Some(file) = self
+                    .expanded
+                    .files()
+                    .iter()
+                    .find(|file| file.slice(&origin.authored).is_some())
+                {
+                    let prefix = file.text()[..origin.authored.bytes().start]
+                        .rsplit('\n')
+                        .next()
+                        .unwrap();
+                    if prefix.chars().all(char::is_whitespace) {
+                        self.text.push_str(prefix);
+                    }
+                }
+            }
+        }
+        let start = self.text.len();
+        self.text.push_str(raw);
+        let span = offset
+            .and_then(|offset| {
+                let base = command.bytes().start + offset;
+                self.expanded.text().span(base..base + raw.len())
+            })
+            .unwrap_or_else(|| command.clone());
+        self.pieces.push((start..start + raw.len(), span));
+    }
+
+    fn located<T>(&self, text: &str, value: T) -> Located<T> {
+        let start = text.as_ptr() as usize - self.text.as_ptr() as usize;
+        let end = start + text.len();
+        let first = self.pieces.partition_point(|(range, _)| range.end <= start);
+        let origins = self.pieces[first..]
+            .iter()
+            .take_while(|(range, _)| range.start < end)
+            .filter_map(|(range, span)| {
+                let from = range.start.max(start);
+                let to = range.end.min(end);
+                let bytes = span.bytes();
+                let origin = self.expanded.origin(span)?.clone();
+                let exact = self.expanded.text().slice(span) == Some(&self.text[range.clone()]);
+                let relative = from - range.start..to - range.start;
+                let expanded = if exact {
+                    self.expanded
+                        .text()
+                        .span(bytes.start + relative.start..bytes.start + relative.end)
+                } else {
+                    Some(span.clone())
+                };
+                let source = if exact {
+                    let map = self.expanded.origin_map();
+                    let index = map.partition_point(|entry| entry.expanded.bytes().end < bytes.end);
+                    map.get(index).and_then(|entry| {
+                        let line = self.expanded.text().slice(&entry.expanded)?;
+                        let authored = self.expanded.authored_slice(&origin.authored)?;
+                        if line != authored {
+                            return None;
+                        }
+                        let offset = origin.authored.bytes().start + bytes.start
+                            - entry.expanded.bytes().start;
+                        self.expanded.files().iter().find_map(|file| {
+                            file.slice(&origin.authored)?;
+                            file.span(offset + relative.start..offset + relative.end)
+                        })
+                    })
+                } else {
+                    None
+                };
+                Some(TextOrigin {
+                    source,
+                    expanded,
+                    origin,
+                })
+            })
+            .collect();
+        Located { value, origins }
+    }
+
+    pub fn parse(&self, blocks: bool) -> RichDocument {
+        Parser { input: self }.document(blocks)
+    }
+}
+
+pub(crate) fn label(
+    expanded: &ExpandedBlock,
+    command: &ExpansionSpan,
+    input: &str,
+    from_end: bool,
+    blocks: bool,
+) -> RichDocument {
+    let mut source = LabelSource::new(expanded);
+    let raw = expanded.text().slice(command).unwrap();
+    // Sequence messages normalize authored backslash breaks before lowering.
+    // True multiline declarations still have one expansion entry per physical line.
+    let bracketed = blocks && raw.ends_with('[');
+    if bracketed || input.contains('\n') && !raw.contains(&input.replace('\n', r"\n")) {
+        let map = expanded.origin_map();
+        let start = map.partition_point(|entry| entry.expanded.bytes().end < command.bytes().end);
+        let mut entries = map[start..].iter();
+        if bracketed {
+            entries.next();
+        }
+        for (part, entry) in input.split('\n').zip(entries) {
+            let full_line = expanded.text().slice(&entry.expanded).unwrap();
+            if part == full_line {
+                source.append_payload_line(part, &entry.expanded);
+            } else {
+                source.append(part, &entry.expanded, from_end);
+            }
+        }
+    } else {
+        source.append(input, command, from_end);
+    }
+    source.parse(blocks)
+}
+
+/// Keep the established plain layout for labels that only contain literal runs.
+pub(crate) fn styled(document: &RichDocument, raw: &str) -> bool {
+    use RichBlock::Paragraph;
+    document.plain_text() != raw || document.blocks.iter().any(|block| {
+        !matches!(&block.value, Paragraph(content) if content.iter().all(|node| matches!(node.value, Inline::Text(_) | Inline::Break)))
+    })
+}
+
+struct Parser<'a> {
+    input: &'a LabelSource<'a>,
+}
+
+impl Parser<'_> {
+    fn document(&self, blocks: bool) -> RichDocument {
+        let text = &self.input.text;
+        if !blocks {
+            return RichDocument {
+                blocks: vec![self
+                    .input
+                    .located(text, RichBlock::Paragraph(self.inlines(text, 0)))],
+            };
+        }
+        let mut lines = block_lines(text).peekable();
+        let mut output = Vec::new();
+        while let Some(line) = lines.next() {
+            let trimmed = line.trim();
+            let block = if trimmed.eq_ignore_ascii_case("<code>") {
+                let mut code = Vec::new();
+                for line in lines.by_ref() {
+                    if line.trim().eq_ignore_ascii_case("</code>") {
+                        break;
+                    }
+                    code.push(self.input.located(line, line.to_owned()));
+                }
+                RichBlock::Code(code)
+            } else if let Some((kind, title)) = rule(trimmed) {
+                RichBlock::Rule {
+                    kind,
+                    title: self.inlines(title, 0),
+                }
+            } else if let Some(title) = heading(trimmed) {
+                let level = (trimmed.len() - title.len()).min(4);
+                let level = trimmed
+                    .bytes()
+                    .take_while(|&ch| ch == b'=')
+                    .count()
+                    .min(level);
+                RichBlock::Heading {
+                    level: level as u8,
+                    content: self.inlines(title, 0),
+                }
+            } else if list_line(trimmed).is_some() {
+                let mut items = Vec::new();
+                let mut counts = Vec::new();
+                for (marker, depth, content) in std::iter::once(line)
+                    .chain(std::iter::from_fn(|| {
+                        lines.next_if(|line| list_line(line.trim()).is_some())
+                    }))
+                    .filter_map(|line| list_line(line.trim()))
+                {
+                    counts.truncate(depth);
+                    counts.resize(depth, 0);
+                    let number = if marker == b'#' {
+                        counts[depth - 1] += 1;
+                        Some(counts[depth - 1])
+                    } else {
+                        counts[depth - 1] = 0;
+                        None
+                    };
+                    items.push(ListItem {
+                        depth: depth - 1,
+                        number,
+                        content: self.inlines(content, 0),
+                    });
+                }
+                RichBlock::List(items)
+            } else if tree_line(line).is_some() {
+                let mut items = Vec::new();
+                let mut indents = Vec::new();
+                for line in std::iter::once(line).chain(std::iter::from_fn(|| {
+                    lines.next_if(|line| tree_line(line).is_some())
+                })) {
+                    let (indent, content) = tree_line(line).unwrap();
+                    while indents.last().is_some_and(|&last| last > indent) {
+                        indents.pop();
+                    }
+                    if indents.last() != Some(&indent) {
+                        indents.push(indent);
+                    }
+                    items.push(TreeItem {
+                        depth: indents.len() - 1,
+                        content: self.inlines(content, 0),
+                    });
+                }
+                RichBlock::Tree(items)
+            } else if table_line(trimmed).is_some() {
+                let rows = std::iter::once(line)
+                    .chain(std::iter::from_fn(|| {
+                        lines.next_if(|line| table_line(line.trim()).is_some())
+                    }))
+                    .map(|line| self.table_row(line.trim()))
+                    .collect();
+                RichBlock::Table(rows)
+            } else {
+                RichBlock::Paragraph(self.inlines(line.trim_start(), 0))
+            };
+            // Include the complete construct, including all of its rows/items.
+            let end = lines.peek().map_or(text.len(), |line| {
+                line.as_ptr() as usize - text.as_ptr() as usize
+            });
+            let start = line.as_ptr() as usize - text.as_ptr() as usize;
+            output.push(self.input.located(&text[start..end], block));
+        }
+        RichDocument { blocks: output }
+    }
+
+    fn table_row(&self, line: &str) -> TableRow {
+        let (row, colors) = table_line(line).unwrap();
+        let mut colors = colors.into_iter();
+        let background = colors.next().and_then(rgb);
+        let border = match colors.next() {
+            Some("transparent") => TableBorder::Hidden,
+            Some(color) => rgb(color).map_or(TableBorder::Default, TableBorder::Color),
+            None => TableBorder::Default,
+        };
+        let cells = table_cells(row)
+            .map(|cell| {
+                let cell_origin = self.input.located(cell, ()).origins;
+                let cell = cell.trim_end();
+                let header = cell.strip_prefix('=');
+                let (cell, colors) = color_prefix(header.unwrap_or(cell));
+                let (cell, align) = [
+                    ("<r>", TextAlign::Right),
+                    ("<c>", TextAlign::Center),
+                    ("<l>", TextAlign::Left),
+                ]
+                .into_iter()
+                .find_map(|(tag, align)| {
+                    cell.strip_prefix(tag)
+                        .map(|cell| (cell.trim_start(), align))
+                })
+                .unwrap_or((cell, TextAlign::Left));
+                TableCell {
+                    origins: cell_origin,
+                    content: self.inlines(cell.trim(), 0),
+                    style: TextStyle {
+                        background: colors.first().and_then(|color| rgb(color)),
+                        bold: header.map(|_| true),
+                        ..TextStyle::default()
+                    },
+                    align,
+                }
+            })
+            .collect();
+        TableRow {
+            origins: self.input.located(line, ()).origins,
+            cells,
+            background,
+            border,
+        }
+    }
+
+    fn inlines(&self, mut input: &str, depth: usize) -> Inlines {
+        let mut nodes = Vec::new();
+        if depth >= 32 {
+            return vec![self.input.located(input, Inline::Text(input.to_owned()))];
+        }
+        let mut plain = input;
+        let mut plain_len = 0;
+        while !input.is_empty() {
+            let preceded_by_colon = plain[..plain_len].ends_with(':');
+            if let Some((length, value)) = self.token(input, depth, preceded_by_colon) {
+                if plain_len != 0 {
+                    let text = &plain[..plain_len];
+                    nodes.push(self.input.located(text, Inline::Text(text.to_owned())));
+                }
+                nodes.push(self.input.located(&input[..length], value));
+                input = &input[length..];
+                plain = input;
+                plain_len = 0;
+            } else {
+                let length = input.chars().next().unwrap().len_utf8();
+                plain_len += length;
+                input = &input[length..];
+            }
+        }
+        if plain_len != 0 {
+            nodes.push(self.input.located(plain, Inline::Text(plain.to_owned())));
+        }
+        nodes
+    }
+
+    fn token(&self, input: &str, depth: usize, preceded_by_colon: bool) -> Option<(usize, Inline)> {
+        if let Some(token) = [r"\n", "<br/>", "<br>", "\n"]
+            .into_iter()
+            .find(|token| input.starts_with(token))
+        {
+            return Some((token.len(), Inline::Break));
+        }
+        if let Some(escaped) = input.strip_prefix('~') {
+            if let Some(token) = [
+                "**", "//", "__", "--", "\"\"", "[[", "<", "|", "#", "=", "*",
+            ]
+            .into_iter()
+            .find(|token| escaped.starts_with(token))
+            {
+                return Some((token.len() + 1, Inline::Text(token.to_owned())));
+            }
+        }
+        if let Some(link) = link_body(input) {
+            if let Some((target, tooltip, label)) = link_parts(link.trim()) {
+                return Some((
+                    link.len() + 4,
+                    Inline::Link {
+                        target: target.to_owned(),
+                        tooltip: tooltip.map(str::to_owned),
+                        // The pinned implementation uses link labels literally.
+                        content: vec![self.input.located(label, Inline::Text(label.to_owned()))],
+                    },
+                ));
+            }
+        }
+        for (marker, prop) in [
+            ("**", "b"),
+            ("//", "i"),
+            ("__", "u"),
+            ("--", "s"),
+            ("~~", "w"),
+            ("\"\"", "font"),
+        ] {
+            if marker == "//" && preceded_by_colon {
+                continue;
+            }
+            if let Some(after) = input.strip_prefix(marker) {
+                if let Some(close) = closing_marker(after, marker).filter(|&close| close > 0) {
+                    let body = &after[..close];
+                    return Some((
+                        2 * marker.len() + close,
+                        Inline::Styled {
+                            style: style(prop, (prop == "font").then_some("monospaced")).unwrap(),
+                            content: self.inlines(body, depth + 1),
+                        },
+                    ));
+                }
+            }
+        }
+        if let Some((body, rest)) = tag_body(input) {
+            let tag_len = input.len() - rest.len();
+            if let Some(ch) = body.strip_prefix("U+").and_then(codepoint) {
+                return Some((tag_len, Inline::Text(ch.to_string())));
+            }
+            if let Some(asset) = asset(body) {
+                return Some((tag_len, asset));
+            }
+            if let Some(image) = body
+                .strip_prefix("img:")
+                .or_else(|| body.strip_prefix("img "))
+            {
+                let (target, scale) = scaled_image(image.strip_prefix("src=").unwrap_or(image));
+                let target = target.trim_matches('"');
+                if !target.is_empty() {
+                    return Some((
+                        tag_len,
+                        Inline::Asset(TextAsset::Image {
+                            target: target.to_owned(),
+                            snapshot: None,
+                            scale,
+                        }),
+                    ));
+                }
+            }
+            let (name, argument) = body
+                .split_once(':')
+                .map_or((body, None), |(name, arg)| (name, Some(arg)));
+            let name = name.to_ascii_lowercase();
+            let html_font = body.starts_with("font ") && argument.is_none();
+            let name = if html_font { "font" } else { &name };
+            let format = if html_font {
+                font_attributes(&body[5..])
+            } else {
+                style(name, argument)
+            };
+            if let Some(style) = format {
+                let close = closing_tag(rest, name);
+                let contents = &rest[..close.map_or(rest.len(), |(start, _)| start)];
+                let consumed = close.map_or(input.len(), |(_, end)| tag_len + end);
+                return Some((
+                    consumed,
+                    Inline::Styled {
+                        style,
+                        content: self.inlines(contents, depth + 1),
+                    },
+                ));
+            }
+        }
+        if let Some((decimal, _)) = input.strip_prefix("&#").and_then(|s| s.split_once(';')) {
+            if let Some(ch) = decimal.parse().ok().and_then(char::from_u32) {
+                return Some((decimal.len() + 3, Inline::Text(ch.to_string())));
+            }
+        }
+        None
+    }
+}
+
+pub(crate) fn link_parts(text: &str) -> Option<(&str, Option<&str>, &str)> {
+    let (target, rest) = if let Some(quoted) = text.strip_prefix('"') {
+        quoted.split_once('"')?
+    } else {
+        let end = text
+            .find(|ch: char| ch.is_whitespace() || ch == '{')
+            .unwrap_or(text.len());
+        text.split_at(end)
+    };
+    let rest = rest.trim_start();
+    let (tooltip, label) = if let Some(tooltip) = rest.strip_prefix('{') {
+        let (tooltip, label) = tooltip.split_once('}')?;
+        (Some(tooltip), label.trim_start())
+    } else {
+        (None, rest)
+    };
+    let label = if label.is_empty() {
+        if target.is_empty() {
+            tooltip?
+        } else {
+            target
+        }
+    } else {
+        label
+    };
+    (!label.contains(['[', ']'])).then_some((target, tooltip, label))
+}
+
+fn tag_body(input: &str) -> Option<(&str, &str)> {
+    let tail = input.strip_prefix('<')?;
+    let end = tail.find(['<', '>'])?;
+    tail[end..]
+        .strip_prefix('>')
+        .map(|rest| (&tail[..end], rest))
+}
+
+pub(crate) fn link_body(input: &str) -> Option<&str> {
+    let tail = input.strip_prefix("[[")?;
+    let end = tail.find(['[', ']'])?;
+    tail[end..].starts_with("]]").then_some(&tail[..end])
+}
+
+fn block_lines(text: &str) -> impl Iterator<Item = &str> {
+    let mut physical_lines = text.split_terminator('\n');
+    let mut logical_lines = "".split(r"\n");
+    logical_lines.next();
+    let mut literal = false;
+    std::iter::from_fn(move || loop {
+        if let Some(line) = logical_lines.next() {
+            return Some(line);
+        }
+        let physical = physical_lines.next()?;
+        let marker = physical.trim();
+        if marker.eq_ignore_ascii_case("<code>") {
+            literal = true;
+            return Some(physical);
+        }
+        if literal {
+            literal = !marker.eq_ignore_ascii_case("</code>");
+            return Some(physical);
+        }
+        if table_line(marker).is_some() {
+            return Some(physical);
+        }
+        logical_lines = physical.split(r"\n");
+    })
+}
+
+fn heading(line: &str) -> Option<&str> {
+    let count = line.bytes().take_while(|&ch| ch == b'=').count();
+    (1..=4)
+        .contains(&count)
+        .then(|| line[count..].trim_start())
+        .filter(|s| !s.is_empty())
+}
+
+fn rule(line: &str) -> Option<(RuleKind, &str)> {
+    for (marker, kind) in [
+        ("--", RuleKind::Single),
+        ("==", RuleKind::Double),
+        ("__", RuleKind::Heavy),
+        ("..", RuleKind::Dotted),
+    ] {
+        if let Some(title) = line
+            .strip_prefix(marker)
+            .and_then(|s| s.strip_suffix(marker))
+        {
+            let title = title.trim();
+            return Some((kind, title));
+        }
+    }
+    None
+}
+
+fn list_line(line: &str) -> Option<(u8, usize, &str)> {
+    let marker = *line.as_bytes().first()?;
+    if !matches!(marker, b'*' | b'#') {
+        return None;
+    }
+    let depth = line.bytes().take_while(|&ch| ch == marker).count();
+    let content = &line[depth..];
+    if content.is_empty()
+        || marker == b'*'
+            && depth == 2
+            && !content.starts_with(char::is_whitespace)
+            && closing_marker(content, "**").is_some()
+    {
+        return None;
+    }
+    Some((marker, depth.min(32), content.trim_start()))
+}
+
+fn tree_line(line: &str) -> Option<(usize, &str)> {
+    let content = line.trim_start();
+    Some((
+        line.len() - content.len(),
+        content.strip_prefix("|_")?.trim_start(),
+    ))
+}
+
+fn table_line(line: &str) -> Option<(&str, Vec<&str>)> {
+    let (line, colors) = color_prefix(line);
+    if line.starts_with("|_") {
+        return None;
+    }
+    Some((line.strip_prefix('|')?.strip_suffix('|')?, colors))
+}
+
+fn table_cells(row: &str) -> impl Iterator<Item = &str> {
+    let mut tail = Some(row);
+    std::iter::from_fn(move || {
+        let row = tail.take()?;
+        let mut index = 0;
+        while index < row.len() {
+            let value = &row[index..];
+            if let Some(link) = link_body(value) {
+                index += link.len() + 4;
+            } else if let Some((_, rest)) = tag_body(value) {
+                index += value.len() - rest.len();
+            } else if value.starts_with("~|") {
+                index += 2;
+            } else if value.starts_with('|') {
+                tail = Some(&row[index + 1..]);
+                return Some(&row[..index]);
+            } else {
+                index += value.chars().next().unwrap().len_utf8();
+            }
+        }
+        Some(row)
+    })
+}
+
+fn color_prefix(line: &str) -> (&str, Vec<&str>) {
+    if let Some((colors, tail)) = line.strip_prefix("<#").and_then(|s| s.split_once('>')) {
+        (
+            tail.trim_start(),
+            colors.split(',').map(str::trim).collect(),
+        )
+    } else {
+        (line, Vec::new())
+    }
+}
+
+fn closing_marker(text: &str, marker: &str) -> Option<usize> {
+    text.match_indices(marker).find_map(|(index, _)| {
+        let prefix = &text[..index];
+        (!prefix.ends_with('~') && (marker != "//" || !prefix.ends_with(':'))).then_some(index)
+    })
+}
+
+fn closing_tag(text: &str, name: &str) -> Option<(usize, usize)> {
+    let mut depth = 1;
+    for (start, _) in text.match_indices('<') {
+        if text[..start].ends_with('~') {
+            continue;
+        }
+        let Some((tag, remainder)) = tag_body(&text[start..]) else {
+            continue;
+        };
+        let end = text.len() - remainder.len();
+        if tag
+            .strip_prefix('/')
+            .is_some_and(|tag| tag.eq_ignore_ascii_case(name))
+        {
+            depth -= 1;
+            if depth == 0 {
+                return Some((start, end));
+            }
+        } else if tag
+            .split(':')
+            .next()
+            .is_some_and(|tag| tag.eq_ignore_ascii_case(name))
+        {
+            depth += 1;
+        }
+    }
+    None
+}
+
+fn style(name: &str, arg: Option<&str>) -> Option<TextStyle> {
+    let mut style = TextStyle::default();
+    let decoration = arg.and_then(rgb).map_or(Decoration::Ink, Decoration::Color);
+    match name {
+        "b" => style.bold = Some(true),
+        "i" => style.italic = Some(true),
+        "u" => style.underline = Some(decoration),
+        "s" => style.strike = Some(decoration),
+        "w" => style.wave = Some(decoration),
+        "plain" => style.reset = true,
+        "color" => style.foreground = Some(rgb(arg?)?),
+        "back" => style.background = Some(rgb(arg?)?),
+        "size" => style.size = Some(arg?.parse::<u16>().ok()?.min(512).into()),
+        "font" => style.font = Some(arg?.to_owned()),
+        "sub" => style.baseline = Some(Baseline::Subscript),
+        "sup" => style.baseline = Some(Baseline::Superscript),
+        _ => return None,
+    }
+    Some(style)
+}
+
+fn codepoint(value: &str) -> Option<char> {
+    (value.len() <= 6)
+        .then(|| u32::from_str_radix(value, 16).ok())
+        .flatten()
+        .and_then(char::from_u32)
+}
+
+fn scale(value: &str) -> Option<f64> {
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n > 0.0 && *n <= 32.0)
+}
+
+fn font_attributes(input: &str) -> Option<TextStyle> {
+    let mut format = TextStyle::default();
+    for attribute in input.split_whitespace() {
+        let (key, value) = attribute.split_once('=')?;
+        let value = value.trim_matches(['"', '\'']);
+        match key {
+            "size" => format.size = style("size", Some(value))?.size,
+            "color" => format.foreground = Some(rgb(value)?),
+            "face" => format.font = Some(value.to_owned()),
+            _ => return None,
+        }
+    }
+    Some(format)
+}
+
+fn asset(body: &str) -> Option<Inline> {
+    let key_start = body.find(['&', ':', '$'])?;
+    let (prefix, token) = body.split_at(key_start);
+    if !prefix.is_empty() && !prefix.starts_with('#') {
+        return None;
+    }
+    let marker = token.as_bytes()[0];
+    let input = &token[1..];
+    let (name, suffix) = if marker == b':' {
+        input.split_once(':')?
+    } else {
+        let end = input
+            .find(|ch: char| !ch.is_ascii_alphanumeric() && !matches!(ch, '_' | '-' | '.'))
+            .unwrap_or(input.len());
+        (&input[..end], &input[end..])
+    };
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'_' | b'-' | b'.'))
+    {
+        return None;
+    }
+    let mut scale_factor = 1.0;
+    let mut recolor = None;
+    for option in suffix
+        .trim_matches(['{', '}'])
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if let Some(value) = option
+            .strip_prefix('*')
+            .or_else(|| option.strip_prefix("scale="))
+        {
+            scale_factor = scale(value)?;
+        } else if let Some(color) = option
+            .strip_prefix("color=")
+            .or_else(|| option.strip_prefix("color:"))
+        {
+            recolor = Some(color.trim());
+        } else {
+            return None;
+        }
+    }
+    let recolor = (!prefix.is_empty()).then_some(prefix).or(recolor);
+    let color = recolor.and_then(rgb);
+    if marker == b'$' {
+        return Some(Inline::Asset(TextAsset::Sprite {
+            name: name.to_owned(),
+            scale: scale_factor,
+            color,
+        }));
+    }
+    let (key, default_scale) = if marker == b'&' {
+        ("i:", 8.0 / 32.0)
+    } else {
+        ("e:", 16.0 / 32.0)
+    };
+    let tint = if recolor.is_some_and(|s| matches!(s, "0" | "#0")) {
+        IconTint::Grayscale
+    } else if let Some(color) = color {
+        IconTint::Color(color)
+    } else if marker == b'&' {
+        IconTint::Ink
+    } else {
+        IconTint::Original
+    };
+    let lookup = format!("{key}{}", name.to_ascii_lowercase());
+    let missing = if marker == b'&' {
+        Inline::Text(String::new())
+    } else {
+        Inline::Styled {
+            style: TextStyle {
+                foreground: Some([255, 0, 0]),
+                ..TextStyle::default()
+            },
+            content: vec![Located::generated(Inline::Text(format!("¿{name}?")))],
+        }
+    };
+    Some(crate::icons::load(&lookup).map_or(missing, |image| {
+        Inline::Asset(TextAsset::Icon {
+            name: name.to_owned(),
+            image,
+            scale: scale_factor * default_scale,
+            tint,
+        })
+    }))
+}
+
+fn scaled_image(value: &str) -> (&str, f64) {
+    if let Some((target, factor)) = value.split_once("{scale=") {
+        (
+            target.trim(),
+            factor.strip_suffix('}').and_then(scale).unwrap_or(1.0),
+        )
+    } else {
+        value
+            .split_once(char::is_whitespace)
+            .map(|(target, options)| {
+                (
+                    target,
+                    options
+                        .trim()
+                        .strip_prefix("scale=")
+                        .and_then(scale)
+                        .unwrap_or(1.0),
+                )
+            })
+            .unwrap_or((value.trim(), 1.0))
+    }
+}

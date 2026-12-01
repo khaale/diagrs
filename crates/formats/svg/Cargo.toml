@@ -5,3 +5,6 @@ edition = "2021"
 
 [dependencies]
 diagrs-graphics = { path = "../../diagrs-graphics" }
+diagrs-core = { path = "../../diagrs-core" }
+base64 = "0.22"
+url = "2"

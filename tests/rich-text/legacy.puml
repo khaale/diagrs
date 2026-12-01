@@ -1,0 +1,13 @@
+@startuml
+participant "Creole <:1f600:>" as A
+participant "Legacy <#green:sunny:>" as B
+A -> B : <font size=20 color=blue>Label</font> H<sub>2</sub>O and x<sup>2</sup>
+A -> B : <u:red>under</u> <s:green>strike</s> <w:#0000FF>wave</w> <back:orange>mark</back>
+A -> B : <b>wide <plain>normal</plain> wide</b> <font:monospaced>Mono</font> ""Code""
+A -> B : ∞ <U+221E> &#8734; &#x221E; <#0:sunglasses:> <&wifi{scale=2,color=red}>
+A -> B : ~**literal**
+A -> B : **bold** and <code>**inline**</code>
+A -> B : prefix **open suffix
+A -> B : **bold //crossed** tail
+A -> B : [[javascript:alert(1) inert]] and [[https://example.test/{Tooltip} Help]]
+@enduml

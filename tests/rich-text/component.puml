@@ -1,0 +1,36 @@
+@startuml
+title **Release guide**
+sprite $grid [3x3/16] {
+F0F
+0F0
+F0F
+}
+component "Café //Gateway// <$grid> and <&heart>" as Gateway
+component "Worker" as Worker
+Gateway --> Worker : event --old-- **new**
+note right of Gateway
+  = Operations
+  <#lightblue,#blue>|= Item |= Evidence |
+  | <back:lightgreen>Ready</back> | one\n[[https://example.test/guide Guide]] <img:chip.png{scale=2}> |
+  * Entry point
+  ** Nested //call//
+  * Final item
+  |_ Parent
+    |_ Child
+  ----
+  ====
+  ____
+  __Heavy__
+  ..Reviewed..
+  ==Double==
+  --Single--
+  <code>
+    **literal** <img:forbidden.png>
+  </code>
+end note
+legend
+# First
+## Inner
+# Second
+end legend
+@enduml

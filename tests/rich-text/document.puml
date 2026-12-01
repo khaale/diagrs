@@ -1,0 +1,18 @@
+@startcreole
+= Release notes
+== Levels
+=== Details
+==== Small print
+
+The **service** speaks //Creole//.
+* Item
+** Subitem
+# One
+## Nested
+# Two
+|_ Parent
+  |_ Child
+<code>
+<color:red>text</color>
+</code>
+@endcreole

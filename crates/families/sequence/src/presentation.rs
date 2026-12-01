@@ -2,10 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use diagrs_core::{Block, Origin};
+use diagrs_core::{
+    rich_text::{Inline, Located, RichBlock, RichDocument, TextStyle},
+    Block, Origin,
+};
 use diagrs_graphics::{
-    annotate, note_height, paint_link, Color, Font, Item, LightTheme, MeasuredText, NoteTarget,
-    OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
+    annotate_measured, paint_link, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
+    NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
 };
 
 use crate::{
@@ -143,6 +146,7 @@ pub struct MeasuredSequence {
     pub events: BTreeMap<OccurrenceId, MeasuredEvent>,
     pub activations: Vec<MeasuredActivation>,
     pub parallel_groups: Vec<MeasuredParallel>,
+    pub annotations: Vec<AnnotationLabel>,
 }
 
 #[derive(Clone, Debug)]
@@ -184,10 +188,6 @@ impl SequencePresenter {
     pub fn new(font: Font) -> Self {
         Self { font }
     }
-
-    fn measure_label(&self, label: &str) -> MeasuredText {
-        self.font.measure(label, LightTheme::EDGE_SIZE, 224.0)
-    }
 }
 
 impl Presenter for SequencePresenter {
@@ -222,6 +222,24 @@ impl Presenter for SequencePresenter {
     }
 
     fn measure(&self, view: &View) -> MeasuredSequence {
+        self.measure_with_widths(view, &BTreeMap::new())
+    }
+
+    fn measure_with_widths(
+        &self,
+        view: &View,
+        widths: &BTreeMap<OccurrenceId, f64>,
+    ) -> MeasuredSequence {
+        let width = |id| widths.get(&id).copied().unwrap_or(224.0);
+        let rich = |document: &RichDocument, size, id| {
+            self.font.measure_rich(
+                document,
+                size,
+                width(id),
+                &TextStyle::default(),
+                &view.presentation.document.sprites,
+            )
+        };
         let model = view.model();
         let participants = model
             .participants()
@@ -241,18 +259,28 @@ impl Presenter for SequencePresenter {
                         }
                     }
                 }
-                label.push_str(name);
+                let occurrence = view.participant_id(id);
+                let size = view
+                    .presentation
+                    .participants
+                    .get(&id)
+                    .and_then(|style| style.font_size.as_ref())
+                    .map_or(LightTheme::LABEL_SIZE, |size| size.value);
+                let label = if let Some(document) = view.presentation.rich_participants.get(&id) {
+                    let mut document = document.clone();
+                    if !label.is_empty() {
+                        document
+                            .blocks
+                            .insert(0, paragraph(label.trim_end().to_owned()));
+                    }
+                    rich(&document, size, occurrence)
+                } else {
+                    label.push_str(name);
+                    self.font.measure(&label, size, width(occurrence))
+                };
                 MeasuredParticipant {
-                    id: view.participant_id(id),
-                    label: self.font.measure(
-                        &label,
-                        view.presentation
-                            .participants
-                            .get(&id)
-                            .and_then(|style| style.font_size.as_ref())
-                            .map_or(LightTheme::LABEL_SIZE, |size| size.value),
-                        224.0,
-                    ),
+                    id: occurrence,
+                    label,
                 }
             })
             .collect();
@@ -266,14 +294,28 @@ impl Presenter for SequencePresenter {
                     EventKind::Message(message) => MeasuredEvent::Message(MeasuredMessage {
                         source: view.endpoint(message.source),
                         target: view.endpoint(message.target),
-                        label: view
-                            .presentation
-                            .event_labels
-                            .get(&EventId(index))
-                            .or(message.label.as_ref())
-                            .map(String::as_str)
-                            .filter(|label| !label.is_empty())
-                            .map(|label| self.measure_label(label)),
+                        label: if let Some(document) =
+                            view.presentation.rich_events.get(&EventId(index))
+                        {
+                            Some(rich(
+                                document,
+                                LightTheme::EDGE_SIZE,
+                                view.event_id(EventId(index)),
+                            ))
+                        } else {
+                            view.presentation
+                                .event_labels
+                                .get(&EventId(index))
+                                .or(message.label.as_ref())
+                                .filter(|label| !label.is_empty())
+                                .map(|label| {
+                                    self.font.measure(
+                                        label,
+                                        LightTheme::EDGE_SIZE,
+                                        width(view.event_id(EventId(index))),
+                                    )
+                                })
+                        },
                         label_padding: LightTheme::LABEL_BACKING_PADDING,
                         parallel: message.parallel,
                     }),
@@ -332,15 +374,28 @@ impl Presenter for SequencePresenter {
                     view.branch_id(id),
                     MeasuredBranch {
                         label: label.as_deref().map(|label| {
-                            self.font.measure(
-                                label,
-                                if keyword.is_some() {
-                                    LightTheme::GROUP_SIZE
-                                } else {
-                                    LightTheme::EDGE_SIZE
-                                },
-                                224.0,
-                            )
+                            let size = if keyword.is_some() {
+                                LightTheme::GROUP_SIZE
+                            } else {
+                                LightTheme::EDGE_SIZE
+                            };
+                            let occurrence = view.branch_id(id);
+                            if let Some(document) = view.presentation.rich_branches.get(&id) {
+                                let mut document = document.clone();
+                                if let Some(Located {
+                                    value: RichBlock::Paragraph(content),
+                                    ..
+                                }) = document.blocks.first_mut()
+                                {
+                                    let prefix = keyword
+                                        .map_or("[".to_owned(), |keyword| format!("{keyword} ["));
+                                    content.insert(0, Located::generated(Inline::Text(prefix)));
+                                    content.push(Located::generated(Inline::Text("]".to_owned())));
+                                }
+                                rich(&document, size, occurrence)
+                            } else {
+                                self.font.measure(label, size, width(occurrence))
+                            }
                         }),
                         events: branch
                             .events
@@ -348,6 +403,22 @@ impl Presenter for SequencePresenter {
                             .map(|&event| view.event_id(event))
                             .collect(),
                     },
+                )
+            })
+            .collect();
+
+        let annotations: Vec<_> = view
+            .presentation
+            .document
+            .annotations
+            .iter()
+            .enumerate()
+            .map(|(index, annotation)| {
+                AnnotationLabel::measure(
+                    annotation,
+                    &self.font,
+                    &view.presentation.document.sprites,
+                    widths.get(&view.note_id(index)).copied(),
                 )
             })
             .collect();
@@ -374,7 +445,7 @@ impl Presenter for SequencePresenter {
             events.insert(
                 id,
                 MeasuredEvent::Annotation {
-                    height: note_height(note, &self.font),
+                    height: annotations[index].note_height(),
                 },
             );
         }
@@ -412,6 +483,7 @@ impl Presenter for SequencePresenter {
             events,
             activations,
             parallel_groups,
+            annotations,
         }
     }
 
@@ -634,10 +706,10 @@ impl Presenter for SequencePresenter {
                     })
                 }))
                 .collect();
-            annotate(
+            annotate_measured(
                 &mut scene,
                 &view.presentation.document.annotations,
-                &self.font,
+                &measured.annotations,
                 &obstacles,
                 |index, annotation, id| {
                     if view.presentation.hidden.contains(&id) {
@@ -657,7 +729,7 @@ impl Presenter for SequencePresenter {
                         let y = if annotation.placement == "over" {
                             row
                         } else {
-                            (row + note_height(annotation, &self.font) / 2.0)
+                            (row + measured.annotations[index].note_height() / 2.0)
                                 .min(participant.lifeline[1].y)
                         };
                         Rect {
@@ -675,6 +747,12 @@ impl Presenter for SequencePresenter {
         LightTheme::canvas(&mut scene, canvas);
         scene
     }
+}
+
+fn paragraph(text: String) -> Located<RichBlock> {
+    Located::generated(RichBlock::Paragraph(vec![Located::generated(
+        Inline::Text(text),
+    )]))
 }
 
 fn rectangle(scene: &mut Scene, id: OccurrenceId, bounds: Rect, fill: Color, stroke: Color) {

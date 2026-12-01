@@ -36,6 +36,10 @@ pub struct NotePosition {
 /// Sequence view information supplied by a notation frontend.
 #[derive(Clone, Debug, Default)]
 pub struct Presentation {
+    pub rich_participants:
+        std::collections::BTreeMap<ParticipantId, diagrs_core::rich_text::RichDocument>,
+    pub rich_events: std::collections::BTreeMap<EventId, diagrs_core::rich_text::RichDocument>,
+    pub rich_branches: std::collections::BTreeMap<BranchId, diagrs_core::rich_text::RichDocument>,
     pub styles: Vec<diagrs_core::StyleProperty>,
     pub participants: std::collections::HashMap<ParticipantId, diagrs_core::ElementStyle>,
     pub document: diagrs_core::DocumentPresentation<ParticipantId>,

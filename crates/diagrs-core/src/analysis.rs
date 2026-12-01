@@ -120,6 +120,10 @@ impl Block {
         self.presentation.as_ref()?.downcast_ref()
     }
 
+    pub fn presentation_mut<P: Any>(&mut self) -> Option<&mut P> {
+        self.presentation.as_mut()?.downcast_mut()
+    }
+
     pub fn with_diagnostics(mut self, diagnostics: impl IntoIterator<Item = Diagnostic>) -> Self {
         self.diagnostics.extend(diagnostics);
         self

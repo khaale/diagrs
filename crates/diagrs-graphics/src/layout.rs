@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+
+use crate::OccurrenceId;
 use diagrs_core::Origin;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -66,6 +69,12 @@ pub struct LayoutOutput<P> {
 pub trait LayoutEngine<Measured, Placement>: Send + Sync {
     fn capabilities(&self) -> LayoutCapabilities {
         LayoutCapabilities::default()
+    }
+
+    /// Widths chosen by provisional placement, in logical pixels and keyed by occurrence.
+    /// The pipeline remeasures and places again using these widths.
+    fn label_widths(&self, _placement: &Placement) -> BTreeMap<OccurrenceId, f64> {
+        BTreeMap::new()
     }
 
     fn place(

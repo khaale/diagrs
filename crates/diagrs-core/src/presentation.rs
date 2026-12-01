@@ -46,6 +46,7 @@ pub struct Annotation<Id> {
     /// Visible text prepared by the notation frontend.
     pub display: String,
     pub links: Vec<InlineLink>,
+    pub rich: Option<crate::rich_text::RichDocument>,
     pub origin: Origin,
 }
 
@@ -78,7 +79,7 @@ pub struct Sprite {
 }
 
 /// A validated, uncompressed monochrome sprite in row-major order.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SpritePixels {
     width: usize,
     height: usize,

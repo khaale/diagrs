@@ -94,7 +94,11 @@ Preview (`sequence` layout)
       "fill": "#1e2a39"
     },
     {
-      "text": "Billing sequence",
+      "text": "Billing",
+      "fill": "#1e2a39"
+    },
+    {
+      "text": " sequence",
       "fill": "#1e2a39"
     }
   ]

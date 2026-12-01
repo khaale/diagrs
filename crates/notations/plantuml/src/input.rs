@@ -65,6 +65,16 @@ pub enum ResourceError {
 
 /// Supplies resource snapshots for explicitly permitted operations.
 pub trait IncludeResolver: Send + Sync {
+    /// Supplies authorized binary image bytes without navigating hyperlinks.
+    /// The caller sets the maximum response size before any read.
+    fn resolve_image(
+        &self,
+        _request: ResourceRequest<'_>,
+        _max_bytes: usize,
+    ) -> Result<Vec<u8>, ResourceError> {
+        Err(ResourceError::NotFound)
+    }
+
     /// Supplies a relative include for callers using the original path-based interface.
     fn resolve(&self, _including: &Path, _relative: &Path) -> Option<SourceFile> {
         None

@@ -73,6 +73,31 @@ async function decodePng(result: RenderResult) {
   return { engine, width, height };
 }
 
+function richSignature(svg: string) {
+  const document = new DOMParser().parseFromString(svg, "image/svg+xml");
+  assert(document.documentElement.localName === "svg", "Rich SVG did not parse");
+  const values = (value: string | null) => (value?.match(/-?\d+(?:\.\d+)?/g) ?? []).map((n) => Math.round(Number(n) * 1000) / 1000);
+  return {
+    bounds: values(document.documentElement.getAttribute("viewBox")),
+    runs: [...document.querySelectorAll("title")].filter((title) => title.nextElementSibling?.localName === "path").map((title) => ({
+      text: title.textContent,
+      position: values(title.parentElement?.parentElement?.getAttribute("transform") ?? null),
+      color: title.parentElement?.parentElement?.getAttribute("fill"),
+    })),
+    links: [...document.querySelectorAll("a")].map((link) => ({
+      target: link.getAttribute("href"),
+      rect: [link.querySelector("rect")?.getAttribute("width"), link.querySelector("rect")?.getAttribute("height")].map((n) => values(n ?? null)[0]),
+    })),
+  };
+}
+
+declare global {
+  interface Window {
+    richSignature: typeof richSignature;
+  }
+}
+window.richSignature = richSignature;
+
 async function exercise() {
   const mode = new URL(location.href).searchParams.get("mode");
   const wasm = new URL("./node_modules/diagrs-wasm/diagrs_bg.wasm", location.href);
@@ -248,7 +273,23 @@ async function exercise() {
     await decodePng(app.render(mixed, blocks[0].id, undefined, { format: "png" })),
     await decodePng(app.render(mixed, blocks[1].id, undefined, { format: "png" })),
   ] : [];
-  return { snapshots, snapshotsV2, capabilities, svg, png };
+  const [richSource, richComponent, chip] = await Promise.all([
+    source("rich-mixed.puml"), source("rich-component.puml"),
+    fetchFile("/fixtures/chip.png").then(async (response) => [...new Uint8Array(await response.arrayBuffer())]),
+  ]);
+  const result = rendered(app.render(richSource, 1));
+  assert(result.artifact.format === "svg", "Expected rich SVG");
+  const rich = richSignature(result.artifact.text);
+  assert(rich.runs.some((run) => run.text === "large" && run.color === "#ff0000"), "Missing styled glyph run");
+  assert(rich.links.length === 1 && rich.links[0].target === "https://example.test/a?x=1&y=2", "Expected passive HTTPS link");
+  const richPng = await decodePng(app.render(richSource, 1, undefined, { format: "png" }));
+  assert(richPng.width === Math.ceil(rich.bounds[2]) && richPng.height === Math.ceil(rich.bounds[3]), "Rich PNG and SVG bounds differ");
+  const imageOptions = { images: { "chip.png": chip } };
+  assert(rendered(app.render(richComponent, 1, imageOptions)).diagnostics.some(({ kind }) => kind === "policy_denied"), "Image lacked a located denial");
+  const allowed = rendered(app.render(richComponent, 1, { ...imageOptions, permissions: { localFiles: true } }));
+  assert(allowed.diagnostics.length === 0 && allowed.artifact.format === "svg" && allowed.artifact.text.includes('width="16" height="12"'),
+    "Virtual image did not participate in measurement");
+  return { snapshots, snapshotsV2, capabilities, svg, png, rich };
 }
 
 Object.assign(window, { outcome: exercise() });

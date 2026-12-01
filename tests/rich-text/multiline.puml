@@ -1,0 +1,10 @@
+@startuml
+participant Publisher [
+= Overview
+* First
+** Nested
+..Section..
+]
+participant Client
+Publisher -> Client : Sent
+@enduml

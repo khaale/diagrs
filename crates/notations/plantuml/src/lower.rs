@@ -25,7 +25,23 @@ impl ExpandedBlock {
 impl Ast<'_> {
     /// Analyze the syntax, recovering the structural inventory wherever possible.
     pub fn analyze(&self) -> Block {
+        crate::images::resolve(
+            self.lower(),
+            &crate::BundledLibraries,
+            crate::InputPermissions::default(),
+            &mut crate::preprocess::Budget::new(crate::ExpansionLimits::default()),
+        )
+    }
+
+    pub(crate) fn lower(&self) -> Block {
         let expanded = self.expanded;
+        if let Some(annotation) = crate::creole::catalog_document(expanded) {
+            let mut presentation = Presentation::default();
+            presentation.document.annotations.push(annotation);
+            return Block::new::<Structural>(expanded.source.clone(), Model::default())
+                .with_presentation(presentation)
+                .with_diagnostics(expanded.diagnostics.clone());
+        }
         let (family, kind, message) = match self.diagram_kind() {
             DiagramKind::Component => return Lowerer::new(expanded).lower(self),
             DiagramKind::Sequence => return crate::sequence_lower::lower(self),
@@ -34,6 +50,22 @@ impl Ast<'_> {
                 DiagnosticKind::Unsupported,
                 "The structural block is outside the component subset",
             ),
+            DiagramKind::Unknown
+                if self.nodes.iter().any(|node| {
+                    matches!(
+                        node.kind,
+                        NodeKind::Shared(Command::Annotation {
+                            kind: diagrs_core::AnnotationKind::Note,
+                            ..
+                        })
+                    )
+                }) && self
+                    .nodes
+                    .iter()
+                    .all(|node| !matches!(node.kind, NodeKind::Recovery { .. })) =>
+            {
+                return Lowerer::new(expanded).lower(self);
+            }
             DiagramKind::Unknown => (
                 None,
                 DiagnosticKind::Unrecognized,
@@ -112,6 +144,16 @@ impl<'a> Lowerer<'a> {
                         None
                     };
                     if let Some(id) = element {
+                        let rich = crate::creole::label(
+                            self.expanded,
+                            span,
+                            &declaration.name,
+                            false,
+                            true,
+                        );
+                        if crate::creole::styled(&rich, &declaration.name) {
+                            self.presentation.rich_elements.insert(id, rich);
+                        }
                         if !matches!(
                             declaration.kind,
                             DeclarationKind::Port
@@ -155,7 +197,21 @@ impl<'a> Lowerer<'a> {
                     }
                     None => {}
                 },
-                NodeKind::Relation(arrow) if usable_scope => self.relate(parent, arrow, origin),
+                NodeKind::Relation(arrow) if usable_scope => {
+                    let index = self.model.relations().len();
+                    self.relate(parent, arrow, origin);
+                    if self.model.relations().len() > index {
+                        if let Some(label) = &arrow.label {
+                            let rich =
+                                crate::creole::label(self.expanded, span, label, true, false);
+                            if crate::creole::styled(&rich, label) {
+                                self.presentation
+                                    .rich_relations
+                                    .insert(RelationId(index), rich);
+                            }
+                        }
+                    }
+                }
                 NodeKind::LayoutRequest(name) => {
                     engine_request = Some(EngineRequest {
                         name: name.clone(),

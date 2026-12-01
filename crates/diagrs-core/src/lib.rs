@@ -5,6 +5,7 @@ mod diagnostic;
 mod family;
 pub mod inspection;
 mod presentation;
+pub mod rich_text;
 mod source;
 
 pub use analysis::{Block, Completeness, EngineRequest, Frontend};

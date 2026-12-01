@@ -62,12 +62,23 @@ impl Parser {
     fn parse(&mut self, line: &str) -> Option<Result<Command, Failure>> {
         use Command::*;
         if let Some(block) = &self.text {
-            return Some(Ok(if line.eq_ignore_ascii_case(block.ending) {
-                self.text = None;
-                EndText
-            } else {
-                TextLine(line.to_owned())
-            }));
+            return Some(Ok(
+                if line.eq_ignore_ascii_case(block.ending)
+                    || line
+                        .get(..3)
+                        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("end"))
+                        && block.ending.get(3..).is_some_and(|expected| {
+                            line[3..]
+                                .trim_start()
+                                .eq_ignore_ascii_case(expected.trim_start())
+                        })
+                {
+                    self.text = None;
+                    EndText
+                } else {
+                    TextLine(line.to_owned())
+                },
+            ));
         }
         if let Some(scope) = &self.skin {
             return Some(if line == "}" {
@@ -80,10 +91,11 @@ impl Parser {
         let (keyword, tail) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let tail = tail.trim_start();
         let lower = keyword.to_ascii_lowercase();
+        let lower = lower.strip_suffix(':').unwrap_or(&lower);
         if super::arrow_token(tail).is_some() {
             return None;
         }
-        let annotation = match lower.as_str() {
+        let annotation = match lower {
             "title" => Some((AnnotationKind::Title, "end title")),
             "caption" => Some((AnnotationKind::Caption, "end caption")),
             "header" => Some((AnnotationKind::Header, "endheader")),
@@ -103,7 +115,15 @@ impl Parser {
             } else if kind == AnnotationKind::Legend || tail.is_empty() {
                 (tail.to_owned(), Vec::new(), String::new(), true)
             } else {
-                (String::new(), Vec::new(), tail.to_owned(), false)
+                (
+                    String::new(),
+                    Vec::new(),
+                    tail.strip_prefix(':')
+                        .unwrap_or(tail)
+                        .trim_start()
+                        .to_owned(),
+                    false,
+                )
             };
             if block {
                 self.text = Some(TextBlock { ending });
@@ -115,7 +135,7 @@ impl Parser {
                 text,
             }));
         }
-        Some(match lower.as_str() {
+        Some(match lower {
             "skinparam" => {
                 if let Some(scope) = tail.strip_suffix('{') {
                     let scope = scope.trim_end();
@@ -218,6 +238,11 @@ fn note(tail: &str) -> Result<(String, Vec<String>, String, bool), Failure> {
         (side, names)
     } else if let Some(names) = head.strip_prefix("over ") {
         ("over", names)
+    } else if head
+        .strip_prefix("as ")
+        .is_some_and(|alias| name_token(alias).is_ok_and(|(_, tail)| tail.is_empty()))
+    {
+        ("", "")
     } else if matches!(head, "left" | "right" | "top" | "bottom" | "") {
         (head, "")
     } else {

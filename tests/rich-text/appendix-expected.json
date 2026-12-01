@@ -1,0 +1,260 @@
+{
+  "activity/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "class/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Two"
+    ],
+    "bold_markers": []
+  },
+  "component/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "deployment/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "use-case/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "gantt/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "object/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Two"
+    ],
+    "bold_markers": []
+  },
+  "mindmap/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "nwdiag/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "note/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "sequence/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child",
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "state/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "wbs/list": {
+    "status": "accepted",
+    "marker_text": [
+      "Marker One",
+      "Marker Inner",
+      "Marker Third Level",
+      "Marker Two",
+      "Marker Ordered Child"
+    ],
+    "bold_markers": []
+  },
+  "activity/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "class/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "component/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "deployment/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "use-case/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "gantt/rule": {
+    "status": "accepted",
+    "marker_text": [],
+    "bold_markers": []
+  },
+  "object/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "mindmap/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "nwdiag/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "note/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "sequence/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title",
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "state/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  },
+  "wbs/rule": {
+    "status": "accepted",
+    "marker_text": [
+      "Rule Title",
+      "Double Title",
+      "Single Title"
+    ],
+    "bold_markers": []
+  }
+}

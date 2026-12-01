@@ -262,8 +262,25 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
             .validate(engine.capabilities())
             .map_err(located)?;
         let view = self.presenter.view_with_source(model, block);
-        let measured = self.presenter.measure(&view);
-        let output = engine.place(&measured, options.layout).map_err(located)?;
+        let mut measured = self.presenter.measure(&view);
+        let mut output = engine.place(&measured, options.layout).map_err(located)?;
+        let widths = engine.label_widths(&output.placement);
+        if !widths.is_empty() {
+            if widths
+                .values()
+                .any(|width| !width.is_finite() || *width <= 0.0)
+            {
+                return Err(located(LayoutIssue::new("Invalid layout label width")));
+            }
+            measured = self.presenter.measure_with_widths(&view, &widths);
+            output = engine.place(&measured, options.layout).map_err(located)?;
+            let final_widths = engine.label_widths(&output.placement);
+            if !final_widths.is_empty() && final_widths != widths {
+                return Err(located(LayoutIssue::new(
+                    "Layout label widths changed after remeasurement",
+                )));
+            }
+        }
         let scene = self
             .presenter
             .paint_with_measurements(&view, &measured, &output.placement);

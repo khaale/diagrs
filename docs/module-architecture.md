@@ -107,9 +107,24 @@ takes analyzed blocks. [Input options and resolver contract](../tests/pipeline-c
 
 The trace for an authored connection is **scene stroke → view edge occurrence → model relation → PlantUML command → file range**. The hidden-edge test stops at the view occurrence because painting omits the stroke. For a catalog query the traversal starts at the model and goes directly to source.
 
-### Formatted labels (planned)
+### Formatted labels
 
-Each frontend maps its text syntax into a shared presentation document with ordered blocks, styled spans, links and resource references. The semantic family keeps its identifiers and readable names. With a font and width constraint, the graphics text service measures line boxes, baselines and embedded assets. Each layout engine places those measured labels by occurrence ID. The presenter reuses the positioned content for SVG and PNG. A width change requires measurement for the new width before export. [Rich text contract](../openspec/changes/support-rich-text-and-plantuml-creole/design.md)
+Each frontend maps its text syntax into a shared presentation document with ordered blocks, styled spans, links and resource references. The semantic family keeps its identifiers and readable names. With a font and width constraint, the graphics text service measures line boxes, baselines and embedded assets. Each layout engine places those measured labels by occurrence ID. The presenter reuses the positioned content for SVG and PNG. A width change requires measurement for the new width before export. Rust
+consumers attach `diagrs_core::rich_text::RichDocument` values via each family's
+typed `Presentation`. The semantic objects retain their IDs and authored
+names. Each `Located` block or run supplies ordered associations to authored
+and expansion byte ranges. `RichDocument::plain_text()` returns readable
+content without shaping, resource resolution or layout. The portable v1 and
+v2 projections keep their existing payloads.
+
+`Font::measure_rich` resolves declared and inherited run styles against the
+explicit font set. It produces positioned glyph, rule, background, decoration
+and asset fragments with their origins. The default layouts place the resulting
+label bounds by occurrence. An engine can supply `label_widths` from its
+provisional placement, and the pipeline remeasures and places again using those
+widths. Each exporter paints the same scene fragments. Only explicit effective
+background fills add a color behind a run, while diagram frames and notes
+continue to supply their family backgrounds. [Rich text contract](../openspec/changes/support-rich-text-and-plantuml-creole/design.md)
 
 ## Extension walkthroughs
 

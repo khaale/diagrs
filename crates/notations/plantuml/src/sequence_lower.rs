@@ -27,7 +27,45 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         let origin = ast.expanded.origin(&node.span).unwrap();
         match &node.kind {
             NodeKind::Sequence(command) => {
+                let event = EventId(lowerer.model.events.len());
+                let participant = ParticipantId(lowerer.model.participants.len());
+                let branch = BranchId(lowerer.model.branches.len());
                 lowerer.command(command, origin);
+                let label = |text, from_end, blocks| {
+                    crate::creole::label(ast.expanded, &node.span, text, from_end, blocks)
+                };
+                match command {
+                    syntax::Command::Participant(declaration)
+                        if lowerer.model.participants.len() > participant.0 =>
+                    {
+                        let rich = label(&declaration.name, false, true);
+                        if crate::creole::styled(&rich, &declaration.name) {
+                            lowerer
+                                .presentation
+                                .rich_participants
+                                .insert(participant, rich);
+                        }
+                    }
+                    syntax::Command::Message(message) => {
+                        if let Some(text) = &message.label {
+                            let rich = label(text, true, false);
+                            if crate::creole::styled(&rich, text) {
+                                lowerer.presentation.rich_events.insert(event, rich);
+                            }
+                        }
+                    }
+                    syntax::Command::Alt(Some(text))
+                    | syntax::Command::Opt(Some(text))
+                    | syntax::Command::Else(Some(text))
+                        if lowerer.model.branches.len() > branch.0 =>
+                    {
+                        let rich = label(text, true, false);
+                        if crate::creole::styled(&rich, text) {
+                            lowerer.presentation.rich_branches.insert(branch, rich);
+                        }
+                    }
+                    _ => {}
+                }
                 if let (syntax::Command::Participant(declaration), Some(group)) =
                     (command, &mut group)
                 {

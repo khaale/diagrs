@@ -1,7 +1,10 @@
 //! PlantUML component and sequence analysis with inspectable authored and expanded syntax.
 
 pub mod ast;
+mod creole;
 mod document;
+mod icons;
+mod images;
 mod input;
 mod inspection;
 mod lower;
@@ -71,18 +74,28 @@ impl Frontend for PlantUml {
             ));
         }
         Ok(document
-            .expand_all(&*self.resolver, self.options)
-            .map(|expanded| expanded.analyze())
+            .expand_all(&*self.resolver, self.options, |expanded, budget| {
+                images::resolve(
+                    expanded.parse().lower(),
+                    &*self.resolver,
+                    self.options.permissions,
+                    budget,
+                )
+            })
             .collect())
     }
 
     fn inspect(&self, source: &SourceFile, retain_syntax: bool) -> (Vec<Block>, Vec<Diagnostic>) {
         let document = Document::scan(source);
         let blocks: Vec<_> = document
-            .expand_all(&*self.resolver, self.options)
-            .map(|expanded| {
+            .expand_all(&*self.resolver, self.options, |expanded, budget| {
                 let ast = expanded.parse();
-                let block = ast.analyze();
+                let block = images::resolve(
+                    ast.lower(),
+                    &*self.resolver,
+                    self.options.permissions,
+                    budget,
+                );
                 if retain_syntax {
                     let nodes = ast.nodes;
                     block.with_syntax(ast::OwnedSyntax {

@@ -17,6 +17,7 @@ pub(crate) fn collect<Id>(
         Sprite(usize),
     }
     let mut payload = None;
+    let mut sources = Vec::new();
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
         if let NodeKind::Shared(command) = &node.kind {
@@ -40,6 +41,11 @@ pub(crate) fn collect<Id>(
                             })
                         })
                         .collect();
+                    let mut source = crate::creole::LabelSource::new(ast.expanded);
+                    if !text.is_empty() {
+                        source.append(text, &node.span, true);
+                    }
+                    sources.push(source);
                     payload = Some(Payload::Annotation(presentation.annotations.len()));
                     presentation.annotations.push(Annotation {
                         kind: *kind,
@@ -47,6 +53,7 @@ pub(crate) fn collect<Id>(
                         text: text.clone(),
                         display: String::new(),
                         links: Vec::new(),
+                        rich: None,
                         targets,
                         origin: origin.clone(),
                     });
@@ -64,6 +71,7 @@ pub(crate) fn collect<Id>(
                 Command::TextLine(line) => {
                     let text = match payload {
                         Some(Payload::Annotation(index)) => {
+                            sources[index].append_payload_line(line, &node.span);
                             &mut presentation.annotations[index].text
                         }
                         Some(Payload::Sprite(index)) => &mut presentation.sprites[index].data,
@@ -107,11 +115,12 @@ pub(crate) fn collect<Id>(
         for (start, end, kind) in tokens {
             let base = node.span.bytes().start;
             if let TextReferenceKind::Link { target, label } = &kind {
-                if outside_quoted_name(&line[..start]) {
-                    if let Some(id) = association.and_then(&resolve) {
-                        if let Some(link) = https_link(target, label.clone()) {
-                            presentation.object_links.push((id, link));
-                        }
+                if let Some(id) = association
+                    .and_then(&resolve)
+                    .filter(|_| outside_quoted_name(&line[..start]))
+                {
+                    if let Some(link) = https_link(target, label.clone()) {
+                        presentation.object_links.push((id, link));
                     }
                 }
             }
@@ -140,7 +149,7 @@ pub(crate) fn collect<Id>(
             ));
         }
     }
-    for annotation in &mut presentation.annotations {
+    for (annotation, source) in presentation.annotations.iter_mut().zip(sources) {
         annotation.display = display_with_references(
             &annotation.text,
             |_, _| {},
@@ -148,6 +157,10 @@ pub(crate) fn collect<Id>(
                 annotation.links.push(InlineLink { range, link });
             },
         );
+        let rich = source.parse(true);
+        if crate::creole::styled(&rich, &annotation.text) {
+            annotation.rich = Some(rich);
+        }
     }
 }
 
@@ -195,8 +208,8 @@ fn references(line: &str) -> impl Iterator<Item = (usize, usize, TextReferenceKi
     std::iter::from_fn(move || {
         while cursor < line.len() {
             let rest = &line[cursor..];
-            let match_at = if let Some(inner) = rest.strip_prefix("[[") {
-                inner.split_once("]]").and_then(|(link, _)| {
+            let match_at = if rest.starts_with("[[") {
+                crate::creole::link_body(rest).and_then(|link| {
                     let (target, label) = link
                         .trim()
                         .split_once(char::is_whitespace)
@@ -260,10 +273,8 @@ fn display_with_references(
     let mut input = label;
     let mut result = String::new();
     while !input.is_empty() {
-        if let Some((link, tail)) = input
-            .strip_prefix("[[")
-            .and_then(|value| value.split_once("]]"))
-        {
+        if let Some(link) = crate::creole::link_body(input) {
+            let tail = &input[link.len() + 4..];
             let (target, label) = link
                 .trim()
                 .split_once(char::is_whitespace)

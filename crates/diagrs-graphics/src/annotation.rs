@@ -1,4 +1,7 @@
-use diagrs_core::{Annotation, AnnotationKind, Hyperlink};
+use diagrs_core::{
+    rich_text::{inline_text, Inline, RichBlock, TextStyle},
+    Annotation, AnnotationKind, Hyperlink, Sprite,
+};
 
 use crate::{
     Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point, Rect,
@@ -81,19 +84,48 @@ fn link_item(
     }
 }
 
-struct AnnotationLabel {
+#[derive(Clone, Debug)]
+pub struct AnnotationLabel {
     size: Size,
     items: Vec<Item>,
 }
 
 impl AnnotationLabel {
-    fn new<Id>(annotation: &Annotation<Id>, font: &Font, id: Option<OccurrenceId>) -> Self {
+    pub fn measure<Id>(
+        annotation: &Annotation<Id>,
+        font: &Font,
+        sprites: &[Sprite],
+        width: Option<f64>,
+    ) -> Self {
+        let id = None;
         let size = if annotation.kind == AnnotationKind::Title {
             21.0
         } else {
             LightTheme::LABEL_SIZE
         };
-        let text = font.measure(&annotation.display, size, ANNOTATION_WRAP);
+        let width = width.unwrap_or(ANNOTATION_WRAP);
+        if let Some(document) = &annotation.rich {
+            let legacy_link = !annotation.links.is_empty()
+                && document.plain_text() == annotation.display
+                && matches!(document.blocks.as_slice(), [block] if matches!(&block.value,
+                    RichBlock::Paragraph(content)
+                        if content.iter().all(|node| matches!(node.value, Inline::Text(_) | Inline::Link { tooltip: None, .. }))
+                            && content.iter().filter_map(|node| match &node.value {
+                                Inline::Link { target, content, .. } if target.starts_with("https://") => Some((target.as_str(), inline_text(content))),
+                                _ => None,
+                            }).eq(annotation.links.iter().filter_map(|link| Some((
+                                link.link.destination.as_str(), annotation.display.get(link.range.clone())?.to_owned()
+                            ))))
+                ));
+            if !legacy_link {
+                let text = font.measure_rich(document, size, width, &TextStyle::default(), sprites);
+                return Self {
+                    size: text.size,
+                    items: vec![text_item(id, Point::default(), text, LightTheme::INK)],
+                };
+            }
+        }
+        let text = font.measure(&annotation.display, size, width);
         if annotation.links.is_empty() || text.lines.is_empty() {
             return Self {
                 size: text.size,
@@ -160,7 +192,20 @@ impl AnnotationLabel {
         }
     }
 
-    fn place(mut self, origin: Point) -> Item {
+    pub fn note_height(&self) -> f64 {
+        self.size.height + NOTE_PADDING_Y
+    }
+
+    fn place(mut self, origin: Point, occurrence: Option<OccurrenceId>) -> Item {
+        fn assign(items: &mut [Item], occurrence: Option<OccurrenceId>) {
+            for item in items {
+                item.occurrence = occurrence;
+                if let Paint::Group { items, .. } | Paint::Link { items, .. } = &mut item.paint {
+                    assign(items, occurrence);
+                }
+            }
+        }
+        assign(&mut self.items, occurrence);
         if let [item] = self.items.as_mut_slice() {
             if let Paint::Text { origin: at, .. } = &mut item.paint {
                 *at = at.offset(origin);
@@ -241,19 +286,31 @@ fn translate(scene: &mut Scene, offset: Point) {
     }
 }
 
-/// Height to reserve for one note row before laying out its diagram.
+/// Height to reserve for one note row when no sprite catalog is supplied.
 pub fn note_height<Id>(annotation: &Annotation<Id>, font: &Font) -> f64 {
-    font.measure(&annotation.display, LightTheme::LABEL_SIZE, ANNOTATION_WRAP)
-        .size
-        .height
-        + NOTE_PADDING_Y
+    AnnotationLabel::measure(annotation, font, &[], None).note_height()
 }
 
-/// Place targeted notes in the scene, then reserve document annotation bands.
+/// Like `annotate_measured` for callers that do not prepare annotation labels separately.
 pub fn annotate<Id: Copy>(
     scene: &mut Scene,
     annotations: &[Annotation<Id>],
     font: &Font,
+    obstacles: &[Rect],
+    target: impl Fn(usize, &Annotation<Id>, Id) -> Option<NoteTarget>,
+) {
+    let labels: Vec<_> = annotations
+        .iter()
+        .map(|annotation| AnnotationLabel::measure(annotation, font, &[], None))
+        .collect();
+    annotate_measured(scene, annotations, &labels, obstacles, target);
+}
+
+/// Place targeted notes in the scene, then reserve document annotation bands.
+pub fn annotate_measured<Id: Copy>(
+    scene: &mut Scene,
+    annotations: &[Annotation<Id>],
+    measured: &[AnnotationLabel],
     obstacles: &[Rect],
     target: impl Fn(usize, &Annotation<Id>, Id) -> Option<NoteTarget>,
 ) {
@@ -267,7 +324,7 @@ pub fn annotate<Id: Copy>(
         origin: Point::default(),
         size: scene.size,
     };
-    for (index, annotation) in annotations.iter().enumerate() {
+    for (index, (annotation, label)) in annotations.iter().zip(measured).enumerate() {
         if annotation.kind == AnnotationKind::Note && !annotation.targets.is_empty() {
             let mut targets = annotation
                 .targets
@@ -281,7 +338,7 @@ pub fn annotate<Id: Copy>(
             } else {
                 first.bounds
             };
-            let label = AnnotationLabel::new(annotation, font, Some(first.occurrence));
+            let label = label.clone();
             let bounds = paint_note(
                 scene,
                 first.occurrence,
@@ -310,7 +367,7 @@ pub fn annotate<Id: Copy>(
             );
             continue;
         }
-        let label = AnnotationLabel::new(annotation, font, None);
+        let label = label.clone();
         if matches!(
             annotation.kind,
             AnnotationKind::Title | AnnotationKind::Header
@@ -357,7 +414,7 @@ pub fn annotate<Id: Copy>(
                     LightTheme::GROUP,
                 ));
             }
-            bands.push(label.place(origin));
+            bands.push(label.place(origin, None));
         }
         if above_diagram {
             translate(scene, Point { x: 0.0, y });
@@ -514,6 +571,6 @@ fn paint_note(
         .push(box_item(Some(id), bounds, NOTE_FILL, LightTheme::LINE));
     scene
         .items
-        .push(label.place(bounds.origin.offset(Point { x: 8.0, y: 6.0 })));
+        .push(label.place(bounds.origin.offset(Point { x: 8.0, y: 6.0 }), Some(id)));
     bounds
 }

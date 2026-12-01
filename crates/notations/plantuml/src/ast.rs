@@ -126,13 +126,35 @@ use DiagnosticKind::{Syntax, Unsupported};
 
 impl ExpandedBlock {
     pub fn parse(&self) -> Ast<'_> {
+        if self.creole {
+            return crate::creole::standalone(self);
+        }
         let mut style = None::<Vec<String>>;
         let mut shared = shared::Parser::default();
         let mut opaque_depth = 0;
         let mut nodes = Vec::new();
         let mut evidence = FamilyEvidence::default();
-        for entry in self.origin_map() {
+        let mut entries = self.origin_map().iter().peekable();
+        while let Some(entry) = entries.next() {
             let line = self.text.slice(&entry.expanded).unwrap();
+            if entry.diagnostic.is_none()
+                && style.is_none()
+                && opaque_depth == 0
+                && !shared.unfinished()
+            {
+                if let Some((kind, count)) = multiline_label(self, line, entries.clone()) {
+                    match &kind {
+                        NodeKind::Sequence(_) => evidence.observe(line, None),
+                        _ => evidence.observe(line, Some(&kind)),
+                    }
+                    nodes.push(Node {
+                        span: entry.expanded.clone(),
+                        kind,
+                    });
+                    entries.by_ref().take(count).for_each(drop);
+                    continue;
+                }
+            }
             let result = if let Some(diagnostic) = &entry.diagnostic {
                 Ok(NodeKind::Recovery {
                     diagnostic: diagnostic.clone(),
@@ -283,6 +305,67 @@ impl FamilyEvidence {
             DiagramKind::Unknown
         }
     }
+}
+
+// A multiline declaration is one syntax node. The original command lines remain
+// independently addressable in the expansion map for rich-label source spans.
+fn multiline_label<'a>(
+    expanded: &ExpandedBlock,
+    opening: &str,
+    entries: impl Iterator<Item = &'a crate::OriginEntry> + Clone,
+) -> Option<(NodeKind, usize)> {
+    let (keyword, tail) = opening.split_once(char::is_whitespace)?;
+    let structural = matches!(keyword, "component" | "rectangle" | "interface" | "package");
+    if !structural && !sequence::is_participant_keyword(keyword) {
+        return None;
+    }
+    let bracketed = opening.ends_with('[');
+    let (unclosed_quote, _) = opening.chars().fold((false, false), |(quote, escape), ch| {
+        (
+            if escape || ch != '"' { quote } else { !quote },
+            ch == '\\' && !escape,
+        )
+    });
+    if !(bracketed || unclosed_quote) {
+        return None;
+    }
+    let mut whole = opening.to_owned();
+    for (index, entry) in entries.enumerate() {
+        if entry.diagnostic.is_some() {
+            break;
+        }
+        let line = expanded.text().slice(&entry.expanded)?;
+        whole.push('\n');
+        whole.push_str(line);
+        if bracketed && line != "]" || !bracketed && !line.contains('"') {
+            continue;
+        }
+        let input = match (bracketed, structural) {
+            (true, _) => tail.trim_end().strip_suffix('[')?.trim_end(),
+            (false, _) => whole[keyword.len()..].trim_start(),
+        };
+        let payload = bracketed.then(|| {
+            whole[opening.len() + 1..]
+                .trim_end_matches(']')
+                .trim_end_matches('\n')
+                .to_owned()
+        });
+        let kind = if structural {
+            let mut item = match command(&format!("{keyword} {input}")).ok()? {
+                NodeKind::Declaration(item) => item,
+                _ => return None,
+            };
+            if let Some(payload) = payload {
+                let name = std::mem::replace(&mut item.name, payload);
+                item.alias.get_or_insert(name);
+            }
+            NodeKind::Declaration(item)
+        } else {
+            NodeKind::Sequence(sequence::multiline_participant(keyword, input, payload)?)
+        };
+        return Some((kind, index + 1));
+    }
+    None
 }
 
 fn command(line: &str) -> Result<NodeKind, Failure> {

@@ -31,11 +31,17 @@ pub struct Input {
     permissions: Permissions,
     limits: Limits,
     files: BTreeMap<String, String>,
+    images: BTreeMap<String, Vec<u8>>,
 }
 
 impl Input {
     pub fn into_options(self) -> Result<(VirtualFiles, InputOptions), &'static str> {
-        if !self.files.keys().all(|id| is_canonical(id)) {
+        if !self
+            .files
+            .keys()
+            .chain(self.images.keys())
+            .all(|id| is_canonical(id))
+        {
             return Err("File keys must be canonical relative virtual paths outside <stdlib>");
         }
         let defaults = ExpansionLimits::default();
@@ -60,7 +66,10 @@ impl Input {
             loops: self.permissions.loops,
         };
         Ok((
-            VirtualFiles(self.files),
+            VirtualFiles {
+                sources: self.files,
+                images: self.images,
+            },
             InputOptions {
                 permissions,
                 limits,
@@ -89,17 +98,26 @@ struct Limits {
     max_output_bytes: Option<usize>,
 }
 
-pub struct VirtualFiles(BTreeMap<String, String>);
+pub struct VirtualFiles {
+    sources: BTreeMap<String, String>,
+    images: BTreeMap<String, Vec<u8>>,
+}
+
+fn relative_key(request: ResourceRequest<'_>, relative: &Path) -> Result<String, ResourceError> {
+    let including = request.site.path().to_str().ok_or(ResourceError::Denied)?;
+    let relative = relative.to_str().ok_or(ResourceError::Denied)?;
+    let parent = including.rsplit_once('/').map_or("", |(parent, _)| parent);
+    virtual_path(parent, relative)
+        .filter(|path| is_canonical(path))
+        .ok_or(ResourceError::Denied)
+}
 
 impl IncludeResolver for VirtualFiles {
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         match request.target {
             ResourceTarget::LocalFile(relative) => {
-                let including = request.site.path().to_str().ok_or(ResourceError::Denied)?;
-                let relative = relative.to_str().ok_or(ResourceError::Denied)?;
-                let parent = including.rsplit_once('/').map_or("", |(parent, _)| parent);
-                let key = virtual_path(parent, relative).ok_or(ResourceError::Denied)?;
-                self.0
+                let key = relative_key(request, relative)?;
+                self.sources
                     .get(&key)
                     .map(|text| SourceFile::new(Path::new(&key), text))
                     .ok_or(ResourceError::NotFound)
@@ -107,6 +125,22 @@ impl IncludeResolver for VirtualFiles {
             ResourceTarget::BundledLibrary(_) => BundledLibraries.resolve_resource(request),
             ResourceTarget::Url(_) => Err(ResourceError::Denied),
         }
+    }
+
+    fn resolve_image(
+        &self,
+        request: ResourceRequest<'_>,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, ResourceError> {
+        let ResourceTarget::LocalFile(relative) = request.target else {
+            return Err(ResourceError::Denied);
+        };
+        let key = relative_key(request, relative)?;
+        let bytes = self.images.get(&key).ok_or(ResourceError::NotFound)?;
+        if bytes.len() > max_bytes {
+            return Err(ResourceError::Denied);
+        }
+        Ok(bytes.clone())
     }
 }
 

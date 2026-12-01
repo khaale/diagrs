@@ -1,0 +1,5 @@
+@startuml
+participant "Café" as A
+participant "Client" as B
+A -> B : Meet //Café// now
+@enduml
