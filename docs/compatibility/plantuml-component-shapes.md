@@ -66,8 +66,9 @@ The external Spring Boot fixture uses three declarations, `DB`, `Cache` and
 relations and the notes on Cache and MQ. Removing only the DB declaration leaves
 its related implicit interface as the negative control. The original source
 retains its Cerulean theme directive. With the default resource grants, the
-renderer uses the recovered component model and the unsupported directive
-remains visible as a permission diagnostic. The external client fixture uses
+renderer produces a partial preview with one permission diagnostic. With only
+the bundled-library grant, the same source renders with Cerulean and analysis
+is complete with zero diagnostics. The external client fixture uses
 multiline folder labels and nested databases in a Component block. Its six
 socket links still have located unsupported diagnostics.
 

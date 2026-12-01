@@ -4,16 +4,7 @@ Baseline: diagrs `3dcd380` and Java PlantUML 1.2026.2. The component-context inv
 
 Each structural probe declares an anchor component, a second element named “Inventory item” with alias X, and a directed relation from the anchor to X. Port probes put X inside an owning component. A surviving edge alone cannot establish shape support. Check the explicit declaration, display name, model kind, ownership and rendered outline.
 
-| Component-context declaration | Observed result |
-|---|---|
-| component, rectangle, interface, package | Explicit matching model kind, complete block, SVG produced. Package style and container variants require separate visual evidence. |
-| port, portin, portout | Explicit port with the corresponding direction and an owning component, SVG produced. |
-| action, actor, actor/, agent, artifact, boundary, card, circle, cloud, collections, control, database, entity, file, folder, frame, hexagon, label, node, person, process, queue, stack, storage, usecase, usecase/ | Partial block. The declaration is lost and the relation creates an implicit Interface named X. This can change the label, selector, attachment point and shape. |
-| Bracketed component, interface written with empty parentheses | Explicit matching model kind and SVG. |
-| Actor written between colons | The mixed probe dispatches to Activity and reports three diagnostics. |
-| Use case written between parentheses | The mixed probe produces an implicit Interface. |
-
-Dedicated Deployment and Use Case models have their own acceptance fixtures. The mixed component-context failures above should be tested independently of those fixtures.
+The integrated inventory now retains the declared kinds of all 33 keywords. In the baseline, 26 declarations fell back to implicit interfaces, and the actor shorthand dispatched to Activity. The four shorthand probes now produce complete Component blocks. The [per-shape matrix](plantuml-component-shapes.md) describes the verified outlines and remaining style and nesting limits.
 
 ## Sequence glyphs
 

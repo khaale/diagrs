@@ -6,27 +6,31 @@
           "annotation_count": 3,
           "completeness": "Partial",
           "diagnostics": {
-            "Unrecognized": 32,
-            "Unsupported": 18
+            "Unsupported": 6
           },
-          "family": "diagrs.sequence",
+          "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {},
-            "nested_nodes": 0,
-            "node_kinds": {},
-            "participant_count": 5,
-            "relations": 0
+            "nested_nodes": 18,
+            "node_kinds": {
+              "Component": 6,
+              "Interface": 6,
+              "Symbol(Database)": 5,
+              "Symbol(Folder)": 7
+            },
+            "participant_count": null,
+            "relations": 12
           },
-          "model_sha256": "5e73b92390803584f220f00438532d6a25786d94998aaecf7f38e8d31de9f78a",
-          "presentation_sha256": "ed2850623dddcc048872a43b14ce6d2cbdacc7bd845e0ad18ff8e90adb5a4546",
+          "model_sha256": "f3e91abe640a3965573213d4f3552031b98693082e290757bfbadeeff0ffda17",
+          "presentation_sha256": "99ef9bc9d322ab5a7978ece32ccba7c0a753b038af85adcfcf947522648990a4",
           "preview": {
-            "engine": "sequence",
+            "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              496.18,
-              388.0
+              1076.154,
+              461.59998779296876
             ],
             "palette": [
               "#000000",
@@ -34,7 +38,6 @@
               "#1e2a39",
               "#465b73",
               "#56b4e9",
-              "#798ea4",
               "#888888",
               "#cc79a7",
               "#f0e442",
@@ -42,13 +45,13 @@
               "#ffffff"
             ],
             "view_box_size": [
-              496.18,
-              388.0
+              1076.154,
+              461.59998779296876
             ]
           },
           "resolved_bundled": [],
           "resource_requests": [],
-          "styled_elements": 0
+          "styled_elements": 7
         }
       ],
       "input_sha256": "a57f33b02cacf85ff397b3e81338bb030bd82f1ab3f108a02bba172dd8ed809c",
@@ -89,8 +92,7 @@
           "annotation_count": 5,
           "completeness": "Partial",
           "diagnostics": {
-            "Unrecognized": 5,
-            "Unsupported": 16
+            "Unsupported": 1
           },
           "endpoint_coverage": {
             "authored_subset": 141,
@@ -101,23 +103,26 @@
           "id": "default",
           "model": {
             "focus": {},
-            "nested_nodes": 106,
+            "nested_nodes": 127,
             "node_kinds": {
               "Component": 101,
-              "Interface": 18,
-              "Package": 22
+              "Package": 22,
+              "Symbol(Cloud)": 1,
+              "Symbol(Database)": 10,
+              "Symbol(Queue)": 5,
+              "Symbol(Storage)": 4
             },
             "participant_count": null,
             "relations": 141
           },
-          "model_sha256": "1f223185f09255573204bc2abfb98a9acdaf7e98cd06f84aae692f1bc9245edc",
+          "model_sha256": "3408832b79305b5f6c4cd92bdd8915f753fd30d50377ca59322a5f6aad22657b",
           "presentation_sha256": "d992fc8af2c19e76f5dd77a397f746ef832e4e1cb78f05d55a3982e77956f34b",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              4305.776,
-              3782.799951171875
+              3660.198,
+              4538.999890136719
             ],
             "palette": [
               "#000000",
@@ -129,13 +134,13 @@
               "#ffffff"
             ],
             "routing": {
-              "bends": 516,
-              "proper_crossings": 1050,
+              "bends": 608,
+              "proper_crossings": 1155,
               "shafts": 141
             },
             "view_box_size": [
-              4305.776,
-              3782.799951171875
+              3660.198,
+              4538.999890136719
             ]
           },
           "resolved_bundled": [],
@@ -184,74 +189,78 @@
           "annotation_count": 6,
           "completeness": "Partial",
           "diagnostics": {
-            "PolicyDenied": 1,
-            "Resolution": 1,
-            "Unrecognized": 3,
-            "Unsupported": 11
+            "PolicyDenied": 1
           },
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
-              "postgres": {
-                "implicit": true,
-                "kind": "Interface",
+              "metadata": {
+                "implicit": false,
+                "kind": "Symbol(Database)",
                 "parent": null
               },
+              "postgres": {
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "sources"
+              },
               "snowflake": {
-                "implicit": true,
-                "kind": "Interface",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "targets"
               }
             },
-            "nested_nodes": 32,
+            "nested_nodes": 43,
             "node_kinds": {
-              "Component": 33,
-              "Interface": 10,
-              "Package": 4
+              "Component": 36,
+              "Package": 4,
+              "Symbol(Cloud)": 2,
+              "Symbol(Database)": 7,
+              "Symbol(Storage)": 1
             },
             "participant_count": null,
             "relations": 45
           },
-          "model_sha256": "b0775055b31d441f5d3fb164a58118296be331a3c9ea8be5a9cf9cc784e1f11f",
-          "presentation_sha256": "7c8a8f105f9da9331e9d48201ab73883dced0363de528ee9fa594e60f966a6fa",
+          "model_sha256": "b01b74fd58ee33c196c27f74180d3b93734f88b04ff4d78fc7a3e2ed979eeffb",
+          "presentation_sha256": "7c693c4f71fb25fc8e46befed1eeda2c9408232ed69cd274b7c6c2620184a21f",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
               2368.618994140625,
-              2884.8230141601566
+              2837.3630410156247
             ],
             "palette": [
               "#000000",
               "#000080",
               "#00008b",
+              "#006400",
               "#1e2a39",
               "#465b73",
+              "#90ee90",
               "#add8e6",
+              "#b8860b",
               "#e7f0f9",
               "#f7fafc",
               "#fff9da",
+              "#ffffe0",
               "#ffffff"
             ],
             "view_box_size": [
               2368.618994140625,
-              2884.8230141601566
+              2837.3630410156247
             ]
           },
           "resolved_bundled": [],
           "resource_requests": [],
-          "styled_elements": 33
+          "styled_elements": 45
         },
         {
           "annotation_count": 6,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Resolution": 1,
-            "Unrecognized": 3,
-            "Unsupported": 11
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [
             "bundled_libraries"
@@ -259,55 +268,66 @@
           "id": "bundled",
           "model": {
             "focus": {
-              "postgres": {
-                "implicit": true,
-                "kind": "Interface",
+              "metadata": {
+                "implicit": false,
+                "kind": "Symbol(Database)",
                 "parent": null
               },
+              "postgres": {
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "sources"
+              },
               "snowflake": {
-                "implicit": true,
-                "kind": "Interface",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "targets"
               }
             },
-            "nested_nodes": 32,
+            "nested_nodes": 43,
             "node_kinds": {
-              "Component": 33,
-              "Interface": 10,
-              "Package": 4
+              "Component": 36,
+              "Package": 4,
+              "Symbol(Cloud)": 2,
+              "Symbol(Database)": 7,
+              "Symbol(Storage)": 1
             },
             "participant_count": null,
             "relations": 45
           },
-          "model_sha256": "b0775055b31d441f5d3fb164a58118296be331a3c9ea8be5a9cf9cc784e1f11f",
-          "presentation_sha256": "28f3861acd56727b570d84e0f756c1b0de4da1eb8728d1420d5027e2a6544add",
+          "model_sha256": "b01b74fd58ee33c196c27f74180d3b93734f88b04ff4d78fc7a3e2ed979eeffb",
+          "presentation_sha256": "6c66c820a522b622f4fed51fa1f6ca285f513426b8b1d8adc76f97acb4892729",
           "preview": {
             "engine": "elk",
             "image": "bundled-diagrs.svg",
             "native_size": [
               2331.552099609375,
-              2835.289526367187
+              2771.2235107421875
             ],
             "palette": [
               "#000080",
               "#00008b",
+              "#006400",
               "#033c73",
               "#2fa4e7",
               "#343a40",
               "#35638f",
               "#59b6ec",
+              "#90ee90",
               "#add8e6",
+              "#b8860b",
               "#babdbf",
-              "#c71c22",
-              "#d2494e",
+              "#dd5600",
+              "#e47833",
               "#e7f0f9",
               "#e9ecef",
               "#edf0f2",
+              "#ffffe0",
               "#ffffff"
             ],
             "view_box_size": [
               2331.552099609375,
-              2835.289526367187
+              2771.2235107421875
             ]
           },
           "resolved_bundled": [
@@ -321,7 +341,7 @@
               "bundled_library": "themes/cerulean"
             }
           ],
-          "styled_elements": 47
+          "styled_elements": 50
         }
       ],
       "input_sha256": "e5b5b01851a85f1380fe6e68b3e1d2b98fe1738db658423e2ae86dd838f07737",
@@ -400,10 +420,8 @@
       "diagrs": [
         {
           "annotation_count": 1,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 4
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "endpoint_coverage": {
             "authored_subset": 21,
             "matched": 21
@@ -414,43 +432,44 @@
           "model": {
             "focus": {
               "mq": {
-                "implicit": true,
-                "kind": "Interface",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Queue)",
+                "parent": "Data Layer"
               },
               "orderdb": {
-                "implicit": true,
-                "kind": "Interface",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "Data Layer"
               },
               "productdb": {
-                "implicit": true,
-                "kind": "Interface",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "Data Layer"
               },
               "userdb": {
-                "implicit": true,
-                "kind": "Interface",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "Data Layer"
               }
             },
-            "nested_nodes": 12,
+            "nested_nodes": 16,
             "node_kinds": {
               "Component": 12,
-              "Interface": 4,
-              "Package": 5
+              "Package": 5,
+              "Symbol(Database)": 3,
+              "Symbol(Queue)": 1
             },
             "participant_count": null,
             "relations": 21
           },
-          "model_sha256": "f8eca0a6afacf31e4b6b53bdfa6a5c599cb2e6fa37a0ae62d0f7e31b795542d4",
+          "model_sha256": "4fcfc8734e58ffd9a7fcbe73d55847cddb5f014b1e7e6fce668c9b2d719d130b",
           "presentation_sha256": "b57d8b3590f09479f03b339c9f45f00fc099288f6fd822276c9acecfd144cfd2",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              801.3939999999999,
-              1311.20009765625
+              602.8000000000001,
+              1674.400048828125
             ],
             "palette": [
               "#000000",
@@ -461,13 +480,13 @@
               "#ffffff"
             ],
             "routing": {
-              "bends": 54,
-              "proper_crossings": 33,
+              "bends": 56,
+              "proper_crossings": 37,
               "shafts": 21
             },
             "view_box_size": [
-              801.3939999999999,
-              1311.20009765625
+              602.8000000000001,
+              1674.400048828125
             ]
           },
           "resolved_bundled": [],
@@ -555,37 +574,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Action)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Action)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "model_sha256": "4f0c35a3f7cc4d427c584157ae58b6ae7874681e6fa22d8d17ae2d23b52930ee",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -594,14 +611,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -650,37 +667,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Actor)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Actor)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "model_sha256": "8fa6e8d7bb188304cc8f4b4d97cf3735220acd660930305c6923dd3e775a897c",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              189.503,
+              118.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -689,17 +704,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              189.503,
+              118.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -746,37 +761,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(ActorBusiness)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(ActorBusiness)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "model_sha256": "94651cf617e3e999f48b89c6f832d03cf2e5a4aedd47fcef11cbc33bc44fe880",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              189.503,
+              118.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -785,17 +798,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              189.503,
+              118.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -843,37 +856,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Agent)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Agent)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "model_sha256": "ee84097aeceb1856fffad13cfecbdad5253c889cb58d051bbc4dc0e2a09ce8cb",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -882,14 +893,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -938,37 +949,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Artifact)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Artifact)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "model_sha256": "b5be13ae37611af3553ffc745cceba3ef462767cf6b91f612d040e5fe9b2900f",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              131.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -977,17 +986,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              131.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -1036,37 +1045,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Boundary)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Boundary)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "model_sha256": "c0ecbafe3cacd160f4ef063bd21a967f3941dcc27a43c7dcc8e2a04ad1f905e6",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              181.503,
+              102.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -1075,17 +1082,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              181.503,
+              102.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -1132,37 +1139,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Card)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Card)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "ec86ebb13b1dc2140c28149aa31def1c0d9ecbc3349fdae8f28df873d3c1369b",
+          "model_sha256": "9b0e74ba49b0b7a48a8175c73f487de2b3fba9cd6149e6bfbceaa76f4fffefb8",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1171,14 +1176,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -1227,36 +1232,34 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Circle)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Circle)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "model_sha256": "6ba6c5ccbd7326c991fe37901ff7bc4ebd5342363d6cfd08a3cffbadd8442768",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
+              176.503,
               95.5999984741211
             ],
             "palette": [
@@ -1266,14 +1269,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
+              176.503,
               95.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -1322,37 +1325,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Cloud)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Cloud)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "model_sha256": "c94ebd89511733f56c905050f0f8816ddd9e7ee22b5f28dd49e0de050b0c272d",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -1361,14 +1362,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -1417,37 +1418,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Collections)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Collections)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "03c47cfa5962a4c6b1b1191a024829fadc49637e655190d8ecace628eb4dd073",
+          "model_sha256": "dc5cd6596a0f0f8a63286bddc9b9e5b790c27ae3bbbf91b71f083d49e10846ea",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              123.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1456,17 +1455,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              123.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -1608,37 +1607,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Control)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Control)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "model_sha256": "bae5b3ac20acd139aabca68463ab535f90a69e73273d2e2fe019389e1a4cb0d0",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              181.503,
+              102.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -1647,17 +1644,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              181.503,
+              102.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -1704,37 +1701,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Database)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Database)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "model_sha256": "5cfb56ab32a4b5599e2cfc6a7a03e63021cb055a34012f7076b4481582b98923",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              129.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1743,17 +1738,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              129.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -1800,37 +1795,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Entity)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Entity)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "model_sha256": "ed556a38edd32fb19e1ebb08f271f9d0b3870a08e2935b1c9541bfaa4a8ceaaa",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              181.503,
+              102.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -1839,17 +1832,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              181.503,
+              102.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -1896,37 +1889,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(File)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(File)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "ec86ebb13b1dc2140c28149aa31def1c0d9ecbc3349fdae8f28df873d3c1369b",
+          "model_sha256": "06e2ff18faebb295f422386d6f2a155a145a76440110f44bcac01a67ceb9318b",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -1935,17 +1926,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -1992,37 +1983,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Folder)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Folder)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "model_sha256": "c4f498892a46e83e474e9081b2dd7f97a0243e8e066c3a4fa24a85c238a4786c",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              123.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -2031,17 +2020,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              123.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -2088,37 +2077,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Frame)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Frame)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "model_sha256": "ec55bb06b6ca72a51bc9f0c1ede8995110463e2425091f63dee2b89c545584ce",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              127.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -2127,17 +2114,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              127.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -2184,37 +2171,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Hexagon)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Hexagon)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "model_sha256": "ff3330ff1c200e93bfdc23e0982599759bff316378b5c038bec178f1b73bea96",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -2223,14 +2208,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -2370,37 +2355,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Label)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Label)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "model_sha256": "b8f3cbd675cebeb781ad877acc19da560f88be0010d13d23c078b904be4c5156",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -2409,17 +2392,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 1,
               "rect": 5
             }
           },
@@ -2463,37 +2446,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Node)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Node)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "ec86ebb13b1dc2140c28149aa31def1c0d9ecbc3349fdae8f28df873d3c1369b",
+          "model_sha256": "4f949c3bca45af2754ada10ca832dcac231255bd8618b3202d5c003bbd5b1fc5",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              123.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -2502,17 +2483,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              123.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -2656,37 +2637,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Person)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Person)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "fe76ae6fc9116f2436ed75ea3965dc2305f89b79b3809da61673355620186142",
+          "model_sha256": "6798fe8e0eb976c8ba503a57716b139e3fbe205e67e5ebb51bac02232ad21a99",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              141.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -2695,14 +2674,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              137.958,
+              141.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -3046,37 +3025,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Process)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Process)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "model_sha256": "f38d632b18aabde784fe5f480d8bea655e18d242b1b2796bab96ba83bad8cfe1",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -3085,14 +3062,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -3141,37 +3118,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Queue)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Queue)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "model_sha256": "2e9899c2613798822b305c692421a9618cdb631349c8a9faaf3cab3abeded035",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              151.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -3180,17 +3155,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              151.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -4071,44 +4046,61 @@
     "shape-short-actor": {
       "diagrs": [
         {
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 3
-          },
-          "family": "diagrs.activity",
+          "annotation_count": 0,
+          "completeness": "Complete",
+          "diagnostics": {},
+          "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
-            "focus": {},
+            "focus": {
+              "X": {
+                "implicit": false,
+                "kind": "Symbol(Actor)",
+                "parent": null
+              }
+            },
             "nested_nodes": 0,
-            "node_kinds": {},
+            "node_kinds": {
+              "Component": 1,
+              "Symbol(Actor)": 1
+            },
             "participant_count": null,
-            "relations": 0
+            "relations": 1
           },
-          "model_sha256": "d9d15243a8a6b5738649a79f792db941d293bb41146a82425e7281e457493a0a",
+          "model_sha256": "e03a043b88c6a7f3b71680a8473a265b4a79ebba071250c78ebea4fe507538b0",
+          "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
-            "engine": "activity",
+            "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              20.0,
-              20.0
+              189.503,
+              118.80000305175781
             ],
             "palette": [
+              "#1e2a39",
+              "#465b73",
+              "#f7fafc",
               "#ffffff"
             ],
             "view_box_size": [
-              20.0,
-              20.0
+              189.503,
+              118.80000305175781
             ]
           },
           "rendered_probe": {
-            "labels": [],
+            "labels": [
+              "Anchor",
+              "Inventory item"
+            ],
             "stroked_primitives": {
-              "rect": 1
+              "path": 3,
+              "rect": 5
             }
           },
           "resolved_bundled": [],
-          "resource_requests": []
+          "resource_requests": [],
+          "styled_elements": 0
         }
       ],
       "input_sha256": "8737d21dec5f880a81c4fc6f13e30db26561ade7184f83fd8d5945b163fb9ed2",
@@ -4337,37 +4329,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(UseCase)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(UseCase)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "3b088ac4e3cf5f36b561eef8db4b3f975c68eed6f22a50bf8e63833bb2cb192a",
+          "model_sha256": "a7376530496b2d2416a6194b4d437c93f4bf0ffc27ecced583a3c3f888c33213",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -4376,14 +4366,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -4432,37 +4422,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Stack)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Stack)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "c7ad67c6d9da76fedf52f0a5ade92bef22aa305e8bbc163a612bcc7daaf55a7f",
+          "model_sha256": "2021d267287794295e597b468e4d76afc0f23f892944b65d95126f5502354c6e",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ],
             "palette": [
               "#1e2a39",
@@ -4471,17 +4459,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              157.958,
+              115.5999984741211
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -4528,37 +4516,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Storage)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(Storage)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "model_sha256": "f7bcd727afd3ae4e5814fe3933d5d4c7c10ee10ef8d4336326b76a9dea5142a9",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -4567,14 +4553,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -4623,37 +4609,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(UseCase)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(UseCase)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f83b08b64917015095c40e60d12a71c86e5ee5ce67e26ecce80c8609ab809299",
+          "model_sha256": "2b4c61ac38cdd7b96ae30c7ecc44280d3cb15e90c8b0cd8f0a6cca47c64c9d58",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -4662,14 +4646,14 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
               "path": 2,
@@ -4718,37 +4702,35 @@
       "diagrs": [
         {
           "annotation_count": 0,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unrecognized": 1
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [],
           "id": "default",
           "model": {
             "focus": {
               "X": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(UseCaseBusiness)",
                 "parent": null
               }
             },
             "nested_nodes": 0,
             "node_kinds": {
               "Component": 1,
-              "Interface": 1
+              "Symbol(UseCaseBusiness)": 1
             },
             "participant_count": null,
             "relations": 1
           },
-          "model_sha256": "f3583b3f9efe0cec979aff6088ca27fd67f9829349cd36762c8069dbc9dce88f",
+          "model_sha256": "72d56a39c6b90d5339df3ad3c8182ee48d21054f613ad3c094dea7ff6534f873",
           "presentation_sha256": "960a8d4e93fba2f563f33a7444ea7ee8e75e0daaf783e9d646e1953e7d570d5e",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ],
             "palette": [
               "#1e2a39",
@@ -4757,17 +4739,17 @@
               "#ffffff"
             ],
             "view_box_size": [
-              113.09,
-              95.5999984741211
+              179.2433,
+              124.80000305175781
             ]
           },
           "rendered_probe": {
             "labels": [
               "Anchor",
-              "X"
+              "Inventory item"
             ],
             "stroked_primitives": {
-              "path": 2,
+              "path": 3,
               "rect": 5
             }
           },
@@ -4814,10 +4796,8 @@
       "diagrs": [
         {
           "annotation_count": 1,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 3
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "endpoint_coverage": {
             "authored_subset": 10,
             "matched": 10
@@ -4828,37 +4808,38 @@
           "model": {
             "focus": {
               "Orders DB": {
-                "implicit": true,
-                "kind": "Component",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "Data Layer"
               },
               "Products DB": {
-                "implicit": true,
-                "kind": "Component",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "Data Layer"
               },
               "Users DB": {
-                "implicit": true,
-                "kind": "Component",
-                "parent": null
+                "implicit": false,
+                "kind": "Symbol(Database)",
+                "parent": "Data Layer"
               }
             },
-            "nested_nodes": 7,
+            "nested_nodes": 10,
             "node_kinds": {
-              "Component": 10,
-              "Package": 3
+              "Component": 7,
+              "Package": 3,
+              "Symbol(Database)": 3
             },
             "participant_count": null,
             "relations": 10
           },
-          "model_sha256": "569bddad4d613f9931a330dbeb5a843320ce1011c9dcf890ee72cd23347563bf",
+          "model_sha256": "1ed3507af5e20713f308d34c2a0093de6522847ab3da08c24d8bdc1302794868",
           "presentation_sha256": "cf29d6881b455935988419e2149bc4988c6bec76dcb46118ea88f2182f985c97",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
               540.906,
-              573.2000244140625
+              706.4000366210937
             ],
             "palette": [
               "#000000",
@@ -4869,13 +4850,13 @@
               "#ffffff"
             ],
             "routing": {
-              "bends": 20,
-              "proper_crossings": 7,
+              "bends": 18,
+              "proper_crossings": 6,
               "shafts": 10
             },
             "view_box_size": [
               540.906,
-              573.2000244140625
+              706.4000366210937
             ]
           },
           "resolved_bundled": [],
@@ -4955,8 +4936,7 @@
           "annotation_count": 5,
           "completeness": "Partial",
           "diagnostics": {
-            "PolicyDenied": 1,
-            "Unsupported": 3
+            "PolicyDenied": 1
           },
           "family": "diagrs.structural",
           "grants": [],
@@ -4964,38 +4944,40 @@
           "model": {
             "focus": {
               "Cache": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Database)",
                 "parent": null
               },
               "DB": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Database)",
                 "parent": null
               },
               "MQ": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Queue)",
                 "parent": null
               }
             },
             "nested_nodes": 27,
             "node_kinds": {
               "Component": 25,
-              "Interface": 5,
-              "Package": 7
+              "Interface": 2,
+              "Package": 7,
+              "Symbol(Database)": 2,
+              "Symbol(Queue)": 1
             },
             "participant_count": null,
             "relations": 36
           },
-          "model_sha256": "612617da18e1887ad48676c634ddb50a1dd88e2c352126b37e5e7b1122edfdb5",
-          "presentation_sha256": "13a11740073afd4b0ba4f3606369685269eeb6229f83fcebf1a57256d473044c",
+          "model_sha256": "fbd7a5b75b67b103d0a9a45c59e723fec00e8e4552e07d07ff73f59462afa51a",
+          "presentation_sha256": "63d7bffde328cb4ba648ff5beeb636ac820ff1b16160b225d5922faa8fc97875",
           "preview": {
             "engine": "elk",
             "image": "default-diagrs.svg",
             "native_size": [
-              1422.6519999999998,
-              2107.399974060059
+              1544.2959999999998,
+              2097.399974060059
             ],
             "palette": [
               "#000000",
@@ -5007,25 +4989,24 @@
               "#add8e6",
               "#b8860b",
               "#f5f5f5",
+              "#f7fafc",
               "#fff9da",
               "#ffffe0",
               "#ffffff"
             ],
             "view_box_size": [
-              1422.6519999999998,
-              2107.399974060059
+              1544.2959999999998,
+              2097.399974060059
             ]
           },
           "resolved_bundled": [],
           "resource_requests": [],
-          "styled_elements": 37
+          "styled_elements": 34
         },
         {
           "annotation_count": 5,
-          "completeness": "Partial",
-          "diagnostics": {
-            "Unsupported": 3
-          },
+          "completeness": "Complete",
+          "diagnostics": {},
           "family": "diagrs.structural",
           "grants": [
             "bundled_libraries"
@@ -5034,37 +5015,39 @@
           "model": {
             "focus": {
               "Cache": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Database)",
                 "parent": null
               },
               "DB": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Database)",
                 "parent": null
               },
               "MQ": {
-                "implicit": true,
-                "kind": "Interface",
+                "implicit": false,
+                "kind": "Symbol(Queue)",
                 "parent": null
               }
             },
             "nested_nodes": 27,
             "node_kinds": {
               "Component": 25,
-              "Interface": 5,
-              "Package": 7
+              "Interface": 2,
+              "Package": 7,
+              "Symbol(Database)": 2,
+              "Symbol(Queue)": 1
             },
             "participant_count": null,
             "relations": 36
           },
-          "model_sha256": "612617da18e1887ad48676c634ddb50a1dd88e2c352126b37e5e7b1122edfdb5",
-          "presentation_sha256": "a7fa8cc7dc2b9c9d1ceddbefd56157ea9e3bc78e8dff4a5c5c4e37c466dcde89",
+          "model_sha256": "fbd7a5b75b67b103d0a9a45c59e723fec00e8e4552e07d07ff73f59462afa51a",
+          "presentation_sha256": "dda3610c8c0e186e67e05910656baab8dee11b38fc7c0ba837df73bace6f224a",
           "preview": {
             "engine": "elk",
             "image": "bundled-diagrs.svg",
             "native_size": [
-              1389.306,
+              1495.8579999999997,
               2079.8000717163086
             ],
             "palette": [
@@ -5074,6 +5057,7 @@
               "#2fa4e7",
               "#343a40",
               "#35638f",
+              "#59b6ec",
               "#808080",
               "#add8e6",
               "#b8860b",
@@ -5085,7 +5069,7 @@
               "#ffffff"
             ],
             "view_box_size": [
-              1389.306,
+              1495.8579999999997,
               2079.8000717163086
             ]
           },
@@ -5176,7 +5160,7 @@
       "stress": false
     }
   },
-  "diagrs_revision": "f2a88cfa3c524aab2493b9c81c1bcc53ab3e68f6",
+  "diagrs_revision": "2fdffdc7c1b20b0859a0cf63e943c39a869e5609",
   "renderer": {
     "build": "bb8550d",
     "jar_sha256": "7a3eacbccd08311f14b107b1254e179adc1f81fa8bd52bbaf563a37f00ea026f",
