@@ -16,6 +16,7 @@ runs the same caller with `plantuml` selected on PATH.
 | File check | 0 for successfully checked blocks. 200 and a summary on stderr for invalid syntax. No images. |
 | Mixed render | 200, otherwise normal outputs plus a valid error image per erroneous block. Report the first failing source line per file on stderr. |
 | Pipe render | 0, binary PNG or SVG on stdout only. Concatenate complete artifacts for multiple blocks. Syntax errors exit 200, emit error images on stdout and error records on stderr. |
+| Granted local include selectors | The shim and pinned Java expand the first block for numeric, named and missing suffixes. The shim requires the local grant and honors named subparts. |
 | Stdin syntax | 0 with type and count lines. Syntax errors exit 200 and put the error record on stdout only. The error line is zero-based relative to the opening delimiter. |
 | Missing file or no glob matches | 50, empty stdout, `No file found` on stderr. A mixed batch ignores unmatched operands if any input is found. |
 | File with no diagram | Rendering emits a file warning and exits 100 if there are no diagrams in the batch. File check exits 100 with only the final summary. |
@@ -64,7 +65,7 @@ Substitute the installed or unpacked executable for `target/release/plantuml`
 to run the same suite against the distribution. Supply the sibling's built
 `diagrs` command with `--native-cli /path/to/diagrs` for the shared-prefix
 test. It checks both PATH resolutions, confirms that Java is absent and
-renders the same sequence to SVG with each command.
+renders the same sequence to SVG with each command. On the local block fixture, it also verifies that native `diagrs` honors both selectors.
 
 The supported archive target and the Cargo installation command are in
 [the shim README](../../crates/apps/plantuml-cli/README.md). Java is required

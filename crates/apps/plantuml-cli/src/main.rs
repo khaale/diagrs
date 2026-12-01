@@ -415,7 +415,7 @@ fn empty_block(
         ..InputOptions::default()
     };
     document
-        .expand_with_options(index, resolver, input)
+        .expand_with_local_include_selection(index, resolver, input, app::LOCAL_INCLUDE_SELECTION)
         .is_some_and(|expanded| {
             expanded.text().text().trim().is_empty() && expanded.diagnostics().next().is_none()
         })

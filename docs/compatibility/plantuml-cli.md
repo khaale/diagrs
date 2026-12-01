@@ -85,6 +85,13 @@ The pinned Java release can resolve the baseline's local include without
 a per-effect CLI grant. The shim requires explicit opt-in and reports a
 policy or capability failure on stderr. A rejected block produces no image.
 
+For granted local includes, the shim matches the pinned Java first-block
+behavior for numeric, named and missing selectors. Named subparts still select
+the requested part. The native `diagrs` command honors documented block
+selectors. An empty selected first body uses the shim's empty-diagram result.
+The pinned Java stdin syntax probe reports a fatal parser error on that input.
+[Include selection evidence](plantuml-include-selection.md)
+
 The Rust resolver and grants apply in file rendering, file checking, pipe
 rendering and stdin syntax. Diagnostics name the requesting source and
 line where the snapshot is available. The shim also refuses document-supplied

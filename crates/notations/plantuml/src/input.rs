@@ -42,6 +42,15 @@ pub struct InputOptions {
     pub limits: ExpansionLimits,
 }
 
+/// How ordinary local includes select a body from a resolved snapshot.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LocalIncludeSelection {
+    /// Honor named and zero-based selectors, as documented by PlantUML.
+    Documented,
+    /// Ignore block suffixes and expand the first body, as in Java PlantUML 1.2026.2.
+    FirstBlock,
+}
+
 /// The class of resource whose permission has been checked by the frontend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResourceTarget<'a> {

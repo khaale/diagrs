@@ -4,7 +4,7 @@ use diagrs::{
     activity::Activity,
     activity_pipeline,
     graphics::{Color, ExportOptions, Font, Item, Paint, Point, Scene, Size},
-    plantuml::{InputOptions, InputPermissions, PlantUml, NOTATION},
+    plantuml::{InputOptions, InputPermissions, LocalIncludeSelection, PlantUml, NOTATION},
     png::Png,
     sequence::Sequence,
     sequence_pipeline,
@@ -26,6 +26,8 @@ pub fn font() -> Font {
     Font::new(include_bytes!("../assets/GolosText.ttf").as_slice()).expect("bundled Golos Text")
 }
 
+pub const LOCAL_INCLUDE_SELECTION: LocalIncludeSelection = LocalIncludeSelection::FirstBlock;
+
 pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolver) -> Application {
     let mut app = Application::new();
     app.register_frontend(
@@ -36,7 +38,8 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
                 permissions,
                 ..InputOptions::default()
             },
-        ),
+        )
+        .with_local_include_selection(LOCAL_INCLUDE_SELECTION),
     );
     app.register_family::<Structural>().unwrap();
     app.register_family::<Sequence>().unwrap();
