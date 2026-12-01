@@ -106,6 +106,8 @@ dependencies = [
  "diagrs-sequence-layout",
  "diagrs-structural",
  "diagrs-svg",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

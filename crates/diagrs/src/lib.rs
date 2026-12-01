@@ -2,6 +2,7 @@
 
 mod analysis;
 mod builder;
+pub mod inspection;
 #[cfg(feature = "render")]
 mod render;
 

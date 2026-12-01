@@ -11,7 +11,12 @@ impl Application {
             )
         })?;
         let mut blocks = frontend.analyze(source)?;
-        for block in &mut blocks {
+        self.verify_families(&mut blocks);
+        Ok(blocks)
+    }
+
+    pub(crate) fn verify_families(&self, blocks: &mut [Block]) {
+        for block in blocks {
             let Some(key) = block.family_key() else {
                 continue;
             };
@@ -28,6 +33,5 @@ impl Application {
                 ));
             }
         }
-        Ok(blocks)
     }
 }

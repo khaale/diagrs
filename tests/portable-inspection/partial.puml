@@ -1,0 +1,12 @@
+@startuml
+component "Café API" as api
+component "Billing" as billing
+!include denied.iuml
+api --> billing : invoice
+@enduml
+
+@startuml
+actor "Élodie" as client
+participant "Service" as service
+client -> service : submit
+@enduml

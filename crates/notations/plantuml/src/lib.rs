@@ -64,4 +64,34 @@ impl Frontend for PlantUml {
             .map(|expanded| expanded.analyze())
             .collect())
     }
+
+    fn inspect(&self, source: &SourceFile, retain_syntax: bool) -> (Vec<Block>, Vec<Diagnostic>) {
+        let document = Document::scan(source);
+        let blocks: Vec<_> = document
+            .expand_all(&*self.resolver, self.options)
+            .map(|expanded| {
+                let ast = expanded.parse();
+                let block = ast.analyze();
+                if retain_syntax {
+                    let nodes = ast.nodes;
+                    block.with_syntax(ast::OwnedSyntax {
+                        diagram_kind: ast.family,
+                        expanded,
+                        nodes,
+                    })
+                } else {
+                    block
+                }
+            })
+            .collect();
+        let mut diagnostics = document.diagnostics;
+        if blocks.is_empty() && diagnostics.is_empty() {
+            diagnostics.push(Diagnostic::located(
+                DiagnosticKind::Unrecognized,
+                "No @startuml block found",
+                source.full_span(),
+            ));
+        }
+        (blocks, diagnostics)
+    }
 }
