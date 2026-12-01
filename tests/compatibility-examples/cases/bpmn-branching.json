@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "notation": "bpmn",
+  "id": "bpmn-branching",
+  "title": "BPMN · Intake branching",
+  "description": "The default authored plane shows an intake task and exclusive gateway with named Yes and No branches.",
+  "input": {
+    "name": "branching.bpmn",
+    "file": "tests/bpmn-consumer/fixtures/branching.bpmn"
+  },
+  "previews": [
+    {
+      "engine": "authored",
+      "png": true
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Process identity and flow endpoints",
+      "at": "/blocks/1/model",
+      "equals": {
+        "processes": [
+          "Intake"
+        ],
+        "nodes": [
+          {
+            "id": "Start",
+            "kind": "start_event"
+          },
+          {
+            "id": "Review",
+            "kind": "task"
+          },
+          {
+            "id": "Decision",
+            "kind": "exclusive_gateway"
+          },
+          {
+            "id": "Accepted",
+            "kind": "end_event"
+          },
+          {
+            "id": "Rejected",
+            "kind": "end_event"
+          }
+        ],
+        "flows": [
+          {
+            "id": "Begin",
+            "source": "Start",
+            "target": "Review"
+          },
+          {
+            "id": "Evaluate",
+            "source": "Review",
+            "target": "Decision"
+          },
+          {
+            "id": "Yes",
+            "source": "Decision",
+            "target": "Accepted"
+          },
+          {
+            "id": "No",
+            "source": "Decision",
+            "target": "Rejected"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Authored diagram and plane inventory in document order",
+      "at": "/blocks/1/planes",
+      "equals": [
+        {
+          "diagram_id": "Intake_Diagram",
+          "plane_id": "Intake_Plane"
+        }
+      ]
+    }
+  ]
+}

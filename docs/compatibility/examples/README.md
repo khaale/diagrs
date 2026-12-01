@@ -1,11 +1,14 @@
-# PlantUML compatibility examples
+# Compatibility examples
 
 [View all previews side by side](index.html).
 
-Each example pairs the public diagrs API with pinned Java PlantUML per block. See the [reference provenance](upstream-previews.json) and the [support matrix](../plantuml.md) for the scope of each claim and the [case format and commands](../../../tests/compatibility-examples/README.md) to reproduce the pages.
+Each example pairs the public diagrs API with a pinned upstream renderer. See the PlantUML [support matrix](../plantuml.md) and [reference provenance](upstream-previews.json), or the BPMN [support matrix](../bpmn.md) and [reference provenance](bpmn-js-previews.json). See the [case format and commands](../../../tests/compatibility-examples/README.md) to reproduce the pages.
 
 - [Activity analysis with style declarations](activity-style.md)
 - [Components around block comments](block-comments.md)
+- [BPMN · Intake process without DI](bpmn-branching-no-di.md)
+- [BPMN · Intake alternate view](bpmn-branching-two-planes.md)
+- [BPMN · Intake branching](bpmn-branching.md)
 - [C4 container diagram](c4-container.md)
 - [C4 include denied by default](c4-include-denied.md)
 - [C4 definitions loaded with macro calls denied](c4-macros-denied.md)

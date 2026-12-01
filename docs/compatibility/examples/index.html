@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PlantUML render gallery · diagrs</title>
+<title>Diagram compatibility gallery · diagrs</title>
 <style>
 :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #172f39; background: #f3f5f4; }
 * { box-sizing: border-box; }
@@ -52,10 +52,10 @@ footer { margin-top: .9rem; font-size: .85rem; }
 </style>
 </head>
 <body>
-<header><h1>PlantUML render gallery</h1><p>44 examples · 51 diagram blocks. Select a preview to view the full-size SVG.</p></header>
+<header><h1>Diagram compatibility gallery</h1><p>47 examples · 54 diagram blocks. Select a preview to view the full-size SVG.</p></header>
 <div class="toolbar" hidden id="toolbar"><nav aria-label="Gallery filters">
 <input type="search" id="search" aria-label="Search examples" placeholder="Search examples">
-<select id="jump" aria-label="Jump to an example"><option value="">Jump to an example…</option><option value="activity-style">Activity analysis with style declarations</option><option value="block-comments">Components around block comments</option><option value="c4-container">C4 container diagram</option><option value="c4-include-denied">C4 include denied by default</option><option value="c4-macros-denied">C4 definitions loaded with macro calls denied</option><option value="component-layout">Authored component layout pragma</option><option value="component-note">Component note and its target</option><option value="component-ports">Port ownership and cross-package relations</option><option value="component-styles">Component style precedence</option><option value="creole-background">Creole authored backgrounds on colored materials</option><option value="creole-component">Creole component, title and attached table note</option><option value="creole-document">Standalone Creole document</option><option value="creole-legacy">Creole legacy tags and recovery</option><option value="creole-mixed">Creole styles in a sequence message</option><option value="creole-multiline">Creole multiline participant label</option><option value="creole-tables">Creole table alignment, headers and borders</option><option value="hidden-edge">Hidden and directed component edge</option><option value="invalid-pragma">Incomplete pragma</option><option value="invalid-sequence">Sequence recovery after an invalid command</option><option value="local-include-denied">Local include denied by default</option><option value="local-include">Local include and procedure invocation</option><option value="local-person">Local procedure named Person</option><option value="m6-bounded-tim">Supported TIM loop and unsupported built-in</option><option value="m6-local-theme">Local theme with bounded preprocessing</option><option value="m6-mixed-blocks">Block boundaries, comments and recovery</option><option value="m6-shared-component">Theme and shared directives in a component diagram</option><option value="m6-shared-sequence">Theme and shared directives in a sequence diagram</option><option value="m6-theme-component">Built-in light theme for components</option><option value="m6-theme-override">Override the built-in component fill</option><option value="m6-theme-sequence">Built-in light theme for sequences</option><option value="m6-url-denied">URL include with default permissions</option><option value="m6-url-include">Nested URL include</option><option value="mixed-component-sequence">Mixed component and sequence blocks</option><option value="mixed-sequence-activity">Mixed sequence and activity document</option><option value="multi-block">Three independent sequence blocks</option><option value="nested-includes">Nested includes and literal procedure expansion</option><option value="nested-packages">Nested component packages</option><option value="project-puml-architecture">Project architecture inventory</option><option value="project-puml-pipeline">Project sequence with ordered diagnostic fragments</option><option value="sequence-branches">Sequence alternatives and aliases</option><option value="sequence-external">External arrows and nested lifetimes</option><option value="sequence-message">Message-only sequence</option><option value="sequence-teoz-0006">Teoz parallel messages</option><option value="sequence-teoz-0008">Teoz parallel messages with directed endpoints</option></select>
+<select id="jump" aria-label="Jump to an example"><option value="">Jump to an example…</option><option value="activity-style">Activity analysis with style declarations</option><option value="block-comments">Components around block comments</option><option value="bpmn-branching-no-di">BPMN · Intake process without DI</option><option value="bpmn-branching-two-planes">BPMN · Intake alternate view</option><option value="bpmn-branching">BPMN · Intake branching</option><option value="c4-container">C4 container diagram</option><option value="c4-include-denied">C4 include denied by default</option><option value="c4-macros-denied">C4 definitions loaded with macro calls denied</option><option value="component-layout">Authored component layout pragma</option><option value="component-note">Component note and its target</option><option value="component-ports">Port ownership and cross-package relations</option><option value="component-styles">Component style precedence</option><option value="creole-background">Creole authored backgrounds on colored materials</option><option value="creole-component">Creole component, title and attached table note</option><option value="creole-document">Standalone Creole document</option><option value="creole-legacy">Creole legacy tags and recovery</option><option value="creole-mixed">Creole styles in a sequence message</option><option value="creole-multiline">Creole multiline participant label</option><option value="creole-tables">Creole table alignment, headers and borders</option><option value="hidden-edge">Hidden and directed component edge</option><option value="invalid-pragma">Incomplete pragma</option><option value="invalid-sequence">Sequence recovery after an invalid command</option><option value="local-include-denied">Local include denied by default</option><option value="local-include">Local include and procedure invocation</option><option value="local-person">Local procedure named Person</option><option value="m6-bounded-tim">Supported TIM loop and unsupported built-in</option><option value="m6-local-theme">Local theme with bounded preprocessing</option><option value="m6-mixed-blocks">Block boundaries, comments and recovery</option><option value="m6-shared-component">Theme and shared directives in a component diagram</option><option value="m6-shared-sequence">Theme and shared directives in a sequence diagram</option><option value="m6-theme-component">Built-in light theme for components</option><option value="m6-theme-override">Override the built-in component fill</option><option value="m6-theme-sequence">Built-in light theme for sequences</option><option value="m6-url-denied">URL include with default permissions</option><option value="m6-url-include">Nested URL include</option><option value="mixed-component-sequence">Mixed component and sequence blocks</option><option value="mixed-sequence-activity">Mixed sequence and activity document</option><option value="multi-block">Three independent sequence blocks</option><option value="nested-includes">Nested includes and literal procedure expansion</option><option value="nested-packages">Nested component packages</option><option value="project-puml-architecture">Project architecture inventory</option><option value="project-puml-pipeline">Project sequence with ordered diagnostic fragments</option><option value="sequence-branches">Sequence alternatives and aliases</option><option value="sequence-external">External arrows and nested lifetimes</option><option value="sequence-message">Message-only sequence</option><option value="sequence-teoz-0006">Teoz parallel messages</option><option value="sequence-teoz-0008">Teoz parallel messages with directed endpoints</option></select>
 <output id="count" aria-live="polite"></output>
 <button id="export" type="button">Print / Save PDF</button>
 </nav></div>
@@ -87,6 +87,259 @@ Catalog --&gt; Search : indexes
 </figure>
 </div></section>
 <footer><a href="component-layout.md">Case details and verified observations</a></footer></article>
+<article id="bpmn-branching-two-planes" data-search="bpmn-branching-two-planes bpmn · intake alternate view select intake_diagram_alternate to show wider spacing for the same process, authored in a coordinate frame with negative and fractional values."><h2><a href="#bpmn-branching-two-planes">BPMN · Intake alternate view</a></h2>
+<p>Select Intake_Diagram_Alternate to show wider spacing for the same process, authored in a coordinate frame with negative and fractional values.</p>
+<details><summary>BPMN XML source</summary><pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;bpmn:definitions xmlns:bpmn=&quot;http://www.omg.org/spec/BPMN/20100524/MODEL&quot; xmlns:bpmndi=&quot;http://www.omg.org/spec/BPMN/20100524/DI&quot; xmlns:dc=&quot;http://www.omg.org/spec/DD/20100524/DC&quot; xmlns:di=&quot;http://www.omg.org/spec/DD/20100524/DI&quot; id=&quot;Definitions_Intake&quot; targetNamespace=&quot;https://diagrs.example/bpmn&quot; exporter=&quot;bpmn-js Modeler&quot; exporterVersion=&quot;18.6.1&quot;&gt;
+  &lt;bpmn:process id=&quot;Intake&quot; name=&quot;Review request&quot; isExecutable=&quot;false&quot;&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Begin&quot; sourceRef=&quot;Start&quot; targetRef=&quot;Review&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Evaluate&quot; sourceRef=&quot;Review&quot; targetRef=&quot;Decision&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Yes&quot; name=&quot;Oui&quot; sourceRef=&quot;Decision&quot; targetRef=&quot;Accepted&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;No&quot; name=&quot;Non&quot; sourceRef=&quot;Decision&quot; targetRef=&quot;Rejected&quot; /&gt;
+    &lt;bpmn:startEvent id=&quot;Start&quot; name=&quot;Reçu&quot;&gt;
+      &lt;bpmn:outgoing&gt;Begin&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:startEvent&gt;
+    &lt;bpmn:task id=&quot;Review&quot; name=&quot;Réviser &amp;#38; décider&quot;&gt;
+      &lt;bpmn:incoming&gt;Begin&lt;/bpmn:incoming&gt;
+      &lt;bpmn:outgoing&gt;Evaluate&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:task&gt;
+    &lt;bpmn:exclusiveGateway id=&quot;Decision&quot; name=&quot;Approuvé ?&quot;&gt;
+      &lt;bpmn:incoming&gt;Evaluate&lt;/bpmn:incoming&gt;
+      &lt;bpmn:outgoing&gt;Yes&lt;/bpmn:outgoing&gt;
+      &lt;bpmn:outgoing&gt;No&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:exclusiveGateway&gt;
+    &lt;bpmn:endEvent id=&quot;Accepted&quot; name=&quot;Accepté&quot;&gt;
+      &lt;bpmn:incoming&gt;Yes&lt;/bpmn:incoming&gt;
+    &lt;/bpmn:endEvent&gt;
+    &lt;bpmn:endEvent id=&quot;Rejected&quot; name=&quot;Refusé&quot;&gt;
+      &lt;bpmn:incoming&gt;No&lt;/bpmn:incoming&gt;
+    &lt;/bpmn:endEvent&gt;
+  &lt;/bpmn:process&gt;
+  &lt;bpmndi:BPMNDiagram id=&quot;Intake_Diagram&quot; name=&quot;Intake overview&quot;&gt;
+    &lt;bpmndi:BPMNPlane id=&quot;Intake_Plane&quot; bpmnElement=&quot;Intake&quot;&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Start_di&quot; bpmnElement=&quot;Start&quot;&gt;
+        &lt;dc:Bounds x=&quot;100&quot; y=&quot;152&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;85&quot; y=&quot;195&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Review_di&quot; bpmnElement=&quot;Review&quot;&gt;
+        &lt;dc:Bounds x=&quot;185&quot; y=&quot;130&quot; width=&quot;120&quot; height=&quot;80&quot; /&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Decision_di&quot; bpmnElement=&quot;Decision&quot; isMarkerVisible=&quot;true&quot;&gt;
+        &lt;dc:Bounds x=&quot;355&quot; y=&quot;145&quot; width=&quot;50&quot; height=&quot;50&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;335&quot; y=&quot;201&quot; width=&quot;88&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Accepted_di&quot; bpmnElement=&quot;Accepted&quot;&gt;
+        &lt;dc:Bounds x=&quot;505&quot; y=&quot;82&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;490&quot; y=&quot;58&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Rejected_di&quot; bpmnElement=&quot;Rejected&quot;&gt;
+        &lt;dc:Bounds x=&quot;505&quot; y=&quot;222&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;490&quot; y=&quot;267&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Begin_di&quot; bpmnElement=&quot;Begin&quot;&gt;
+        &lt;di:waypoint x=&quot;136&quot; y=&quot;170&quot; /&gt;
+        &lt;di:waypoint x=&quot;185&quot; y=&quot;170&quot; /&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Evaluate_di&quot; bpmnElement=&quot;Evaluate&quot;&gt;
+        &lt;di:waypoint x=&quot;305&quot; y=&quot;170&quot; /&gt;
+        &lt;di:waypoint x=&quot;355&quot; y=&quot;170&quot; /&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Yes_di&quot; bpmnElement=&quot;Yes&quot;&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;145&quot; /&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;100&quot; /&gt;
+        &lt;di:waypoint x=&quot;505&quot; y=&quot;100&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;424&quot; y=&quot;82&quot; width=&quot;30&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;No_di&quot; bpmnElement=&quot;No&quot;&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;195&quot; /&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;240&quot; /&gt;
+        &lt;di:waypoint x=&quot;505&quot; y=&quot;240&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;424&quot; y=&quot;222&quot; width=&quot;30&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+    &lt;/bpmndi:BPMNPlane&gt;
+  &lt;/bpmndi:BPMNDiagram&gt;
+  &lt;bpmndi:BPMNDiagram id=&quot;Intake_Diagram_Alternate&quot; name=&quot;Alternate layout&quot;&gt;
+    &lt;bpmndi:BPMNPlane id=&quot;Intake_Plane_Alternate&quot; bpmnElement=&quot;Intake&quot;&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Start_di_Alternate&quot; bpmnElement=&quot;Start&quot;&gt;
+        &lt;dc:Bounds x=&quot;-225&quot; y=&quot;52&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;-247.5&quot; y=&quot;95&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Review_di_Alternate&quot; bpmnElement=&quot;Review&quot;&gt;
+        &lt;dc:Bounds x=&quot;-97.5&quot; y=&quot;30&quot; width=&quot;120&quot; height=&quot;80&quot; /&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Decision_di_Alternate&quot; bpmnElement=&quot;Decision&quot; isMarkerVisible=&quot;true&quot;&gt;
+        &lt;dc:Bounds x=&quot;157.5&quot; y=&quot;45&quot; width=&quot;50&quot; height=&quot;50&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;127.5&quot; y=&quot;101&quot; width=&quot;88&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Accepted_di_Alternate&quot; bpmnElement=&quot;Accepted&quot;&gt;
+        &lt;dc:Bounds x=&quot;382.5&quot; y=&quot;-18&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;360&quot; y=&quot;-42&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Rejected_di_Alternate&quot; bpmnElement=&quot;Rejected&quot;&gt;
+        &lt;dc:Bounds x=&quot;382.5&quot; y=&quot;122&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;360&quot; y=&quot;167&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Begin_di_Alternate&quot; bpmnElement=&quot;Begin&quot;&gt;
+        &lt;di:waypoint x=&quot;-189&quot; y=&quot;70&quot; /&gt;
+        &lt;di:waypoint x=&quot;-97.5&quot; y=&quot;70&quot; /&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Evaluate_di_Alternate&quot; bpmnElement=&quot;Evaluate&quot;&gt;
+        &lt;di:waypoint x=&quot;22.5&quot; y=&quot;70&quot; /&gt;
+        &lt;di:waypoint x=&quot;157.5&quot; y=&quot;70&quot; /&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Yes_di_Alternate&quot; bpmnElement=&quot;Yes&quot;&gt;
+        &lt;di:waypoint x=&quot;182.5&quot; y=&quot;45&quot; /&gt;
+        &lt;di:waypoint x=&quot;182.5&quot; y=&quot;0&quot; /&gt;
+        &lt;di:waypoint x=&quot;382.5&quot; y=&quot;0&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;261&quot; y=&quot;-18&quot; width=&quot;30&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;No_di_Alternate&quot; bpmnElement=&quot;No&quot;&gt;
+        &lt;di:waypoint x=&quot;182.5&quot; y=&quot;95&quot; /&gt;
+        &lt;di:waypoint x=&quot;182.5&quot; y=&quot;140&quot; /&gt;
+        &lt;di:waypoint x=&quot;382.5&quot; y=&quot;140&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;261&quot; y=&quot;122&quot; width=&quot;30&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+    &lt;/bpmndi:BPMNPlane&gt;
+  &lt;/bpmndi:BPMNDiagram&gt;
+&lt;/bpmn:definitions&gt;
+</code></pre></details>
+<section class="sheet"><h3><span class="print-title">BPMN · Intake alternate view · </span>Block 1</h3><div class="pair">
+<figure><figcaption><strong>bpmn-js</strong> 18.31.1
+<small title="Native SVG dimensions">683 × 233</small>
+</figcaption>
+<a class="preview" href="bpmn-branching-two-planes-block-1-bpmn-js.svg"><img loading="lazy" src="bpmn-branching-two-planes-block-1-bpmn-js.svg" style="--column:97.92115%;--screen:182.50202vh;--print:608.34008mm" alt="bpmn-js · BPMN · Intake alternate view · block 1"></a>
+</figure>
+<figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">698 × 247</small>
+<a href="bpmn-branching-two-planes-block-1.png">PNG</a>
+</figcaption>
+<a class="preview" href="bpmn-branching-two-planes-block-1.svg"><img loading="lazy" src="bpmn-branching-two-planes-block-1.svg" style="--column:100.00000%;--screen:186.37652vh;--print:621.25506mm" alt="diagrs · BPMN · Intake alternate view · block 1"></a>
+</figure>
+</div></section>
+<footer><a href="bpmn-branching-two-planes.md">Case details and verified observations</a></footer></article>
+<article id="bpmn-branching" data-search="bpmn-branching bpmn · intake branching the default authored plane shows an intake task and exclusive gateway with named yes and no branches."><h2><a href="#bpmn-branching">BPMN · Intake branching</a></h2>
+<p>The default authored plane shows an intake task and exclusive gateway with named Yes and No branches.</p>
+<details><summary>BPMN XML source</summary><pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;bpmn:definitions xmlns:bpmn=&quot;http://www.omg.org/spec/BPMN/20100524/MODEL&quot; xmlns:bpmndi=&quot;http://www.omg.org/spec/BPMN/20100524/DI&quot; xmlns:dc=&quot;http://www.omg.org/spec/DD/20100524/DC&quot; xmlns:di=&quot;http://www.omg.org/spec/DD/20100524/DI&quot; id=&quot;Definitions_Intake&quot; targetNamespace=&quot;https://diagrs.example/bpmn&quot; exporter=&quot;bpmn-js Modeler&quot; exporterVersion=&quot;18.6.1&quot;&gt;
+  &lt;bpmn:process id=&quot;Intake&quot; name=&quot;Review request&quot; isExecutable=&quot;false&quot;&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Begin&quot; sourceRef=&quot;Start&quot; targetRef=&quot;Review&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Evaluate&quot; sourceRef=&quot;Review&quot; targetRef=&quot;Decision&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Yes&quot; name=&quot;Oui&quot; sourceRef=&quot;Decision&quot; targetRef=&quot;Accepted&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;No&quot; name=&quot;Non&quot; sourceRef=&quot;Decision&quot; targetRef=&quot;Rejected&quot; /&gt;
+    &lt;bpmn:startEvent id=&quot;Start&quot; name=&quot;Reçu&quot;&gt;
+      &lt;bpmn:outgoing&gt;Begin&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:startEvent&gt;
+    &lt;bpmn:task id=&quot;Review&quot; name=&quot;Réviser &amp;#38; décider&quot;&gt;
+      &lt;bpmn:incoming&gt;Begin&lt;/bpmn:incoming&gt;
+      &lt;bpmn:outgoing&gt;Evaluate&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:task&gt;
+    &lt;bpmn:exclusiveGateway id=&quot;Decision&quot; name=&quot;Approuvé ?&quot;&gt;
+      &lt;bpmn:incoming&gt;Evaluate&lt;/bpmn:incoming&gt;
+      &lt;bpmn:outgoing&gt;Yes&lt;/bpmn:outgoing&gt;
+      &lt;bpmn:outgoing&gt;No&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:exclusiveGateway&gt;
+    &lt;bpmn:endEvent id=&quot;Accepted&quot; name=&quot;Accepté&quot;&gt;
+      &lt;bpmn:incoming&gt;Yes&lt;/bpmn:incoming&gt;
+    &lt;/bpmn:endEvent&gt;
+    &lt;bpmn:endEvent id=&quot;Rejected&quot; name=&quot;Refusé&quot;&gt;
+      &lt;bpmn:incoming&gt;No&lt;/bpmn:incoming&gt;
+    &lt;/bpmn:endEvent&gt;
+  &lt;/bpmn:process&gt;
+  &lt;bpmndi:BPMNDiagram id=&quot;Intake_Diagram&quot; name=&quot;Intake overview&quot;&gt;
+    &lt;bpmndi:BPMNPlane id=&quot;Intake_Plane&quot; bpmnElement=&quot;Intake&quot;&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Start_di&quot; bpmnElement=&quot;Start&quot;&gt;
+        &lt;dc:Bounds x=&quot;100&quot; y=&quot;152&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;85&quot; y=&quot;195&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Review_di&quot; bpmnElement=&quot;Review&quot;&gt;
+        &lt;dc:Bounds x=&quot;185&quot; y=&quot;130&quot; width=&quot;120&quot; height=&quot;80&quot; /&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Decision_di&quot; bpmnElement=&quot;Decision&quot; isMarkerVisible=&quot;true&quot;&gt;
+        &lt;dc:Bounds x=&quot;355&quot; y=&quot;145&quot; width=&quot;50&quot; height=&quot;50&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;335&quot; y=&quot;201&quot; width=&quot;88&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Accepted_di&quot; bpmnElement=&quot;Accepted&quot;&gt;
+        &lt;dc:Bounds x=&quot;505&quot; y=&quot;82&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;490&quot; y=&quot;58&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNShape id=&quot;Rejected_di&quot; bpmnElement=&quot;Rejected&quot;&gt;
+        &lt;dc:Bounds x=&quot;505&quot; y=&quot;222&quot; width=&quot;36&quot; height=&quot;36&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;490&quot; y=&quot;267&quot; width=&quot;66&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNShape&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Begin_di&quot; bpmnElement=&quot;Begin&quot;&gt;
+        &lt;di:waypoint x=&quot;136&quot; y=&quot;170&quot; /&gt;
+        &lt;di:waypoint x=&quot;185&quot; y=&quot;170&quot; /&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Evaluate_di&quot; bpmnElement=&quot;Evaluate&quot;&gt;
+        &lt;di:waypoint x=&quot;305&quot; y=&quot;170&quot; /&gt;
+        &lt;di:waypoint x=&quot;355&quot; y=&quot;170&quot; /&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;Yes_di&quot; bpmnElement=&quot;Yes&quot;&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;145&quot; /&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;100&quot; /&gt;
+        &lt;di:waypoint x=&quot;505&quot; y=&quot;100&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;424&quot; y=&quot;82&quot; width=&quot;30&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+      &lt;bpmndi:BPMNEdge id=&quot;No_di&quot; bpmnElement=&quot;No&quot;&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;195&quot; /&gt;
+        &lt;di:waypoint x=&quot;380&quot; y=&quot;240&quot; /&gt;
+        &lt;di:waypoint x=&quot;505&quot; y=&quot;240&quot; /&gt;
+        &lt;bpmndi:BPMNLabel&gt;
+          &lt;dc:Bounds x=&quot;424&quot; y=&quot;222&quot; width=&quot;30&quot; height=&quot;14&quot; /&gt;
+        &lt;/bpmndi:BPMNLabel&gt;
+      &lt;/bpmndi:BPMNEdge&gt;
+    &lt;/bpmndi:BPMNPlane&gt;
+  &lt;/bpmndi:BPMNDiagram&gt;
+&lt;/bpmn:definitions&gt;
+</code></pre></details>
+<section class="sheet"><h3><span class="print-title">BPMN · Intake branching · </span>Block 1</h3><div class="pair">
+<figure><figcaption><strong>bpmn-js</strong> 18.31.1
+<small title="Native SVG dimensions">481 × 233</small>
+</figcaption>
+<a class="preview" href="bpmn-branching-block-1-bpmn-js.svg"><img loading="lazy" src="bpmn-branching-block-1-bpmn-js.svg" style="--column:97.17172%;--screen:128.52632vh;--print:428.42105mm" alt="bpmn-js · BPMN · Intake branching · block 1"></a>
+</figure>
+<figure><figcaption><strong>diagrs</strong> 0.1.0
+<small title="Native SVG dimensions">495 × 247</small>
+<a href="bpmn-branching-block-1.png">PNG</a>
+</figcaption>
+<a class="preview" href="bpmn-branching-block-1.svg"><img loading="lazy" src="bpmn-branching-block-1.svg" style="--column:100.00000%;--screen:132.26721vh;--print:440.89069mm" alt="diagrs · BPMN · Intake branching · block 1"></a>
+</figure>
+</div></section>
+<footer><a href="bpmn-branching.md">Case details and verified observations</a></footer></article>
 <article id="m6-mixed-blocks" data-search="m6-mixed-blocks block boundaries, comments and recovery an authored comment contains fake markers. a partial sequence sits between independent structural and sequence diagrams."><h2><a href="#m6-mixed-blocks">Block boundaries, comments and recovery</a></h2>
 <p>An authored comment contains fake markers. A partial sequence sits between independent structural and sequence diagrams.</p>
 <details><summary>PlantUML source</summary><pre><code>&#x27; Three independent diagrams.
@@ -1447,6 +1700,47 @@ stop
 </figure>
 </div></section>
 <footer><a href="activity-style.md">Case details and verified observations</a></footer></article>
+<article id="bpmn-branching-no-di" data-search="bpmn-branching-no-di bpmn · intake process without di the process remains available for inspection. both renderers report that the document has no diagram plane."><h2><a href="#bpmn-branching-no-di">BPMN · Intake process without DI</a></h2>
+<p>The process remains available for inspection. Both renderers report that the document has no diagram plane.</p>
+<details><summary>BPMN XML source</summary><pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;bpmn:definitions xmlns:bpmn=&quot;http://www.omg.org/spec/BPMN/20100524/MODEL&quot; xmlns:bpmndi=&quot;http://www.omg.org/spec/BPMN/20100524/DI&quot; xmlns:dc=&quot;http://www.omg.org/spec/DD/20100524/DC&quot; xmlns:di=&quot;http://www.omg.org/spec/DD/20100524/DI&quot; id=&quot;Definitions_Intake&quot; targetNamespace=&quot;https://diagrs.example/bpmn&quot; exporter=&quot;bpmn-js Modeler&quot; exporterVersion=&quot;18.6.1&quot;&gt;
+  &lt;bpmn:process id=&quot;Intake&quot; name=&quot;Review request&quot; isExecutable=&quot;false&quot;&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Begin&quot; sourceRef=&quot;Start&quot; targetRef=&quot;Review&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Evaluate&quot; sourceRef=&quot;Review&quot; targetRef=&quot;Decision&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;Yes&quot; name=&quot;Oui&quot; sourceRef=&quot;Decision&quot; targetRef=&quot;Accepted&quot; /&gt;
+    &lt;bpmn:sequenceFlow id=&quot;No&quot; name=&quot;Non&quot; sourceRef=&quot;Decision&quot; targetRef=&quot;Rejected&quot; /&gt;
+    &lt;bpmn:startEvent id=&quot;Start&quot; name=&quot;Reçu&quot;&gt;
+      &lt;bpmn:outgoing&gt;Begin&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:startEvent&gt;
+    &lt;bpmn:task id=&quot;Review&quot; name=&quot;Réviser &amp;#38; décider&quot;&gt;
+      &lt;bpmn:incoming&gt;Begin&lt;/bpmn:incoming&gt;
+      &lt;bpmn:outgoing&gt;Evaluate&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:task&gt;
+    &lt;bpmn:exclusiveGateway id=&quot;Decision&quot; name=&quot;Approuvé ?&quot;&gt;
+      &lt;bpmn:incoming&gt;Evaluate&lt;/bpmn:incoming&gt;
+      &lt;bpmn:outgoing&gt;Yes&lt;/bpmn:outgoing&gt;
+      &lt;bpmn:outgoing&gt;No&lt;/bpmn:outgoing&gt;
+    &lt;/bpmn:exclusiveGateway&gt;
+    &lt;bpmn:endEvent id=&quot;Accepted&quot; name=&quot;Accepté&quot;&gt;
+      &lt;bpmn:incoming&gt;Yes&lt;/bpmn:incoming&gt;
+    &lt;/bpmn:endEvent&gt;
+    &lt;bpmn:endEvent id=&quot;Rejected&quot; name=&quot;Refusé&quot;&gt;
+      &lt;bpmn:incoming&gt;No&lt;/bpmn:incoming&gt;
+    &lt;/bpmn:endEvent&gt;
+  &lt;/bpmn:process&gt;
+&lt;/bpmn:definitions&gt;
+</code></pre></details>
+<section class="sheet"><h3><span class="print-title">BPMN · Intake process without DI · </span>Block 1</h3><div class="pair">
+<figure><figcaption><strong>bpmn-js</strong> 18.31.1
+</figcaption>
+<p>bpmn-js reported “no diagram to display”.</p>
+</figure>
+<figure><figcaption><strong>diagrs</strong> 0.1.0
+</figcaption>
+<p>No authored diagram plane. Supply BPMN DI containing a BPMNDiagram and BPMNPlane.</p>
+</figure>
+</div></section>
+<footer><a href="bpmn-branching-no-di.md">Case details and verified observations</a></footer></article>
 <article id="c4-macros-denied" data-search="c4-macros-denied c4 definitions loaded with macro calls denied the bundled-library and evaluation grants load the same c4 definitions. each authored call needs the independent macro grant and reports a policy denial. analysis returns no structural model."><h2><a href="#c4-macros-denied">C4 definitions loaded with macro calls denied</a></h2>
 <p>The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. Analysis returns no structural model.</p>
 <details><summary>PlantUML source</summary><pre><code>@startuml

@@ -64,7 +64,7 @@ export interface RenderSettings {
 }
 
 export interface RenderIssue {
-  kind: "layout_warning" | "missing_presenter" | "incompatible_family" | "missing_engine" | "layout" | "export";
+  kind: "layout_warning" | "missing_presenter" | "incompatible_family" | "missing_engine" | "view" | "layout" | "export";
   message: string;
   source: SourceRange | null;
 }

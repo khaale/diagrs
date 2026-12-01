@@ -1,10 +1,9 @@
 # Publishing compatibility examples
 
-The [PlantUML support matrix](../../docs/compatibility/plantuml.md) links to the
-[generated examples](../../docs/compatibility/examples/README.md). Each case
-uses one JSON description to check the public consumer API and publish the
-original input, verified observations and a per-block comparison with pinned
-Java PlantUML. Each SVG opens at full size from the page. Selected diagrs
+The [generated examples](../../docs/compatibility/examples/README.md) cover
+[PlantUML](../../docs/compatibility/plantuml.md) and [BPMN](../../docs/compatibility/bpmn.md).
+Each case uses one JSON description to check the public consumer API and publish
+the original input, verified observations and a comparison with a pinned upstream renderer. Each SVG opens at full size from the page. Selected diagrs
 cases also publish PNG from the same scene. Open the [HTML gallery](../../docs/compatibility/examples/index.html)
 in a browser to compare all blocks offline, search cases, inspect their source and open full-size previews.
 Choose **Print / Save PDF** and save from the browser print dialog. Clear the search to
@@ -23,7 +22,7 @@ Run these commands from the repository root with Rust, Cargo and uv. The script
 pins the same Python schema validator as the PlantUML baseline.
 
 ```sh
-# Regenerate pages and diagrs assets using recorded Java PlantUML evidence.
+# Regenerate pages and diagrs assets using recorded upstream evidence.
 uv run --no-project --script tests/compatibility-examples/publish.py
 
 # Re-execute every case, compare generated files byte for byte and check links.
@@ -38,7 +37,7 @@ uv run --no-project --script tests/compatibility-examples/test_upstream.py
 
 These three modes are Java-free. Generation and `--check` enable the public
 Rust consumer's structural and sequence rendering features with the pinned
-font. They validate recorded fixture and SVG digests. The check also detects
+font. BPMN generation enables authored process rendering. They validate recorded fixture and SVG digests. The check also detects
 missing, stale and unexpected files, and checks repository-relative links
 and Markdown anchors. Remove retired generated assets after renaming or
 removing a case.
@@ -91,8 +90,8 @@ renderers, and Java's geometry can also vary across hosts.
 ## Adding a case
 
 Add `cases/<id>.json` using [the version 1 schema](case.schema.json).
-The filename matches the stable lowercase case ID. The runner currently
-dispatches `plantuml` cases.
+The filename matches the stable lowercase case ID. The runner dispatches
+`plantuml` and `bpmn` cases.
 
 | Field | Meaning |
 |---|---|
@@ -137,3 +136,32 @@ ranges use zero-based UTF-8 byte offsets with an exclusive end.
 Refresh the upstream evidence, add a direct Markdown page link from each relevant
 compatibility matrix row, then run `--check`. The examples index is generated
 from the same case descriptions.
+
+## Refreshing the bpmn-js evidence
+
+The BPMN cases use the original BPMN XML files from the
+[BPMN consumer](../bpmn-consumer/fixtures/). The runner pins the standalone
+bpmn-js 18.31.1 viewer build used by [the recorded Kroki revision](https://github.com/yuzutech/kroki/blob/6ff217b8be329f50d6952c8c49da6285f8c511a0/bpmn/package.json).
+Download that package, extract its viewer, and pass the local file and
+a Chrome or Chromium executable to the publisher.
+
+```sh
+curl -fsSL https://registry.npmjs.org/bpmn-js/-/bpmn-js-18.31.1.tgz -o /tmp/bpmn-js-18.31.1.tgz
+tar -xzOf /tmp/bpmn-js-18.31.1.tgz package/dist/bpmn-viewer.production.min.js > /tmp/diagrs-bpmn-viewer-18.31.1.js
+uv run --no-project --script tests/compatibility-examples/publish.py --refresh-bpmn /path/to/chrome /tmp/diagrs-bpmn-viewer-18.31.1.js
+uv run --no-project --script tests/compatibility-examples/publish.py --verify-bpmn /path/to/chrome /tmp/diagrs-bpmn-viewer-18.31.1.js
+```
+
+The runner checks the viewer's SHA-256, imports the XML in a local browser,
+and calls `saveSVG`. It retains the SVG element and omits the external
+DTD declaration, and normalizes random arrow marker IDs. The [BPMN manifest](../../docs/compatibility/examples/bpmn-js-previews.json)
+records the fixture bytes by digest, selected diagrams, browser and host
+provenance, SVG digests and the no-DI result. Replay against the recorded
+bytes uses the same browser and host font environment. Java PlantUML has
+a separate manifest and refresh command. Ordinary generation and `--check`
+use both recorded manifests and require neither upstream runtime.
+
+A BPMN case has one preview for its analyzed document. Use
+`{"engine":"authored","png":true}` for the first plane, or add `"view"`
+with an explicit BPMN diagram ID for the comparison. Use
+`{"unavailable":"no-authored-view"}` for the analysis-only BPMN fixture.

@@ -6,7 +6,7 @@
   "required": ["version", "notation", "id", "title", "description", "input", "previews", "assertions"],
   "properties": {
     "version": { "const": 1 },
-    "notation": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "notation": { "enum": ["plantuml", "bpmn"] },
     "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
     "title": { "$ref": "#/$defs/text" },
     "description": { "$ref": "#/$defs/text" },
@@ -30,6 +30,7 @@
             "properties": {
               "engine": { "$ref": "#/$defs/text" },
               "png": { "const": true },
+              "view": { "$ref": "#/$defs/text" },
               "svg_facts": {
                 "type": "object",
                 "additionalProperties": false,
@@ -53,7 +54,7 @@
           },
           {
             "type": "object", "additionalProperties": false, "required": ["unavailable"],
-            "properties": { "unavailable": { "enum": ["no-family-model", "no-render-pipeline"] } }
+            "properties": { "unavailable": { "enum": ["no-family-model", "no-render-pipeline", "no-authored-view"] } }
           }
         ]
       }
@@ -82,6 +83,31 @@
           }
         }
       }
+    }
+  },
+  "if": { "properties": { "notation": { "const": "bpmn" } } },
+  "then": {
+    "properties": {
+      "previews": {
+        "maxItems": 1,
+        "items": { "properties": {
+          "engine": { "const": "authored" },
+          "unavailable": { "const": "no-authored-view" }
+        } }
+      },
+      "resources": { "maxItems": 0 },
+      "bundled_sources": { "maxItems": 0 },
+      "image_resources": { "maxItems": 0 },
+      "permissions": { "maxItems": 0 },
+      "upstream": false
+    }
+  },
+  "else": {
+    "properties": {
+      "previews": { "items": { "properties": {
+        "view": false,
+        "unavailable": { "enum": ["no-family-model", "no-render-pipeline"] }
+      } } }
     }
   },
   "$defs": {

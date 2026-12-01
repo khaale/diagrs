@@ -2,6 +2,8 @@
 
 mod inspection;
 mod model;
+#[cfg(feature = "presentation")]
+pub mod presentation;
 pub mod view;
 
 pub use model::*;

@@ -4,10 +4,14 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+render = ["diagrs/process-render", "diagrs/svg", "diagrs/png", "dep:png"]
+
 [dependencies]
 diagrs = { path = "../../crates/diagrs", default-features = false }
 diagrs-bpmn = { path = "../../crates/notations/bpmn" }
 diagrs-process = { path = "../../crates/families/process" }
+png = { version = "0.18", optional = true }
 
 [dev-dependencies]
 jsonschema = { version = "0.33", default-features = false }

@@ -91,6 +91,7 @@ impl From<RenderError> for RenderIssue {
                 "incompatible_family",
                 "No renderable model for this block".into(),
             ),
+            RenderErrorKind::View { message } => ("view", message),
             RenderErrorKind::MissingEngine { requested } => (
                 "missing_engine",
                 requested.map_or_else(
