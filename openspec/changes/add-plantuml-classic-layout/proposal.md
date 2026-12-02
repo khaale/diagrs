@@ -1,12 +1,12 @@
 ## Why
 
-PlantUML normally uses Graphviz dot for structural UML. diagrs currently uses ELK for both ordinary structural input and explicit ELK requests. A second backend would let the PlantUML host use conventional graph placement for ordinary input and honor an explicit ELK pragma.
+PlantUML normally uses Graphviz dot for structural UML. The existing native Graphviz adapter is opt-in and depends on system libraries and plugins, so ELK is the current default. A Rust implementation can provide conventional layout without the host dependency.
 
 ## What Changes
 
-Add an optional native structural layout adapter that dynamically loads Graphviz and calls its `dot` engine through the C API. Use the same measured graph and placed geometry contracts as ELK. Evaluate suitability as the PlantUML host default against pinned conventional and ELK comparisons before switching the default.
+Reuse the native Graphviz adapter's DOT writer and placement decoder with the pinned `graphviz-pure` Rust backend. Preserve explicit native Graphviz selection and provide a distinct Rust engine identifier for comparisons. Include the Rust backend on supported native hosts and in the browser build.
 
-Preserve Graphviz's cubic edge geometry in the first version of the adapter and retain polyline support for ELK and existing callers.
+Use Rust Graphviz automatically on the verified simple PlantUML structural graph profile. Keep ELK on other graphs and when the automatic Rust result is invalid or cannot satisfy required constraints. Honor explicit engine selection and preserve cubic Graphviz routes and existing ELK polylines.
 
 ## Capabilities
 

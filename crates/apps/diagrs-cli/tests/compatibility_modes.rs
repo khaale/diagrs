@@ -84,6 +84,19 @@ fn metadata_free_plantuml_pipe_preserves_order() {
 }
 
 #[test]
+fn plantuml_pipe_reports_automatic_layout_fallback_on_stderr() {
+    let cycle = "[A] --> [B]\n[B] --> [A]\n@enduml\n";
+    let automatic = plantuml_svg(&format!("@startuml\n{cycle}"));
+    let elk = plantuml_svg(&format!("@startuml\n!pragma layout elk\n{cycle}"));
+    assert!(automatic.status.success());
+    assert!(elk.status.success());
+    assert_eq!(automatic.stdout, elk.stdout);
+    assert!(String::from_utf8_lossy(&automatic.stderr)
+        .contains("Automatic graphviz-rust fell back to elk"));
+    assert!(elk.stderr.is_empty());
+}
+
+#[test]
 fn plantuml_pipe_renders_numbered_extended_arrows() {
     let source = concat!(
         "@startuml\nautonumber\n",

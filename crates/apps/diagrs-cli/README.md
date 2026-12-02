@@ -17,10 +17,12 @@ canonical paths. Blocks are numbered from one in source order. A single block
 may be rendered without a selection. The layout override applies only to
 that render request and takes precedence over a layout directive in the source.
 
-Structural diagrams use ELK by default. On macOS and Linux, `--layout graphviz`
-selects the optional dot backend when a supported Graphviz installation is
-available. The `capabilities` command lists configured engine names. Library
-and plugin availability are checked on selection. [Graphviz host requirements](../../../docs/compatibility/plantuml-classic-layout.md)
+Qualified simple PlantUML structural graphs use the bundled `graphviz-rust`
+engine automatically. Other structural graphs use ELK. Select either engine
+with `--layout graphviz-rust` or `--layout elk`. On macOS and Linux,
+`--layout graphviz` selects a supported native Graphviz installation. The
+`capabilities` command lists configured engine names. Native library and
+plugin availability are checked on selection. [Profile and host coverage](../../../docs/compatibility/plantuml-classic-layout.md)
 
 | Command | Standard output | Standard error |
 | --- | --- | --- |

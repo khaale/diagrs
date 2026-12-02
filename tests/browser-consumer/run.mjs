@@ -194,9 +194,12 @@ try {
           "diagrs.files", "diagrs.structured-data",
         ],
       );
+      const structuralEngines = ["elk", "graphviz-rust"];
       assert.deepEqual(
         result.capabilities.families.map(({ engines }) => engines),
-        [["elk"], ["sequence"], ["activity"], ["elk"], ["timing"], ["elk"], ["elk"], ["elk"], ["elk"], ["outline"], ["outline"]],
+        [structuralEngines, ["sequence"], ["activity"], ["elk"], ["timing"],
+          structuralEngines, structuralEngines, structuralEngines, structuralEngines,
+          ["outline"], ["outline"]],
       );
       assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);
       assert.deepEqual(result.png.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);

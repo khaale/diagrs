@@ -146,6 +146,18 @@ pub fn render(app: &Application, block: &Block, format: Format) -> io::Result<Ve
                 err.kind
             ))
         })?;
+    if let Some(warning) = prepared.automatic_fallback() {
+        let source = warning
+            .origin
+            .as_ref()
+            .map_or_else(|| block.source(), |origin| origin.location());
+        eprintln!(
+            "{} at byte {}: warning: {}",
+            source.path().display(),
+            source.bytes().start,
+            warning.message
+        );
+    }
     export(app, &prepared.scene, format)
 }
 

@@ -1,0 +1,9 @@
+@startuml
+left to right direction
+component "Submit request" as Client
+component "Request handler" as Service
+component "Result store" as Store
+Client --> Service : submit
+Service --> Store : persist result
+Client --> Store : read result
+@enduml

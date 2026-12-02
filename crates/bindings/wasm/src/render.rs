@@ -28,6 +28,8 @@ enum Format {
 #[serde(rename_all = "snake_case")]
 enum Engine {
     Elk,
+    #[serde(rename = "graphviz-rust")]
+    GraphvizRust,
     Sequence,
     Activity,
     Outline,
@@ -38,6 +40,7 @@ impl Engine {
     fn name(&self) -> &'static str {
         match self {
             Self::Elk => "elk",
+            Self::GraphvizRust => "graphviz-rust",
             Self::Sequence => "sequence",
             Self::Activity => "activity",
             Self::Outline => "outline",

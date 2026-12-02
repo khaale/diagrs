@@ -18,6 +18,9 @@ export function inspectionTypes(schema) {
     if (Object.hasOwn(node, "const")) return JSON.stringify(node.const);
     if (node.enum) return node.enum.map((value) => JSON.stringify(value)).join(" | ");
     if (node.oneOf) return node.oneOf.map(type).join(" | ");
+    if (Array.isArray(node.type)) {
+      return node.type.map((kind) => type({ ...node, type: kind })).join(" | ");
+    }
     switch (node.type) {
       case "integer":
       case "number":

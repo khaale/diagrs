@@ -34,6 +34,10 @@ impl Ast<'_> {
     }
 
     pub(crate) fn lower(&self) -> Block {
+        self.lower_block().with_notation(crate::NOTATION)
+    }
+
+    fn lower_block(&self) -> Block {
         let expanded = self.expanded;
         if let Some(annotation) = crate::creole::catalog_document(expanded) {
             let mut presentation = Presentation::default();

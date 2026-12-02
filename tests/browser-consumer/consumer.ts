@@ -338,6 +338,18 @@ async function exercise() {
     await decodePng(app.render(mixedActivity, activityBlock.id, undefined, { format: "png" })),
     await decodePng(app.render(styledActivity, 1, undefined, { engine: "activity", format: "png" })),
   ] : [];
+  const flat = { id: "flat.puml", text: "@startuml\n[Client] --> [Server] : request\n@enduml\n" };
+  const candidate = rendered(app.render(flat, 1));
+  assert(candidate.engine === "graphviz-rust" && candidate.artifact.format === "svg",
+    "Expected portable Graphviz on an ordinary flat PlantUML graph");
+  const authoredElk = { ...flat, text: flat.text.replace("@startuml\n", "@startuml\n!pragma layout elk\n") };
+  assert(rendered(app.render(authoredElk, 1)).engine === "elk", "Ignored authored ELK");
+  const forced = rendered(app.render(authoredElk, 1, undefined, { engine: "graphviz-rust" }));
+  assert(forced.artifact.format === "svg" && forced.artifact.text === candidate.artifact.text,
+    "One-call Graphviz override changed SVG or lost to authored ELK");
+  const flatPng = await decodePng(app.render(flat, 1, undefined, { format: "png" }));
+  assert(flatPng.engine === "graphviz-rust" && flatPng.width > 0 && flatPng.height > 0,
+    "Portable Graphviz PNG did not decode");
   const selectedObject = rendered(app.render(structuralUml, 2));
   assert(selectedObject.completeness === "complete" && selectedObject.artifact.format === "svg"
     && selectedObject.artifact.text.includes("checks out"), "Mixed input lost its independent Object preview");
@@ -357,7 +369,7 @@ async function exercise() {
   const uml = await Promise.all(umlFixtures.map(async ([fixture, label, engine]) => {
     const input = await source(`${fixture}.puml`);
     const supported = await displaySvg(app.render(input, 1, undefined, { engine }), label);
-    const raster = await decodePng(app.render(input, 1, undefined, { format: "png" }));
+    const raster = await decodePng(app.render(input, 1, undefined, { engine, format: "png" }));
     assert(supported.engine === engine && raster.engine === engine
       && Math.abs(raster.width - supported.width) <= 1 && Math.abs(raster.height - supported.height) <= 1,
       `Unexpected engine or artifact dimensions for ${fixture}`);

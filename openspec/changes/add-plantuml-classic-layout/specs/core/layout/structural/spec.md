@@ -4,10 +4,17 @@
 
 Compatible hosts SHALL offer a conventional structural layout backend alongside ELK. Both SHALL accept the measured structural graph and return placed geometry keyed by the original occurrence IDs.
 
+The portable conventional backend SHALL use Rust Graphviz and the same measured DOT input and placed geometry decoding as the native Graphviz adapter. A supported host SHALL be able to run the portable backend without a system Graphviz installation.
+
 #### Scenario: Compare two engines on one measured view
 
 - **WHEN** a caller renders the same supported nested graph with conventional layout and ELK
 - **THEN** both layouts retain containment, semantic endpoints and explicit port anchors and can be exported through the same SVG and PNG path
+
+#### Scenario: Compare two Graphviz implementations
+
+- **WHEN** a caller renders the same supported measured view with the native and Rust Graphviz engines
+- **THEN** both preserve occurrence identities, constraints and semantic attachments through the shared scene
 
 ### Requirement: Preserve cubic connector routes
 

@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-diagrs = { path = "../../diagrs", features = ["uml-render", "sequence-render", "activity-render", "data-render", "svg", "png"] }
+diagrs = { path = "../../diagrs", features = ["uml-render", "graphviz-rust", "sequence-render", "activity-render", "data-render", "svg", "png"] }
 serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
 serde_bytes = "0.11"

@@ -51,12 +51,13 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | [Timing](#behavioral-uml-scope) | Partial | Partial |
 
 All nine UML families have SVG and PNG pipelines for the supported subsets.
-Class, Object, Use Case, Deployment and State use ELK Layered. Timing uses
+Component, Class, Object, Use Case and Deployment use portable Graphviz on
+qualified simple graphs and ELK on other graphs. State uses ELK. Timing uses
 a shared time axis with separate lifeline bands. The
 [native CLI](../../crates/apps/diagrs-cli/README.md), PlantUML shim and
 [browser package](../../crates/bindings/wasm/README.md) use the same presenters.
 The [remaining UML change](../../openspec/changes/archive/2026-12-02-render-remaining-uml-families/proposal.md)
-records the case scope.
+records the case scope. [Structural layout profile and host evidence](plantuml-classic-layout.md)
 
 ## Structural UML scope
 

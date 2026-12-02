@@ -1,25 +1,40 @@
 # PlantUML structural layout engines
 
-ELK is the default for native applications, the browser package and the Rust
-facade. The native applications configure an opt-in `graphviz` engine for
-Component and the shared structural family, Class, Object, Use Case and
-Deployment. State continues to use its existing ELK pipeline. Sequence,
-Activity, Timing, Files and structured data use their family engines.
+The native CLI, PlantUML compatibility CLI and browser package use
+`graphviz-rust` automatically for qualified simple PlantUML graphs in Component,
+Class, Object, Use Case and Deployment. Other graphs in those families use ELK.
+State uses ELK. Sequence, Activity, Timing, Files and structured data use
+their family engines.
 
-| Host | ELK | Optional Graphviz |
+| Host | `graphviz-rust` | `graphviz` |
 |---|---|---|
-| macOS native | Default, bundled Rust implementation | Verified on Apple Silicon with Homebrew Graphviz 14.1.5 and its matching plugins |
-| Linux native | Default, bundled Rust implementation | Runtime loader enabled, requires Graphviz 13+ and matching plugins. Runtime geometry is verified on macOS |
-| Windows native and browser WASM | Default, bundled Rust implementation | Unregistered |
-| Rust library | Default when structural rendering is enabled | Enable the `graphviz` Cargo feature on macOS or Linux, or register `diagrs::graphviz::Graphviz` in a compatible pipeline |
+| macOS native | Bundled, built and run on Apple Silicon | Explicit. Verified on Apple Silicon with Graphviz 14.1.5 and matching plugins |
+| Linux native | Bundled in the CLI build configuration | Explicit. Requires Graphviz 13+ and matching plugins |
+| Windows native | Bundled in the CLI build configuration | Unavailable |
+| Browser WASM | Bundled, built for `wasm32-unknown-unknown` | Unavailable |
+| Rust library | Enable `graphviz-rust` with the built-in structural pipelines. The `plantuml` feature enables automatic selection for its blocks | Enable `graphviz` on macOS and Linux, or register `diagrs::graphviz::Graphviz` in a compatible pipeline |
 
-Use `diagrs render --notation plantuml --layout graphviz --format svg input.puml`
-to select Graphviz for one native call. An authored `!pragma layout graphviz` also
-works in the native PlantUML compatibility command. The order is one-call
-override, authored pragma, application default and library default. An authored
-`!pragma layout elk` selects ELK even if the application sets a different
-default. An unavailable request fails with the family and requested engine.
-Source requests link diagnostics to the pragma. [Engine selection](../architecture.md#layout-and-output)
+The automatic profile requires a complete PlantUML block with 2–12 top-level
+nodes and 1–16 visible relations. It supports ordinary node and relation
+labels up to 2,048 logical pixels in either dimension and the measured graph
+orientation. Graphs with nesting, explicit ports, external glyphs, annotations,
+endpoint labels, self-loops, hidden or unranked relations, or per-edge
+direction constraints go directly to ELK. The candidate must return finite
+node bounds and a viewport of at most 8,388,608 logical pixels after rounding
+dimensions up. This leaves room for 2× PNG exports. The placement must include
+the expected identities, node and edge labels, and cubic and sampled routes.
+The routes must attach to their semantic nodes and advance on the measured rank axis.
+That check sends cycles and incomplete geometry to ELK. The prepared result
+reports the selected engine and includes a warning if an attempted candidate
+fails.
+
+Use `diagrs render --notation plantuml --layout graphviz-rust --format svg input.puml`
+to select the portable engine for one call. An authored
+`!pragma layout graphviz-rust` also works. Use `graphviz` for the native comparison
+or `elk` to select ELK. Selection follows one-call override, authored pragma,
+application default and automatic library policy. An explicit request reports
+its own failure with the family and requested engine. Source requests link
+diagnostics to the pragma. [Engine selection](../architecture.md#layout-and-output)
 
 The native adapter opens `libgvc` at runtime and resolves `libcgraph` functions
 through the same installation. Graphviz discovers its dot layout and core
@@ -73,20 +88,58 @@ endpoint decorations from route tangents and retains cubic subpaths.
 Relationship note anchors skip gaps between those subpaths. ELK supplies
 its existing polylines to the same SVG and PNG exporters.
 
-The conventional candidate is closer to the Java conventional viewport for
-Class and Deployment. It still has frame and projected-port clearance
-limitations, and requires matching runtime libraries and plugins from the
-host. Those costs rule out a default switch for this change. Native Graphviz
-bundling and browser packaging are deferred. On the private default-grant
-replay, 239 of 305 cases rendered, all 239 previous successes were retained
-with byte-identical SVGs, and all eight ordered batches matched singleton
-output.
+## Portable backend qualification
+
+Both adapters run the same production DOT writer and JSON geometry decoder,
+including the auxiliary pass for compound loops. The seven production inputs
+in the table and holdout comparison produced byte-identical native and Rust
+Graphviz SVGs and PNGs on this host. The standalone DOT probe used a different
+set of inputs and found coordinate differences on two ported graphs. The
+production check establishes equivalence on the tested views.
+
+| Flat holdout | Java dot / Java ELK SVG viewport | diagrs Rust Graphviz / ELK SVG viewport | Observations |
+|---|---|---|---|
+| Class fork | 230×312 / 282×281 | 454×124 / 453×115 | Both diagrs engines retain the measured horizontal orientation. Java dot ranks downward. Rust Graphviz splays the branches and leaves both labels beside their respective arrows. |
+| Component with a bypass | 675×105 / 278×276 | 664×99 / 664×98 | Rust Graphviz and Java dot put the handler above the direct client-to-store route. Rust Graphviz uses a shallow curve for that route, and ELK steps the route around the handler. |
+
+The expected automatic visual changes are smooth cubic shafts, different label
+positions, and small changes in spacing and viewport size on eligible graphs.
+Checkout and nested, ported and constrained fixtures retain automatic ELK.
+Explicit Graphviz on Checkout approaches the actor laterally and leaves the
+caption clear. Use Case text-role alignment and the vertical actor attachment
+are tracked separately.
+
+The default-grant replay at base `236fce6` retained all 257 of 305 prior
+successes with byte-identical SVGs. All nine ordered batches matched the
+257 singleton SVGs. The two public flat holdouts exercise the default switch.
+
+## Dependency and distribution
+
+The adapter pins [graphviz-pure 1.2.0](https://crates.io/crates/graphviz-pure/1.2.0)
+at upstream commit [`234fc35f116b`](https://github.com/graphviz-pure/graphviz-pure/tree/234fc35f116bceca2c34579879a6e6893112ccf8),
+a Rust port of Graphviz 16.1.0. Cargo resolves six Graphviz crates at 1.2.0
+and shares the existing `libm` 0.2.16. Layout requests use dot and JSON.
+The adapter uses the existing diagrs SVG and PNG exporters. The six compiled
+Graphviz release libraries total 18.8 MB for Apple Silicon and 17.7 MB for
+`wasm32-unknown-unknown` before linking.
+
+The Graphviz port is EPL-2.0. Core and geometry include MIT code from CORE-MATH
+and Expat. Both distributions include the pinned crate notices and licenses,
+including the nested MIT texts and links to the corresponding source crates.
+The native archive puts these files under `share/diagrs/licenses`. The browser
+tarball uses `licenses`.
+
+| Release artifact | Base | With portable backend |
+|---|---:|---:|
+| Apple Silicon native executable | 26.8 MB | 32.0 MB |
+| Browser WASM after wasm-bindgen | 19.7 MB | 24.2 MB |
+| Packed browser tarball | 6.9 MB | 8.3 MB |
 
 ## Verification
 
-Run from the repository root. The native integration test requires the
-Graphviz runtime. The other tests exercise the measured fixture inputs and
-ELK selection independently of the runtime.
+Run from the repository root. The ignored tests require the native Graphviz
+runtime. The other tests exercise portable placement, cubic painting, fallback
+and override precedence.
 
 ```sh
 CARGO_INCREMENTAL=0 cargo test -p pipeline-consumer --features classic-layout \
@@ -105,8 +158,8 @@ awk 'NR == 2 { print "!pragma layout elk" } { print }' "$fixture" | \
   java -Djava.awt.headless=true -jar "$plantuml_jar" -pipe -tsvg > "$layout_output/classes-elk.svg"
 ```
 
-The native test checks both adapters' containment, explicit ports, endpoint
-identity and exporters. It compares SVG cubic commands and PNG ink for a
+The native and Rust tests check containment, explicit ports, endpoint
+identity and exporters against ELK on shared views. It compares SVG cubic commands and PNG ink for a
 curved Class return leg and verifies the arrowhead against the endpoint
 tangent. On macOS the native CLI also returned layout diagnostics for an
 absent library, an empty plugin directory and a plugin configuration without

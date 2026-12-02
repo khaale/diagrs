@@ -62,7 +62,7 @@ def main(binary):
         "diagrs.structural.use-case", "diagrs.structural.deployment",
         "diagrs.files", "diagrs.structured-data",
     ]
-    structural_engines = ["elk", "graphviz"] if sys.platform in ("darwin", "linux") else ["elk"]
+    structural_engines = ["elk", "graphviz", "graphviz-rust"] if sys.platform in ("darwin", "linux") else ["elk", "graphviz-rust"]
     assert info["layouts"] == {
         "diagrs.structural": structural_engines,
         "diagrs.structural.class": structural_engines,

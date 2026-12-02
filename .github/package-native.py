@@ -1,6 +1,7 @@
 """Bundle the native executable and CLI wrappers from a Cargo release build."""
 
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import tarfile
@@ -9,6 +10,48 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def graphviz_notices(target, directory):
+    metadata = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--format-version", "1",
+         "--filter-platform", target], cwd=ROOT,
+    ))
+    packages = {pkg["id"]: pkg for pkg in metadata["packages"]}
+    nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+    pending = [next(pkg["id"] for pkg in packages.values() if pkg["name"] == "graphviz-pure")]
+    visited = set()
+    files = {}
+    notices = []
+    prefix = "share/diagrs/licenses"
+    while pending:
+        pkg_id = pending.pop()
+        if pkg_id in visited:
+            continue
+        visited.add(pkg_id)
+        pkg = packages[pkg_id]
+        name, version = pkg["name"], pkg["version"]
+        label = f"{name}-{version}"
+        source = Path(pkg["manifest_path"]).parent
+        def notice_file(file):
+            return file.is_file() and file.name.lower().startswith(
+                ("license", "licence", "notice", "copying", "copyright")
+            )
+        notices_for_crate = [file for file in source.iterdir() if notice_file(file)]
+        if pkg["license_file"]:
+            notices_for_crate.append(source / pkg["license_file"])
+        notices_for_crate.extend(file for file in (source / "LICENSES").glob("**/*") if file.is_file())
+        if not notices_for_crate:
+            raise RuntimeError(f"Missing notice files for {label}")
+        for file in notices_for_crate:
+            files[f"{prefix}/{label}/{file.relative_to(source)}"] = file
+        notices.append(f"{label}: {pkg['license']} (https://crates.io/crates/{name}/{version})")
+        pending.extend(dep["pkg"] for dep in nodes[pkg_id]["deps"]
+                       if any(kind["kind"] is None for kind in dep["dep_kinds"]))
+    index = directory / "graphviz-source.txt"
+    index.write_text("\n".join(sorted(notices)) + "\n", encoding="utf-8")
+    files[f"{prefix}/{index.name}"] = index
+    return files
 
 
 def package(target, smoke=False):
@@ -45,6 +88,7 @@ def package(target, smoke=False):
     output = ROOT / "target/dist"
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as temporary:
+        bundle.update(graphviz_notices(target, Path(temporary)))
         for mode in ("plantuml", "mmdc"):
             wrapper = Path(temporary) / (f"{mode}.cmd" if windows else mode)
             if windows:

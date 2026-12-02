@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 cap-std = "4"
 clap = { version = "4.5", features = ["derive"] }
-diagrs = { path = "../../diagrs", default-features = false, features = ["plantuml", "uml-render", "graphviz", "sequence-render", "activity-render", "data-render", "svg", "png"] }
+diagrs = { path = "../../diagrs", default-features = false, features = ["plantuml", "uml-render", "graphviz", "graphviz-rust", "sequence-render", "activity-render", "data-render", "svg", "png"] }
 diagrs-mermaid-cli = { path = "../mermaid-cli" }
 diagrs-plantuml-cli = { path = "../plantuml-cli" }
 serde = "1"

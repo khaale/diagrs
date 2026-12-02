@@ -5,3 +5,7 @@
 - [x] 2.1 Preserve cubic routes from Graphviz through structural placement and the shared scene. Use an edge with non-collinear control points to verify SVG cubic commands and matching PNG curvature. Verify arrowhead orientation, endpoint anchors, and existing ELK polyline output.
 - [x] 3. Decide the shipping backend and default by host from the comparison results. Verify unannotated structural blocks, explicit ELK pragmas, one-call overrides and unavailable engine diagnostics.
 - [x] 4. Publish supported host and family coverage, run strict validation and rerun the batch regression gate where available.
+- [x] 5. Integrate pinned Rust Graphviz through the shared DOT and JSON geometry path. Preserve the native Graphviz option. Record dependency, licensing and package-size implications and verify native and WASM builds.
+- [x] 6. Compare native Graphviz and Rust Graphviz on identical generated DOT, including clusters, explicit ports, labels, directions and cubic endpoints. Compare the rendered results with ELK and pinned Java PlantUML, including visual holdouts.
+- [x] 7. Enable Rust Graphviz automatically for the verified simple PlantUML structural profile. Verify ELK fallback, explicit overrides and stable batch output. Preserve prior render successes and explain expected visual changes.
+- [x] 8. Publish the backend and host coverage. Run strict OpenSpec validation, Luna High verification and Sol High review before a local commit.

@@ -61,6 +61,10 @@ export function packageLicenses(root, staging, metadata, binding) {
     const dest = join(directory, label);
     mkdirSync(dest);
     for (const file of new Set(files)) copyFileSync(file, join(dest, basename(file)));
+    if (readdirSync(source, { withFileTypes: true })
+      .some((entry) => entry.isDirectory() && entry.name === "LICENSES")) {
+      cpSync(join(source, "LICENSES"), join(dest, "LICENSES"), { recursive: true });
+    }
     notices.push(`${label}: ${pkg.license ?? pkg.license_file} (https://crates.io/crates/${pkg.name}/${pkg.version})`);
   }
   writeFileSync(join(directory, "dependencies.txt"), notices.join("\n") + "\n");

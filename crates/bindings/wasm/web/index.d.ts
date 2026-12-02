@@ -35,7 +35,7 @@ export interface InputOptions {
   files?: Record<string, string>;
 }
 
-export type Engine = "elk" | "sequence" | "activity" | "timing" | "outline";
+export type Engine = "elk" | "graphviz-rust" | "sequence" | "activity" | "timing" | "outline";
 export type Format = "svg" | "png";
 
 export interface Capabilities {
@@ -43,15 +43,15 @@ export interface Capabilities {
   inspection_schema_version: 1;
   inspection_schema_versions: [1, 2];
   families: (
-    | { family: "diagrs.structural"; diagram: "component"; engines: "elk"[] }
+    | { family: "diagrs.structural"; diagram: "component"; engines: ["elk", "graphviz-rust"] }
     | { family: "diagrs.sequence"; diagram: "sequence"; engines: "sequence"[] }
     | { family: "diagrs.activity"; diagram: "activity"; engines: "activity"[] }
     | { family: "diagrs.state"; diagram: "state"; engines: ["elk"] }
     | { family: "diagrs.timing"; diagram: "timing"; engines: ["timing"] }
-    | { family: "diagrs.structural.class"; diagram: "class"; engines: ["elk"] }
-    | { family: "diagrs.structural.object"; diagram: "object"; engines: ["elk"] }
-    | { family: "diagrs.structural.use-case"; diagram: "use_case"; engines: ["elk"] }
-    | { family: "diagrs.structural.deployment"; diagram: "deployment"; engines: ["elk"] }
+    | { family: "diagrs.structural.class"; diagram: "class"; engines: ["elk", "graphviz-rust"] }
+    | { family: "diagrs.structural.object"; diagram: "object"; engines: ["elk", "graphviz-rust"] }
+    | { family: "diagrs.structural.use-case"; diagram: "use_case"; engines: ["elk", "graphviz-rust"] }
+    | { family: "diagrs.structural.deployment"; diagram: "deployment"; engines: ["elk", "graphviz-rust"] }
     | { family: "diagrs.files"; diagram: "files"; engines: "outline"[] }
     | { family: "diagrs.structured-data"; diagram: "json"; engines: "outline"[] }
   )[];

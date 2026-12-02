@@ -35,6 +35,7 @@ pub struct EngineRequest {
 
 /// A source block with a model and presentation data that can be queried by type.
 pub struct Block {
+    notation: Option<&'static str>,
     family_key: Option<&'static str>,
     family_type: Option<TypeId>,
     source: SourceSpan,
@@ -48,6 +49,7 @@ pub struct Block {
 impl Block {
     pub fn new<F: Family>(source: SourceSpan, model: F::Model) -> Self {
         Self {
+            notation: None,
             family_key: Some(F::KEY),
             family_type: Some(TypeId::of::<F>()),
             source,
@@ -66,6 +68,7 @@ impl Block {
         diagnostic: Diagnostic,
     ) -> Self {
         Self {
+            notation: None,
             family_key,
             family_type: None,
             source,
@@ -79,6 +82,16 @@ impl Block {
 
     pub fn family_key(&self) -> Option<&'static str> {
         self.family_key
+    }
+
+    /// The notation whose frontend produced this block, when supplied.
+    pub fn notation(&self) -> Option<&'static str> {
+        self.notation
+    }
+
+    pub fn with_notation(mut self, notation: &'static str) -> Self {
+        self.notation = Some(notation);
+        self
     }
 
     pub fn family_type(&self) -> Option<TypeId> {

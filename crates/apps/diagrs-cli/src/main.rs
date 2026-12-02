@@ -190,9 +190,9 @@ fn run(command: Command) -> Result<(), Failure> {
 
 fn structural_engines() -> &'static [&'static str] {
     if cfg!(any(target_os = "macos", target_os = "linux")) {
-        &["elk", "graphviz"]
+        &["elk", "graphviz", "graphviz-rust"]
     } else {
-        &["elk"]
+        &["elk", "graphviz-rust"]
     }
 }
 

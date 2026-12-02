@@ -17,5 +17,8 @@ scripts and editor commands. Configure integrations that invoke
 `java -jar plantuml.jar` to call the launcher or `diagrs plantuml`.
 
 The command runs without a JVM, external fonts or an external Graphviz command.
+Qualified simple structural graphs use the bundled `graphviz-rust` engine.
+If an automatic Graphviz placement fails, the command writes the ELK render
+through the usual output and reports the fallback on standard error.
 See the [compatibility matrix](../../../docs/compatibility/plantuml-cli.md) for
 the verified flags and invocation behavior.

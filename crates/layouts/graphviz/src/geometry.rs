@@ -13,7 +13,7 @@ use diagrs_structural::{
 };
 use serde_json::Value;
 
-use crate::{native, Input};
+use crate::{Geometry, Input};
 
 const PAD: f64 = 12.0;
 const PORT_LABEL_GAP: f64 = 5.0;
@@ -21,6 +21,7 @@ const PORT_LABEL_GAP: f64 = 5.0;
 pub(super) fn place(
     input: &Input<'_>,
     data: &Value,
+    geometry: Geometry,
 ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
     let [left, bottom, right, top] = numbers(&data["bb"])?;
     let frame = Frame { left, top };
@@ -155,7 +156,7 @@ pub(super) fn place(
         }
     }
 
-    let loop_data = compound_loops(input, &placement)?;
+    let loop_data = compound_loops(input, &placement, geometry)?;
     let loop_nodes = indexed(&loop_data["objects"], "name");
     let loop_edges = indexed(&loop_data["edges"], "id");
     let mut exterior = Vec::new();
@@ -255,7 +256,11 @@ pub(super) fn place(
     })
 }
 
-fn compound_loops(input: &Input<'_>, placement: &PlacedGraph) -> Result<Value, LayoutIssue> {
+fn compound_loops(
+    input: &Input<'_>,
+    placement: &PlacedGraph,
+    geometry: Geometry,
+) -> Result<Value, LayoutIssue> {
     let loops: Vec<_> = input
         .graph
         .edges
@@ -290,7 +295,7 @@ fn compound_loops(input: &Input<'_>, placement: &PlacedGraph) -> Result<Value, L
         dot.push_str("];\n");
     }
     dot.push('}');
-    native::geometry(&dot)
+    geometry(&dot)
 }
 
 fn node_labels(node: &MeasuredNode, bounds: Rect) -> Vec<Point> {

@@ -1,8 +1,12 @@
-//! Conventional structural placement using a host installation of Graphviz.
+//! Conventional structural placement using Graphviz dot.
 
-#![cfg(any(target_os = "macos", target_os = "linux"))]
+#![cfg(any(
+    feature = "rust",
+    all(feature = "native", any(target_os = "macos", target_os = "linux"))
+))]
 
 mod geometry;
+#[cfg(all(feature = "native", any(target_os = "macos", target_os = "linux")))]
 mod native;
 
 use std::collections::{HashMap, HashSet};
@@ -19,30 +23,57 @@ use diagrs_structural::{
     },
     Direction,
 };
+use serde_json::Value;
+
+type Geometry = fn(&str) -> Result<Value, LayoutIssue>;
 
 /// Uses Graphviz's dot engine and the plugin set from the host installation.
+#[cfg(all(feature = "native", any(target_os = "macos", target_os = "linux")))]
 #[derive(Default)]
 pub struct Graphviz;
 
-impl LayoutEngine<MeasuredGraph, PlacedGraph> for Graphviz {
-    fn capabilities(&self) -> LayoutCapabilities {
-        LayoutCapabilities {
-            rank_spacing: true,
-            node_spacing: true,
-        }
-    }
+/// Uses the portable Rust port of Graphviz dot.
+#[cfg(feature = "rust")]
+#[derive(Default)]
+pub struct RustGraphviz;
 
-    fn place(
-        &self,
-        measured: &MeasuredGraph,
-        options: LayoutOptions,
-    ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
-        options.validate(self.capabilities())?;
-        let input = Input::new(measured)?;
-        let native = native::geometry(&input.dot(options))?;
-        geometry::place(&input, &native)
-    }
+#[cfg(feature = "rust")]
+fn rust_geometry(dot: &str) -> Result<Value, LayoutIssue> {
+    let json = graphviz_pure::render_dot(dot, "dot", "json")
+        .map_err(|error| LayoutIssue::new(format!("Rust Graphviz layout failed: {error}")))?
+        .into_output();
+    serde_json::from_str(&json)
+        .map_err(|error| LayoutIssue::new(format!("Invalid Rust Graphviz JSON geometry: {error}")))
 }
+
+macro_rules! dot_engine {
+    ($engine:ty, $geometry:path) => {
+        impl LayoutEngine<MeasuredGraph, PlacedGraph> for $engine {
+            fn capabilities(&self) -> LayoutCapabilities {
+                LayoutCapabilities {
+                    rank_spacing: true,
+                    node_spacing: true,
+                }
+            }
+
+            fn place(
+                &self,
+                measured: &MeasuredGraph,
+                options: LayoutOptions,
+            ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+                options.validate(self.capabilities())?;
+                let input = Input::new(measured)?;
+                let data = $geometry(&input.dot(options))?;
+                geometry::place(&input, &data, $geometry)
+            }
+        }
+    };
+}
+
+#[cfg(all(feature = "native", any(target_os = "macos", target_os = "linux")))]
+dot_engine!(Graphviz, native::geometry);
+#[cfg(feature = "rust")]
+dot_engine!(RustGraphviz, rust_geometry);
 
 struct Input<'a> {
     graph: &'a MeasuredGraph,

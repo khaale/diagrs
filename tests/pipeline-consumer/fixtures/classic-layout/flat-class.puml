@@ -1,0 +1,9 @@
+@startuml
+class Queue
+class Worker
+class Recorder
+class Audit
+Queue --> Worker : hand off
+Worker --> Recorder : write result
+Worker --> Audit : record event
+@enduml
