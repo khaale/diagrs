@@ -5,10 +5,10 @@ use diagrs_core::{
     AnnotationKind, Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup,
 };
 use diagrs_sequence::{
-    Activation, ActivationChange, ActivationId, ActivationKind, Branch, BranchId, Delay, Endpoint,
-    Event, EventId, EventKind, Fragment, FragmentKind, LineStyle, Message, Model, NotePosition,
-    ParallelGroup, ParallelId, Participant, ParticipantId, ParticipantKind, Presentation, Sequence,
-    SequenceDensity,
+    Activation, ActivationChange, ActivationId, ActivationKind, ArrowMark, Branch, BranchId, Delay,
+    Endpoint, Event, EventId, EventKind, Fragment, FragmentKind, LineStyle, Message,
+    MessageLabelDirection, Model, NotePosition, ParallelGroup, ParallelId, Participant,
+    ParticipantId, ParticipantKind, Presentation, Sequence, SequenceDensity,
 };
 
 use crate::ast::{
@@ -277,6 +277,8 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     presentation.message_background =
         crate::styles::resolve(&arrow_rules, "sequencediagram", "arrow", &[]).fill;
     presentation.message_style = style("arrow", &[]);
+    presentation.message_alignment =
+        crate::styles::sequence_message_alignment(&presentation.styles);
     presentation.message_pattern = Some(diagrs_core::DashPattern::SEQUENCE);
     (
         presentation.document.canvas,
@@ -750,6 +752,17 @@ impl Lowerer {
             (left, right)
         };
         let external = source.participant().is_none() || target.participant().is_none();
+        let details = message.arrow_details;
+        let label_direction = MessageLabelDirection {
+            reversed_definition: message.points_left && !external,
+            heads_at_both_ends: details.bidirectional
+                || details.source == ArrowMark::Cross && details.target != Some(ArrowMark::None),
+        };
+        if label_direction.reversed_definition || label_direction.heads_at_both_ends {
+            self.presentation
+                .message_label_directions
+                .insert(EventId(self.model.events.len()), label_direction);
+        }
         let kind_for_autoactivation = || {
             (self.autoactivate && message.arrow_details.target.is_none()).then_some(
                 if message.line == LineStyle::Dashed {
@@ -854,6 +867,11 @@ impl Lowerer {
             None => self.presentation.message_strokes.get(&call).cloned(),
         };
         let event = EventId(self.model.events.len());
+        if let Some(&direction) = self.presentation.message_label_directions.get(&call) {
+            self.presentation
+                .message_label_directions
+                .insert(event, direction);
+        }
         if let Some(color) = color {
             self.presentation.message_strokes.insert(event, color);
         }

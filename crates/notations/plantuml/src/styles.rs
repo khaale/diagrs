@@ -626,6 +626,55 @@ fn alignment(value: &str) -> Option<diagrs_core::rich_text::TextAlign> {
     }
 }
 
+pub(crate) fn sequence_message_alignment(
+    rules: &[StyleProperty],
+) -> Option<Styled<diagrs_sequence::MessageLabelAlignment>> {
+    use diagrs_sequence::MessageLabelAlignment;
+    let mut result = None;
+    let mut priority = None;
+    for rule in rules {
+        let level = match &rule.selectors[..] {
+            [marker, scope] if marker == "skinparam" => {
+                let key = format!("{scope}{}", rule.name).to_ascii_lowercase();
+                if !matches!(
+                    key.as_str(),
+                    "sequencemessagealignment" | "defaulttextalignment"
+                ) {
+                    continue;
+                }
+                0
+            }
+            _ => {
+                let Some((level, name)) = matches(rule, "sequencediagram", "arrow", &[]) else {
+                    continue;
+                };
+                if name != "horizontalalignment" {
+                    continue;
+                }
+                level
+            }
+        };
+        apply(&mut result, &mut priority, level, rule, |value| match value
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "first" => Some(MessageLabelAlignment::First),
+            "direction" => Some(MessageLabelAlignment::Direction),
+            "reversedirection" => Some(MessageLabelAlignment::ReverseDirection),
+            "center" => Some(MessageLabelAlignment::Absolute(
+                diagrs_core::rich_text::TextAlign::Center,
+            )),
+            "right" => Some(MessageLabelAlignment::Absolute(
+                diagrs_core::rich_text::TextAlign::Right,
+            )),
+            _ => Some(MessageLabelAlignment::Absolute(
+                diagrs_core::rich_text::TextAlign::Left,
+            )),
+        });
+    }
+    result
+}
+
 pub(crate) fn component_label_alignment(
     rules: &[StyleProperty],
     kind: &str,

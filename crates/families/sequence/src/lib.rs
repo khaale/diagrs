@@ -51,6 +51,31 @@ pub enum SequenceDensity {
     Compact,
 }
 
+/// Requested position of a message's label along its existing route.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MessageLabelAlignment {
+    Absolute(diagrs_core::rich_text::TextAlign),
+    First,
+    Direction,
+    ReverseDirection,
+}
+
+impl MessageLabelAlignment {
+    pub(crate) fn lines(self) -> diagrs_core::rich_text::TextAlign {
+        match self {
+            Self::Absolute(alignment) => alignment,
+            _ => diagrs_core::rich_text::TextAlign::Left,
+        }
+    }
+}
+
+/// Arrow configuration consulted by directional label styles.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MessageLabelDirection {
+    pub reversed_definition: bool,
+    pub heads_at_both_ends: bool,
+}
+
 /// Sequence view information supplied by a notation frontend.
 #[derive(Clone, Debug, Default)]
 pub struct Presentation {
@@ -78,6 +103,8 @@ pub struct Presentation {
     /// Default pattern for messages whose syntax selects a dashed shaft.
     pub message_pattern: Option<diagrs_core::DashPattern>,
     pub message_style: diagrs_core::ElementStyle,
+    pub message_alignment: Option<diagrs_core::Styled<MessageLabelAlignment>>,
+    pub message_label_directions: std::collections::BTreeMap<EventId, MessageLabelDirection>,
     pub message_overrides: std::collections::BTreeMap<EventId, diagrs_core::ElementStyle>,
     pub message_background: Option<diagrs_core::Styled<[u8; 3]>>,
     pub message_strokes: std::collections::BTreeMap<EventId, diagrs_core::Styled<[u8; 3]>>,

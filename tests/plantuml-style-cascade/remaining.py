@@ -812,6 +812,119 @@ def legacy_hyperlink_controls(check):
         assert bool(stroke_shapes(native, "#0000ff")) == expected
 
 
+def sequence_message_alignment(check):
+    command = r"""participant A
+participant B
+participant C
+A -> B : Very wide column reservation message
+B -> C : Very wide column reservation message
+A -> B : Forward
+A <- B : Reverse
+A <-> B : Both
+B -> A : Backward
+C <-> A : Both reversed
+A x- B : Cross forward
+B x- A : Cross backward
+[-> C : Left rail reservation using longer words
+A ->] : Right rail reservation using longer words
+[<- C : Left rail
+A <-] : Right rail
+A -> A : Short self
+A -> B : Wider words for measurement\nTiny
+A <- B ++ : Reverse request
+return Reply
+A <-> B ++ : Both-way request
+return Both-way reply"""
+    messages = ("Forward", "Reverse", "Both", "Backward", "Both reversed",
+                "Cross forward", "Cross backward", "Left rail", "Right rail", "Reply", "Both-way reply")
+    self_label = "Short self"
+    labels = {*messages, "A", "B", "C", self_label, "Wider words for measurement", "Tiny"}
+
+    def positions(svg, expected=labels):
+        found = {e.text: float(e.get("x")) for e in svg.iter(SVG + "text") if e.text in expected}
+
+        def outlines(node, x):
+            shift = re.match(r"translate\((-?[\d.]+)", node.get("transform", ""))
+            if shift:
+                x += float(shift.group(1))
+            title = node.find(SVG + "title")
+            path = node.find(SVG + "path")
+            if path is not None and title is not None and title.text in expected:
+                coords = re.findall(r"[MLQC]\s*(-?[\d.]+)[, ]+-?[\d.]+", path.get("d"))
+                found[title.text] = x + min(map(float, coords))
+            for child in node:
+                outlines(child, x)
+
+        outlines(svg, 0)
+        assert found.keys() == expected, found
+        return found
+
+    def modern(value):
+        return f"<style>\narrow {{\nHorizontalAlignment {value}\n}}\n</style>"
+
+    def probe(rules):
+        return list(map(positions, check.svgs(block(f"{rules}\n{command}"))))
+
+    placement = {mode: probe(modern(mode)) for mode in ("left", "center", "right")}
+    for left, center, right in zip(*placement.values()):
+        for message in messages:
+            assert left[message] + 30 < center[message] < right[message] - 30, (message, left, center, right)
+        assert left[self_label] == center[self_label] == right[self_label]
+        assert left["Left rail"] < left["A"] + 25
+        assert right["Left rail"] > right["B"] + 20
+        assert left["A"] < left["Right rail"] < left["B"] - 20
+        assert right["Right rail"] > right["C"] - 100
+        assert abs(center["Both reversed"] - (left["Both reversed"] + right["Both reversed"]) / 2) < 8
+        wide, short = "Wider words for measurement", "Tiny"
+        assert abs(left[wide] - left[short]) < 3
+        assert center[short] > center[wide] + 30
+        assert right[short] - right[wide] > center[short] - center[wide] + 30
+
+    for mode, expected in {
+        "first": ("left", "left", "left", "right", "left", "left", "left", "right", "right", "right", "left"),
+        "direction": ("left", "right", "center", "right", "center", "center", "center", "right", "right", "left", "center"),
+        "reversedirection": ("right", "left", "center", "left", "center", "center", "center", "left", "left", "right", "center"),
+    }.items():
+        for engine, found in enumerate(probe(modern(mode))):
+            for message, absolute in zip(messages, expected):
+                assert found[message] == placement[absolute][engine][message], (mode, message, found)
+            assert abs(found["Tiny"] - found["Wider words for measurement"]) < 3
+    for alias in ("SequenceMessageAlignment right", "sequenceMessage {\nAlignment right\n}",
+                  "sequence {\nMessageAlignment right\n}", "defaultTextAlignment right"):
+        assert probe(f"skinparam {alias}") == placement["right"]
+    default = probe("")
+    for ignored in ("ArrowHorizontalAlignment", "SequenceArrowHorizontalAlignment",
+                    "SequenceMessageTextAlignment"):
+        assert probe(f"skinparam {ignored} right") == default
+    assert probe("skinparam SequenceMessageAlignment left\n" + modern("right")) == placement["right"]
+    assert probe(modern("right") + "\nskinparam SequenceMessageAlignment left") == placement["left"]
+    assert probe(modern("right:right")) == placement["left"]
+
+    # Alignment leaves model order and source associations intact.
+    left = block(modern("left ") + "\n" + command)
+    mode = block(modern("right") + "\n" + command)
+    assert check.inspect(left, "model") == check.inspect(mode, "model")
+
+    active = block("""<style>
+arrow {
+  HorizontalAlignment left
+}
+activationBox {
+  BackGroundColor #bc88d1
+}
+</style>
+participant A
+participant B
+B -> A ++ : start
+A -> A ++
+A -> A ++
+A -> B : Clear overlay""")
+    _, native = check.svgs(active)
+    bars = [e for e in native.iter(SVG + "rect") if e.get("fill") == "#bc88d1"]
+    start = positions(native, {"Clear overlay"})["Clear overlay"]
+    assert len(bars) == 3 and start > max(float(bar.get("x")) + float(bar.get("width")) for bar in bars)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -854,6 +967,7 @@ def main():
     terminal_and_corner_styles(check)
     spaced_activity_tracks(check)
     sequence_decoration(check)
+    sequence_message_alignment(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

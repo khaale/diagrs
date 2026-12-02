@@ -176,7 +176,7 @@ impl Columns {
         let mut constraints = vec![Vec::new(); count];
         let mut external_left: f64 = 0.0;
         let mut external_right: f64 = 0.0;
-        for event in input.events.values() {
+        for (&event_id, event) in &input.events {
             let MeasuredEvent::Message(message) = event else {
                 continue;
             };
@@ -199,16 +199,40 @@ impl Columns {
                             lane,
                             width + right_bars[lane] + BAR_WIDTH / 2.0 + metrics.arrow_clearance,
                         ));
+                        if message.label_alignment.is_some() {
+                            let created_head = |index: usize| {
+                                if input.participants[index].creation == Some(event_id) {
+                                    half_widths[index]
+                                } else {
+                                    0.0
+                                }
+                            };
+                            constraints[right].push((
+                                left,
+                                width
+                                    + right_bars[left].max(created_head(left))
+                                    + (BAR_WIDTH / 2.0).max(created_head(right))
+                                    + metrics.arrow_clearance,
+                            ));
+                        }
                     }
                 }
-                (MeasuredEndpoint::External(side), MeasuredEndpoint::Participant(_))
-                | (MeasuredEndpoint::Participant(_), MeasuredEndpoint::External(side)) => {
+                (MeasuredEndpoint::External(side), MeasuredEndpoint::Participant(id))
+                | (MeasuredEndpoint::Participant(id), MeasuredEndpoint::External(side)) => {
+                    let index = participant_index(&indices, id)?;
+                    let head_room = if message.label_alignment.is_some()
+                        && input.participants[index].creation == Some(event_id)
+                    {
+                        half_widths[index]
+                    } else {
+                        0.0
+                    };
                     let clearance = if side == Side::Left {
                         &mut external_left
                     } else {
                         &mut external_right
                     };
-                    *clearance = clearance.max(width + metrics.arrow_clearance);
+                    *clearance = clearance.max(width + metrics.arrow_clearance + head_room);
                 }
                 _ => {
                     return Err(LayoutIssue::new(
@@ -316,6 +340,34 @@ impl Columns {
 
     fn center(&self, id: OccurrenceId) -> Result<f64, LayoutIssue> {
         Ok(self.positions[participant_index(&self.indices, id)?])
+    }
+
+    fn styled_label_span(
+        &self,
+        measured: &MeasuredSequence,
+        event: OccurrenceId,
+        from: (MeasuredEndpoint, f64),
+        to: (MeasuredEndpoint, f64),
+    ) -> (f64, f64) {
+        let [(left, x1), (right, x2)] = if from.1 <= to.1 {
+            [from, to]
+        } else {
+            [to, from]
+        };
+        let face = |endpoint, toward_right| {
+            let MeasuredEndpoint::Participant(participant) = endpoint else {
+                return 0.0;
+            };
+            let index = self.indices[&participant];
+            if measured.participants[index].creation == Some(event) {
+                self.head_sizes[index].width / 2.0
+            } else if toward_right {
+                self.right_bars[index]
+            } else {
+                BAR_WIDTH / 2.0
+            }
+        };
+        (x1 + face(left, true), x2 - face(right, false))
     }
 
     fn label_center(&self, message: &MeasuredMessage) -> Result<f64, LayoutIssue> {
@@ -720,7 +772,26 @@ impl Layout<'_> {
                 self.columns.label_center(message)?
             };
             let label = message.label.as_ref().map(|label| {
-                let x = label_center - label.size.width / 2.0;
+                let x = if let Some(alignment) = message
+                    .resolved_label_alignment(from <= to)
+                    .filter(|_| !is_self)
+                {
+                    let (left, right) = if message.short {
+                        (from.min(to), from.max(to))
+                    } else {
+                        self.columns.styled_label_span(
+                            self.measured,
+                            id,
+                            (message.source, from),
+                            (message.target, to),
+                        )
+                    };
+                    let inset = (self.metrics.arrow_clearance / 2.0)
+                        .min(((right - left - label.size.width) / 2.0).max(0.0));
+                    left + inset + alignment.offset(right - left - 2.0 * inset, label.size.width)
+                } else {
+                    label_center - label.size.width / 2.0
+                };
                 let span = if is_self {
                     let right_bar = match message.source {
                         MeasuredEndpoint::Participant(id) => {
@@ -1224,10 +1295,11 @@ impl Layout<'_> {
             };
             if message.source != message.target {
                 if let [start, end] = placed.route.as_mut_slice() {
+                    let original = [start.x, end.x];
                     let forward = start.x < end.x;
                     for (point, endpoint, toward_right) in [
-                        (start, message.source, forward),
-                        (end, message.target, !forward),
+                        (&mut *start, message.source, forward),
+                        (&mut *end, message.target, !forward),
                     ] {
                         if let MeasuredEndpoint::Participant(participant) = endpoint {
                             let index = self.columns.indices[&participant];
@@ -1242,6 +1314,20 @@ impl Layout<'_> {
                             }
                         }
                         anchor_to_bar(point, endpoint, toward_right, bars_by_participant);
+                    }
+                    if message.short && message.label_alignment.is_some() {
+                        let shift = if matches!(message.source, MeasuredEndpoint::External(_)) {
+                            let shift = end.x - original[1];
+                            start.x += shift;
+                            shift
+                        } else {
+                            let shift = start.x - original[0];
+                            end.x += shift;
+                            shift
+                        };
+                        if let Some(label) = &mut placed.label {
+                            label.x += shift;
+                        }
                     }
                 }
                 continue;

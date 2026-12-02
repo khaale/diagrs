@@ -133,6 +133,36 @@ pub struct MeasuredMessage {
     pub parallel: Option<ParallelId>,
     pub short: bool,
     pub inclination: u32,
+    pub label_alignment: Option<crate::MessageLabelAlignment>,
+    pub label_direction: crate::MessageLabelDirection,
+}
+
+impl MeasuredMessage {
+    /// Resolve the notation's label anchor to a physical alignment.
+    pub fn resolved_label_alignment(
+        &self,
+        source_left: bool,
+    ) -> Option<diagrs_core::rich_text::TextAlign> {
+        use crate::MessageLabelAlignment::*;
+        use diagrs_core::rich_text::TextAlign;
+        let side = |left| {
+            if left {
+                TextAlign::Left
+            } else {
+                TextAlign::Right
+            }
+        };
+        Some(match self.label_alignment? {
+            Absolute(value) => value,
+            First if self.label_direction.heads_at_both_ends => {
+                side(!self.label_direction.reversed_definition)
+            }
+            First => side(source_left != self.label_direction.reversed_definition),
+            Direction if !self.label_direction.heads_at_both_ends => side(source_left),
+            ReverseDirection if !self.label_direction.heads_at_both_ends => side(!source_left),
+            _ => TextAlign::Center,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -583,6 +613,14 @@ impl Presenter for SequencePresenter {
             })
             .collect();
 
+        let message_alignment = view
+            .presentation
+            .message_alignment
+            .as_ref()
+            .map(|style| style.value);
+        let message_lines = message_alignment
+            .map(crate::MessageLabelAlignment::lines)
+            .unwrap_or_default();
         let mut events: BTreeMap<_, _> = model
             .events
             .iter()
@@ -595,7 +633,7 @@ impl Presenter for SequencePresenter {
                         label: if let Some(document) =
                             view.presentation.rich_events.get(&EventId(index))
                         {
-                            Some(self.font.measure_rich(
+                            Some(self.font.measure_rich_aligned(
                                 document,
                                 message_size,
                                 message_width(
@@ -611,6 +649,7 @@ impl Presenter for SequencePresenter {
                                     ..Default::default()
                                 },
                                 &view.presentation.document.sprites,
+                                message_lines,
                             ))
                         } else {
                             view.presentation
@@ -619,23 +658,36 @@ impl Presenter for SequencePresenter {
                                 .or(message.label.as_ref())
                                 .filter(|label| !label.is_empty())
                                 .map(|label| {
-                                    self.font.for_run(message_font, label).measure_styled(
-                                        label,
-                                        message_size,
-                                        message_width(
-                                            view.event_id(EventId(index)),
-                                            message.source,
-                                            message.target,
-                                        ),
-                                        bold,
-                                        italic,
-                                    )
+                                    let mut measured =
+                                        self.font.for_run(message_font, label).measure_styled(
+                                            label,
+                                            message_size,
+                                            message_width(
+                                                view.event_id(EventId(index)),
+                                                message.source,
+                                                message.target,
+                                            ),
+                                            bold,
+                                            italic,
+                                        );
+                                    measured.align_lines(message_lines);
+                                    measured
                                 })
                         },
                         label_padding: LightTheme::LABEL_BACKING_PADDING,
                         parallel: message.parallel,
                         short: message.arrow_details.short,
                         inclination: message.arrow_details.inclination,
+                        label_alignment: message_alignment,
+                        label_direction: view
+                            .presentation
+                            .message_label_directions
+                            .get(&EventId(index))
+                            .copied()
+                            .unwrap_or(crate::MessageLabelDirection {
+                                reversed_definition: false,
+                                heads_at_both_ends: message.arrow_details.bidirectional,
+                            }),
                     }),
                     EventKind::Activation(change) => MeasuredEvent::Activation {
                         participant: view.participant_id(change.participant),
