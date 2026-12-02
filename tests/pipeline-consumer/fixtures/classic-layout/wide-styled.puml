@@ -1,0 +1,29 @@
+@startuml
+left to right direction
+<style>
+componentDiagram {
+component {
+MinimumWidth 1385
+FontSize 60
+}
+}
+</style>
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C0
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C1
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C2
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C3
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C4
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C5
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C6
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C7
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C8
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C9
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine\nLine" as C10
+component "Line\nLine\nLine\nLine\nLine\nLine\nLine" as C11
+C0 --> C4
+C0 --> C6
+C3 --> C8
+C5 --> C10
+C6 --> C8
+C10 --> C11
+@enduml

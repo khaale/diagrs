@@ -142,15 +142,17 @@ fn plantuml_pipe_keeps_alternate_closers_and_literal_notes_in_order() {
 }
 
 #[test]
-fn plantuml_pipe_reports_automatic_layout_fallback_on_stderr() {
+fn plantuml_pipe_uses_rust_graphviz_for_cycles_unless_explicitly_overridden() {
     let cycle = "[A] --> [B]\n[B] --> [A]\n@enduml\n";
     let automatic = plantuml_svg(&format!("@startuml\n{cycle}"));
     let elk = plantuml_svg(&format!("@startuml\n!pragma layout elk\n{cycle}"));
+    let graphviz = plantuml_svg(&format!("@startuml\n!pragma layout graphviz-rust\n{cycle}"));
     assert!(automatic.status.success());
     assert!(elk.status.success());
-    assert_eq!(automatic.stdout, elk.stdout);
-    assert!(String::from_utf8_lossy(&automatic.stderr)
-        .contains("Automatic graphviz-rust fell back to elk"));
+    assert!(graphviz.status.success());
+    assert_eq!(automatic.stdout, graphviz.stdout);
+    assert_ne!(automatic.stdout, elk.stdout);
+    assert!(automatic.stderr.is_empty());
     assert!(elk.stderr.is_empty());
 }
 

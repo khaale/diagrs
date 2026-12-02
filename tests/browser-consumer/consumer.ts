@@ -350,6 +350,41 @@ async function exercise() {
   const flatPng = await decodePng(app.render(flat, 1, undefined, { format: "png" }));
   assert(flatPng.engine === "graphviz-rust" && flatPng.width > 0 && flatPng.height > 0,
     "Portable Graphviz PNG did not decode");
+  const layouts = [
+    ["classic-classes.puml", "revise"],
+    ["classic-components.puml", "submit"],
+    ["classic-annotated.puml", "Record transfer"],
+  ] as const;
+  const digest = async (bytes: Uint8Array<ArrayBuffer>) =>
+    Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+      (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const classic = Object.fromEntries(await Promise.all(layouts.map(async ([file, label]) => {
+    const input = await source(file);
+    const svg = rendered(app.render(input, 1));
+    const png = rendered(app.render(input, 1, undefined, { format: "png" }));
+    assert(svg.engine === "graphviz-rust" && png.engine === svg.engine,
+      `Unexpected structural default for ${file}`);
+    assert(svg.artifact.format === "svg" && svg.artifact.text.includes(`<title>${label}</title>`),
+      `Missing ${label} in ${file}`);
+    assert(png.artifact.format === "png", `Missing PNG for ${file}`);
+    await decodePng(png);
+    return [file, {
+      svg: await digest(new TextEncoder().encode(svg.artifact.text)),
+      png: await digest(new Uint8Array(png.artifact.bytes)),
+    }];
+  })));
+  const invalidLayout = app.render(flat, 1, undefined, { rankSpacing: -1 });
+  assert(invalidLayout.status === "unavailable" && invalidLayout.error.kind === "layout"
+    && invalidLayout.error.message.includes("graphviz-rust"), "Missing selected engine on layout failure");
+
+  const wide = await source("classic-wide-styled.puml");
+  assert(rendered(app.render(wide, 1)).engine === "graphviz-rust", "Wide SVG changed engines");
+  const oversized = app.render(wide, 1, undefined, { format: "png" });
+  assert(oversized.status === "unavailable" && oversized.error.kind === "export"
+    && oversized.error.message.includes("raster limit"), "Oversized default PNG did not report the raster limit");
+  assert((await decodePng(app.render(wide, 1, undefined, { engine: "elk", format: "png" }))).engine === "elk",
+    "Explicit ELK did not rasterize the wide fixture");
+
   const selectedObject = rendered(app.render(structuralUml, 2));
   assert(selectedObject.completeness === "complete" && selectedObject.artifact.format === "svg"
     && selectedObject.artifact.text.includes("checks out"), "Mixed input lost its independent Object preview");
@@ -358,27 +393,26 @@ async function exercise() {
     && recoveringClass.diagnostics.some(({ source }) => source && authored(structuralUml, source) === "Child --> Missing"),
     "Mixed input lost its located Class diagnostic");
   const umlFixtures = [
-    ["class-details", "Concrete", "elk"],
-    ["class-packages", "Invoice lifecycle", "elk"],
-    ["m7p-object", "Café cart", "elk"],
-    ["m7p-use-case", "«include»", "elk"],
-    ["m7p-deployment", "checkout.wasm", "elk"],
+    ["class-details", "Concrete", "graphviz-rust"],
+    ["class-packages", "Invoice lifecycle", "graphviz-rust"],
+    ["m7p-object", "Café cart", "graphviz-rust"],
+    ["m7p-use-case", "«include»", "graphviz-rust"],
+    ["m7p-deployment", "checkout.wasm", "graphviz-rust"],
     ["state-transitions", "open [allowed] / audit", "elk"],
     ["timing-events", "request", "timing"],
   ] as const;
   const uml = await Promise.all(umlFixtures.map(async ([fixture, label, engine]) => {
     const input = await source(`${fixture}.puml`);
-    const supported = await displaySvg(app.render(input, 1, undefined, { engine }), label);
-    const raster = await decodePng(app.render(input, 1, undefined, { engine, format: "png" }));
+    const supported = await displaySvg(app.render(input, 1), label);
+    const raster = await decodePng(app.render(input, 1, undefined, { format: "png" }));
     assert(supported.engine === engine && raster.engine === engine
       && Math.abs(raster.width - supported.width) <= 1 && Math.abs(raster.height - supported.height) <= 1,
       `Unexpected engine or artifact dimensions for ${fixture}`);
     if (fixture === "class-details") {
       const remaining = rendered(app.render(input, 2));
-      assert(remaining.completeness === "partial"
-        && remaining.diagnostics.some(({ source }) => source?.source_id === input.id)
-        && remaining.artifact.format === "svg" && remaining.artifact.text.includes("before()"),
-        "Selected recovering Class block lost its diagnostics or surviving operation");
+      assert(remaining.completeness === "complete" && remaining.artifact.format === "svg"
+        && remaining.artifact.text.includes("before()") && remaining.artifact.text.includes("after(item : Item)"),
+        "Selected Class block lost an operation around the quoted brace");
     }
     return { fixture, svg: supported, png: raster };
   }));
@@ -511,7 +545,7 @@ async function exercise() {
   const emojiPng = await decodePng(app.render(emojiSource, 1, undefined, { format: "png" }));
   assert(emojiPng.width === Math.ceil(unicodeEmoji.bounds[2]) && emojiPng.height === Math.ceil(unicodeEmoji.bounds[3]),
     "Literal emoji PNG and SVG bounds differ");
-  return { snapshots: { ...snapshots, ...dataSnapshots }, snapshotsV2, capabilities, svg, png, uml, rich, resources, imageAttributes, artwork, resourceAst,
+  return { snapshots: { ...snapshots, ...dataSnapshots }, snapshotsV2, capabilities, svg, png, uml, classic, rich, resources, imageAttributes, artwork, resourceAst,
     delayReturn, delayAst, spriteAst, fileSpriteSequence, fileSpriteStructural, returnAst, coloredReturn,
     webp, activityCreole, componentShapesCreole, unicodeEmoji };
 }

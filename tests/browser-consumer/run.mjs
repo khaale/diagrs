@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -42,6 +43,14 @@ try {
   fixtures.push("class-packages.puml");
   copyFileSync(join(root, "tests/pipeline-consumer/fixtures/uml/class-packages.puml"),
     join(temp, "fixtures/class-packages.puml"));
+
+  const classic = ["classes", "components", "annotated"];
+  for (const name of [...classic, "wide-styled"]) {
+    const file = `classic-${name}.puml`;
+    fixtures.push(file);
+    copyFileSync(join(root, `tests/pipeline-consumer/fixtures/classic-layout/${name}.puml`),
+      join(temp, "fixtures", file));
+  }
 
   const richFixtures = [
     ["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"],
@@ -115,6 +124,17 @@ try {
     activityCreole: nativeRichSvg("activity.puml", "--allow-local", "."),
     componentShapesCreole: nativeRichSvg("component-shapes.puml"),
   };
+  const nativeClassic = Object.fromEntries(classic.map((name) => {
+    const file = `classic-${name}.puml`;
+    const digests = Object.fromEntries(["svg", "png"].map((format) => {
+      const bytes = execFileSync("cargo", [
+        "run", "--manifest-path", join(root, "Cargo.toml"), "--locked", "--quiet",
+        "-p", "diagrs-cli", "--", "render", "--notation", "plantuml", "--format", format, file,
+      ], { cwd: join(temp, "fixtures") });
+      return [format, createHash("sha256").update(bytes).digest("hex")];
+    }));
+    return [file, digests];
+  }));
   const module = "/node_modules/diagrs-wasm/";
   const staticFiles = new Map([
     ["/", "index.html"],
@@ -185,6 +205,7 @@ try {
       }
       assert.deepEqual(Object.keys(result.snapshots).sort(), Object.keys(native).sort());
       assert.equal(result.uml.length, 7);
+      assert.deepEqual(result.classic, nativeClassic, "Default structural SVG/PNG differed from native");
       assert.deepEqual(result.capabilities.formats, ["svg", "png"]);
       assert.deepEqual(
         result.capabilities.families.map(({ family }) => family),
@@ -201,13 +222,13 @@ try {
           structuralEngines, structuralEngines, structuralEngines, structuralEngines,
           ["outline"], ["outline"]],
       );
-      assert.deepEqual(result.svg.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);
-      assert.deepEqual(result.png.map(({ engine }) => engine), ["elk", "sequence", "sequence", "activity", "activity"]);
+      assert.deepEqual(result.svg.map(({ engine }) => engine), ["graphviz-rust", "sequence", "sequence", "activity", "activity"]);
+      assert.deepEqual(result.png.map(({ engine }) => engine), ["graphviz-rust", "sequence", "sequence", "activity", "activity"]);
       for (const [index, dimensions] of result.svg.entries()) {
         assert(Math.abs(result.png[index].width - dimensions.width) <= 1);
         assert(Math.abs(result.png[index].height - dimensions.height) <= 1);
       }
-      assert.equal(await page.locator("main img").count(), result.svg.length + result.uml.length);
+      assert.equal(await page.locator("main img").count(), result.svg.length + result.uml.length + dataFixtures.length);
       assert.deepEqual(seen.sort(), [...staticFiles.keys()].sort(), "Unexpected consumer requests");
       assert.deepEqual(unexpected, [], "Diagram execution made a request outside the consumer");
       assert.deepEqual(errors, [], "Uncaught browser errors");

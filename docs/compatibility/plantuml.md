@@ -51,8 +51,9 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | [Timing](#behavioral-uml-scope) | Partial | Partial |
 
 All nine UML families have SVG and PNG pipelines for the supported subsets.
-Component, Class, Object, Use Case and Deployment use portable Graphviz on
-qualified simple graphs and ELK on other graphs. State uses ELK. Timing uses
+Component, Class, Object, Use Case and Deployment default to portable Graphviz
+on the released hosts, including nested graphs. ELK is available by explicit
+selection for those families. State uses ELK by default. Timing uses
 a shared time axis with separate lifeline bands. The
 [native CLI](../../crates/apps/diagrs-cli/README.md), PlantUML shim and
 [browser package](../../crates/bindings/wasm/README.md) use the same presenters.

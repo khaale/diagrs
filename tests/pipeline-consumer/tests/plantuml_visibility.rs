@@ -189,7 +189,8 @@ fn selective_visibility_preserves_the_semantic_inventory_and_authored_labels() {
 }
 
 fn contains(bounds: Rect, point: Point) -> bool {
-    const EPS: f64 = 0.1;
+    // Graphviz rounds node geometry and spline endpoints at different precisions.
+    const EPS: f64 = 0.8;
     (bounds.origin.x - EPS..=bounds.origin.x + bounds.size.width + EPS).contains(&point.x)
         && (bounds.origin.y - EPS..=bounds.origin.y + bounds.size.height + EPS).contains(&point.y)
 }
@@ -284,7 +285,12 @@ fn nested_together_preserves_containment_and_routed_identity() {
         source.slice(view.origin(*id).unwrap().location()),
         Some("Entry <-up- Work")
     );
-    assert!(contains(placed.nodes[&work].bounds, routed.route[0]));
+    assert!(
+        contains(placed.nodes[&work].bounds, routed.route[0]),
+        "{:?} misses {:?}",
+        routed.route[0],
+        placed.nodes[&work].bounds
+    );
     assert!(contains(
         placed.nodes[&entry].bounds,
         *routed.route.last().unwrap()
@@ -297,6 +303,7 @@ fn checkout_placement_keeps_include_and_extend_endpoints() {
     app.register_frontend(plantuml::NOTATION, plantuml::PlantUml::default());
     let mut pipeline = compound_uml_pipeline::<UseCase>(font());
     pipeline.register_engine("override-check", Elk::default());
+    pipeline.set_default_engine("elk");
     app.register_pipeline(pipeline).unwrap();
 
     for (directive, sideways, nested, engine) in [

@@ -1,10 +1,9 @@
 # PlantUML structural layout engines
 
 The native CLI, PlantUML compatibility CLI and browser package use
-`graphviz-rust` automatically for qualified simple PlantUML graphs in Component,
-Class, Object, Use Case and Deployment. Other graphs in those families use ELK.
-State uses ELK. Sequence, Activity, Timing, Files and structured data use
-their family engines.
+`graphviz-rust` by default for PlantUML Component, Class, Object, Use Case
+and Deployment, including nested graphs. State uses ELK. Sequence, Activity,
+Timing, Files and structured data use their family engines.
 
 | Host | `graphviz-rust` | `graphviz` |
 |---|---|---|
@@ -12,29 +11,19 @@ their family engines.
 | Linux native | Bundled in the CLI build configuration | Explicit. Requires Graphviz 13+ and matching plugins |
 | Windows native | Bundled in the CLI build configuration | Unavailable |
 | Browser WASM | Bundled, built for `wasm32-unknown-unknown` | Unavailable |
-| Rust library | Enable `graphviz-rust` with the built-in structural pipelines. The `plantuml` feature enables automatic selection for its blocks | Enable `graphviz` on macOS and Linux, or register `diagrs::graphviz::Graphviz` in a compatible pipeline |
+| Rust library | Enable `graphviz-rust` with the built-in structural pipelines. With `plantuml`, this becomes the default for its five structural families | Enable `graphviz` on macOS and Linux, or register `diagrs::graphviz::Graphviz` in a compatible pipeline |
 
-The automatic profile requires a complete PlantUML block with 2–12 top-level
-nodes and 1–16 visible relations. It supports ordinary node and relation
-labels up to 2,048 logical pixels in either dimension and the measured graph
-orientation. Graphs with nesting, explicit ports, external glyphs, annotations,
-endpoint labels, self-loops, hidden or unranked relations, or per-edge
-direction constraints go directly to ELK. The candidate must return finite
-node bounds and a viewport of at most 8,388,608 logical pixels after rounding
-dimensions up. This leaves room for 2× PNG exports. The placement must include
-the expected identities, node and edge labels, and cubic and sampled routes.
-The routes must attach to their semantic nodes and advance on the measured rank axis.
-That check sends cycles and incomplete geometry to ELK. The prepared result
-reports the selected engine and includes a warning if an attempted candidate
-fails.
+Select ELK with `diagrs render --layout elk`, an authored
+`!pragma layout elk`, or a Rust application default. The one-call override
+takes precedence over the source pragma, followed by the application default
+and the library default. The native Graphviz engine key is `graphviz`.
+A library build without `graphviz-rust` defaults to ELK in these pipelines
+and reports an unavailable engine for an explicit `graphviz-rust` request.
+The built-in library default for other notations in those pipelines is ELK.
 
-Use `diagrs render --notation plantuml --layout graphviz-rust --format svg input.puml`
-to select the portable engine for one call. An authored
-`!pragma layout graphviz-rust` also works. Use `graphviz` for the native comparison
-or `elk` to select ELK. Selection follows one-call override, authored pragma,
-application default and automatic library policy. An explicit request reports
-its own failure with the family and requested engine. Source requests link
-diagnostics to the pragma. [Engine selection](../architecture.md#layout-and-output)
+The selected engine supplies the layout result or diagnostic. An authored
+request links a diagnostic to its pragma. The exporter uses the resulting scene
+and reports any export error directly. [Engine selection](../architecture.md#layout-and-output)
 
 The native adapter opens `libgvc` at runtime and resolves `libcgraph` functions
 through the same installation. Graphviz discovers its dot layout and core
@@ -102,16 +91,49 @@ production check establishes equivalence on the tested views.
 | Class fork | 230×312 / 282×281 | 454×124 / 453×115 | Both diagrs engines retain the measured horizontal orientation. Java dot ranks downward. Rust Graphviz splays the branches and leaves both labels beside their respective arrows. |
 | Component with a bypass | 675×105 / 278×276 | 664×99 / 664×98 | Rust Graphviz and Java dot put the handler above the direct client-to-store route. Rust Graphviz uses a shallow curve for that route, and ELK steps the route around the handler. |
 
-The expected automatic visual changes are smooth cubic shafts, different label
-positions, and small changes in spacing and viewport size on eligible graphs.
-Checkout and nested, ported and constrained fixtures retain automatic ELK.
-Explicit Graphviz on Checkout approaches the actor laterally and leaves the
-caption clear. Use Case text-role alignment and the vertical actor attachment
-are tracked separately.
+## Fixed-default verification
 
-The default-grant replay at base `236fce6` retained all 257 of 305 prior
-successes with byte-identical SVGs. All nine ordered batches matched the
-257 singleton SVGs. The two public flat holdouts exercise the default switch.
+The default renders have the same containment, explicit port anchors and
+cubic connector geometry as the Rust Graphviz comparisons above. A native-size
+SVG and PNG comparison showed the default and pinned Java dot put Carrier
+to the right of the Class packages and Relay below Campus. ELK puts Carrier
+to the left and Relay above Campus. Both diagrs engines retain the authored
+hidden ordering constraints and the Component port sides. The default Class
+return curve runs below the containers as in Java dot, with less clearance
+between its label and the outer frame. The
+Component Request label crosses the Delivery frame, and the added annotated
+Class fixture has a relationship-note leader that crosses the Dispatch box.
+Both text labels remain legible. The annotated Class (522 × 152 PNG) and
+Object (317 × 101 PNG) use the measured horizontal orientation, while Java
+dot places those samples vertically. Checkout uses the lateral actor
+attachment shown in the pinned comparison. Use Case text roles and vertical
+actor attachment are tracked separately.
+
+The public [wide styled fixture](../../tests/pipeline-consumer/fixtures/classic-layout/wide-styled.puml)
+still renders SVG. Its default-size PNG exceeds the 128 MiB raster limit
+under Graphviz and returns an export error. The fixture rasterizes with
+explicit ELK or with Graphviz at a reduced scale through the Rust export API.
+
+The 305-input SVG replay used the previous `d4580eb` singleton results as
+the baseline. The portal profile explicitly grants `macros_and_procedures`
+and `bundled_libraries`.
+
+| Profile | Full successes | Prior successes lost | Changed success SVGs | All-input ordered batches |
+|---|---:|---:|---:|---:|
+| Default grants | 263 / 305 | 0 | 82 | 10 / 10 |
+| Portal grants | 272 / 305 | 0 | 91 | 10 / 10 |
+
+Each ordered batch matched the sequence of exact singleton SVG bytes and the
+expected aggregate exit status, including outputs recovered from failed inputs.
+All nine success-only batches also matched in each profile. The remaining
+singleton failure outcomes were unchanged. All 82 changed inputs under
+default grants and 91 under portal grants also produced decodable native-size
+PNGs. The corpus stays private.
+
+The packed Chromium consumer checks byte parity with the native default for
+SVG and PNG on the nested cyclic Class, ported Component and annotated Class
+fixtures. It also checks the fixed default across the five families, authored
+ELK and a one-call override, layout diagnostics, and the wide PNG export limit.
 
 ## Dependency and distribution
 
@@ -138,7 +160,7 @@ tarball uses `licenses`.
 ## Verification
 
 Run from the repository root. The ignored tests require the native Graphviz
-runtime. The other tests exercise portable placement, cubic painting, fallback
+runtime. The other tests exercise portable placement, cubic painting, export limits
 and override precedence.
 
 ```sh
@@ -163,5 +185,5 @@ identity and exporters against ELK on shared views. It compares SVG cubic comman
 curved Class return leg and verifies the arrowhead against the endpoint
 tangent. On macOS the native CLI also returned layout diagnostics for an
 absent library, an empty plugin directory and a plugin configuration without
-the JSON output device. With the library missing, the ordinary ELK render
-matched the baseline SVG.
+the JSON output device. Earlier adapter qualification also confirmed that portable rendering worked with
+the system Graphviz library missing.

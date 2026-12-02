@@ -25,6 +25,8 @@ use diagrs::{
 };
 
 const CHECKOUT: &str = include_str!("../../plantuml-baseline/cases/m7p-use-case/input.puml");
+const OBJECT: &str = include_str!("../../plantuml-baseline/cases/m7p-object/input.puml");
+const STATE: &str = include_str!("../../plantuml-baseline/cases/state-transitions/input.puml");
 const CLASSES: &str = include_str!("../fixtures/classic-layout/classes.puml");
 const COMPONENTS: &str = include_str!("../fixtures/classic-layout/components.puml");
 const NO_PORTS: &str = include_str!("../fixtures/classic-layout/components-without-ports.puml");
@@ -156,22 +158,26 @@ fn the_comparison_measures_authored_axes_ports_and_semantic_edges() {
 }
 
 #[test]
-fn default_and_authored_elk_use_the_same_scene() {
+fn nested_plantuml_uses_rust_graphviz_and_honors_authored_elk() {
     let app = app();
-    for input in [CHECKOUT, CLASSES, COMPONENTS, NO_PORTS, DEPLOYMENT] {
+    for input in [CHECKOUT, CLASSES, COMPONENTS, NO_PORTS, DEPLOYMENT, OBJECT] {
         let annotated = input.replacen("@startuml\n", "@startuml\n!pragma layout elk\n", 1);
         let ordinary = prepare(&app, input, None);
         let elk = prepare(&app, &annotated, None);
-        assert_eq!(ordinary.engine, "elk");
+        assert_eq!(ordinary.engine, "graphviz-rust");
         assert_eq!(elk.engine, "elk");
-        assert!(placement(&ordinary).edge_curves.is_empty());
+        assert!(!placement(&ordinary).edge_curves.is_empty());
         assert!(placement(&elk).edge_curves.is_empty());
         let options = ExportOptions::default();
         assert_eq!(
-            Svg.export(&ordinary.scene, &options).unwrap().bytes,
+            Svg.export(&prepare(&app, input, Some("elk")).scene, &options)
+                .unwrap()
+                .bytes,
             Svg.export(&elk.scene, &options).unwrap().bytes
         );
     }
+
+    assert_eq!(prepare(&app, STATE, None).engine, "elk");
 
     let source = SourceFile::new(
         "classic.puml",
@@ -228,7 +234,7 @@ fn flat_plantuml_uses_rust_graphviz_unless_explicitly_overridden() {
 }
 
 #[test]
-fn automatic_profile_uses_elk_for_oversized_or_unsuitable_geometry() {
+fn larger_and_cyclic_graphs_use_the_same_default() {
     let app = app();
     let chain = |nodes| {
         let mut input = String::from("@startuml\n");
@@ -239,35 +245,17 @@ fn automatic_profile_uses_elk_for_oversized_or_unsuitable_geometry() {
         input
     };
     assert_eq!(prepare(&app, &chain(12), None).engine, "graphviz-rust");
-    let oversized = prepare(&app, &chain(13), None);
-    assert_eq!(oversized.engine, "elk");
-    assert!(oversized.warnings.is_empty());
+    assert_eq!(prepare(&app, &chain(13), None).engine, "graphviz-rust");
 
     let cycle = "@startuml\n[A] --> [B]\n[B] --> [A]\n@enduml\n";
-    let automatic = prepare(&app, cycle, None);
-    assert_eq!(automatic.engine, "elk");
-    let warning = automatic.automatic_fallback().unwrap();
-    assert!(warning.message.contains("fell back to elk"));
-    assert!(automatic.warnings.contains(warning));
-    assert_eq!(
-        prepare(&app, cycle, Some("graphviz-rust")).engine,
-        "graphviz-rust"
-    );
-    assert_eq!(
-        Svg.export(&automatic.scene, &ExportOptions::default())
-            .unwrap()
-            .bytes,
-        Svg.export(
-            &prepare(&app, cycle, Some("elk")).scene,
-            &ExportOptions::default()
-        )
-        .unwrap()
-        .bytes,
-    );
+    let prepared = prepare(&app, cycle, None);
+    assert_eq!(prepared.engine, "graphviz-rust");
+    assert_eq!(placement(&prepared).edge_curves.len(), 2);
+    assert!(prepared.automatic_fallback().is_none());
 }
 
 #[test]
-fn rust_graphviz_failure_falls_back_only_automatically() {
+fn rust_graphviz_layout_failure_reports_the_selected_engine() {
     struct Fails;
     impl LayoutEngine<MeasuredGraph, PlacedGraph> for Fails {
         fn place(
@@ -282,115 +270,94 @@ fn rust_graphviz_failure_falls_back_only_automatically() {
     let mut pipeline = structural_pipeline(font());
     pipeline.register_engine("graphviz-rust", Fails);
     app.register_pipeline(pipeline).unwrap();
-    let automatic = prepare(&app, FLAT_COMPONENT, None);
-    assert_eq!(automatic.engine, "elk");
-    assert!(automatic.warnings[0]
-        .message
-        .contains("injected layout failure"));
-    let source = SourceFile::new(
-        "failure.puml",
+    for input in [
+        FLAT_COMPONENT.to_owned(),
         FLAT_COMPONENT.replacen(
             "@startuml\n",
             "@startuml\n!pragma layout graphviz-rust\n",
             1,
         ),
+    ] {
+        let source = SourceFile::new("failure.puml", input);
+        let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+        let error = app
+            .prepare(&blocks[0], RenderOptions::default())
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.kind,
+            RenderErrorKind::Layout {
+                engine: "graphviz-rust".into(),
+                message: "injected layout failure".into(),
+            }
+        );
+        if blocks[0].engine_request().is_some() {
+            assert!(source
+                .slice(&error.source)
+                .unwrap()
+                .contains("!pragma layout graphviz-rust"));
+        } else {
+            assert_eq!(error.source, error.block);
+        }
+    }
+}
+
+#[test]
+fn wide_styled_components_report_the_png_limit_and_allow_explicit_remedies() {
+    let app = app();
+    let source = SourceFile::new(
+        "wide.puml",
+        include_str!("../fixtures/classic-layout/wide-styled.puml"),
     );
     let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
-    let error = app
-        .prepare(&blocks[0], RenderOptions::default())
-        .err()
-        .unwrap();
-    assert_eq!(
-        error.kind,
-        RenderErrorKind::Layout {
-            engine: "graphviz-rust".into(),
-            message: "injected layout failure".into(),
-        }
-    );
-    assert!(source
-        .slice(&error.source)
-        .unwrap()
-        .contains("!pragma layout graphviz-rust"));
-}
+    let block = &blocks[0];
+    block.validate_strict().unwrap();
 
-#[test]
-fn incomplete_candidate_geometry_cannot_drop_labels_or_routes() {
-    #[derive(Clone, Copy)]
-    enum Omit {
-        NodeLabel,
-        SampledRoute,
-    }
-
-    impl LayoutEngine<MeasuredGraph, PlacedGraph> for Omit {
-        fn place(
-            &self,
-            graph: &MeasuredGraph,
-            options: LayoutOptions,
-        ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
-            let mut output = diagrs::graphviz::RustGraphviz.place(graph, options)?;
-            match self {
-                Self::NodeLabel => output
-                    .placement
-                    .nodes
-                    .values_mut()
-                    .next()
-                    .unwrap()
-                    .labels
-                    .clear(),
-                Self::SampledRoute => output
-                    .placement
-                    .edges
-                    .values_mut()
-                    .next()
-                    .unwrap()
-                    .route
-                    .clear(),
-            }
-            Ok(output)
-        }
-    }
-
-    let mut app = app();
-    for incomplete in [Omit::NodeLabel, Omit::SampledRoute] {
-        let mut pipeline = structural_pipeline(font());
-        pipeline.register_engine("graphviz-rust", incomplete);
-        app.register_pipeline(pipeline).unwrap();
-        let automatic = prepare(&app, FLAT_COMPONENT, None);
-        assert_eq!(automatic.engine, "elk");
-        assert!(automatic.automatic_fallback().is_some());
-    }
-}
-
-#[test]
-fn automatic_placement_preserves_png_for_wide_styled_components() {
-    use std::fmt::Write;
-
-    let mut input = String::from(concat!(
-        "@startuml\nleft to right direction\n<style>\ncomponentDiagram {\ncomponent {\n",
-        "MinimumWidth 1385\nFontSize 60\n}\n}\n</style>\n",
-    ));
-    for (id, lines) in [15, 11, 16, 13, 16, 16, 20, 19, 23, 11, 24, 7]
-        .into_iter()
-        .enumerate()
-    {
-        let label = vec!["Line"; lines].join("\\n");
-        writeln!(input, "component \"{label}\" as C{id}").unwrap();
-    }
-    for (from, to) in [(0, 4), (0, 6), (3, 8), (5, 10), (6, 8), (10, 11)] {
-        writeln!(input, "C{from} --> C{to}").unwrap();
-    }
-    input.push_str("@enduml\n");
-
-    let app = app();
+    let svg = app.render(block, None, &Svg).unwrap();
+    assert_eq!(svg.engine, "graphviz-rust");
     let export = Png::default();
+    let error = app.render(block, None, &export).err().unwrap();
+    assert!(
+        matches!(error.kind, RenderErrorKind::Export(error) if error.0.contains("raster limit"))
+    );
+
+    let scaled = app
+        .render_with_options(
+            block,
+            RenderOptions::default(),
+            &export,
+            &ExportOptions {
+                scale: 0.25,
+                ..ExportOptions::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(scaled.engine, "graphviz-rust");
+    assert_eq!(
+        app.render(block, Some("elk"), &export).unwrap().engine,
+        "elk"
+    );
+}
+
+#[test]
+fn annotated_graphviz_retains_node_and_relationship_notes() {
+    let app = app();
+    let input = include_str!("../fixtures/classic-layout/annotated.puml");
+    let prepared = prepare(&app, input, None);
+    assert_eq!(prepared.engine, "graphviz-rust");
+    let graph = compound::<Class>(&prepared);
+    assert_eq!(graph.annotations.len(), 2);
+
     let options = ExportOptions::default();
-    let forced = prepare(&app, &input, Some("graphviz-rust"));
-    let error = export.export(&forced.scene, &options).err().unwrap();
-    assert!(error.0.contains("raster limit"));
-    let automatic = prepare(&app, &input, None);
-    assert_eq!(automatic.engine, "elk");
-    assert!(automatic.automatic_fallback().is_some());
-    assert!(export.export(&automatic.scene, &options).is_ok());
+    let svg = Svg.export(&prepared.scene, &options).unwrap();
+    let text = std::str::from_utf8(&svg.bytes).unwrap();
+    assert!(text.contains("<title>Check quantity</title>"));
+    assert!(text.contains("<title>Record transfer</title>"));
+    assert!(Png::default()
+        .export(&prepared.scene, &options)
+        .unwrap()
+        .bytes
+        .starts_with(b"\x89PNG\r\n\x1a\n"));
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -420,7 +387,11 @@ fn graphviz_preserves_placement_and_exports_curves(engine: &str) {
         let elk = prepare(&app, input, Some("elk"));
         let graph = measure(&elk);
         let annotated = input.replacen("@startuml\n", "@startuml\n!pragma layout elk\n", 1);
-        let dot = prepare(&app, &annotated, Some(engine));
+        let dot = if engine == "graphviz-rust" {
+            prepare(&app, input, None)
+        } else {
+            prepare(&app, &annotated, Some(engine))
+        };
         assert_eq!(dot.engine, engine);
         let authored = input.replacen(
             "@startuml\n",

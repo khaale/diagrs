@@ -10,23 +10,13 @@ use crate::Application;
 
 type Engine<P> = dyn LayoutEngine<<P as Presenter>::Measured, <P as Presenter>::Placement>;
 
-#[cfg(all(feature = "graphviz-rust", feature = "plantuml"))]
-mod structural_default;
-
-struct AutomaticEngine<P: Presenter> {
-    name: &'static str,
-    fallback: &'static str,
-    eligible: fn(&Block, &P::Measured) -> bool,
-    accepts: fn(&P::Measured, &P::Placement) -> bool,
-}
-
 /// The compatible engines and defaults for one presenter.
 pub struct RenderPipeline<P: Presenter> {
     presenter: P,
     engines: HashMap<String, Box<Engine<P>>>,
     default_engine: Option<String>,
     library_engine: Option<String>,
-    automatic_engine: Option<AutomaticEngine<P>>,
+    notation_default: Option<(&'static str, &'static str)>,
 }
 
 impl<P: Presenter> RenderPipeline<P> {
@@ -36,7 +26,7 @@ impl<P: Presenter> RenderPipeline<P> {
             engines: HashMap::new(),
             default_engine: None,
             library_engine: None,
-            automatic_engine: None,
+            notation_default: None,
         }
     }
 
@@ -54,8 +44,10 @@ impl<P: Presenter> RenderPipeline<P> {
         self.default_engine = Some(name.into());
     }
 
+    /// Replaces the built-in library default, including any notation-specific default.
     pub fn set_library_engine(&mut self, name: impl Into<String>) {
         self.library_engine = Some(name.into());
+        self.notation_default = None;
     }
 
     fn place(
@@ -132,7 +124,6 @@ pub struct Prepared {
     pub completeness: Completeness,
     pub engine: String,
     pub warnings: Vec<LayoutIssue>,
-    automatic_fallback: Option<LayoutIssue>,
 }
 
 impl Prepared {
@@ -144,9 +135,9 @@ impl Prepared {
         self.placement.downcast_ref()
     }
 
-    /// The warning added when the automatic candidate yielded to the library default.
+    /// Retained for compatibility. Built-in layout selection no longer substitutes engines.
     pub fn automatic_fallback(&self) -> Option<&LayoutIssue> {
-        self.automatic_fallback.as_ref()
+        None
     }
 }
 
@@ -293,15 +284,15 @@ pub fn structural_pipeline(
         diagrs_structural::presentation::StructuralPresenter::new(font),
     );
     pipeline.register_engine("elk", diagrs_elk::Elk::default());
+    pipeline.set_library_engine("elk");
     #[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
     pipeline.register_engine("graphviz", diagrs_graphviz::Graphviz);
     #[cfg(feature = "graphviz-rust")]
     pipeline.register_engine("graphviz-rust", diagrs_graphviz::RustGraphviz);
     #[cfg(all(feature = "graphviz-rust", feature = "plantuml"))]
     {
-        pipeline.automatic_engine = Some(structural_default::engine());
+        pipeline.notation_default = Some((diagrs_plantuml::NOTATION, "graphviz-rust"));
     }
-    pipeline.set_library_engine("elk");
     pipeline
 }
 
@@ -354,6 +345,7 @@ where
     let mut pipeline =
         RenderPipeline::new(diagrs_structural::presentation::uml::CompoundPresenter::new(font));
     pipeline.register_engine("elk", diagrs_elk::Elk::default());
+    pipeline.set_library_engine("elk");
     #[cfg(any(
         feature = "graphviz-rust",
         all(feature = "graphviz", any(target_os = "macos", target_os = "linux"))
@@ -371,11 +363,10 @@ where
             pipeline.register_engine("graphviz-rust", diagrs_graphviz::RustGraphviz);
             #[cfg(all(feature = "graphviz-rust", feature = "plantuml"))]
             {
-                pipeline.automatic_engine = Some(structural_default::engine());
+                pipeline.notation_default = Some((diagrs_plantuml::NOTATION, "graphviz-rust"));
             }
         }
     }
-    pipeline.set_library_engine("elk");
     pipeline
 }
 
@@ -437,6 +428,11 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
             .engine
             .or(source.map(|request| request.name.as_str()))
             .or(self.default_engine.as_deref())
+            .or_else(|| {
+                self.notation_default
+                    .filter(|&(notation, _)| block.notation() == Some(notation))
+                    .map(|(_, engine)| engine)
+            })
             .or(self.library_engine.as_deref());
         let (name, engine) = selected
             .and_then(|name| self.engines.get_key_value(&name.to_ascii_lowercase()))
@@ -473,56 +469,9 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
             .select_view(model, block, view_id)
             .map_err(|message| RenderError::new(block, None, RenderErrorKind::View { message }))?;
         let measured = self.presenter.measure(&view);
-        let automatic = self.automatic_engine.as_ref().filter(|candidate| {
-            options.engine.is_none()
-                && source.is_none()
-                && self.default_engine.is_none()
-                && name == candidate.fallback
-                && (candidate.eligible)(block, &measured)
-        });
-        let mut warning = None;
-        let candidate = automatic.and_then(|candidate| {
-            let (candidate_name, engine) = self.engines.get_key_value(candidate.name)?;
-            let result = options
-                .layout
-                .validate(engine.capabilities())
-                .and_then(|()| self.place(engine.as_ref(), &view, &measured, options.layout))
-                .and_then(|(output, remeasured)| {
-                    if (candidate.accepts)(
-                        remeasured.as_ref().unwrap_or(&measured),
-                        &output.placement,
-                    ) {
-                        Ok((candidate_name, output, remeasured))
-                    } else {
-                        Err(LayoutIssue::new(
-                            "placement failed the simple graph geometry checks",
-                        ))
-                    }
-                });
-            match result {
-                Ok(placed) => Some(placed),
-                Err(issue) => {
-                    warning = Some(LayoutIssue {
-                        message: format!(
-                            "Automatic {candidate_name} fell back to {name}: {}",
-                            issue.message
-                        ),
-                        origin: issue.origin,
-                    });
-                    None
-                }
-            }
-        });
-        let (name, mut output, remeasured) = match candidate {
-            Some(placed) => placed,
-            None => {
-                let (output, remeasured) = self
-                    .place(engine.as_ref(), &view, &measured, options.layout)
-                    .map_err(located)?;
-                (name, output, remeasured)
-            }
-        };
-        output.warnings.extend(warning.iter().cloned());
+        let (output, remeasured) = self
+            .place(engine.as_ref(), &view, &measured, options.layout)
+            .map_err(located)?;
         let scene = self.presenter.paint_with_measurements(
             &view,
             remeasured.as_ref().unwrap_or(&measured),
@@ -535,7 +484,6 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
             completeness: block.completeness(),
             engine: name.clone(),
             warnings: output.warnings,
-            automatic_fallback: warning,
         })
     }
 }

@@ -1,0 +1,9 @@
+@startuml
+package Depot {
+  class Stock
+  note left of Stock : Check quantity
+}
+class Dispatch
+Stock --> Dispatch : release
+note on link : Record transfer
+@enduml

@@ -4,7 +4,8 @@
 in the browser. It supports portable inspection v1 and v2 (AST and model),
 plus SVG and PNG for the nine supported UML model types. Component, Class,
 Object, Use Case and Deployment use the bundled `graphviz-rust` engine
-automatically on qualified simple graphs and ELK on other graphs. State uses ELK. Sequence, Activity
+by default, including nested graphs. Select ELK with an engine override or
+`!pragma layout elk`. State uses ELK. Sequence, Activity
 and Timing use their own layout engines. Files uses an outline, and JSON and
 YAML use structured-data tables. Both pipelines use the `outline` engine key.
 Request model inspection v2 for typed Files, JSON and YAML payloads. The package embeds Golos Text in its WASM and

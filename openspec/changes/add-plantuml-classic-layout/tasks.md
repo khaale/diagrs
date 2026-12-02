@@ -9,3 +9,7 @@
 - [x] 6. Compare native Graphviz and Rust Graphviz on identical generated DOT, including clusters, explicit ports, labels, directions and cubic endpoints. Compare the rendered results with ELK and pinned Java PlantUML, including visual holdouts.
 - [x] 7. Enable Rust Graphviz automatically for the verified simple PlantUML structural profile. Verify ELK fallback, explicit overrides and stable batch output. Preserve prior render successes and explain expected visual changes.
 - [x] 8. Publish the backend and host coverage. Run strict OpenSpec validation, Luna High verification and Sol High review before a local commit.
+- [x] 9. Replace the simple-graph heuristic and implicit fallback with Rust Graphviz as the fixed PlantUML structural default on hosts that ship the backend. Preserve explicit engine precedence, diagnose failures from the selected engine and preserve other family and notation defaults.
+- [x] 10. Update native, browser and library tests for the fixed default, including nested graphs, ports, cycles, explicit ELK and failed placement or export. Record the oversized PNG behavior.
+- [x] 11. Compare nested and constrained renders at native size. Replay the default and explicitly granted portal profiles, verify ordered batch parity and document scope, visual changes and any regressions.
+- [x] 12. Run strict OpenSpec validation, Luna High verification and Sol High final review before a local commit.

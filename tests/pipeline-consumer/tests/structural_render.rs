@@ -30,6 +30,14 @@ fn font() -> Font {
     Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap()
 }
 
+fn elk_app(font: Font) -> Application {
+    let mut app = Application::new();
+    let mut pipeline = structural_pipeline(font);
+    pipeline.set_default_engine("elk");
+    app.register_pipeline(pipeline).unwrap();
+    app
+}
+
 fn analyze(text: &str) -> (SourceFile, Block) {
     let source = SourceFile::new("diagram.puml", text);
     let block = diagrs::plantuml::Document::scan(&source)
@@ -127,8 +135,7 @@ component "Pay <${name}> here" as API
         Some(r#"component "Pay <$mark> here" as API"#)
     );
 
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
     let renamed = app.prepare(&renamed, RenderOptions::default()).unwrap();
     let view = view(&prepared);
@@ -208,9 +215,7 @@ component "Pay <${name}> here" as API
 fn elk_places_nested_ports_and_shared_text_exports() {
     let (source, block) = analyze(COMPOUND);
     let font = font();
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font.clone()))
-        .unwrap();
+    let app = elk_app(font.clone());
     let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
     let view = view(&prepared);
     let placed = placement(&prepared);
@@ -449,8 +454,7 @@ fn hidden_order_and_constraint_diagnostics() {
 #[test]
 fn concurrent_calls_leave_the_application_default_intact() {
     let (_, block) = analyze(" @startuml\ncomponent A\ncomponent B\nA -right-> B\n@enduml\n");
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     let distance = |spacing| {
         let options = RenderOptions {
             engine: None,
@@ -1369,8 +1373,7 @@ fn explicit_components_and_implicit_interfaces_keep_distinct_shapes() {
 #[test]
 fn interface_route_points_follow_the_circumference_on_both_ends() {
     let (_, block) = analyze("@startuml\nleft to right direction\ncomponent A\ncomponent B\ncomponent C\ninterface I\nA --> I\nB --> I\nI --> C\n@enduml\n");
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
     let view = view(&prepared);
     let placed = placement(&prepared);
@@ -1425,7 +1428,24 @@ fn plantuml_uses_vertical_layering_unless_the_source_supplies_direction() {
         )
     };
     let default = app.prepare(&block, RenderOptions::default()).unwrap();
-    assert_eq!(default.engine, "elk");
+    match app.prepare(
+        &block,
+        RenderOptions {
+            engine: Some("graphviz-rust"),
+            ..RenderOptions::default()
+        },
+    ) {
+        Ok(explicit) => assert_eq!(default.engine, explicit.engine),
+        Err(error) => {
+            assert_eq!(
+                error.kind,
+                RenderErrorKind::MissingEngine {
+                    requested: Some("graphviz-rust".into())
+                }
+            );
+            assert_eq!(default.engine, "elk");
+        }
+    }
     assert_eq!(axis(placement(&default), view(&default)), (true, false));
 
     let model = block.model::<Structural>().unwrap();
@@ -1515,8 +1535,7 @@ component "Short\nMuch longer title" as API <<service>>
 #[test]
 fn structural_edge_labels_have_clearance_and_only_authored_backing() {
     let source = include_str!("../../plantuml-baseline/cases/m6-theme-component/input.puml");
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     for (rules, expected) in [
         ("skinparam BackgroundColor #aabbcc", None),
         ("skinparam ArrowBackgroundColor #ffcc77", Some(Color(255, 204, 119))),
@@ -1704,8 +1723,7 @@ A --> I
 fn compound_layers_stay_compact_and_rank_spacing_remains_overridable() {
     let source = include_str!("../../plantuml-baseline/cases/nested-packages/input.puml");
     let (_, block) = analyze(source);
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     let compact = app.prepare(&block, RenderOptions::default()).unwrap();
     let larger_gap = app
         .prepare(
@@ -2143,8 +2161,7 @@ D --> P
 F --> P
 @enduml"#,
     );
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
     assert_eq!(prepared.warnings.len(), 1);
     assert!(prepared.warnings[0].message.contains("hierarchical ports"));
@@ -2258,8 +2275,7 @@ fn socket_links_preserve_the_interface_endpoint_and_render_open_arcs() {
         "@startuml\ncomponent Service\ninterface Work\nService --( Work\nWork )-- Service\n@enduml",
     );
     let model = block.model::<Structural>().unwrap();
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     let output = app.render(&block, None, &Svg).unwrap();
     for (index, edge) in view(&output).edges.iter().enumerate() {
         let relation = &model.relations()[index];
@@ -2308,8 +2324,7 @@ fn bottom_exiting_glyph_stems_clear_their_external_labels() {
         let (_, block) = analyze(&format!(
             "@startuml\ncomponent Sink\n{kind} \"External operator\" as X\nX -- Sink\n@enduml"
         ));
-        let mut app = Application::new();
-        app.register_pipeline(structural_pipeline(font())).unwrap();
+        let app = elk_app(font());
         let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
         let edge = &view(&prepared).edges[0];
         let geometry = placement(&prepared);
@@ -2374,8 +2389,7 @@ note right of Api : On the right
     assert_eq!(model.elements().len(), 1);
     assert!(model.relations().is_empty());
 
-    let mut app = Application::new();
-    app.register_pipeline(structural_pipeline(font())).unwrap();
+    let app = elk_app(font());
     let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
     let view = view(&prepared);
     let placed = placement(&prepared);

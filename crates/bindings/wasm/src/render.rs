@@ -109,7 +109,9 @@ impl From<RenderError> for RenderIssue {
                     |name| format!("No compatible layout engine for {name}"),
                 ),
             ),
-            RenderErrorKind::Layout { message, .. } => ("layout", message),
+            RenderErrorKind::Layout { engine, message } => {
+                ("layout", format!("{engine}: {message}"))
+            }
             RenderErrorKind::Export(error) => ("export", error.to_string()),
         };
         Self {
