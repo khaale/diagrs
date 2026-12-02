@@ -320,13 +320,31 @@ impl Presenter for ActivityPresenter {
             },
         ];
         let arrow = &view.styles.arrow;
+        let mut flow_labels = BTreeMap::new();
         for (index, flow) in measured.flows.iter().enumerate() {
             let Some(geometry) = placed.flows.get(&flow.id) else {
                 continue;
             };
             let style = view.styles.flows.get(&index).unwrap_or(arrow);
+            let mut label = geometry
+                .label
+                .zip(flow.label.as_ref())
+                .map(|(origin, text)| Rect {
+                    origin,
+                    size: text.size,
+                });
             if !style.hidden.as_ref().is_some_and(|value| value.value) {
-                paint_flow(&mut scene, flow.id, &geometry.route, style, &mut viewport);
+                paint_flow(
+                    &mut scene,
+                    flow.id,
+                    &geometry.route,
+                    style,
+                    &mut viewport,
+                    &mut label,
+                );
+            }
+            if let Some(label) = label {
+                flow_labels.insert(flow.id, label.origin);
             }
         }
 
@@ -338,10 +356,7 @@ impl Presenter for ActivityPresenter {
         }
 
         for flow in &measured.flows {
-            if let (Some(text), Some(origin)) = (
-                &flow.label,
-                placed.flows.get(&flow.id).and_then(|flow| flow.label),
-            ) {
+            if let (Some(text), Some(origin)) = (&flow.label, flow_labels.get(&flow.id).copied()) {
                 item(
                     &mut scene,
                     flow.id,
@@ -566,6 +581,7 @@ fn paint_flow(
     route: &[Point],
     style: &diagrs_core::ElementStyle,
     viewport: &mut [Point; 2],
+    label: &mut Option<Rect>,
 ) {
     let color = style
         .stroke
@@ -593,18 +609,44 @@ fn paint_flow(
             .activity_track_gap
             .as_ref()
             .map_or(0.0, |v| f64::from(v.value));
-        for (index, track) in tracks.value.iter().enumerate() {
+        let route = track_route(route);
+        let offsets = track_offsets(&route);
+        let reversed = offsets.first().is_some_and(|point| point.x < 0.0);
+        let spacing = (2.0 + gap).min(track_spacing_limit(&route, &offsets, midpoint));
+        let mut ink_range = None::<(f64, f64)>;
+        for index in 0..tracks.value.len() {
+            let color_index = if reversed {
+                tracks.value.len() - 1 - index
+            } else {
+                index
+            };
+            let track = tracks.value[color_index];
             if track.hidden {
                 continue;
             }
-            let displacement = (index as f64 - midpoint) * (2.0 + gap);
-            let points = parallel_flow(route, displacement);
+            let displacement = (index as f64 - midpoint) * spacing;
+            let points: Vec<_> = route
+                .iter()
+                .zip(&offsets)
+                .map(|(&point, offset)| {
+                    point.offset(Point {
+                        x: offset.x * displacement,
+                        y: offset.y * displacement,
+                    })
+                })
+                .collect();
             let ink = track.color.map_or(color, Into::into);
-            let width = if gap > 0.0 && track.dash.flatten().is_some() {
-                1.5
-            } else {
-                track.width.unwrap_or(width)
-            };
+            let width = track.width.unwrap_or_else(|| {
+                if track.dash.flatten().is_none() {
+                    width
+                } else if gap > 0.0 {
+                    1.5
+                } else if index + 1 == tracks.value.len() {
+                    2.0
+                } else {
+                    3.0
+                }
+            });
             let padding = 4.0 + width / 2.0;
             let [min, max] = &mut *viewport;
             for point in &points {
@@ -612,6 +654,13 @@ fn paint_flow(
                 min.y = min.y.min(point.y - padding);
                 max.x = max.x.max(point.x + padding);
                 max.y = max.y.max(point.y + padding);
+            }
+            if let Some(bounds) = label {
+                if let Some((left, right)) = label_ink_range(&points, *bounds, padding) {
+                    ink_range = Some(ink_range.map_or((left, right), |(before, after)| {
+                        (before.min(left), after.max(right))
+                    }));
+                }
             }
             paint_flow_track(
                 scene,
@@ -623,26 +672,147 @@ fn paint_flow(
                 Some(ink),
             );
         }
+        if let (Some(label), Some((left, right))) = (label, ink_range) {
+            let origin = label.origin.x;
+            let end = origin + label.size.width;
+            if origin < right && end > left {
+                let base = label_ink_range(&route, *label, 4.0).unwrap_or((left, right));
+                let on_left = origin + end < base.0 + base.1;
+                label.origin.x = if on_left {
+                    left - label.size.width
+                } else {
+                    right
+                };
+                viewport[0].x = viewport[0].x.min(label.origin.x);
+                viewport[1].x = viewport[1].x.max(label.origin.x + label.size.width);
+            }
+        }
     } else {
         paint_flow_track(scene, id, route, color, width, dash, head_color);
     }
 }
 
-fn parallel_flow(route: &[Point], displacement: f64) -> Vec<Point> {
+// A straight run may cross several layout rows. Keep only its two ends when
+// finding the shortest bend, without changing the route returned by layout.
+fn track_route(route: &[Point]) -> Vec<Point> {
+    let between = |a: f64, b: f64, c: f64| (a < b && b < c) || (c < b && b < a);
+    let mut result: Vec<Point> = Vec::with_capacity(route.len());
+    for &point in route {
+        match result.as_mut_slice() {
+            [.., previous] if *previous == point => {}
+            [.., start, previous]
+                if (start.x == previous.x
+                    && previous.x == point.x
+                    && between(start.y, previous.y, point.y))
+                    || (start.y == previous.y
+                        && previous.y == point.y
+                        && between(start.x, previous.x, point.x)) =>
+            {
+                *previous = point;
+            }
+            _ => result.push(point),
+        }
+    }
+    result
+}
+
+fn label_ink_range(route: &[Point], label: Rect, padding: f64) -> Option<(f64, f64)> {
+    let top = label.origin.y - padding;
+    let bottom = label.origin.y + label.size.height + padding;
+    route
+        .windows(2)
+        .filter_map(|segment| {
+            let [a, b] = [segment[0], segment[1]];
+            let start = a.y.min(b.y).max(top);
+            let end = a.y.max(b.y).min(bottom);
+            if start > end {
+                return None;
+            }
+            if a.y == b.y {
+                return Some((a.x.min(b.x) - padding, a.x.max(b.x) + padding));
+            }
+            let x_at = |y| a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+            let (x1, x2) = (x_at(start), x_at(end));
+            Some((x1.min(x2) - padding, x1.max(x2) + padding))
+        })
+        .reduce(|(left, right), (a, b)| (left.min(a), right.max(b)))
+}
+
+fn normal(a: Point, b: Point) -> (Point, f64) {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = dx.hypot(dy);
+    (
+        Point {
+            x: dy / len,
+            y: -dx / len,
+        },
+        len,
+    )
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a.x * b.x + a.y * b.y
+}
+
+/// Unit offsets for parallel tracks, including polylines from custom layouts.
+fn track_offsets(route: &[Point]) -> Vec<Point> {
+    let normals: Vec<_> = route.windows(2).map(|p| normal(p[0], p[1]).0).collect();
+    let Some(&first) = normals.first() else {
+        return Vec::new();
+    };
+    let sign = if normals.iter().all(|n| n.x == 0.0 || n.y == 0.0) {
+        let bend = normals.iter().find(|n| (n.x == 0.0) != (first.x == 0.0));
+        // Pinned track order depends on the first turn and on color reversal
+        // when that turn begins with a negative horizontal offset.
+        match bend {
+            Some(next) if first.x == 0.0 => -first.y * next.x,
+            Some(next) => first.x * next.y,
+            None => first.x + first.y,
+        }
+    } else if first.x.abs() > first.y.abs() {
+        first.x.signum()
+    } else {
+        first.y.signum()
+    };
     route
         .iter()
         .enumerate()
-        .map(|(index, &point)| {
-            let next = route.get(index + 1);
-            let previous = index.checked_sub(1).and_then(|i| route.get(i));
-            let vertical = next.into_iter().chain(previous).any(|p| p.y != point.y);
-            let horizontal = next.into_iter().chain(previous).any(|p| p.x != point.x);
-            point.offset(Point {
-                x: if vertical { displacement } else { 0.0 },
-                y: if horizontal { displacement } else { 0.0 },
-            })
+        .map(|(index, _)| {
+            let before = normals[index.saturating_sub(1)];
+            let after = normals[index.min(normals.len() - 1)];
+            let join = 1.0 + dot(before, after);
+            if join > 0.125 {
+                // Intersect the two translated segments. Very sharp and reversed
+                // joins use the outgoing normal instead of a long miter.
+                Point {
+                    x: (before.x + after.x) * sign / join,
+                    y: (before.y + after.y) * sign / join,
+                }
+            } else {
+                Point {
+                    x: after.x * sign,
+                    y: after.y * sign,
+                }
+            }
         })
         .collect()
+}
+
+// Keep the inner track from doubling back when a large gap reaches a short bend.
+fn track_spacing_limit(route: &[Point], offsets: &[Point], midpoint: f64) -> f64 {
+    route
+        .windows(2)
+        .zip(offsets.windows(2))
+        .filter_map(|(segment, normals)| {
+            let (perpendicular, length) = normal(segment[0], segment[1]);
+            let along = Point {
+                x: -perpendicular.y,
+                y: perpendicular.x,
+            };
+            let shrink = (dot(normals[1], along) - dot(normals[0], along)).abs() * midpoint;
+            (shrink > f64::EPSILON).then(|| (length - 1.0).max(0.0) / shrink)
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 fn paint_flow_track(
@@ -742,4 +912,58 @@ fn item(scene: &mut Scene, id: OccurrenceId, paint: Paint) {
         occurrence: Some(id),
         paint,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use diagrs_core::{ConnectorTrack, DashPattern, ElementStyle, SourceFile, Styled};
+
+    #[test]
+    fn styled_tracks_on_a_custom_diagonal_route_are_separated() {
+        let start = Point { x: 0.0, y: 0.0 };
+        let end = Point { x: 1.0, y: 100.0 };
+        let source = SourceFile::new("activity.puml", "tracks");
+        let track = ConnectorTrack {
+            color: Some([10, 20, 30]),
+            dash: Some(Some(DashPattern::DASHED)),
+            width: Some(7.0),
+            hidden: false,
+        };
+        let style = ElementStyle {
+            activity_tracks: Some(Styled {
+                value: vec![track; 3],
+                origin: Origin::direct(source.full_span()),
+            }),
+            ..ElementStyle::default()
+        };
+        let mut scene = Scene::default();
+        paint_flow(
+            &mut scene,
+            OccurrenceId(0),
+            &[start, end],
+            &style,
+            &mut [start, end],
+            &mut None,
+        );
+        let mut starts = Vec::new();
+        let perpendicular = normal(start, end).0;
+        for item in scene.items {
+            if let Paint::StyledPath {
+                commands,
+                stroke: Some((_, width)),
+                ..
+            } = item.paint
+            {
+                assert_eq!(width, 7.0);
+                if let PathCommand::Move(point) = commands[0] {
+                    starts.push(dot(point, perpendicular));
+                }
+            }
+        }
+        assert_eq!(starts.len(), 3);
+        assert!(starts
+            .windows(2)
+            .all(|pair| ((pair[1] - pair[0]).abs() - 2.0).abs() < 1e-6));
+    }
 }

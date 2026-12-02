@@ -10,7 +10,7 @@ package shapes, distinct head ink, styled hyperlinks, shadows and chamfers,
 scoped Sequence stereotypes, annotation and Activity measurements, and canvas
 transparency, partial opacity and gradients. The driver also probes Class
 compartments, multiline alignment, parallel structural and Activity strokes,
-rank opt-out, transparent heads, fixed port and marker geometry, and RGBA
+rank opt-out, straight and turning Activity tracks, transparent heads, fixed port and marker geometry, and RGBA
 shape fills and gradient stops. Sequence probes distinguish lifelines, delays,
 activation bars, participant boxes, fragment paint and directional message
 label placement.

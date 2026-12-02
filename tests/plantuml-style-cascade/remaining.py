@@ -493,6 +493,85 @@ def activity_parallel(check):
             assert all(not stroke_shapes(svg, color) for color in colors)
 
 
+def compound_activity_tracks(check):
+    colors = ("#e13612", "#a71ad1", "#15a427")
+    token = f"-[{colors[0]};{colors[1]},dotted;{colors[2]}]->"
+    commands = """start
+if (Gate) then (yes)
+{enter_left}
+:Left path;
+{leave_left}
+else (no)
+{enter_right}
+:Right path;
+endif
+stop"""
+
+    def track(svg, color):
+        shafts = [(e, attrs) for e, attrs in stroke_shapes(svg, color)
+                  if e.tag in {SVG + "line", SVG + "path"}]
+        if shafts[0][0].tag == SVG + "line":
+            points = [[float(e.get(key)) for key in ("x1", "y1", "x2", "y2")] for e, _ in shafts]
+            assert all(a[2:] == b[:2] for a, b in zip(points, points[1:]))
+            first, last = points[0][:2], points[-1][2:]
+        else:
+            (e, _), = shafts
+            points = [(float(x), float(y)) for x, y in re.findall(
+                r"[ML]\s*(-?[\d.]+)[, ]+(-?[\d.]+)", e.get("d"))]
+            assert len(points) >= 3, points
+            assert all((a == c) != (b == d) for (a, b), (c, d) in zip(points, points[1:]))
+            first, last = points[0], points[-1]
+        assert any(e.get("fill", "").lower() == color for e in svg.iter())
+        return first, last, shafts[0][1]
+
+    # The outer tracks trade sides through left turns. The final head follows
+    # the last segment, and every track retains its authored pattern.
+    for field, axes in {
+        "enter_left": ((0, 1, -1), (1, 0, -1)),
+        "enter_right": ((0, 1, -1), (1, 0, 1)),
+        "leave_left": ((0, 0, 1), (1, 1, -1)),
+    }.items():
+        body = commands.format(**{
+            key: token if key == field else ""
+            for key in ("enter_left", "enter_right", "leave_left")
+        })
+        gaps = (0, 4, 18) if field == "enter_left" else (0, 4)
+        for gap in gaps:
+            source = block(f"skinparam ColorArrowSeparationSpace {gap}\n{body}")
+            for svg in check.svgs(source):
+                paths = [track(svg, color) for color in colors]
+                for end, axis, sign in axes:
+                    positions = [path[end][axis] for path in paths]
+                    assert all(abs((b - a) * sign - (2 + gap)) < 0.1
+                               for a, b in zip(positions, positions[1:])), positions
+                assert re.split(r"[, ]+", paths[1][2]["stroke-dasharray"]) == ["1", "3"]
+            assert_png(check.png(source), colors, ())
+
+    # Through the southeast join, the renderer draws the red track last.
+    dotted = f"-[{colors[0]},dotted;{colors[1]};{colors[2]},dotted]->"
+    source = block(commands.format(enter_left="", enter_right="", leave_left=dotted))
+    for svg in check.svgs(source):
+        assert float(track(svg, colors[0])[2]["stroke-width"]) == 2
+        assert float(track(svg, colors[2])[2]["stroke-width"]) == 3
+
+    labeled = commands.format(enter_left=token + " Track text;", enter_right="", leave_left="")
+    oracle, native = check.svgs(block(f"skinparam ColorArrowSeparationSpace 12\n{labeled}"))
+    assert "Track text" in label_paints(oracle)
+    ends = [track(native, color)[1][0] for color in colors]
+    group = next(e for e in native.iter() if e.get("transform") and
+                 "Track text" in [title.text for title in e.iter(SVG + "title")])
+    start = float(re.match(r"translate\((-?[\d.]+)", group.get("transform")).group(1))
+    assert start > max(ends), (start, ends)
+
+    # Native tracks retain the terminal direction when wide spacing exceeds a short elbow.
+    body = commands.format(enter_left=token, enter_right="", leave_left="")
+    _, native = check.svgs(block(f"skinparam ColorArrowSeparationSpace 64\n{body}"))
+    for color in colors:
+        head, = (e for e in native.iter(SVG + "path") if e.get("fill") == color)
+        vertices = [float(y) for y in re.findall(r"[ML][^ ]+ (-?[\d.]+)", head.get("d"))]
+        assert len(vertices) == 3 and vertices[1] > max(vertices[0], vertices[2]), (color, vertices)
+
+
 def transparent_heads(check):
     shaft, override = "#a86329", "#268260"
     arrow = f"LineColor {shaft}\nHeadColor transparent"
@@ -960,6 +1039,7 @@ def main():
     extra_connectors(check)
     unranked_detour(check)
     activity_parallel(check)
+    compound_activity_tracks(check)
     transparent_heads(check)
     port_decoration(check)
     host_geometry(check)

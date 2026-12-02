@@ -98,17 +98,13 @@ impl ConnectorStyle {
                 return Some(style);
             }
             let mut tracks = Vec::with_capacity(count);
-            for (index, group) in value.split(';').enumerate() {
+            for group in value.split(';') {
                 let mut style = Self::parse(group, false)?;
                 style.current_activity()?;
                 tracks.push(ConnectorTrack {
                     color: style.color,
                     dash: style.dash,
-                    width: if style.dash.flatten().is_some() {
-                        Some(if index + 1 == count { 2.0 } else { 3.0 })
-                    } else {
-                        style.width
-                    },
+                    width: style.width.filter(|_| style.dash.flatten().is_none()),
                     hidden: style.hidden,
                 });
             }
