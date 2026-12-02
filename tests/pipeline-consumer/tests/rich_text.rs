@@ -78,6 +78,7 @@ impl Frontend for MarkdownSequence {
         model.events.push(Event {
             branch: Model::ROOT,
             kind: EventKind::Message(Message {
+                arrow_details: Default::default(),
                 source: Endpoint::Participant(ParticipantId(0)),
                 target: Endpoint::Participant(ParticipantId(1)),
                 label: Some(rich.plain_text()),

@@ -202,7 +202,10 @@ fn external_arrows_do_not_create_participants_and_lifetimes_nest() {
         })
         .collect();
     assert_eq!(arrows, ["[->", "->", "-->", "-->]", "[<-", "<-]"]);
-    let NodeKind::Sequence(Command::Activation { participant, kind }) = &ast.nodes()[1].kind else {
+    let NodeKind::Sequence(Command::Activation {
+        participant, kind, ..
+    }) = &ast.nodes()[1].kind
+    else {
         panic!("expected a standalone activation")
     };
     assert_eq!(
@@ -352,7 +355,7 @@ fn invalid_command_is_recovered_without_contaminating_sibling_blocks() {
 }
 
 #[test]
-fn unsupported_groups_and_orphan_parallel_markers_keep_recovery_visible() {
+fn nested_critical_groups_and_orphan_parallel_markers_keep_recovery_visible() {
     let (_, blocks) = analyze("@startuml\n!pragma teoz true\nalt one\n& A -> B : orphan\ncritical section\nalt internal\nInvented -> Ghost\nend\nend\nelse two\nB -> A\nend\n@enduml\n");
     let block = &blocks[0];
     assert_eq!(block.completeness(), Completeness::Partial);
@@ -362,12 +365,16 @@ fn unsupported_groups_and_orphan_parallel_markers_keep_recovery_visible() {
             .participants()
             .map(|(_, p)| p.name.as_str())
             .collect::<Vec<_>>(),
-        ["A", "B"]
+        ["A", "B", "Invented", "Ghost"]
     );
     assert!(model.parallel_groups.is_empty());
-    let mut branches = model.branches.iter().skip(1);
-    assert_eq!(branches.next().unwrap().label.as_deref(), Some("one"));
-    assert_eq!(branches.next().unwrap().label.as_deref(), Some("two"));
+    let labels: Vec<_> = model
+        .branches
+        .iter()
+        .skip(1)
+        .map(|branch| branch.label.as_deref().unwrap())
+        .collect();
+    assert_eq!(labels, ["one", "section", "internal", "two"]);
 }
 
 #[test]
@@ -460,4 +467,40 @@ fn same_message_reactivation_is_an_error_and_opens_no_interval() {
     let model = block.model::<Sequence>().unwrap();
     assert!(model.activations.is_empty());
     assert_eq!(model.events_in(Model::ROOT).count(), 2);
+}
+
+#[test]
+fn public_ast_exposes_numbering_commands_as_typed_data() {
+    use diagrs::plantuml::ast::sequence::NumberingCommand;
+
+    let source = SourceFile::new(
+        "numbers.puml",
+        "@startuml\nautonumber 2.4.9 2 \"00\"\nA -> B\nautonumber stop\nautonumber resume 3\n@enduml\n",
+    );
+    let expanded = Document::scan(&source)
+        .expand(0, &|_: &Path, _: &Path| None)
+        .unwrap();
+    let ast = expanded.parse();
+    let commands: Vec<_> = ast
+        .nodes()
+        .iter()
+        .filter_map(|node| match &node.kind {
+            NodeKind::Sequence(Command::Autonumber(command)) => Some(command),
+            _ => None,
+        })
+        .collect();
+    let [NumberingCommand::Start {
+        counter,
+        step,
+        format,
+    }, NumberingCommand::Stop, NumberingCommand::Resume {
+        step: Some(3),
+        format: None,
+    }] = commands.as_slice()
+    else {
+        panic!("expected start, stop and resume");
+    };
+    assert_eq!(counter.text(), "2.4.9");
+    assert_eq!(*step, Some(2));
+    assert_eq!(format.as_ref().unwrap().pattern, "00");
 }

@@ -321,6 +321,12 @@ impl<'a> LabelSource<'a> {
     }
 }
 
+pub(crate) fn generated_label(expanded: &ExpandedBlock, text: String) -> RichDocument {
+    let mut source = LabelSource::new(expanded);
+    source.text = text;
+    source.parse(false)
+}
+
 pub(crate) fn label(
     expanded: &ExpandedBlock,
     command: &ExpansionSpan,

@@ -15,9 +15,9 @@ use diagrs_graphics::{
 };
 
 use crate::{
-    ActivationId, ArrowHead, BranchId, Endpoint, EventId, EventKind, FragmentKind, LineStyle,
-    Model, ParallelId, ParticipantId, ParticipantKind, Presentation, Sequence, SequenceDensity,
-    Side,
+    ActivationId, ActivationKind, ArrowHead, ArrowMark, ArrowPart, BranchId, Endpoint, EventId,
+    EventKind, FragmentKind, LineStyle, Model, ParallelId, ParticipantId, ParticipantKind,
+    Presentation, Sequence, SequenceDensity, Side,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -100,6 +100,8 @@ pub struct MeasuredParticipant {
     pub id: OccurrenceId,
     pub kind: ParticipantKind,
     pub repeat_header: bool,
+    pub creation: Option<OccurrenceId>,
+    pub destruction: Option<OccurrenceId>,
     pub label: MeasuredText,
 }
 
@@ -123,6 +125,8 @@ pub struct MeasuredMessage {
     /// Clearance on each side of the label, including any styled backing.
     pub label_padding: Size,
     pub parallel: Option<ParallelId>,
+    pub short: bool,
+    pub inclination: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -144,6 +148,9 @@ pub enum MeasuredEvent {
         branches: Vec<OccurrenceId>,
     },
     Optional {
+        branches: Vec<OccurrenceId>,
+    },
+    ParallelBranches {
         branches: Vec<OccurrenceId>,
     },
 }
@@ -182,6 +189,7 @@ pub struct MeasuredSequence {
     pub events: BTreeMap<OccurrenceId, MeasuredEvent>,
     pub activations: Vec<MeasuredActivation>,
     pub parallel_groups: Vec<MeasuredParallel>,
+    pub parallel_fragments: std::collections::BTreeSet<OccurrenceId>,
     pub annotations: Vec<AnnotationLabel>,
     pub notes: BTreeMap<usize, MeasuredNote>,
 }
@@ -435,16 +443,50 @@ impl Presenter for SequencePresenter {
         widths: &BTreeMap<OccurrenceId, f64>,
     ) -> MeasuredSequence {
         let width = |id| widths.get(&id).copied().unwrap_or(224.0);
-        let rich = |document: &RichDocument, size, id| {
+        let measure_rich = |document: &RichDocument, size, wrap| {
             self.font.measure_rich(
                 document,
                 size,
-                width(id),
+                wrap,
                 &TextStyle::default(),
                 &view.presentation.document.sprites,
             )
         };
+        let rich = |document: &RichDocument, size, id| measure_rich(document, size, width(id));
+        let message_width = |id, source, target| {
+            widths.get(&id).copied().unwrap_or_else(|| {
+                if source == target {
+                    224.0
+                } else {
+                    view.presentation.message_wrap.unwrap_or(224.0)
+                }
+            })
+        };
         let model = view.model();
+        let mut creation = BTreeMap::new();
+        let mut destruction = BTreeMap::new();
+        for (index, event) in model.events.iter().enumerate() {
+            match &event.kind {
+                EventKind::Message(message) => {
+                    for change in &message.changes {
+                        match change.kind {
+                            ActivationKind::Create => {
+                                creation.insert(change.participant, view.event_id(EventId(index)));
+                            }
+                            ActivationKind::Destroy => {
+                                destruction
+                                    .insert(change.participant, view.event_id(EventId(index)));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                EventKind::Activation(change) if change.kind == ActivationKind::Destroy => {
+                    destruction.insert(change.participant, view.event_id(EventId(index)));
+                }
+                _ => {}
+            }
+        }
         let participants = model
             .participants()
             .map(|(id, participant)| {
@@ -485,6 +527,8 @@ impl Presenter for SequencePresenter {
                 MeasuredParticipant {
                     id: occurrence,
                     kind: participant.kind,
+                    creation: creation.get(&id).copied(),
+                    destruction: destruction.get(&id).copied(),
                     label,
                     repeat_header: view.presentation.show_footboxes
                         && !view.presentation.hidden.contains(&id),
@@ -504,10 +548,14 @@ impl Presenter for SequencePresenter {
                         label: if let Some(document) =
                             view.presentation.rich_events.get(&EventId(index))
                         {
-                            Some(rich(
+                            Some(measure_rich(
                                 document,
                                 LightTheme::EDGE_SIZE,
-                                view.event_id(EventId(index)),
+                                message_width(
+                                    view.event_id(EventId(index)),
+                                    message.source,
+                                    message.target,
+                                ),
                             ))
                         } else {
                             view.presentation
@@ -519,12 +567,18 @@ impl Presenter for SequencePresenter {
                                     self.font.measure(
                                         label,
                                         LightTheme::EDGE_SIZE,
-                                        width(view.event_id(EventId(index))),
+                                        message_width(
+                                            view.event_id(EventId(index)),
+                                            message.source,
+                                            message.target,
+                                        ),
                                     )
                                 })
                         },
                         label_padding: LightTheme::LABEL_BACKING_PADDING,
                         parallel: message.parallel,
+                        short: message.arrow_details.short,
+                        inclination: message.arrow_details.inclination,
                     }),
                     EventKind::Activation(change) => MeasuredEvent::Activation {
                         participant: view.participant_id(change.participant),
@@ -533,16 +587,20 @@ impl Presenter for SequencePresenter {
                     | EventKind::Optional(fragment)
                     | EventKind::Loop(fragment)
                     | EventKind::Group(fragment)
-                    | EventKind::Parallel(fragment) => {
+                    | EventKind::Parallel(fragment)
+                    | EventKind::Parallel2(fragment)
+                    | EventKind::Break(fragment)
+                    | EventKind::Critical(fragment)
+                    | EventKind::Partition(fragment) => {
                         let branches = fragment
                             .branches
                             .iter()
                             .map(|&id| view.branch_id(id))
                             .collect();
-                        if !matches!(event.kind, EventKind::Optional(_)) {
-                            MeasuredEvent::Alternative { branches }
-                        } else {
-                            MeasuredEvent::Optional { branches }
+                        match event.kind {
+                            EventKind::Optional(_) => MeasuredEvent::Optional { branches },
+                            EventKind::Parallel2(_) => MeasuredEvent::ParallelBranches { branches },
+                            _ => MeasuredEvent::Alternative { branches },
                         }
                     }
                 };
@@ -561,6 +619,10 @@ impl Presenter for SequencePresenter {
                     FragmentKind::Loop => "loop",
                     FragmentKind::Group => "group",
                     FragmentKind::Parallel => "par",
+                    FragmentKind::Parallel2 => "par2",
+                    FragmentKind::Break => "break",
+                    FragmentKind::Critical => "critical",
+                    FragmentKind::Partition => "partition",
                 };
                 Some((*fragment.branches.first()?, keyword))
             })
@@ -791,6 +853,16 @@ impl Presenter for SequencePresenter {
                 })
             })
             .collect();
+        let parallel_fragments = model
+            .events
+            .iter()
+            .enumerate()
+            .filter_map(|(index, event)| {
+                let (_, fragment) = event.kind.fragment()?;
+                fragment.parallel.then_some(view.event_id(EventId(index)))
+            })
+            .collect();
+
         MeasuredSequence {
             density: view.presentation.density,
             participants,
@@ -800,6 +872,7 @@ impl Presenter for SequencePresenter {
             events,
             activations,
             parallel_groups,
+            parallel_fragments,
             annotations,
             notes,
         }
@@ -1007,6 +1080,10 @@ impl Presenter for SequencePresenter {
                     path(&mut scene, id, &points, true, false, LightTheme::MUTED_LINE);
                 }
             }
+            if let Some(event) = participant.destruction {
+                let center = Point { x: to.x, y: to.y };
+                paint_cross(&mut scene, event, center, 7.0, LightTheme::LINE);
+            }
             let link = view.presentation.document.object_link(participant_id);
             let footbox = placed.footbox.map(|bounds| {
                 let at = participant_glyph::footbox_label(
@@ -1075,8 +1152,16 @@ impl Presenter for SequencePresenter {
                 .hidden
                 .contains(&view.model.activations[activation.0].participant)
             {
+                let colors = view.presentation.activation_colors.get(&activation);
+                let color = |index: usize, fallback| {
+                    colors
+                        .and_then(|colors| colors[index].as_ref())
+                        .map_or(fallback, |color| color.value.into())
+                };
+                let fill = color(0, LightTheme::ACCENT);
+                let stroke = color(1, LightTheme::LINE);
                 if delay_gaps.is_empty() {
-                    rectangle(&mut scene, id, bounds, LightTheme::ACCENT, LightTheme::LINE);
+                    rectangle(&mut scene, id, bounds, fill, stroke);
                     continue;
                 }
                 for (top, bottom, delay) in vertical_spans(
@@ -1095,13 +1180,7 @@ impl Presenter for SequencePresenter {
                                 height: bottom - top,
                             },
                         };
-                        rectangle(
-                            &mut scene,
-                            id,
-                            segment,
-                            LightTheme::ACCENT,
-                            LightTheme::LINE,
-                        );
+                        rectangle(&mut scene, id, segment, fill, stroke);
                     }
                 }
             }
@@ -1145,7 +1224,35 @@ impl Presenter for SequencePresenter {
                 false,
                 stroke,
             );
-            arrowhead(&mut scene, id, &placed.route, message.head, stroke);
+            let details = message.arrow_details;
+            if let [.., previous, tip] = placed.route.as_slice() {
+                let head = details.target.unwrap_or(match message.head {
+                    ArrowHead::Filled => ArrowMark::Filled,
+                    ArrowHead::Open => ArrowMark::Open,
+                });
+                arrowhead(
+                    &mut scene,
+                    id,
+                    *previous,
+                    *tip,
+                    head,
+                    details.part,
+                    details.target_circle,
+                    stroke,
+                );
+            }
+            if let [tip, next, ..] = placed.route.as_slice() {
+                arrowhead(
+                    &mut scene,
+                    id,
+                    *next,
+                    *tip,
+                    details.source,
+                    details.part,
+                    details.source_circle,
+                    stroke,
+                );
+            }
             let Some(MeasuredEvent::Message(measured_message)) = measured.events.get(&id) else {
                 continue;
             };
@@ -1329,13 +1436,66 @@ fn vertical_spans(start: f64, end: f64, gaps: &[Rect]) -> Vec<(f64, f64, bool)> 
     spans
 }
 
-fn arrowhead(scene: &mut Scene, id: OccurrenceId, route: &[Point], head: ArrowHead, color: Color) {
-    let [.., previous, tip] = route else { return };
+fn paint_cross(scene: &mut Scene, id: OccurrenceId, center: Point, radius: f64, color: Color) {
+    for slope in [-1.0, 1.0] {
+        let offset = Point {
+            x: radius,
+            y: radius * slope,
+        };
+        path(
+            scene,
+            id,
+            &[
+                Point {
+                    x: center.x - offset.x,
+                    y: center.y - offset.y,
+                },
+                center.offset(offset),
+            ],
+            false,
+            false,
+            color,
+        );
+    }
+}
+
+fn arrowhead(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    previous: Point,
+    mut tip: Point,
+    mark: ArrowMark,
+    part: ArrowPart,
+    circle: bool,
+    color: Color,
+) {
     let dx = tip.x - previous.x;
     let dy = tip.y - previous.y;
     let length = dx.hypot(dy);
     if length <= f64::EPSILON {
         return;
+    }
+    if circle {
+        let points: Vec<_> = (0..=16)
+            .map(|step| {
+                let angle = std::f64::consts::TAU * f64::from(step) / 16.0;
+                tip.offset(Point {
+                    x: 4.0 * angle.cos(),
+                    y: 4.0 * angle.sin(),
+                })
+            })
+            .collect();
+        path(scene, id, &points, false, false, color);
+        tip.x -= dx / length * 4.0;
+        tip.y -= dy / length * 4.0;
+    }
+    match mark {
+        ArrowMark::None => return,
+        ArrowMark::Cross => {
+            paint_cross(scene, id, tip, 4.0, color);
+            return;
+        }
+        _ => {}
     }
     let base = Point {
         x: tip.x - dx / length * 8.0,
@@ -1345,19 +1505,30 @@ fn arrowhead(scene: &mut Scene, id: OccurrenceId, route: &[Point], head: ArrowHe
         x: -dy / length * 4.0,
         y: dx / length * 4.0,
     };
+    let sides = [
+        base.offset(perpendicular),
+        Point {
+            x: base.x - perpendicular.x,
+            y: base.y - perpendicular.y,
+        },
+    ];
+    let (upper, lower) = if sides[0].y <= sides[1].y {
+        (sides[0], sides[1])
+    } else {
+        (sides[1], sides[0])
+    };
+    let (a, b) = match part {
+        // Retain the established vertex order for ordinary arrows.
+        ArrowPart::Full => (sides[0], sides[1]),
+        ArrowPart::Upper => (upper, base),
+        ArrowPart::Lower => (base, lower),
+    };
     path(
         scene,
         id,
-        &[
-            base.offset(perpendicular),
-            *tip,
-            Point {
-                x: base.x - perpendicular.x,
-                y: base.y - perpendicular.y,
-            },
-        ],
+        &[a, tip, b],
         false,
-        head == ArrowHead::Filled,
+        mark == ArrowMark::Filled,
         color,
     );
 }

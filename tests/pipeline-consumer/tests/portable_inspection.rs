@@ -479,3 +479,139 @@ fn batch_sequence_projects_typed_commands_and_authored_labels_in_both_versions()
         assert_eq!(text(&source, &events[end]["origin"]["authored"]), "Finch--");
     }
 }
+
+#[test]
+fn expanded_sequence_forms_preserve_typed_facts_and_utf8_origins_in_both_versions() {
+    use diagrs::{inspection::InspectionVersion::V1, sequence::Sequence};
+
+    let mut app = Application::new();
+    app.register_frontend(PLANTUML, PlantUml::default());
+    app.register_family::<Sequence>().unwrap();
+    let source = SourceFile::new(
+        "sequence-syntax.puml",
+        include_str!("../fixtures/compatibility/sequence-syntax.puml"),
+    );
+    for (version, schema) in [(V1, SCHEMA), (V2, SCHEMA_V2)] {
+        let schema = jsonschema::draft202012::new(&serde_json::from_str(schema).unwrap()).unwrap();
+        let data = |view| {
+            let inspection = app
+                .inspect_versioned(PLANTUML, &source, view, version)
+                .unwrap();
+            let value = serde_json::to_value(inspection).unwrap();
+            schema.validate(&value).unwrap();
+            let blocks = value["blocks"].as_array().unwrap();
+            assert_eq!(blocks.len(), 4);
+            for block in blocks {
+                assert_eq!(
+                    block["completeness"], "complete",
+                    "{}",
+                    block["diagnostics"]
+                );
+            }
+            blocks
+                .iter()
+                .map(|block| block["data"].clone())
+                .collect::<Vec<_>>()
+        };
+
+        let ast = data(InspectionView::Ast);
+        let syntax_at = |block: usize, command: &str| {
+            let node = ast[block]["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|node| node["text"] == command)
+                .unwrap();
+            assert_eq!(text(&source, &node["origin"]["authored"]), command);
+            &node["syntax"]
+        };
+        assert_eq!(
+            syntax_at(0, r#"autonumber 4 3 "<b>(000)</b>""#),
+            &json!({"kind": "autonumber", "start": 4, "step": 3, "format": "<b>(000)</b>"})
+        );
+        assert_eq!(syntax_at(0, "autonumber stop")["action"], "stop");
+        assert_eq!(syntax_at(0, r#"autonumber resume 2 "[00]""#)["step"], 2);
+        assert_eq!(
+            syntax_at(0, r#"autonumber 2.4.9 2 "<b>00</b>""#)["start"],
+            "2.4.9"
+        );
+        assert_eq!(syntax_at(0, "autonumber inc B")["position"], 1);
+        assert_eq!(syntax_at(1, "critical Lock")["kind"], "critical");
+        assert_eq!(syntax_at(1, "also two")["kind"], "also");
+        assert_eq!(
+            syntax_at(2, "Birch o<->o Rook : Acknowledge")["arrow"],
+            "o<->o"
+        );
+        assert_eq!(syntax_at(2, "destroy Owl")["activation_kind"], "destroy");
+
+        let facts = data(InspectionView::Model);
+        let fact_at = |block: usize, command: &str| {
+            let event = facts[block]["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|event| text(&source, &event["origin"]["authored"]) == command)
+                .unwrap();
+            &event["fact"]
+        };
+        assert_eq!(
+            fact_at(0, "Birch -> Rook : Quiet %autonumber%")["label"],
+            "Quiet %autonumber%"
+        );
+        assert_eq!(
+            fact_at(1, "critical Lock")["branches"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            fact_at(2, "Rook -> Birch --++ : Transfer")["changes"],
+            json!([{"participant": 1, "kind": "end"}, {"participant": 0, "kind": "start"}])
+        );
+        assert_eq!(
+            fact_at(2, "Rook ->[ : Travel left")["target"],
+            json!({"kind": "external", "side": "left"})
+        );
+        assert_eq!(
+            fact_at(2, "]-> Rook : Arrive from right")["source"],
+            json!({"kind": "external", "side": "right"})
+        );
+        let arrow = &fact_at(2, "Birch o<->o Rook : Acknowledge")["arrow_details"];
+        assert_eq!(arrow["source"], "filled");
+        assert_eq!(arrow["bidirectional"], true);
+        let cross = fact_at(2, "Birch x<- Rook ++ : Decorated return");
+        assert_eq!(cross["source"]["id"], 1);
+        assert_eq!(cross["target"]["id"], 0);
+        assert_eq!(
+            cross["changes"],
+            json!([{"participant": 0, "kind": "start"}])
+        );
+        assert_eq!(
+            fact_at(2, "Birch x- Rook : Lost at source")["arrow_details"]["target"],
+            Value::Null
+        );
+        assert_eq!(
+            fact_at(2, "deactivate")["change"],
+            json!({"participant": 1, "kind": "end"})
+        );
+        assert_eq!(cross["arrow_details"]["target"], "cross");
+        let both = fact_at(2, "Birch x<-x Rook ++ : Two crosses");
+        assert_eq!(both["source"]["id"], 0);
+        assert_eq!(both["target"]["id"], 1);
+        assert_eq!(
+            both["changes"],
+            json!([{"participant": 1, "kind": "start"}])
+        );
+        assert_eq!(arrow["source_circle"], true);
+        assert_eq!(arrow["target_circle"], true);
+        assert_eq!(
+            fact_at(2, "Birch ->(24) Rook : Inclined")["arrow_details"]["inclination"],
+            24
+        );
+        assert_eq!(syntax_at(3, "& group Dispatch")["parallel"], true);
+        assert_eq!(syntax_at(3, "& else [Overflow]")["kind"], "else");
+        assert_eq!(syntax_at(3, "& end")["kind"], "end");
+        assert_eq!(fact_at(3, "& group Dispatch")["parallel"], true);
+    }
+}

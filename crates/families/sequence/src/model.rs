@@ -70,6 +70,36 @@ pub enum ArrowHead {
     Open,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ArrowMark {
+    #[default]
+    None,
+    Filled,
+    Open,
+    Cross,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ArrowPart {
+    #[default]
+    Full,
+    Upper,
+    Lower,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ArrowDetails {
+    pub source: ArrowMark,
+    pub bidirectional: bool,
+    /// When absent, the target uses the message's ordinary arrowhead.
+    pub target: Option<ArrowMark>,
+    pub source_circle: bool,
+    pub target_circle: bool,
+    pub part: ArrowPart,
+    pub short: bool,
+    pub inclination: u32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Message {
     pub source: Endpoint,
@@ -77,6 +107,7 @@ pub struct Message {
     pub label: Option<String>,
     pub line: LineStyle,
     pub head: ArrowHead,
+    pub arrow_details: ArrowDetails,
     pub changes: Vec<ActivationChange>,
     pub parallel: Option<ParallelId>,
 }
@@ -85,6 +116,8 @@ pub struct Message {
 pub enum ActivationKind {
     Start,
     End,
+    Create,
+    Destroy,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -107,6 +140,8 @@ pub struct Activation {
 pub struct Fragment {
     pub branches: Vec<BranchId>,
     pub end: Option<Origin>,
+    /// Shares a start row with the preceding element in the same branch.
+    pub parallel: bool,
 }
 
 /// The contents of an alternative fragment.
@@ -119,6 +154,10 @@ pub enum FragmentKind {
     Loop,
     Group,
     Parallel,
+    Parallel2,
+    Break,
+    Critical,
+    Partition,
 }
 
 #[derive(Clone, Debug)]
@@ -130,6 +169,10 @@ pub enum EventKind {
     Loop(Fragment),
     Group(Fragment),
     Parallel(Fragment),
+    Parallel2(Fragment),
+    Break(Fragment),
+    Critical(Fragment),
+    Partition(Fragment),
 }
 
 impl EventKind {
@@ -140,6 +183,10 @@ impl EventKind {
             Self::Loop(fragment) => Some((FragmentKind::Loop, fragment)),
             Self::Group(fragment) => Some((FragmentKind::Group, fragment)),
             Self::Parallel(fragment) => Some((FragmentKind::Parallel, fragment)),
+            Self::Parallel2(fragment) => Some((FragmentKind::Parallel2, fragment)),
+            Self::Break(fragment) => Some((FragmentKind::Break, fragment)),
+            Self::Critical(fragment) => Some((FragmentKind::Critical, fragment)),
+            Self::Partition(fragment) => Some((FragmentKind::Partition, fragment)),
             _ => None,
         }
     }

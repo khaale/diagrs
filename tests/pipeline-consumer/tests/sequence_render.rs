@@ -1543,6 +1543,7 @@ fn batch_sequence_retains_fragment_lifetimes_and_paints_authored_colors() {
             _ => None,
         })
         .unwrap();
+    assert_eq!(label.lines.len(), 1);
     assert!(label.lines[0].text.starts_with("18 Compare"));
 
     let svg = app
@@ -1599,4 +1600,176 @@ fn batch_sequence_retains_fragment_lifetimes_and_paints_authored_colors() {
         item.occurrence == Some(view.event_id(EventId(ready)))
             && matches!(&item.paint, Paint::Text { text, .. } if text.lines[0].text == "19 Ready")
     }));
+}
+
+#[test]
+fn expanded_sequence_forms_measure_numbers_and_place_local_frames_and_lifetimes() {
+    use diagrs::sequence::{EventId, FragmentKind, ParticipantId};
+
+    let app = app(None);
+    let source = SourceFile::new(
+        "sequence-syntax.puml",
+        include_str!("../fixtures/compatibility/sequence-syntax.puml"),
+    );
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 4);
+    for block in &blocks {
+        assert!(block.validate_strict().is_ok(), "{:?}", block.diagnostics());
+    }
+    let prepare = |index: usize| {
+        app.prepare(&blocks[index], RenderOptions::default())
+            .unwrap()
+    };
+    let numbered = prepare(0);
+    let measured_labels: Vec<_> = numbered
+        .scene
+        .items
+        .iter()
+        .filter_map(|item| {
+            let Paint::Text { text, .. } = &item.paint else {
+                return None;
+            };
+            matches!(
+                item.occurrence
+                    .and_then(|id| view(&numbered).association(id)),
+                Some((ModelObject::Event(_), _))
+            )
+            .then_some(&text.lines)
+        })
+        .collect();
+    let lines: Vec<_> = measured_labels
+        .iter()
+        .map(|lines| {
+            lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(lines.contains(&vec!["(004) Open"]));
+    assert!(lines
+        .iter()
+        .any(|label| label.len() == 1
+            && label[0].starts_with("(007) Read the complete station record")));
+    assert!(lines.contains(&vec!["(010) Keep", "two lines"]));
+    assert!(lines.contains(&vec!["Quiet (010)"]));
+    assert!(lines.contains(&vec!["(013) Continue"]));
+    assert!(lines.contains(&vec!["[16] Change format"]));
+    assert!(lines.contains(&vec!["[18] Increment by two"]));
+    assert!(lines.contains(&vec!["2.4.9 Hierarchical"]));
+    assert!(lines.contains(&vec!["2.5.1 Increment component"]));
+    assert!(lines.contains(&vec!["2.6.1 Increment penultimate"]));
+    assert!(lines.contains(&vec!["01 Retry 01"]));
+
+    let framed = prepare(1);
+    let frame_view = view(&framed);
+    let layout = placement(&framed);
+    let model = frame_view.model();
+    let (outer, _) = model.events_in(Model::ROOT).next().unwrap();
+    let outer = layout.fragments[&frame_view.event_id(outer)];
+    let edge = |bounds: Rect| {
+        bounds.origin.offset(Point {
+            x: bounds.size.width,
+            y: bounds.size.height,
+        })
+    };
+    let far = layout.participants[&frame_view.participant_id(ParticipantId(3))].lifeline[0].x;
+    assert!(edge(outer).x < far);
+    let (critical_id, critical) = model
+        .events
+        .iter()
+        .enumerate()
+        .find_map(|(id, event)| {
+            let (kind, fragment) = event.kind.fragment()?;
+            (kind == FragmentKind::Critical).then_some((EventId(id), fragment))
+        })
+        .unwrap();
+    assert_eq!(critical.branches.len(), 2);
+    let critical = layout.fragments[&frame_view.event_id(critical_id)];
+    assert!(contains(outer, critical.origin) && contains(outer, edge(critical)));
+    let (parallel_id, parallel) = model.events_in(Model::ROOT).last().unwrap();
+    let (_, parallel) = parallel.kind.fragment().unwrap();
+    let rows: Vec<_> = parallel
+        .branches
+        .iter()
+        .map(|branch| layout.event_rows[&frame_view.event_id(model.branches[branch.0].events[0])])
+        .collect();
+    assert_eq!(rows[0], rows[1]);
+    assert!(!layout
+        .fragments
+        .contains_key(&frame_view.event_id(parallel_id)));
+
+    let lifetimes = prepare(2);
+    let lifetime_view = view(&lifetimes);
+    let layout = placement(&lifetimes);
+    let model = lifetime_view.model();
+    let event = |command: &str| {
+        model
+            .events
+            .iter()
+            .enumerate()
+            .find_map(|(id, event)| {
+                (source.slice(event.origin.location()) == Some(command))
+                    .then(|| lifetime_view.event_id(EventId(id)))
+            })
+            .unwrap()
+    };
+    let finch = lifetime_view.participant_id(ParticipantId(2));
+    let created = event("Birch -> Finch ** : Spawn");
+    let destroyed = event("Birch -> Finch !! : Close");
+    let participant = &layout.participants[&finch];
+    assert_eq!(
+        participant.header.origin.y + participant.header.size.height / 2.0,
+        layout.event_rows[&created]
+    );
+    assert_eq!(participant.lifeline[1].y, layout.event_rows[&destroyed]);
+    assert_eq!(
+        layout.messages[&created].route.last().unwrap().x,
+        participant.header.origin.x
+    );
+    assert!(
+        layout.event_rows[&event("Rook--")]
+            < layout.event_rows[&event("Birch -> Rook : Separate rows")]
+    );
+    let slope = &layout.messages[&event("Birch ->(24) Rook : Inclined")].route;
+    assert_eq!(slope[1].y - slope[0].y, 24.0);
+    assert_eq!(layout.event_rows[&event("activate Rook")], slope[1].y);
+    let backwards = &layout.messages[&event("Birch (19)<- Rook : Inclined return")].route;
+    assert!(backwards[0].x > backwards[1].x);
+    assert_eq!(backwards[1].y - backwards[0].y, 19.0);
+
+    let concurrent = prepare(3);
+    let layout = placement(&concurrent);
+    let mut frames = layout.fragments.values();
+    let first = frames.next().unwrap();
+    let second = frames.next().unwrap();
+    assert_eq!(first.origin.y, second.origin.y);
+    assert!(edge(*first).x < second.origin.x);
+}
+
+#[test]
+fn colored_activations_keep_their_ink_across_delays() {
+    use diagrs::graphics::Color;
+
+    let app = app(None);
+    let (_, block) = block(&app, "@startuml\nA -> B : Open\nactivate B #Gold #Blue\n... wait ...\nB -> A -- : Done\n@enduml\n");
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let activation = view(&prepared).activation_id(ActivationId(0));
+    let painted_segments = prepared
+        .scene
+        .items
+        .iter()
+        .filter(|item| {
+            item.occurrence == Some(activation)
+                && matches!(
+                    item.paint,
+                    Paint::Box {
+                        fill: Color(255, 215, 0),
+                        stroke: Color(0, 0, 255),
+                        ..
+                    }
+                )
+        })
+        .count();
+    assert_eq!(painted_segments, 2);
 }

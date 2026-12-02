@@ -1,0 +1,113 @@
+@startuml
+participant Birch
+participant Rook
+
+autonumber 4 3 "<b>(000)</b>"
+Birch ---> Rook ++ : Open
+loop Poll
+  Rook -> Birch : Read the complete station record before handing the accumulated sample to the next dispatch worker
+  Rook -> Birch : Keep\ntwo lines
+end
+Rook--
+
+autonumber stop
+Birch -> Rook : Quiet %autonumber%
+autonumber resume
+Rook -> Birch : Continue
+autonumber stop
+autonumber resume 2 "[00]"
+Birch -> Rook : Change format
+Rook -> Birch : Increment by two
+
+autonumber 2.4.9 2 "<b>00</b>"
+Birch -> Rook : Hierarchical
+autonumber inc B
+Rook -> Birch : Increment component
+autonumber inc
+Birch -> Rook : Increment penultimate
+autonumber 1 "<i>00</i>"
+Birch -> Rook : Retry %autonumber%
+@enduml
+
+@startuml
+participant Spare
+participant Birch
+participant Rook
+participant Distant
+partition Intake
+  break Expired
+    critical Lock
+      Birch ---> Rook : Acquire
+    else retry
+      Rook -> Birch : Retry
+    end
+  end
+  group Batch [Limit [3]]
+    Birch -> Rook : Record
+  end
+end
+par2 one
+  Birch -> Rook : Dispatch
+also two
+  Rook -> Distant : Notify
+end
+@enduml
+
+@startuml
+participant Birch
+participant Rook
+Birch -> Rook ++ : Open
+Rook -> Birch --++ : Transfer
+Birch -> Rook ++-- : Restore
+Rook--
+Birch -> Rook : Separate rows
+Birch++ #Gold
+deactivate Birch
+Birch -> Finch ** : Spawn
+Finch -> Birch : Reply
+Birch -> Finch !! : Close
+create entity "Night Owl" as Owl
+Birch -> Owl : Spawn again
+destroy Owl
+[-> Rook ++ : External open
+Rook ->] -- : External close
+autoactivate on
+Birch -> Rook : Automatic open
+Rook --> Birch : Automatic close
+autoactivate off
+Birch o<->o Rook : Acknowledge
+Birch -x Rook : Lost
+Birch x- Rook : Lost at source
+Birch x<- Rook ++ : Decorated return
+Birch--
+Birch x<-x Rook ++ : Two crosses
+Rook--
+Birch -// Rook : Lower half
+Birch \\-- Rook : Other half
+?-> Birch : Nearby
+Rook <-? : Nearby from right
+Rook ->[ : Travel left
+]-> Rook : Arrive from right
+Birch -> "Field Dépot" as Desk : Name on the arrow
+Desk -> Birch : Use the alias
+Birch ->(24) Rook : Inclined
+activate Rook
+Birch (19)<- Rook : Inclined return
+Rook--
+Birch -> Rook : Bare deactivate
+activate Birch
+deactivate
+@enduml
+
+@startuml
+!pragma teoz true
+group Intake
+Birch -> Rook : Open bin
+& else [Overflow]
+Birch -> Rook : Hold bin
+& end
+& group Dispatch
+Finch -> Owl : Move bin
+end
+Birch -> Owl : Finish
+@enduml

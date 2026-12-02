@@ -58,6 +58,12 @@ The `improve-plantuml-batch-compatibility` CLI and sequence checkpoint was repla
 
 The first analysis diagnostic on each failed input was grouped by the affected feature or family. Remaining groups include other Sequence syntax or resolution (114), other Structural (22) and Class (19) syntax or resolution, legacy definitions and grants (13), YAML (13), notes (10), State (5), arrows or lifetimes (3), Mindmap (2), and color and Activity (1 each). Fourteen cases had other input or resolution diagnostics. A case may have further blockers after its first diagnostic. The [public sequence fixture](../../tests/pipeline-consumer/fixtures/compatibility/sequence-batch.puml) was independently authored and checked with the pinned Java oracle.
 
+The sequence syntax change rendered 134 of 305 inputs with the same
+metadata-free pipe invocation. It retained all 88 checkpoint successes and
+all 63 historical successes, with 46 additional inputs. The 134 SVGs matched
+singleton output byte for byte in ordered batches of 32, 32, 32, 32 and 6.
+The historical cohort separately matched in batches of 32 and 31.
+
 ## Source policy
 
 Named inputs and output directories are caller-authorized paths. Document

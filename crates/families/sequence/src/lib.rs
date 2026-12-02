@@ -55,6 +55,10 @@ pub enum SequenceDensity {
 #[derive(Clone, Debug, Default)]
 pub struct Presentation {
     pub density: SequenceDensity,
+    /// Default wrap width for messages between endpoints when the host supplies no override.
+    pub message_wrap: Option<f64>,
+    pub activation_colors:
+        std::collections::BTreeMap<ActivationId, [Option<diagrs_core::Styled<[u8; 3]>>; 2]>,
     pub rich_participants:
         std::collections::BTreeMap<ParticipantId, diagrs_core::rich_text::RichDocument>,
     pub rich_events: std::collections::BTreeMap<EventId, diagrs_core::rich_text::RichDocument>,

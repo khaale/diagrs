@@ -68,6 +68,7 @@ impl<'a> Lowerer<'a> {
                 let label = self.label(Some(label));
                 self.event(
                     EventKind::Message(Message {
+                        arrow_details: Default::default(),
                         source,
                         target,
                         label,
@@ -84,6 +85,7 @@ impl<'a> Lowerer<'a> {
                 let event = self.event(
                     EventKind::Alternative(Alternative {
                         branches: vec![branch],
+                        parallel: false,
                         end: None,
                     }),
                     origin,

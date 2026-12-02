@@ -381,10 +381,14 @@ fn max_frame_depth(input: &MeasuredSequence) -> Result<usize, LayoutIssue> {
             .ok_or_else(|| LayoutIssue::new("Unknown sequence branch"))?;
         max_depth = max_depth.max(depth);
         for &id in &branch.events {
-            if let MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } =
-                event(input, id)?
-            {
-                pending.extend(branches.iter().map(|&id| (id, depth + 1)));
+            match event(input, id)? {
+                MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } => {
+                    pending.extend(branches.iter().map(|&id| (id, depth + 1)));
+                }
+                MeasuredEvent::ParallelBranches { branches } => {
+                    pending.extend(branches.iter().map(|&id| (id, depth)));
+                }
+                _ => {}
             }
         }
     }
@@ -500,6 +504,7 @@ impl Layout<'_> {
             y += header_gap;
         }
         let mut preceding = None;
+        let mut preceding_row = None;
         let mut standalone_row = None;
         for &event_id in &branch.events {
             match event(self.measured, event_id)? {
@@ -517,6 +522,7 @@ impl Layout<'_> {
                         y = self.messages(group, y)?;
                     }
                     preceding = Some((event_id, message));
+                    preceding_row = Some(self.placed.event_rows[&event_id]);
                     standalone_row = None;
                 }
                 MeasuredEvent::Activation { participant } => {
@@ -531,7 +537,7 @@ impl Layout<'_> {
                     let row = if let Some(row) = standalone_row {
                         row
                     } else if let Some((message, _)) = attached {
-                        self.placed.event_rows[&message]
+                        self.lifetime_row(message, *participant)
                     } else {
                         let row = y;
                         standalone_row = Some(row);
@@ -570,10 +576,29 @@ impl Layout<'_> {
                     );
                     y = row + height + self.metrics.row_gap;
                     preceding = None;
+                    preceding_row = None;
                     standalone_row = None;
                 }
                 MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } => {
-                    y = self.fragment(event_id, branches, y)?;
+                    let start = if self.measured.parallel_fragments.contains(&event_id) {
+                        preceding_row.unwrap_or(y)
+                    } else {
+                        y
+                    };
+                    y = y.max(self.fragment(event_id, branches, start)?);
+                    preceding_row = Some(start);
+                    preceding = None;
+                    standalone_row = None;
+                }
+                MeasuredEvent::ParallelBranches { branches } => {
+                    let start = if self.measured.parallel_fragments.contains(&event_id) {
+                        preceding_row.unwrap_or(y)
+                    } else {
+                        y
+                    };
+                    self.placed.event_rows.insert(event_id, start);
+                    y = y.max(self.parallel_branches(branches, start)?);
+                    preceding_row = Some(start);
                     preceding = None;
                     standalone_row = None;
                 }
@@ -598,6 +623,34 @@ impl Layout<'_> {
         Ok(y)
     }
 
+    fn parallel_branches(
+        &mut self,
+        branches: &[OccurrenceId],
+        top: f64,
+    ) -> Result<f64, LayoutIssue> {
+        let single_messages: Option<Vec<_>> = branches
+            .iter()
+            .map(|branch| {
+                let [id] = self.measured.branches[branch].events.as_slice() else {
+                    return None;
+                };
+                matches!(
+                    self.measured.events.get(id),
+                    Some(MeasuredEvent::Message(_))
+                )
+                .then_some(*id)
+            })
+            .collect();
+        if let Some(messages) = single_messages {
+            return self.messages(&messages, top);
+        }
+        let mut bottom = top;
+        for &branch in branches {
+            bottom = bottom.max(self.branch(branch, top, false)?);
+        }
+        Ok(bottom)
+    }
+
     fn fragment(
         &mut self,
         id: OccurrenceId,
@@ -618,6 +671,7 @@ impl Layout<'_> {
     fn messages(&mut self, group: &[OccurrenceId], y: f64) -> Result<f64, LayoutIssue> {
         let mut bands = Vec::<LabelBand>::new();
         let mut lower: f64 = 0.0;
+        let mut clearance_above: f64 = 0.0;
         let mut items = Vec::new();
         for &id in group {
             let MeasuredEvent::Message(message) = event(self.measured, id)? else {
@@ -625,9 +679,34 @@ impl Layout<'_> {
                     "A sequence parallel group may only contain messages",
                 ));
             };
-            let from = self.columns.endpoint(message.source)?;
-            let to = self.columns.endpoint(message.target)?;
+            let mut from = self.columns.endpoint(message.source)?;
+            let mut to = self.columns.endpoint(message.target)?;
+            if message.short {
+                let length = message.label.as_ref().map_or(0.0, |label| label.size.width)
+                    + self.metrics.arrow_clearance;
+                let direction = (to - from).signum();
+                if matches!(message.source, MeasuredEndpoint::External(_)) {
+                    from = to - direction * length;
+                } else if matches!(message.target, MeasuredEndpoint::External(_)) {
+                    to = from + direction * length;
+                }
+            }
             let is_self = message.source == message.target;
+            let slope = if is_self {
+                0.0
+            } else {
+                f64::from(message.inclination)
+            };
+            for (endpoint, drop) in [(message.source, 0.0), (message.target, slope)] {
+                if let MeasuredEndpoint::Participant(participant) = endpoint {
+                    let index = self.columns.indices[&participant];
+                    if self.measured.participants[index].creation == Some(id) {
+                        let half_height = self.columns.head_sizes[index].height / 2.0;
+                        lower = lower.max(drop + half_height);
+                        clearance_above = clearance_above.max(half_height - drop);
+                    }
+                }
+            }
             let width = if is_self {
                 loop_width(message)
             } else {
@@ -635,6 +714,8 @@ impl Layout<'_> {
             };
             let label_center = if is_self || message.label.is_none() {
                 from + width / 2.0
+            } else if message.short {
+                (from + to) / 2.0
             } else {
                 self.columns.label_center(message)?
             };
@@ -667,10 +748,12 @@ impl Layout<'_> {
                 bands[band].height = bands[band].height.max(label.size.height);
                 (x, band)
             });
-            if is_self {
-                lower = lower.max(self.metrics.loop_height);
-            }
-            items.push((id, from, to, width, is_self, label));
+            lower = lower.max(if is_self {
+                self.metrics.loop_height
+            } else {
+                slope
+            });
+            items.push((id, from, to, width, is_self, label, slope));
         }
         let mut row = y;
         let label_rows: Vec<_> = bands
@@ -681,8 +764,8 @@ impl Layout<'_> {
                 at
             })
             .collect();
-        row += self.metrics.route_gap;
-        for (id, from, to, width, is_self, label) in items {
+        row += self.metrics.route_gap.max(clearance_above);
+        for (id, from, to, width, is_self, label, slope) in items {
             let label = label.map(|(x, band)| Point {
                 x,
                 y: label_rows[band],
@@ -705,7 +788,13 @@ impl Layout<'_> {
                     },
                 ]
             } else {
-                vec![start, Point { x: to, y: row }]
+                vec![
+                    start,
+                    Point {
+                        x: to,
+                        y: row + slope,
+                    },
+                ]
             };
             self.placed.event_rows.insert(id, row);
             self.placed
@@ -713,6 +802,20 @@ impl Layout<'_> {
                 .insert(id, PlacedMessage { route, label });
         }
         Ok(row + lower + self.metrics.row_gap)
+    }
+
+    fn lifetime_row(&self, event: OccurrenceId, participant: OccurrenceId) -> f64 {
+        if let Some(MeasuredEvent::Message(message)) = self.measured.events.get(&event) {
+            if message.inclination > 0
+                && message.source != message.target
+                && message.target == MeasuredEndpoint::Participant(participant)
+            {
+                if let Some(end) = self.placed.messages[&event].route.last() {
+                    return end.y;
+                }
+            }
+        }
+        self.placed.event_rows[&event]
     }
 
     fn finish(&mut self, bottom: f64) -> Result<(), LayoutIssue> {
@@ -744,8 +847,12 @@ impl Layout<'_> {
         {
             let id = participant.id;
             let x = self.columns.center(id)?;
-            let header_bottom = self.columns.header_bottom;
-            let top = head_top(size.height);
+            let header_bottom = participant
+                .creation
+                .map_or(self.columns.header_bottom, |event| {
+                    self.lifetime_row(event, id) + size.height / 2.0
+                });
+            let top = header_bottom - size.height;
             let header = rect(
                 x - size.width / 2.0,
                 top,
@@ -772,11 +879,14 @@ impl Layout<'_> {
                         },
                         Point {
                             x,
-                            y: if footbox.is_some() {
-                                footbox_top
-                            } else {
-                                bottom
-                            },
+                            y: participant.destruction.map_or(
+                                if footbox.is_some() {
+                                    footbox_top
+                                } else {
+                                    bottom
+                                },
+                                |event| self.lifetime_row(event, id),
+                            ),
                         },
                     ],
                 },
@@ -787,8 +897,8 @@ impl Layout<'_> {
             let row = |id| {
                 self.placed
                     .event_rows
-                    .get(&id)
-                    .copied()
+                    .contains_key(&id)
+                    .then(|| self.lifetime_row(id, activation.participant))
                     .ok_or_else(|| LayoutIssue::new("Unknown sequence activation event"))
             };
             let top = row(activation.start)?;
@@ -889,7 +999,8 @@ impl Layout<'_> {
                         }
                     }),
                     MeasuredEvent::Alternative { branches }
-                    | MeasuredEvent::Optional { branches } => {
+                    | MeasuredEvent::Optional { branches }
+                    | MeasuredEvent::ParallelBranches { branches } => {
                         let nested = branches.iter().fold(None, |span, &branch| {
                             Span::union(span, self.collect_contents(branch, notes, bars, contents))
                         });
@@ -903,6 +1014,12 @@ impl Layout<'_> {
 
     fn participant_span(&self, participant: OccurrenceId, row: f64, bars: &Bars) -> Span {
         let mut span = Span::new(self.columns.positions[self.columns.indices[&participant]]);
+        if let Some(placed) = self.placed.participants.get(&participant) {
+            let header = placed.header;
+            if row >= header.origin.y && row <= header.origin.y + header.size.height {
+                span.include(Span::of(header));
+            }
+        }
         for bar in bars.get(&participant).into_iter().flatten() {
             if bar.bounds.origin.y <= row && row <= bar.bottom {
                 span.include(Span::of(bar.bounds));
@@ -933,10 +1050,19 @@ impl Layout<'_> {
         contents: &HashMap<OccurrenceId, Option<Span>>,
         bars: &[&ActivationGeometry],
     ) -> Option<Span> {
-        let (MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches }) =
-            &self.measured.events[&id]
-        else {
-            return None;
+        let branches = match &self.measured.events[&id] {
+            MeasuredEvent::Alternative { branches } | MeasuredEvent::Optional { branches } => {
+                branches
+            }
+            MeasuredEvent::ParallelBranches { branches } => {
+                return branches
+                    .iter()
+                    .flat_map(|branch| &self.measured.branches[branch].events)
+                    .fold(None, |extent, &event| {
+                        Span::union(extent, self.fit_fragment(event, fallback, contents, bars))
+                    });
+            }
+            _ => return None,
         };
         // Empty fragments inherit their surrounding lane without pulling a populated
         // parent frame toward an unrelated participant.
@@ -1099,8 +1225,24 @@ impl Layout<'_> {
             if message.source != message.target {
                 if let [start, end] = placed.route.as_mut_slice() {
                     let forward = start.x < end.x;
-                    anchor_to_bar(start, message.source, forward, bars_by_participant);
-                    anchor_to_bar(end, message.target, !forward, bars_by_participant);
+                    for (point, endpoint, toward_right) in [
+                        (start, message.source, forward),
+                        (end, message.target, !forward),
+                    ] {
+                        if let MeasuredEndpoint::Participant(participant) = endpoint {
+                            let index = self.columns.indices[&participant];
+                            if self.measured.participants[index].creation == Some(id) {
+                                let half_width = self.columns.head_sizes[index].width / 2.0;
+                                point.x += if toward_right {
+                                    half_width
+                                } else {
+                                    -half_width
+                                };
+                                continue;
+                            }
+                        }
+                        anchor_to_bar(point, endpoint, toward_right, bars_by_participant);
+                    }
                 }
                 continue;
             }

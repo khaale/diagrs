@@ -351,6 +351,10 @@ fn observe_sequence(model: &SequenceModel) -> Value {
                 FragmentKind::Loop => "loop",
                 FragmentKind::Group => "group",
                 FragmentKind::Parallel => "par",
+                FragmentKind::Parallel2 => "par2",
+                FragmentKind::Break => "break",
+                FragmentKind::Critical => "critical",
+                FragmentKind::Partition => "partition",
             };
             Some(json!({"kind": kind, "condition": branch.label, "messages": branch_messages}))
         })

@@ -10,18 +10,28 @@ pub(crate) fn project(model: &seq::Model, _: diagrs_core::inspection::Inspection
     })).collect();
     let events: Vec<_> = model.events.iter().enumerate().map(|(id, item)| {
         let fact = if let Some((kind, fragment)) = item.kind.fragment() {
-            json!({
+            let mut value = json!({
                 "kind": fragment_kind(kind),
                 "branches": fragment.branches.iter().map(|id| id.0).collect::<Vec<_>>(),
                 "end": fragment.end.as_ref().map(origin),
-            })
+            });
+            if fragment.parallel {
+                value["parallel"] = json!(true);
+            }
+            value
         } else { match &item.kind {
-            seq::EventKind::Message(message) => json!({
+            seq::EventKind::Message(message) => {
+                let mut value = json!({
                 "kind": "message", "source": endpoint(message.source), "target": endpoint(message.target),
                 "label": message.label, "line": line(message.line), "head": head(message.head),
                 "parallel": message.parallel.map(|id| id.0),
                 "changes": message.changes.iter().map(change).collect::<Vec<_>>(),
-            }),
+                });
+                if let Some(details) = arrow_details(message.arrow_details) {
+                    value["arrow_details"] = details;
+                }
+                value
+            },
             seq::EventKind::Activation(activation) => json!({
                 "kind": "activation", "change": change(activation),
             }),
@@ -78,6 +88,10 @@ fn fragment_kind(kind: seq::FragmentKind) -> &'static str {
         seq::FragmentKind::Loop => "loop",
         seq::FragmentKind::Group => "group",
         seq::FragmentKind::Parallel => "parallel",
+        seq::FragmentKind::Parallel2 => "parallel2",
+        seq::FragmentKind::Break => "break",
+        seq::FragmentKind::Critical => "critical",
+        seq::FragmentKind::Partition => "partition",
     }
 }
 
@@ -120,5 +134,39 @@ pub fn activation_kind(value: seq::ActivationKind) -> &'static str {
     match value {
         seq::ActivationKind::Start => "start",
         seq::ActivationKind::End => "end",
+        seq::ActivationKind::Create => "create",
+        seq::ActivationKind::Destroy => "destroy",
     }
+}
+
+pub fn arrow_details(value: seq::ArrowDetails) -> Option<Value> {
+    use seq::{ArrowMark, ArrowPart};
+    (value != seq::ArrowDetails::default()).then(|| {
+        let mark = |mark| match mark {
+            ArrowMark::None => "none",
+            ArrowMark::Filled => "filled",
+            ArrowMark::Open => "open",
+            ArrowMark::Cross => "cross",
+        };
+        let part = match value.part {
+            ArrowPart::Full => "full",
+            ArrowPart::Upper => "upper",
+            ArrowPart::Lower => "lower",
+        };
+        let mut details = json!({
+            "source": mark(value.source),
+            "target": value.target.map(mark),
+            "source_circle": value.source_circle,
+            "target_circle": value.target_circle,
+            "part": part,
+            "short": value.short,
+        });
+        if value.bidirectional {
+            details["bidirectional"] = json!(true);
+        }
+        if value.inclination > 0 {
+            details["inclination"] = json!(value.inclination);
+        }
+        details
+    })
 }

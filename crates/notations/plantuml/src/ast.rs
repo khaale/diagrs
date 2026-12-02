@@ -6,6 +6,7 @@ use crate::ExpandedBlock;
 pub use crate::behavioral::{activity, state, timing};
 pub use crate::structural_uml;
 pub mod sequence;
+pub(crate) mod sequence_numbering;
 pub mod shared;
 
 /// One diagram's syntax in command order, including explicit container boundaries.
@@ -513,12 +514,13 @@ impl FamilyEvidence {
                     }
                     "participant" | "actor" | "boundary" | "control" | "entity" | "queue"
                     | "collections" | "database" | "activate" | "deactivate" | "alt" | "opt"
-                    | "loop" | "par" | "group" | "autonumber" => {
+                    | "loop" | "par" | "par2" | "group" | "break" | "critical" | "partition"
+                    | "autonumber" | "autoactivate" | "create" | "destroy" => {
                         self.sequence_command = true;
                     }
                     _ => {
                         self.sequence |= sequence::is_message(line)
-                            || sequence::deactivation_shorthand(line).is_some()
+                            || sequence::activation_shorthand(line).is_some()
                     }
                 }
                 self.other_structural |= line.starts_with('(') && !line.starts_with("()");

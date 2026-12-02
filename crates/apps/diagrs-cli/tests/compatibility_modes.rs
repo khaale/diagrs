@@ -98,8 +98,11 @@ fn plantuml_pipe_renders_numbered_extended_arrows() {
         assert!(svg.contains(text), "missing {text}");
     }
 
-    let rejected = plantuml_svg(&source.replace("autonumber 17", "autonumber 17 2"));
-    assert!(!rejected.status.success());
+    let stepped =
+        plantuml_svg(&source.replace("autonumber 17", "autonumber 17 2\nPine -> Finch : Step"));
+    assert!(stepped.status.success(), "{:?}", stepped.stderr);
+    let svg = String::from_utf8(stepped.stdout).unwrap();
+    assert!(svg.contains(">17<") && svg.contains(">19<"));
 }
 
 #[test]
@@ -161,7 +164,7 @@ fn plantuml_svg(source: &str) -> std::process::Output {
 fn metadata_free_plantuml_pipe_keeps_valid_siblings_of_a_failed_block() {
     let output = plantuml_svg(concat!(
         "@startuml\nPine -> Finch : Before\n@enduml\n",
-        "@startuml\nparticipant Pine\nautonumber resume\n@enduml\n",
+        "@startuml\nparticipant Pine\nautonumber 1 \"0#\"\n@enduml\n",
         "@startuml\nPine -> Finch : After\n@enduml\n",
     ));
     assert_eq!(output.status.code(), Some(200));
@@ -170,5 +173,5 @@ fn metadata_free_plantuml_pipe_keeps_valid_siblings_of_a_failed_block() {
     assert_eq!(documents.len(), 2);
     assert!(documents[0].contains(">Before<"));
     assert!(documents[1].contains(">After<"));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("Unsupported autonumber syntax"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Unsupported autonumber format"));
 }

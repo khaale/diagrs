@@ -71,6 +71,14 @@ accept the `opt` AST tag and the `optional` sequence event tag. Validate
 payloads containing these tags with the updated schema for the selected
 version. Earlier schema revisions reject the new tags.
 
+PlantUML sequence numbering, combined fragments, arrow details and lifetime
+actions extend the accepted objects in both schemas. Ordinary numbering
+starts still use the existing integer `start` field. Hierarchical starts use
+the same field with a string, and stop, resume and component increments use
+`action`. Decorated messages optionally expose `arrow_details` alongside the
+existing endpoints, head, line and label fields. Use the updated schemas for
+payloads containing new values or properties.
+
 A shared node in a v1 AST appears as a
 `recovery` node with its expanded text, source origin and a projection
 diagnostic. This diagnostic is local to the node. The block's completeness and

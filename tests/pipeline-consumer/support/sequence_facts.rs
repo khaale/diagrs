@@ -42,6 +42,8 @@ pub fn messages(model: &Model, branch: BranchId) -> Value {
                     let field = match change.kind {
                         ActivationKind::Start => "activates",
                         ActivationKind::End => "deactivates",
+                        ActivationKind::Create => "creates",
+                        ActivationKind::Destroy => "destroys",
                     };
                     fact[field] = json!(key(model, change.participant));
                 }

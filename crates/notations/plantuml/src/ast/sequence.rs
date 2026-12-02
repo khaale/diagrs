@@ -1,14 +1,22 @@
 //! Typed syntax for the sequence commands supported by the PlantUML frontend.
 
 use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
-use diagrs_sequence::{ActivationKind, ArrowHead, FragmentKind, LineStyle, ParticipantKind, Side};
+use diagrs_sequence::{
+    ActivationKind, ArrowDetails, ArrowHead, ArrowMark, ArrowPart, FragmentKind, LineStyle,
+    ParticipantKind, Side,
+};
 
 use super::{after_link, name_token, Failure, Node, NodeKind, Syntax, Unsupported};
 use crate::ExpandedBlock;
 
+pub use super::sequence_numbering::{
+    Command as NumberingCommand, Counter as NumberingCounter, Format as NumberingFormat,
+};
+
 #[derive(Debug)]
 pub enum Command {
     Participant(Declaration),
+    CreateParticipant(Declaration),
     Message(Message),
     Delay {
         label: Option<String>,
@@ -22,8 +30,11 @@ pub enum Command {
     Activation {
         participant: String,
         kind: ActivationKind,
+        colors: [Option<String>; 2],
     },
-    Autonumber(u32),
+    Autonumber(NumberingCommand),
+    Autoactivate(bool),
+    DeactivateCurrent,
     Alt(Option<String>),
     Opt(Option<String>),
     Else(Option<String>),
@@ -32,6 +43,7 @@ pub enum Command {
         title: Option<String>,
         branch: BranchHeader,
         tab_color: Option<String>,
+        parallel: bool,
     },
     Branch {
         also: bool,
@@ -59,6 +71,7 @@ pub struct Declaration {
 #[derive(Debug)]
 pub enum Endpoint {
     Named(String),
+    Aliased { name: String, alias: String },
     External(Side),
 }
 
@@ -73,6 +86,8 @@ pub struct Message {
     pub points_left: bool,
     pub line: LineStyle,
     pub head: ArrowHead,
+    pub arrow_details: ArrowDetails,
+    pub life_color: Option<String>,
     pub parallel_marker: Option<ExpansionSpan>,
     pub changes: Vec<ActivationKind>,
     pub label: Option<String>,
@@ -113,7 +128,6 @@ pub(super) fn is_supported_message(
 }
 
 pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
-    let mut unsupported_groups = 0;
     nodes
         .into_iter()
         .map(|node| {
@@ -126,22 +140,14 @@ pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
                 return node;
             }
             let line = expanded.text.slice(&node.span).unwrap();
-            let keyword = keyword(line);
-            let message_like = is_message(line);
+            let group_line = line.strip_prefix('&').map(str::trim_start).unwrap_or(line);
+            let keyword = keyword(group_line);
+            let group_command = is_fragment_command(&keyword);
+            let keyword = if group_command { keyword } else { self::keyword(line) };
             if matches!(&node.kind, NodeKind::Recovery { diagnostic } if diagnostic.message == "Unclosed shared command") {
                 return node;
             }
-            let result = if unsupported_group(&keyword) && !message_like {
-                unsupported_groups += 1;
-                Err((Unsupported, "Unsupported sequence fragment"))
-            } else if unsupported_groups > 0 {
-                if fragment_kind(&keyword).is_some() && !message_like {
-                    unsupported_groups += 1;
-                } else if keyword == "end" && !message_like {
-                    unsupported_groups -= 1;
-                }
-                Err((Unsupported, "Content of an unsupported sequence fragment"))
-            } else if matches!(node.kind, NodeKind::LayoutRequest(_)) {
+            let result = if matches!(node.kind, NodeKind::LayoutRequest(_)) {
                 return node;
             } else {
                 command(expanded, &node.span, line, &keyword)
@@ -172,8 +178,8 @@ fn keyword(line: &str) -> String {
     word.to_ascii_lowercase()
 }
 
-fn unsupported_group(keyword: &str) -> bool {
-    matches!(keyword, "break" | "critical" | "par2" | "partition")
+fn is_fragment_command(keyword: &str) -> bool {
+    fragment_kind(keyword).is_some() || matches!(keyword, "else" | "also" | "end")
 }
 
 fn fragment_kind(keyword: &str) -> Option<FragmentKind> {
@@ -183,6 +189,10 @@ fn fragment_kind(keyword: &str) -> Option<FragmentKind> {
         "loop" => FragmentKind::Loop,
         "group" => FragmentKind::Group,
         "par" => FragmentKind::Parallel,
+        "par2" => FragmentKind::Parallel2,
+        "break" => FragmentKind::Break,
+        "critical" => FragmentKind::Critical,
+        "partition" => FragmentKind::Partition,
         _ => return None,
     })
 }
@@ -193,6 +203,26 @@ fn color_prefix(input: &str) -> (Option<String>, &str) {
         (Some(token.to_owned()), rest.trim_start())
     } else {
         (None, input)
+    }
+}
+
+fn group_header(input: &str) -> Option<(&str, &str)> {
+    let tail = input.strip_suffix(']')?;
+    let mut unscanned = tail;
+    loop {
+        let start = unscanned.find('[')?;
+        let opening = &unscanned[start..];
+        if let Some((_, rest)) = opening
+            .strip_prefix("[[")
+            .and_then(|link| link.split_once("]]"))
+        {
+            unscanned = rest;
+        } else if opening.starts_with("[[") {
+            return None;
+        } else {
+            let index = tail.len() - opening.len();
+            return Some((tail[..index].trim_end(), &opening[1..]));
+        }
     }
 }
 
@@ -223,10 +253,11 @@ fn command(
     if let Some(Ok(message)) = candidate {
         return Ok(Command::Message(message));
     }
-    if let Some(participant) = deactivation_shorthand(line) {
+    if let Some((participant, kind, color)) = activation_shorthand(line) {
         return Ok(Command::Activation {
             participant,
-            kind: ActivationKind::End,
+            kind,
+            colors: [color, None],
         });
     }
     let (parallel, return_line) = line
@@ -250,29 +281,37 @@ fn command(
             parallel,
         });
     }
-    let rest = line[keyword.len()..].trim_start();
+    let (parallel_fragment, command_line) = line
+        .strip_prefix('&')
+        .filter(|_| is_fragment_command(keyword))
+        .map_or((false, line), |rest| (true, rest.trim_start()));
+    let rest = command_line
+        .get(keyword.len()..)
+        .unwrap_or_default()
+        .trim_start();
     if let Some(kind) = participant_kind(keyword) {
         return declaration(kind, rest).map(Command::Participant);
     }
     if let Some(kind) = fragment_kind(keyword) {
-        let (tab_color, rest) = if line[keyword.len()..].starts_with('#') {
+        let (tab_color, rest) = if command_line[keyword.len()..].starts_with('#') {
             color_prefix(rest)
         } else {
             (None, rest)
         };
         let (color, mut rest) = color_prefix(rest);
         let title = if kind == FragmentKind::Group && !rest.is_empty() {
-            let (title, guard) = rest
-                .strip_suffix(']')
-                .and_then(|text| text.rsplit_once('['))
-                .filter(|(title, _)| !title.ends_with('['))
-                .unwrap_or((rest, ""));
-            rest = guard;
-            Some(title.trim_end().to_owned())
+            if let Some((title, guard)) = group_header(rest) {
+                rest = guard;
+                nonempty(title)
+            } else {
+                let title = nonempty(rest);
+                rest = "";
+                title
+            }
         } else {
             None
         };
-        if color.is_none() && tab_color.is_none() {
+        if color.is_none() && tab_color.is_none() && !parallel_fragment {
             match kind {
                 FragmentKind::Alternative => return Ok(Command::Alt(nonempty(rest))),
                 FragmentKind::Optional => return Ok(Command::Opt(nonempty(rest))),
@@ -281,36 +320,55 @@ fn command(
         }
         return Ok(Command::Fragment {
             kind,
-            title,
             branch: BranchHeader {
-                label: nonempty(rest),
+                label: nonempty(rest).or_else(|| {
+                    (kind == FragmentKind::Group && title.is_none()).then(|| "group".to_owned())
+                }),
                 color,
             },
+            title,
             tab_color,
+            parallel: parallel_fragment,
         });
     }
     match keyword {
-        "activate" | "deactivate" => {
+        "deactivate" if rest.is_empty() => Ok(Command::DeactivateCurrent),
+        "create"
+            if rest
+                .split_once(char::is_whitespace)
+                .is_some_and(|(kind, _)| {
+                    participant_kind(&kind.to_ascii_lowercase()).is_some()
+                }) =>
+        {
+            let (kind, tail) = rest.split_once(char::is_whitespace).unwrap();
+            declaration(
+                participant_kind(&kind.to_ascii_lowercase()).unwrap(),
+                tail.trim_start(),
+            )
+            .map(Command::CreateParticipant)
+        }
+        "activate" | "deactivate" | "create" | "destroy" => {
             let (participant, tail) = named(rest)?;
+            let (fill, tail) = color_prefix(tail);
+            let (stroke, tail) = color_prefix(tail);
             if !tail.is_empty() {
                 return Err((Unsupported, "Unsupported activation suffix"));
             }
-            let kind = if keyword == "activate" {
-                ActivationKind::Start
-            } else {
-                ActivationKind::End
+            let kind = match keyword {
+                "activate" => ActivationKind::Start,
+                "deactivate" => ActivationKind::End,
+                "create" => ActivationKind::Create,
+                _ => ActivationKind::Destroy,
             };
-            Ok(Command::Activation { participant, kind })
+            Ok(Command::Activation {
+                participant,
+                kind,
+                colors: [fill, stroke],
+            })
         }
-        "autonumber" => {
-            let start = if rest.is_empty() {
-                1
-            } else {
-                rest.parse()
-                    .map_err(|_| (Unsupported, "Unsupported autonumber syntax"))?
-            };
-            Ok(Command::Autonumber(start))
-        }
+        "autoactivate" if rest.eq_ignore_ascii_case("on") => Ok(Command::Autoactivate(true)),
+        "autoactivate" if rest.eq_ignore_ascii_case("off") => Ok(Command::Autoactivate(false)),
+        "autonumber" => super::sequence_numbering::parse(rest).map(Command::Autonumber),
         "else" | "also" => {
             let (color, label) = color_prefix(rest);
             let also = keyword == "also";
@@ -324,7 +382,7 @@ fn command(
                 })
             }
         }
-        "end" if rest.is_empty() => Ok(Command::End),
+        "end" => Ok(Command::End),
         "!pragma" if is_teoz(line) => {
             let value = rest.split_whitespace().nth(1).unwrap_or_default();
             if rest.split_whitespace().count() != 2 {
@@ -405,18 +463,55 @@ fn participant_kind(keyword: &str) -> Option<ParticipantKind> {
     })
 }
 
-pub(super) fn deactivation_shorthand(line: &str) -> Option<String> {
+pub(super) fn activation_shorthand(line: &str) -> Option<(String, ActivationKind, Option<String>)> {
+    if line.starts_with('"') {
+        return None;
+    }
     let (participant, tail) = named(line).ok()?;
-    (tail == "--").then_some(participant)
+    let (kind, tail) = if let Some(tail) = tail.strip_prefix("++") {
+        (ActivationKind::Start, tail)
+    } else {
+        (ActivationKind::End, tail.strip_prefix("--")?)
+    };
+    let (color, rest) = color_prefix(tail.trim_start());
+    rest.is_empty().then_some((participant, kind, color))
 }
 
 fn named(input: &str) -> Result<(String, &str), Failure> {
-    if input.starts_with('[') {
-        return Err((Unsupported, "Unsupported sequence participant reference"));
+    let name = if input.starts_with('"') {
+        name_token(input).ok()
+    } else {
+        let end = input
+            .find(|ch: char| !ch.is_alphanumeric() && !matches!(ch, '_' | '.' | '@'))
+            .unwrap_or(input.len());
+        (end > 0).then(|| (&input[..end], input[end..].trim_start()))
+    };
+    name.map(|(name, tail)| (name.to_owned(), tail))
+        .ok_or((Syntax, "Expected a sequence participant"))
+}
+
+fn message_endpoint(input: &str) -> Result<(Endpoint, &str), Failure> {
+    let (first, tail) = named(input)?;
+    if let Some(after_as) = tail
+        .get(..2)
+        .filter(|word| word.eq_ignore_ascii_case("as"))
+        .map(|_| tail[2..].trim_start())
+    {
+        let quoted = input.starts_with('"');
+        let second_quoted = after_as.starts_with('"');
+        if quoted && !second_quoted && tail[2..].starts_with(char::is_whitespace)
+            || !quoted && second_quoted
+        {
+            let (second, tail) = named(after_as)?;
+            let (name, alias) = if quoted {
+                (first, second)
+            } else {
+                (second, first)
+            };
+            return Ok((Endpoint::Aliased { name, alias }, tail));
+        }
     }
-    let (name, tail) =
-        name_token(input).map_err(|_| (Syntax, "Expected a sequence participant"))?;
-    Ok((name.to_owned(), tail))
+    Ok((Endpoint::Named(first), tail))
 }
 
 fn declaration(kind: ParticipantKind, rest: &str) -> Result<Declaration, Failure> {
@@ -473,23 +568,31 @@ struct MessageParts<'a> {
 }
 
 fn message_parts(line: &str) -> Option<MessageParts<'_>> {
-    let mut input = line;
-    let parallel = input.starts_with('&');
-    if parallel {
-        input = input[1..].trim_start();
-    }
-    let (left, arrow_input) = if let Some(tail) = input.strip_prefix('[') {
-        (Endpoint::External(Side::Left), tail)
+    let (parallel, input) = line
+        .strip_prefix('&')
+        .map_or((false, line), |tail| (true, tail.trim_start()));
+    let (left, arrow_input) = if let Some(marker) = input
+        .chars()
+        .next()
+        .filter(|ch| matches!(ch, '[' | ']' | '?'))
+    {
+        (
+            Endpoint::External(if marker == ']' {
+                Side::Right
+            } else {
+                Side::Left
+            }),
+            &input[1..],
+        )
+    } else if input.starts_with(['-', '<', '/', '\\']) {
+        (Endpoint::External(Side::Left), input)
     } else {
-        let (name, tail) = named(input).ok()?;
-        (Endpoint::Named(name), tail)
+        message_endpoint(input).ok()?
     };
-    let points_left = arrow_input.starts_with('<');
-    let body = arrow_input.trim_start_matches('<');
-    if !(points_left && body.starts_with("[#")
-        || body
-            .strip_prefix('-')
-            .is_some_and(|tail| points_left || tail.starts_with(['-', '>', '[', '/', '\\'])))
+    if !arrow_input.starts_with(['-', '<', '/', '\\', '[', '('])
+        && !arrow_input
+            .strip_prefix(['x', 'o'])
+            .is_some_and(|tail| tail.starts_with(['-', '<', '/', '\\', '[']))
     {
         return None;
     }
@@ -500,17 +603,110 @@ fn message_parts(line: &str) -> Option<MessageParts<'_>> {
     })
 }
 
+#[derive(Default)]
+struct Dressing {
+    mark: ArrowMark,
+    has_head: bool,
+    circle: bool,
+    part: ArrowPart,
+}
+
+impl Dressing {
+    fn parse(input: &str, left: bool, decoration: bool) -> (Self, &str) {
+        let (decoration_before, input) = if left && decoration {
+            take_decoration(input)
+        } else {
+            (None, input)
+        };
+        let direction = if left { '<' } else { '>' };
+        let (mark, part, rest) = if let Some(head) = input
+            .chars()
+            .next()
+            .filter(|&ch| ch == direction || matches!(ch, '/' | '\\'))
+        {
+            let once = &input[1..];
+            let (mark, rest) = once
+                .strip_prefix(head)
+                .map_or((ArrowMark::Filled, once), |rest| (ArrowMark::Open, rest));
+            let part = match head {
+                '/' if left => ArrowPart::Upper,
+                '/' => ArrowPart::Lower,
+                '\\' if left => ArrowPart::Lower,
+                '\\' => ArrowPart::Upper,
+                _ => ArrowPart::Full,
+            };
+            (mark, part, rest)
+        } else {
+            (ArrowMark::None, ArrowPart::Full, input)
+        };
+        let (decoration_after, rest) = if !left && decoration {
+            take_decoration(rest)
+        } else {
+            (None, rest)
+        };
+        let symbol = decoration_before.or(decoration_after);
+        let has_head = mark != ArrowMark::None;
+        let mark = if symbol == Some('x') {
+            ArrowMark::Cross
+        } else {
+            mark
+        };
+        (
+            Self {
+                mark,
+                has_head,
+                part,
+                circle: symbol == Some('o'),
+            },
+            rest,
+        )
+    }
+}
+
+fn take_decoration(input: &str) -> (Option<char>, &str) {
+    input
+        .chars()
+        .next()
+        .filter(|ch| matches!(ch, 'o' | 'x'))
+        .map_or((None, input), |ch| (Some(ch), &input[1..]))
+}
+
+fn inclination(input: &str) -> Option<(u32, &str)> {
+    let (number, tail) = input.strip_prefix('(')?.split_once(')')?;
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some((number.parse::<i32>().ok()? as u32, tail))
+}
+
 fn message(
     expanded: &ExpandedBlock,
     start: usize,
     line: &str,
     parts: MessageParts<'_>,
 ) -> Result<Message, Failure> {
-    let arrow_input = parts.arrow_input;
-    let left_heads = arrow_input.len() - arrow_input.trim_start_matches('<').len();
-    let shaft = &arrow_input[left_heads..];
-    let leading_dashes = shaft.len() - shaft.trim_start_matches('-').len();
-    let after_dashes = &shaft[leading_dashes..];
+    let input = parts.arrow_input;
+    let (left_inclination, dressing) = inclination(input)
+        .filter(|(_, tail)| tail.starts_with('<'))
+        .unwrap_or((0, input));
+    let left_named = !matches!(parts.left, Endpoint::External(_));
+    let before_arrow = &line[..line.len() - input.len()];
+    let left_marker = (!left_named)
+        .then(|| before_arrow.chars().last())
+        .flatten()
+        .filter(|ch| matches!(ch, '[' | ']' | '?'));
+    let (left, shaft) = Dressing::parse(
+        dressing,
+        true,
+        !left_named || before_arrow.ends_with(char::is_whitespace),
+    );
+    let shaft = if left.has_head {
+        shaft.strip_prefix('_').unwrap_or(shaft)
+    } else {
+        shaft
+    };
+    let after_dashes = shaft.trim_start_matches('-');
+    let leading_dashes = shaft.len() - after_dashes.len();
     let (color, head) = if let Some(color) = after_dashes.strip_prefix("[#") {
         let (color, head) = color
             .split_once(']')
@@ -520,31 +716,117 @@ fn message(
     } else {
         (None, after_dashes)
     };
-    let trailing_dashes = head.len() - head.trim_start_matches('-').len();
-    let head = &head[trailing_dashes..];
-    let right_heads = head.len() - head.trim_start_matches('>').len();
-    let dashes = leading_dashes + trailing_dashes;
-    if !matches!((left_heads, right_heads), (1 | 2, 0) | (0, 1 | 2)) || dashes == 0 {
+    let trailing = head.trim_start_matches('-');
+    let dashes = leading_dashes + head.len() - trailing.len();
+    let right_input = trailing
+        .strip_prefix('_')
+        .filter(|rest| rest.starts_with('>'))
+        .unwrap_or(trailing);
+    let (right, tail) = Dressing::parse(
+        right_input,
+        false,
+        right_input
+            .trim_start_matches(['>', '/', '\\'])
+            .strip_prefix(['o', 'x'])
+            .is_some_and(|tail| {
+                tail.starts_with(char::is_whitespace) || tail.starts_with([']', '[', '?'])
+            }),
+    );
+    if dashes == 0
+        || !(left.has_head
+            || right.has_head
+            || left.mark == ArrowMark::Cross
+            || right.mark == ArrowMark::Cross)
+    {
         return Err((Unsupported, "Unsupported sequence arrow"));
     }
-    let arrow_bytes = arrow_input.len() - head.len() + right_heads;
-    let tail = &arrow_input[arrow_bytes..];
-    let (right, tail, right_external) = if let Some(tail) = tail.strip_prefix(']') {
-        (Endpoint::External(Side::Right), tail.trim_start(), true)
+    let (right_inclination, tail) = if right.has_head {
+        inclination(tail).unwrap_or((0, tail))
     } else {
-        let (name, tail) = named(tail.trim_start())?;
-        (Endpoint::Named(name), tail, false)
+        (0, tail)
     };
-    let left_external = matches!(parts.left, Endpoint::External(_));
-    if left_external && right_external {
+    let slope = left_inclination + right_inclination;
+    let arrow_bytes = input.len() - tail.len();
+    let right_marker = tail
+        .chars()
+        .next()
+        .filter(|ch| matches!(ch, ']' | '[' | '?'));
+    let implicit_right = left_named
+        && (tail.is_empty()
+            || tail
+                .trim_start()
+                .starts_with([':', '+', '-', '*', '!', '#']));
+    let (endpoint, tail) = if let Some(marker) = right_marker {
+        (
+            Endpoint::External(if marker == '[' {
+                Side::Left
+            } else {
+                Side::Right
+            }),
+            tail[1..].trim_start(),
+        )
+    } else if implicit_right {
+        (Endpoint::External(Side::Right), tail.trim_start())
+    } else {
+        message_endpoint(tail.trim_start())?
+    };
+    let right_named = !matches!(endpoint, Endpoint::External(_));
+    if !left_named && !right_named {
         return Err((Syntax, "A sequence message requires a participant"));
     }
-    use ActivationKind::{End, Start};
-    let (changes, tail) = [
+    if slope > 0 && (!left_named || !right_named) {
+        return Err((Syntax, "An inclined message requires two named endpoints"));
+    }
+    if (!left_named || !right_named)
+        && (matches!(parts.left, Endpoint::Aliased { .. })
+            || matches!(endpoint, Endpoint::Aliased { .. }))
+    {
+        return Err((
+            Syntax,
+            "An external message requires a single participant name",
+        ));
+    }
+    let two_crosses = left.mark == ArrowMark::Cross && right.mark == ArrowMark::Cross;
+    let points_left = left.has_head && !right.has_head && !two_crosses;
+    let (source, target) = if points_left {
+        (&right, &left)
+    } else {
+        (&left, &right)
+    };
+    let head = if target.mark == ArrowMark::Open {
+        ArrowHead::Open
+    } else {
+        ArrowHead::Filled
+    };
+    let part = if left.part == ArrowPart::Lower || right.part == ArrowPart::Lower {
+        ArrowPart::Lower
+    } else if left.part == ArrowPart::Upper || right.part == ArrowPart::Upper {
+        ArrowPart::Upper
+    } else {
+        ArrowPart::Full
+    };
+    let arrow_details = ArrowDetails {
+        source: source.mark,
+        bidirectional: left.has_head && right.has_head,
+        target: match target.mark {
+            ArrowMark::Filled | ArrowMark::Open => None,
+            ArrowMark::None if source.mark == ArrowMark::Cross => None,
+            mark => Some(mark),
+        },
+        source_circle: source.circle,
+        target_circle: target.circle,
+        part,
+        short: left_marker == Some('?') || right_marker == Some('?'),
+        inclination: slope,
+    };
+    use ActivationKind::{Create, Destroy, End, Start};
+    let (mut changes, tail) = [
         ("++--", &[Start, End][..]),
         ("--++", &[End, Start][..]),
         ("++", &[Start][..]),
         ("--", &[End][..]),
+        ("**", &[Create][..]),
+        ("!!", &[Destroy][..]),
     ]
     .into_iter()
     .find_map(|(token, changes)| {
@@ -552,12 +834,10 @@ fn message(
             .map(|rest| (changes.to_vec(), rest.trim_start()))
     })
     .unwrap_or_else(|| (Vec::new(), tail));
-    if !changes.is_empty() && (left_external || right_external) {
-        return Err((
-            Unsupported,
-            "Inline activation on an external message is outside the supported subset",
-        ));
+    if !left_named || !right_named {
+        changes.truncate(1);
     }
+    let (life_color, tail) = color_prefix(tail);
     let label = if tail.is_empty() {
         None
     } else if let Some(label) = tail.strip_prefix(':') {
@@ -565,27 +845,24 @@ fn message(
     } else {
         return Err((Unsupported, "Unsupported sequence message suffix"));
     };
-    let arrow_start = start + line.len() - arrow_input.len() - usize::from(left_external);
-    let arrow_end =
-        arrow_start + arrow_bytes + usize::from(left_external) + usize::from(right_external);
+    let arrow_start = start + before_arrow.len() - usize::from(left_marker.is_some());
+    let arrow_end = start + before_arrow.len() + arrow_bytes + usize::from(right_marker.is_some());
     let arrow_span = expanded.text.span(arrow_start..arrow_end).unwrap();
     Ok(Message {
         left: parts.left,
-        right,
+        right: endpoint,
         arrow: expanded.text.slice(&arrow_span).unwrap().to_owned(),
         arrow_span,
         color,
-        points_left: left_heads > 0,
+        points_left,
         line: if dashes == 1 {
             LineStyle::Solid
         } else {
             LineStyle::Dashed
         },
-        head: if left_heads + right_heads == 2 {
-            ArrowHead::Open
-        } else {
-            ArrowHead::Filled
-        },
+        head,
+        arrow_details,
+        life_color,
         parallel_marker: parts
             .parallel
             .then(|| expanded.text.span(start..start + 1).unwrap()),

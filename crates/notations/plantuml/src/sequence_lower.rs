@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use diagrs_core::rich_text::{Inline, Located, RichBlock, RichDocument, TextStyle};
+use diagrs_core::rich_text::{Inline, Located, RichBlock, RichDocument};
 use diagrs_core::{
     AnnotationKind, Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup,
 };
@@ -11,7 +11,9 @@ use diagrs_sequence::{
     SequenceDensity,
 };
 
-use crate::ast::{sequence as syntax, shared::Command, Ast, NodeKind};
+use crate::ast::{
+    sequence as syntax, sequence_numbering::Numbering, shared::Command, Ast, NodeKind,
+};
 
 pub(crate) fn lower(ast: &Ast) -> Block {
     let teoz = ast.nodes().iter().rev().find_map(|node| match node.kind {
@@ -43,6 +45,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                 };
                 match command {
                     syntax::Command::Participant(declaration)
+                    | syntax::Command::CreateParticipant(declaration)
                         if lowerer.model.participants.len() > participant.0 =>
                     {
                         let rich = label(&declaration.name, false, true);
@@ -66,11 +69,37 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                         } else {
                             label(text, true, false)
                         };
-                        if let Some(number) = &mut lowerer.next_message_number {
-                            prepend_message_number(&mut rich, *number);
-                            *number += 1;
-                            lowerer.presentation.rich_events.insert(event, rich);
-                        } else if !text.is_empty() && crate::creole::styled(&rich, text) {
+                        let number = lowerer.numbering.next();
+                        let substitute = matches!(command, syntax::Command::Message(_))
+                            && message.source.participant().is_some()
+                            && message.target.participant().is_some()
+                            && text.contains("%autonumber%");
+                        if substitute {
+                            let generated = crate::creole::generated_label(
+                                ast.expanded,
+                                lowerer.numbering.last().to_owned(),
+                            );
+                            let replacement =
+                                match generated.blocks.first().map(|block| &block.value) {
+                                    Some(RichBlock::Paragraph(inlines)) => inlines.as_slice(),
+                                    _ => &[],
+                                };
+                            for block in &mut rich.blocks {
+                                if let RichBlock::Paragraph(content) = &mut block.value {
+                                    substitute_number(content, replacement);
+                                }
+                            }
+                        }
+                        if let Some(number) = number {
+                            prepend_message_number(
+                                &mut rich,
+                                crate::creole::generated_label(ast.expanded, number),
+                            );
+                        }
+                        if substitute
+                            || !text.is_empty() && crate::creole::styled(&rich, text)
+                            || !rich.blocks.is_empty() && text.is_empty()
+                        {
                             lowerer.presentation.rich_events.insert(event, rich);
                         }
                     }
@@ -188,6 +217,34 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     }
     if let Some(group) = group {
         lowerer.problem(DiagnosticKind::Syntax, "Missing end box", &group.origin);
+    }
+    if let Some(participant) = lowerer.pending_creation {
+        let origin = lowerer
+            .model
+            .events
+            .iter()
+            .rev()
+            .find_map(|event| match event.kind {
+                EventKind::Activation(change)
+                    if change.participant == participant
+                        && change.kind == ActivationKind::Create =>
+                {
+                    Some(event.origin.clone())
+                }
+                _ => None,
+            });
+        if let Some(origin) = origin {
+            lowerer.problem(
+                DiagnosticKind::Resolution,
+                "A pending creation requires a message to the created participant",
+                &origin,
+            );
+        }
+    }
+    if lowerer.model.participants.len() <= 3 {
+        // A small number of lanes can afford wider message labels without
+        // multiplying the horizontal footprint of a large interaction.
+        lowerer.presentation.message_wrap = Some(760.0);
     }
     let presentation = &mut lowerer.presentation;
     presentation.styles = crate::styles::rules(ast);
@@ -308,25 +365,51 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         .with_engine_request(lowerer.engine)
 }
 
-fn prepend_message_number(document: &mut RichDocument, number: u64) {
-    let prefix = Located::generated(Inline::Styled {
-        style: TextStyle {
-            bold: Some(true),
-            ..TextStyle::default()
-        },
-        content: vec![Located::generated(Inline::Text(number.to_string()))],
-    });
+fn substitute_number(content: &mut Vec<Located<Inline>>, number: &[Located<Inline>]) {
+    const VARIABLE: &str = "%autonumber%";
+    let mut expanded = Vec::new();
+    for mut inline in std::mem::take(content) {
+        match &mut inline.value {
+            Inline::Text(text) if text.contains(VARIABLE) => {
+                for (index, part) in text.split(VARIABLE).enumerate() {
+                    if index > 0 {
+                        expanded.extend_from_slice(number);
+                    }
+                    if !part.is_empty() {
+                        expanded.push(Located {
+                            value: Inline::Text(part.to_owned()),
+                            origins: inline.origins.clone(),
+                        });
+                    }
+                }
+            }
+            Inline::Styled { content, .. } | Inline::Link { content, .. } => {
+                substitute_number(content, number);
+                expanded.push(inline);
+            }
+            _ => expanded.push(inline),
+        }
+    }
+    *content = expanded;
+}
+
+fn prepend_message_number(document: &mut RichDocument, mut number: RichDocument) {
     if let Some(Located {
         value: RichBlock::Paragraph(content),
         ..
     }) = document.blocks.first_mut()
     {
-        content.splice(..0, [prefix, Located::generated(Inline::Text(" ".into()))]);
-    } else {
-        document
-            .blocks
-            .insert(0, Located::generated(RichBlock::Paragraph(vec![prefix])));
+        if let Some(Located {
+            value: RichBlock::Paragraph(prefix),
+            ..
+        }) = number.blocks.first_mut()
+        {
+            prefix.push(Located::generated(Inline::Text(" ".into())));
+            content.splice(..0, std::mem::take(prefix));
+            return;
+        }
     }
+    document.blocks.splice(..0, number.blocks);
 }
 
 #[derive(Default)]
@@ -342,7 +425,10 @@ struct Lowerer {
     note_since_message: bool,
     return_message: Option<EventId>,
     return_activations: BTreeMap<ActivationId, EventId>,
-    next_message_number: Option<u64>,
+    activating_messages: Vec<EventId>,
+    numbering: Numbering,
+    autoactivate: bool,
+    pending_creation: Option<ParticipantId>,
     delayed: bool,
     lifetime_anchor: Option<LifetimeAnchor>,
     deactivated_on_anchor: HashSet<ParticipantId>,
@@ -352,7 +438,10 @@ struct Lowerer {
 }
 
 enum LifetimeAnchor {
-    Message([Endpoint; 2]),
+    Message {
+        event: EventId,
+        endpoints: [Endpoint; 2],
+    },
     FragmentEnd,
 }
 
@@ -361,6 +450,20 @@ impl Lowerer {
         use syntax::Command;
         match command {
             Command::Participant(declaration) => self.declare(declaration, origin),
+            Command::CreateParticipant(declaration) => {
+                let key = declaration.alias.as_ref().unwrap_or(&declaration.name);
+                if self.names.contains_key(key) {
+                    self.problem(
+                        DiagnosticKind::Resolution,
+                        "A typed creation must declare a new participant",
+                        origin,
+                    );
+                    return;
+                }
+                self.declare(declaration, origin);
+                let participant = self.names[key];
+                self.standalone_activation(participant, ActivationKind::Create, [None; 2], origin);
+            }
             Command::Message(message) => self.message(message, origin),
             Command::Return {
                 label,
@@ -373,25 +476,60 @@ impl Lowerer {
                 self.last_message = None;
                 self.delayed = true;
             }
-            Command::Activation { participant, kind } => {
-                self.standalone_activation(participant, *kind, origin);
+            Command::Activation {
+                participant,
+                kind,
+                colors,
+            } => {
+                let participant = self.participant(participant, origin);
+                let colors = colors.each_ref().map(|color| color.as_deref());
+                self.standalone_activation(participant, *kind, colors, origin);
             }
+            Command::DeactivateCurrent => {
+                let participant = self.activating_messages.last().copied().and_then(|event| {
+                    let message = self.message_event(event);
+                    message
+                        .target
+                        .participant()
+                        .or(message.source.participant())
+                });
+                if let Some(participant) = participant {
+                    self.standalone_activation(participant, ActivationKind::End, [None; 2], origin);
+                } else {
+                    self.problem(DiagnosticKind::Resolution, "Nothing to deactivate", origin);
+                }
+            }
+            Command::Autoactivate(enabled) => self.autoactivate = *enabled,
             Command::Alt(label) => {
-                self.start_fragment(FragmentKind::Alternative, label.as_deref(), None, origin);
+                self.start_fragment(
+                    FragmentKind::Alternative,
+                    label.as_deref(),
+                    None,
+                    false,
+                    origin,
+                );
             }
             Command::Opt(label) => {
-                self.start_fragment(FragmentKind::Optional, label.as_deref(), None, origin);
+                self.start_fragment(
+                    FragmentKind::Optional,
+                    label.as_deref(),
+                    None,
+                    false,
+                    origin,
+                );
             }
             Command::Fragment {
                 kind,
                 title,
                 branch,
                 tab_color,
+                parallel,
             } => {
                 let id = self.start_fragment(
                     *kind,
                     branch.label.as_deref(),
                     branch.color.as_deref(),
+                    *parallel && self.teoz,
                     origin,
                 );
                 if let Some(title) = title {
@@ -419,12 +557,26 @@ impl Lowerer {
                     self.problem(DiagnosticKind::Syntax, "Unexpected end in sequence", origin);
                 }
             }
-            Command::Autonumber(start) => self.next_message_number = Some(u64::from(*start)),
+            Command::Autonumber(command) => {
+                if !self.numbering.apply(command) {
+                    self.problem(
+                        DiagnosticKind::Syntax,
+                        "Autonumber requires an initialized counter and a valid component",
+                        origin,
+                    );
+                }
+            }
             Command::Teoz(_) => {}
         }
     }
 
-    fn standalone_activation(&mut self, name: &str, kind: ActivationKind, origin: &Origin) {
+    fn standalone_activation(
+        &mut self,
+        participant: ParticipantId,
+        kind: ActivationKind,
+        colors: [Option<&str>; 2],
+        origin: &Origin,
+    ) {
         if self.delayed {
             self.problem(
                 DiagnosticKind::Syntax,
@@ -433,13 +585,13 @@ impl Lowerer {
             );
             return;
         }
-        let participant = self.participant(name, origin);
         let on_message = matches!(
             self.lifetime_anchor,
-            Some(LifetimeAnchor::Message(endpoints)) if endpoints.contains(&Endpoint::Participant(participant))
+            Some(LifetimeAnchor::Message { endpoints, .. }) if endpoints.contains(&Endpoint::Participant(participant))
         );
         match kind {
-            ActivationKind::End
+            ActivationKind::Create => self.pending_creation = Some(participant),
+            ActivationKind::End | ActivationKind::Destroy
                 if self.lifetime_anchor.is_none()
                     && self.active.get(&participant).is_none_or(Vec::is_empty) =>
             {
@@ -467,7 +619,16 @@ impl Lowerer {
         }
         let change = ActivationChange { participant, kind };
         let event = self.event(EventKind::Activation(change), origin);
-        self.apply_activation(change, event);
+        let colors = self.activation_colors(colors, origin);
+        self.apply_activation(change, event, colors);
+    }
+
+    fn activation_colors(
+        &mut self,
+        colors: [Option<&str>; 2],
+        origin: &Origin,
+    ) -> [Option<Styled<[u8; 3]>>; 2] {
+        colors.map(|color| color.and_then(|color| self.fill(color, origin)))
     }
 
     fn problem(&mut self, kind: DiagnosticKind, message: &str, origin: &Origin) {
@@ -529,6 +690,20 @@ impl Lowerer {
     fn endpoint(&mut self, endpoint: &syntax::Endpoint, origin: &Origin) -> Endpoint {
         match endpoint {
             syntax::Endpoint::Named(name) => Endpoint::Participant(self.participant(name, origin)),
+            syntax::Endpoint::Aliased { name, alias } => {
+                let id = *self.names.entry(alias.clone()).or_insert_with(|| {
+                    let id = ParticipantId(self.model.participants.len());
+                    self.model.participants.push(Participant {
+                        name: name.clone(),
+                        alias: Some(alias.clone()),
+                        kind: ParticipantKind::Participant,
+                        implicit: true,
+                        origin: origin.clone(),
+                    });
+                    id
+                });
+                Endpoint::Participant(id)
+            }
             syntax::Endpoint::External(side) => Endpoint::External(*side),
         }
     }
@@ -549,31 +724,75 @@ impl Lowerer {
         } else {
             (left, right)
         };
-        let changes: Vec<_> = message
-            .changes
+        let external = source.participant().is_none() || target.participant().is_none();
+        let kind_for_autoactivation = || {
+            (self.autoactivate && message.arrow_details.target.is_none()).then_some(
+                if message.line == LineStyle::Dashed {
+                    ActivationKind::End
+                } else {
+                    ActivationKind::Start
+                },
+            )
+        };
+        let automatic = kind_for_autoactivation();
+        let changes = if message.changes.is_empty() {
+            automatic.as_slice()
+        } else {
+            &message.changes
+        };
+        let mut changes: Vec<_> = changes
             .iter()
             .filter_map(|&kind| {
-                let endpoint = match kind {
-                    ActivationKind::Start => target,
-                    ActivationKind::End => source,
+                let participant = if external {
+                    source.participant().or(target.participant())
+                } else {
+                    match kind {
+                        ActivationKind::End => source.participant(),
+                        _ => target.participant(),
+                    }
                 };
-                endpoint
-                    .participant()
-                    .map(|participant| ActivationChange { participant, kind })
+                participant.map(|participant| ActivationChange { participant, kind })
             })
             .collect();
 
+        if let Some(participant) = self.pending_creation.take() {
+            if target == Endpoint::Participant(participant)
+                || external && source == Endpoint::Participant(participant)
+            {
+                if !changes
+                    .iter()
+                    .any(|change| change.kind == ActivationKind::Create)
+                {
+                    changes.insert(
+                        0,
+                        ActivationChange {
+                            participant,
+                            kind: ActivationKind::Create,
+                        },
+                    );
+                }
+            } else {
+                self.problem(
+                    DiagnosticKind::Resolution,
+                    "A pending creation requires a message to the created participant",
+                    origin,
+                );
+            }
+        }
+        let colors = self.activation_colors([message.life_color.as_deref(), None], origin);
         self.add_message(
             Message {
                 source,
                 target,
                 label: message.label.clone(),
                 head: message.head,
+                arrow_details: message.arrow_details,
                 line: message.line,
                 changes,
                 parallel: None,
             },
             message.parallel_marker.is_some(),
+            colors,
             origin,
         );
     }
@@ -627,6 +846,7 @@ impl Lowerer {
                 target,
                 label: label.map(|text| text.replace(r"\n", "\n")),
                 head,
+                arrow_details: Default::default(),
                 line: LineStyle::Dashed,
                 changes,
                 parallel: None,
@@ -637,6 +857,7 @@ impl Lowerer {
                 && !self.note_since_message
                 && source.participant().is_some()
                 && target.participant().is_some(),
+            [None, None],
             origin,
         );
     }
@@ -656,7 +877,13 @@ impl Lowerer {
         None
     }
 
-    fn add_message(&mut self, message: Message, parallel: bool, origin: &Origin) {
+    fn add_message(
+        &mut self,
+        message: Message,
+        parallel: bool,
+        colors: [Option<Styled<[u8; 3]>>; 2],
+        origin: &Origin,
+    ) {
         let endpoints = [message.source, message.target];
         let changes = message.changes.clone();
         let previous_message = self.last_message;
@@ -676,13 +903,16 @@ impl Lowerer {
         self.note_since_message = false;
         self.return_message = Some(id);
         self.delayed = false;
-        self.lifetime_anchor = Some(LifetimeAnchor::Message(endpoints));
+        self.lifetime_anchor = Some(LifetimeAnchor::Message {
+            event: id,
+            endpoints,
+        });
         self.deactivated_on_anchor.clear();
         for change in changes {
             if change.kind == ActivationKind::End {
                 self.deactivated_on_anchor.insert(change.participant);
             }
-            self.apply_activation(change, id);
+            self.apply_activation(change, id, colors.clone());
         }
     }
 
@@ -728,6 +958,7 @@ impl Lowerer {
         kind: FragmentKind,
         label: Option<&str>,
         color: Option<&str>,
+        parallel: bool,
         origin: &Origin,
     ) -> BranchId {
         let branch = self.new_branch(label, color, origin);
@@ -735,6 +966,7 @@ impl Lowerer {
         let fragment = Fragment {
             branches: vec![branch],
             end: None,
+            parallel,
         };
         let kind = match kind {
             FragmentKind::Alternative => EventKind::Alternative(fragment),
@@ -742,6 +974,10 @@ impl Lowerer {
             FragmentKind::Loop => EventKind::Loop(fragment),
             FragmentKind::Group => EventKind::Group(fragment),
             FragmentKind::Parallel => EventKind::Parallel(fragment),
+            FragmentKind::Parallel2 => EventKind::Parallel2(fragment),
+            FragmentKind::Break => EventKind::Break(fragment),
+            FragmentKind::Critical => EventKind::Critical(fragment),
+            FragmentKind::Partition => EventKind::Partition(fragment),
         };
         let event = self.event(kind, origin);
         self.fragments.push((event, branch));
@@ -799,7 +1035,11 @@ impl Lowerer {
             | EventKind::Optional(fragment)
             | EventKind::Loop(fragment)
             | EventKind::Group(fragment)
-            | EventKind::Parallel(fragment) => fragment,
+            | EventKind::Parallel(fragment)
+            | EventKind::Parallel2(fragment)
+            | EventKind::Break(fragment)
+            | EventKind::Critical(fragment)
+            | EventKind::Partition(fragment) => fragment,
             _ => unreachable!("fragment stack contains only fragments"),
         }
     }
@@ -827,7 +1067,23 @@ impl Lowerer {
         self.message_event(current).parallel = Some(group);
     }
 
-    fn apply_activation(&mut self, change: ActivationChange, event: EventId) {
+    fn apply_activation(
+        &mut self,
+        change: ActivationChange,
+        event: EventId,
+        colors: [Option<Styled<[u8; 3]>>; 2],
+    ) {
+        if let Some(LifetimeAnchor::Message { event, endpoints }) = self.lifetime_anchor {
+            if endpoints.contains(&Endpoint::Participant(change.participant)) {
+                match change.kind {
+                    ActivationKind::Start => self.activating_messages.push(event),
+                    ActivationKind::End => {
+                        self.activating_messages.pop();
+                    }
+                    _ => {}
+                }
+            }
+        }
         let stack = self.active.entry(change.participant).or_default();
         match change.kind {
             ActivationKind::Start => {
@@ -839,6 +1095,9 @@ impl Lowerer {
                     depth: stack.len(),
                 });
                 stack.push(id);
+                if colors.iter().any(Option::is_some) {
+                    self.presentation.activation_colors.insert(id, colors);
+                }
                 if let Some(call) = self.return_message {
                     if matches!(&self.model.events[call.0].kind, EventKind::Message(message)
                         if message.target == Endpoint::Participant(change.participant))
@@ -849,6 +1108,13 @@ impl Lowerer {
             }
             ActivationKind::End => {
                 if let Some(id) = stack.pop() {
+                    self.model.activations[id.0].end = Some(event);
+                    self.return_activations.remove(&id);
+                }
+            }
+            ActivationKind::Create => {}
+            ActivationKind::Destroy => {
+                for id in stack.drain(..) {
                     self.model.activations[id.0].end = Some(event);
                     self.return_activations.remove(&id);
                 }

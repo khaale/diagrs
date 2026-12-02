@@ -230,11 +230,14 @@ fn structural_endpoint(endpoint: &ast::Endpoint, version: InspectionVersion) -> 
 
 fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value {
     match command {
-        seq::Command::Participant(item) => {
+        seq::Command::Participant(item) | seq::Command::CreateParticipant(item) => {
             let mut value = json!({
                 "kind": "participant", "participant_kind": model::participant_kind(item.kind),
                 "name": item.name, "alias": item.alias,
             });
+            if matches!(command, seq::Command::CreateParticipant(_)) {
+                value["create"] = json!(true);
+            }
             if version == InspectionVersion::V2 {
                 value["color"] = json!(item.color);
                 value["stereotypes"] = json!(item.stereotypes);
@@ -251,6 +254,9 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
             });
             if let (InspectionVersion::V2, Some(color)) = (version, &item.color) {
                 value["color"] = json!(color);
+            }
+            if let Some(details) = model::arrow_details(item.arrow_details) {
+                value["arrow_details"] = details;
             }
             value
         }
@@ -269,10 +275,48 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
             }
             value
         }
-        seq::Command::Activation { participant, kind } => json!({
+        seq::Command::Activation {
+            participant, kind, ..
+        } => json!({
             "kind": "activation", "participant": participant, "activation_kind": model::activation_kind(*kind),
         }),
-        seq::Command::Autonumber(start) => json!({"kind": "autonumber", "start": start}),
+        seq::Command::DeactivateCurrent => json!({"kind": "deactivate-current"}),
+        seq::Command::Autoactivate(enabled) => json!({"kind": "autoactivate", "enabled": enabled}),
+        seq::Command::Autonumber(command) => {
+            use crate::ast::sequence_numbering::Command;
+            let mut value = json!({"kind": "autonumber"});
+            let (step, format) = match command {
+                Command::Start {
+                    counter,
+                    step,
+                    format,
+                } => {
+                    value["start"] = counter
+                        .scalar()
+                        .map_or_else(|| json!(counter.text()), |start| json!(start));
+                    (step, format)
+                }
+                Command::Resume { step, format } => {
+                    value["action"] = json!("resume");
+                    (step, format)
+                }
+                Command::Stop => return json!({"kind": "autonumber", "action": "stop"}),
+                Command::Increment(position) => {
+                    value["action"] = json!("inc");
+                    if let Some(position) = position {
+                        value["position"] = json!(position);
+                    }
+                    return value;
+                }
+            };
+            if let Some(step) = step {
+                value["step"] = json!(step);
+            }
+            if let Some(format) = format {
+                value["format"] = json!(format.pattern);
+            }
+            value
+        }
         seq::Command::Alt(label) => json!({"kind": "alt", "label": label}),
         seq::Command::Opt(label) => json!({"kind": "opt", "label": label}),
         seq::Command::Else(label) => json!({"kind": "else", "label": label}),
@@ -281,6 +325,7 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
             title,
             branch,
             tab_color,
+            parallel,
         } => {
             let keyword = match kind {
                 diagrs_sequence::FragmentKind::Alternative => "alt",
@@ -288,8 +333,15 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
                 diagrs_sequence::FragmentKind::Loop => "loop",
                 diagrs_sequence::FragmentKind::Group => "group",
                 diagrs_sequence::FragmentKind::Parallel => "par",
+                diagrs_sequence::FragmentKind::Parallel2 => "par2",
+                diagrs_sequence::FragmentKind::Break => "break",
+                diagrs_sequence::FragmentKind::Critical => "critical",
+                diagrs_sequence::FragmentKind::Partition => "partition",
             };
             let mut value = branch_header(keyword, branch, version);
+            if *parallel {
+                value["parallel"] = json!(true);
+            }
             if version == InspectionVersion::V2 {
                 if let Some(title) = title {
                     value["title"] = json!(title);
@@ -319,6 +371,9 @@ fn branch_header(kind: &str, branch: &seq::BranchHeader, version: InspectionVers
 fn sequence_endpoint(endpoint: &seq::Endpoint) -> Value {
     match endpoint {
         seq::Endpoint::Named(name) => json!({"kind": "named", "name": name}),
+        seq::Endpoint::Aliased { name, alias } => {
+            json!({"kind": "named", "name": name, "alias": alias})
+        }
         seq::Endpoint::External(side) => json!({"kind": "external", "side": model::side(*side)}),
     }
 }

@@ -30,6 +30,21 @@
     }
   },
   "$defs": {
+    "sequenceArrowDetails": {
+      "type": "object",
+      "required": ["source", "target", "source_circle", "target_circle", "part", "short"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"enum": ["none", "filled", "open", "cross"]},
+        "target": {"enum": [null, "none", "filled", "open", "cross"]},
+        "source_circle": {"type": "boolean"},
+        "target_circle": {"type": "boolean"},
+        "part": {"enum": ["full", "upper", "lower"]},
+        "short": {"type": "boolean"},
+        "inclination": {"type": "integer", "minimum": 1},
+        "bidirectional": {"const": true}
+      }
+    },
     "sourceRange": {
       "type": "object",
       "required": ["source_id", "start", "end"],
@@ -552,6 +567,7 @@
           "additionalProperties": false,
           "properties": {
             "kind": {"const": "participant"},
+            "create": {"const": true},
             "participant_kind": {"enum": ["participant", "actor", "boundary", "control", "entity", "database", "collections", "queue"]},
             "name": {"type": "string"},
             "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]},
@@ -571,7 +587,7 @@
                   "type": "object",
                   "required": ["kind", "name"],
                   "additionalProperties": false,
-                  "properties": {"kind": {"const": "named"}, "name": {"type": "string"}}
+                  "properties": {"kind": {"const": "named"}, "name": {"type": "string"}, "alias": {"type": "string"}}
                 },
                 {
                   "type": "object",
@@ -587,7 +603,7 @@
                   "type": "object",
                   "required": ["kind", "name"],
                   "additionalProperties": false,
-                  "properties": {"kind": {"const": "named"}, "name": {"type": "string"}}
+                  "properties": {"kind": {"const": "named"}, "name": {"type": "string"}, "alias": {"type": "string"}}
                 },
                 {
                   "type": "object",
@@ -602,8 +618,9 @@
             "points_left": {"type": "boolean"},
             "line": {"enum": ["solid", "dashed"]},
             "head": {"enum": ["filled", "open"]},
+            "arrow_details": {"$ref": "#/$defs/sequenceArrowDetails"},
             "parallel": {"type": "boolean"},
-            "changes": {"type": "array", "items": {"enum": ["start", "end"]}},
+            "changes": {"type": "array", "items": {"enum": ["start", "end", "create", "destroy"]}},
             "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}
           }
         },
@@ -614,7 +631,7 @@
           "properties": {
             "kind": {"const": "activation"},
             "participant": {"type": "string"},
-            "activation_kind": {"enum": ["start", "end"]}
+            "activation_kind": {"enum": ["start", "end", "create", "destroy"]}
           }
         },
         {
@@ -622,7 +639,8 @@
           "required": ["kind", "label"],
           "additionalProperties": false,
           "properties": {
-            "kind": {"enum": ["alt", "opt", "loop", "group", "par", "else", "also"]},
+            "kind": {"enum": ["alt", "opt", "loop", "group", "par", "par2", "break", "critical", "partition", "else", "also"]},
+            "parallel": {"const": true},
             "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
             "color": {"type": "string"},
             "title": {"type": "string"},
@@ -633,7 +651,24 @@
           "type": "object",
           "required": ["kind", "start"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "autonumber"}, "start": {"type": "integer", "minimum": 0}}
+          "properties": {
+            "kind": {"const": "autonumber"},
+            "start": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "string"}]},
+            "step": {"type": "integer", "minimum": 0},
+            "format": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "action"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "autonumber"},
+            "action": {"enum": ["stop", "resume", "inc"]},
+            "position": {"type": "integer", "minimum": 0, "maximum": 25},
+            "step": {"type": "integer", "minimum": 0},
+            "format": {"type": "string"}
+          }
         },
         {
           "type": "object",
@@ -656,13 +691,13 @@
           "type": "object",
           "required": ["kind"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "end"}}
+          "properties": {"kind": {"enum": ["end", "deactivate-current"]}}
         },
         {
           "type": "object",
           "required": ["kind", "enabled"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "teoz"}, "enabled": {"type": "boolean"}}
+          "properties": {"kind": {"enum": ["teoz", "autoactivate"]}, "enabled": {"type": "boolean"}}
         }
       ]
     },
@@ -788,6 +823,7 @@
                       "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
                       "line": {"enum": ["solid", "dashed"]},
                       "head": {"enum": ["filled", "open"]},
+                      "arrow_details": {"$ref": "#/$defs/sequenceArrowDetails"},
                       "parallel": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
                       "changes": {
                         "type": "array",
@@ -795,7 +831,7 @@
                           "type": "object",
                           "required": ["participant", "kind"],
                           "additionalProperties": false,
-                          "properties": {"participant": {"type": "integer", "minimum": 0}, "kind": {"enum": ["start", "end"]}}
+                          "properties": {"participant": {"type": "integer", "minimum": 0}, "kind": {"enum": ["start", "end", "create", "destroy"]}}
                         }
                       }
                     }
@@ -810,7 +846,7 @@
                         "type": "object",
                         "required": ["participant", "kind"],
                         "additionalProperties": false,
-                        "properties": {"participant": {"type": "integer", "minimum": 0}, "kind": {"enum": ["start", "end"]}}
+                        "properties": {"participant": {"type": "integer", "minimum": 0}, "kind": {"enum": ["start", "end", "create", "destroy"]}}
                       }
                     }
                   },
@@ -819,7 +855,8 @@
                     "required": ["kind", "branches", "end"],
                     "additionalProperties": false,
                     "properties": {
-                      "kind": {"enum": ["alternative", "optional", "loop", "group", "parallel"]},
+                      "kind": {"enum": ["alternative", "optional", "loop", "group", "parallel", "parallel2", "break", "critical", "partition"]},
+                      "parallel": {"const": true},
                       "branches": {"type": "array", "items": {"type": "integer", "minimum": 0}},
                       "end": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]}
                     }
