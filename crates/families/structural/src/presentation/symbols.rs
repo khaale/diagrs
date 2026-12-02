@@ -68,7 +68,7 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
                 paint: Paint::frame(
                     Rect { origin, size },
                     2.5,
-                    Some(node.style.fill),
+                    node.style.surface_fill(),
                     node.style.stroke,
                 ),
             });
@@ -93,21 +93,27 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
     if !outline.is_empty() {
         scene.items.push(Item {
             occurrence: Some(node.id),
-            paint: Paint::Path {
-                commands: outline.clone(),
-                fill: Some(node.style.fill),
-                stroke: (symbol != Symbol::Stack).then_some(node.style.stroke),
-            },
+            paint: Paint::patterned_path(
+                outline.clone(),
+                node.style.surface_fill(),
+                node.style.fill_end,
+                (symbol != Symbol::Stack).then_some(node.style.stroke),
+                node.style.stroke_width,
+                node.style.dash,
+            ),
         });
     }
     if !details.is_empty() {
         scene.items.push(Item {
             occurrence: Some(node.id),
-            paint: Paint::Path {
-                commands: details,
-                fill: None,
-                stroke: Some(node.style.stroke),
-            },
+            paint: Paint::patterned_path(
+                details,
+                None,
+                None,
+                Some(node.style.stroke),
+                node.style.stroke_width,
+                node.style.dash,
+            ),
         });
     }
     outline
@@ -123,6 +129,39 @@ pub(super) fn paint_package(
     let Size { width, height } = bounds.size;
     let tab_height = (label.height + LABEL_INSET - 2.0).min(height);
     let tab_width = (label.width + 2.0 * LABEL_INSET).min(width - 8.0);
+    if node.style.package_frame == Some(true) {
+        let Paint::Path { commands, .. } = Paint::frame(bounds, 2.5, None, node.style.stroke)
+        else {
+            unreachable!("frame path")
+        };
+        scene.items.push(Item {
+            occurrence: Some(node.id),
+            paint: Paint::patterned_path(
+                commands.clone(),
+                node.style.surface_fill(),
+                node.style.fill_end,
+                Some(node.style.stroke),
+                node.style.stroke_width,
+                node.style.dash,
+            ),
+        });
+        scene.items.push(Item {
+            occurrence: Some(node.id),
+            paint: Paint::styled_path(
+                vec![
+                    Path::Move(point(tab_width + 7.0, 0.0)),
+                    Path::Line(point(tab_width + 7.0, (tab_height - 10.0).max(0.0))),
+                    Path::Line(point(tab_width, tab_height)),
+                    Path::Line(point(0.0, tab_height)),
+                ],
+                None,
+                None,
+                Some(node.style.stroke),
+                node.style.stroke_width,
+            ),
+        });
+        return commands;
+    }
     let outline = polygon(
         bounds,
         &[
@@ -136,12 +175,13 @@ pub(super) fn paint_package(
     );
     scene.items.push(Item {
         occurrence: Some(node.id),
-        paint: Paint::styled_path(
+        paint: Paint::patterned_path(
             outline.clone(),
-            Some(node.style.fill),
+            node.style.surface_fill(),
             node.style.fill_end,
             Some(node.style.stroke),
-            1.0,
+            node.style.stroke_width,
+            node.style.dash,
         ),
     });
     scene.items.push(Item {

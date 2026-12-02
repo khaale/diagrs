@@ -661,7 +661,6 @@ impl<'a> Input<'a> {
             },
             "children": self.children(None, profile),
             "edges": self.edges.iter()
-                .filter(|edge| !edge.hidden || edge.direction.is_some())
                 .map(|edge| self.edge(edge))
                 .collect::<Vec<_>>(),
         });

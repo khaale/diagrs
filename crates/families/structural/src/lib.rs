@@ -399,6 +399,7 @@ pub struct Presentation {
     pub element_labels: std::collections::HashMap<ElementId, String>,
     pub label_bands: std::collections::HashMap<ElementId, Vec<LabelBand>>,
     pub relation_style: ElementStyle,
+    pub relation_styles: std::collections::HashMap<RelationId, ElementStyle>,
     pub bold_relations: std::collections::HashSet<RelationId>,
     pub sockets: std::collections::HashMap<RelationId, Sockets>,
     pub label_alignments: std::collections::HashMap<ElementId, LabelAlignment>,

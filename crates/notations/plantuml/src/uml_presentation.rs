@@ -11,6 +11,7 @@ pub(super) struct Source<'a, 'text> {
     ast: &'a Ast<'text>,
     diagram: &'static str,
     rules: Vec<StyleProperty>,
+    legacy_arrow_stroke: diagrs_core::ElementStyle,
     data: UmlPresentation,
     engine: Option<EngineRequest>,
 }
@@ -18,6 +19,7 @@ pub(super) struct Source<'a, 'text> {
 impl<'a, 'text> Source<'a, 'text> {
     pub fn new(ast: &'a Ast<'text>, diagram: &'static str) -> Self {
         let rules = styles::rules(ast);
+        let legacy_arrow_stroke = styles::legacy_arrow_stroke(&rules);
         let mut data = UmlPresentation::default();
         data.canvas = styles::resolve(&rules, diagram, "canvas", &[]).fill;
         let mut engine = None;
@@ -39,6 +41,7 @@ impl<'a, 'text> Source<'a, 'text> {
             ast,
             diagram,
             rules,
+            legacy_arrow_stroke,
             data,
             engine,
         }
@@ -74,9 +77,78 @@ impl<'a, 'text> Source<'a, 'text> {
             .insert(self.ast.expanded.origin(span).unwrap().clone(), style);
     }
 
+    pub fn declaration(
+        &mut self,
+        span: &ExpansionSpan,
+        role: &str,
+        stereotypes: &[String],
+        color: Option<&str>,
+    ) -> Result<(), diagrs_core::Diagnostic> {
+        let origin = self.ast.expanded.origin(span).unwrap();
+        let mut style = styles::resolve(&self.rules, self.diagram, role, stereotypes);
+        if let Some(color) = color {
+            styles::inline_colors(&mut style, color, origin)?;
+        }
+        if !stereotypes.is_empty() {
+            self.data
+                .stereotypes
+                .insert(origin.clone(), stereotypes.to_vec());
+        }
+        if !self.rules.is_empty() || color.is_some() {
+            self.data.styles.insert(origin.clone(), style);
+        }
+        Ok(())
+    }
+
+    pub fn timing_connector(&mut self, span: &ExpansionSpan, color: Option<[u8; 3]>) {
+        self.style(span, "arrow");
+        if let Some(value) = color {
+            let origin = self.ast.expanded.origin(span).unwrap();
+            self.data.styles.entry(origin.clone()).or_default().stroke =
+                Some(diagrs_core::Styled {
+                    value,
+                    origin: origin.clone(),
+                });
+        }
+    }
+
+    pub fn connector(
+        &mut self,
+        span: &ExpansionSpan,
+        connector: &styles::connector::ConnectorStyle,
+    ) {
+        let origin = self.ast.expanded.origin(span).unwrap();
+        let mut style = styles::resolve(&self.rules, self.diagram, "arrow", &[]);
+        // An inherited background is the canvas, not an opaque edge label.
+        style.fill = styles::edge_background(&self.rules, self.diagram);
+        connector.apply_structural(&mut style, &self.legacy_arrow_stroke, origin);
+        self.data.connector_styles.insert(origin.clone(), style);
+    }
+
+    pub fn has_inline_fill(&self, origin: &diagrs_core::Origin) -> bool {
+        self.data.styles.get(origin).is_some_and(|style| {
+            style
+                .fill
+                .as_ref()
+                .is_some_and(|fill| &fill.origin == origin)
+                || style
+                    .transparent_fill
+                    .as_ref()
+                    .is_some_and(|fill| &fill.origin == origin)
+        })
+    }
+
     pub fn attach(self, block: Block) -> Block {
+        self.attach_as(block, |data| data)
+    }
+
+    pub fn attach_as<P: std::any::Any + Send + Sync>(
+        self,
+        block: Block,
+        convert: impl FnOnce(UmlPresentation) -> P,
+    ) -> Block {
         block
-            .with_presentation(self.data)
+            .with_presentation(convert(self.data))
             .with_engine_request(self.engine)
     }
 }

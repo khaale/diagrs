@@ -300,3 +300,70 @@ fn participant_aliases_and_sprite_payloads_are_checked_separately() {
         ("2x2/16", "F0\n0F")
     );
 }
+
+#[test]
+fn style_cascade_keeps_the_winning_origin_for_each_property() {
+    use diagrs::{
+        plantuml::BundledLibraries,
+        structural::{Presentation, RelationId},
+    };
+
+    let text = concat!(
+        "@startuml\n",
+        "skinparam componentBorderColor #223344\n",
+        "<style>\n",
+        "component {\n",
+        "  FontColor #123456\n",
+        "  MaximumWidth 70\n",
+        "  .alert {\n",
+        "    LineColor #567890\n",
+        "    BackgroundColor #334455\n",
+        "  }\n",
+        "}\n",
+        "root {\n",
+        "  FontColor #463580\n",
+        "}\n",
+        "</style>\n",
+        "skinparam componentBorderColor #abcdef\n",
+        "component Alpha <<alert>> #aabbcc\n",
+        "component Beta\n",
+        "Alpha -[#178051,dotted,thickness=4]-> Beta\n",
+        "@enduml\n",
+    );
+    let source = SourceFile::new("styles.puml", text);
+    let doc = Document::scan(&source);
+    let block = doc.expand(0, &BundledLibraries).unwrap().analyze();
+    assert!(block.validate_strict().is_ok());
+    let model = block.model::<Structural>().unwrap();
+    let data = block.presentation::<Presentation>().unwrap();
+    let alpha = &data.elements[&model.elements()[0].id];
+    let beta = &data.elements[&model.elements()[1].id];
+    let authored = |origin: &diagrs_core::Origin| source.slice(origin.location()).unwrap();
+
+    let fill = alpha.fill.as_ref().unwrap();
+    assert_eq!(fill.value, [0xaa, 0xbb, 0xcc]);
+    assert_eq!(authored(&fill.origin), "component Alpha <<alert>> #aabbcc");
+    assert_eq!(
+        authored(&alpha.stroke.as_ref().unwrap().origin),
+        "LineColor #567890"
+    );
+    assert_eq!(
+        authored(&alpha.text.as_ref().unwrap().origin),
+        "FontColor #463580"
+    );
+    assert_eq!(
+        authored(&alpha.wrap_width.as_ref().unwrap().origin),
+        "MaximumWidth 70"
+    );
+    assert_eq!(
+        authored(&beta.stroke.as_ref().unwrap().origin),
+        "skinparam componentBorderColor #abcdef"
+    );
+
+    let dash = data.relation_styles[&RelationId(0)].dash.as_ref().unwrap();
+    assert_eq!(dash.value, Some(diagrs_core::DashPattern::DOTTED));
+    assert_eq!(
+        authored(&dash.origin),
+        "Alpha -[#178051,dotted,thickness=4]-> Beta"
+    );
+}

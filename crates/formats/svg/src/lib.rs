@@ -79,6 +79,7 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 commands,
                 fill,
                 stroke,
+                dash,
             } => {
                 let fill = match fill {
                     None => "none".into(),
@@ -98,6 +99,9 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                         color(*stroke)
                     )
                     .unwrap();
+                }
+                if let Some(dash) = dash {
+                    write!(svg, r#" stroke-dasharray="{} {}""#, dash.ink, dash.gap).unwrap();
                 }
                 svg.push_str(r#" d=""#);
                 path(svg, commands);

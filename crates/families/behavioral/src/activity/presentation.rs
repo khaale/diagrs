@@ -130,13 +130,38 @@ impl Presenter for ActivityPresenter {
     }
 
     fn measure_with_widths(&self, view: &View, widths: &BTreeMap<OccurrenceId, f64>) -> Measured {
-        let label = |id, text: &str, rich: Option<&RichDocument>, size| {
-            let width = widths.get(&id).copied().unwrap_or(f64::INFINITY);
+        let label = |id,
+                     text: &str,
+                     rich: Option<&RichDocument>,
+                     size,
+                     style: &diagrs_core::ElementStyle| {
+            let width = widths
+                .get(&id)
+                .copied()
+                .or_else(|| style.wrap_width.as_ref().map(|v| v.value))
+                .unwrap_or(f64::INFINITY);
+            let name = style.font_name.as_ref().map(|v| v.value.as_str());
+            let (bold, italic) = style
+                .font_emphasis
+                .as_ref()
+                .map_or((false, false), |v| v.value);
             match rich {
-                Some(doc) => self
+                Some(doc) => self.font.measure_rich(
+                    doc,
+                    size,
+                    width,
+                    &TextStyle {
+                        font: name.map(str::to_owned),
+                        bold: Some(bold),
+                        italic: Some(italic),
+                        ..Default::default()
+                    },
+                    &[],
+                ),
+                None => self
                     .font
-                    .measure_rich(doc, size, width, &TextStyle::default(), &[]),
-                None => self.font.measure(text, size, width),
+                    .for_run(name, text)
+                    .measure_styled(text, size, width, bold, italic),
             }
         };
         let nodes = view
@@ -171,6 +196,7 @@ impl Presenter for ActivityPresenter {
                             .font_size
                             .as_ref()
                             .map_or(default_size, |size| size.value),
+                        style,
                     )
                 });
                 let content = label.as_ref().map_or(Size::default(), |label| label.size);
@@ -194,7 +220,15 @@ impl Presenter for ActivityPresenter {
                 id: view.flow_occurrence(index),
                 from: flow.from,
                 to: flow.to,
-                label: flow.label.as_ref().map(|text| {
+                label: (!view
+                    .styles
+                    .flows
+                    .get(&index)
+                    .and_then(|style| style.hidden.as_ref())
+                    .is_some_and(|value| value.value))
+                .then_some(flow.label.as_ref())
+                .flatten()
+                .map(|text| {
                     label(
                         view.flow_occurrence(index),
                         text,
@@ -204,6 +238,7 @@ impl Presenter for ActivityPresenter {
                             .font_size
                             .as_ref()
                             .map_or(11.0, |size| size.value),
+                        &view.styles.arrow,
                     )
                 }),
             })
@@ -225,18 +260,22 @@ impl Presenter for ActivityPresenter {
             size: placed.size,
             ..Scene::default()
         };
-        LightTheme::canvas(&mut scene, LightTheme::CANVAS);
+        let canvas = view
+            .styles
+            .canvas
+            .as_ref()
+            .map_or(LightTheme::CANVAS, |fill| fill.value.into());
+        LightTheme::canvas(&mut scene, canvas);
 
         let arrow = &view.styles.arrow;
-        let arrow_color = arrow
-            .stroke
-            .as_ref()
-            .map_or(LightTheme::LINE, |value| value.value.into());
-        for flow in &measured.flows {
+        for (index, flow) in measured.flows.iter().enumerate() {
             let Some(geometry) = placed.flows.get(&flow.id) else {
                 continue;
             };
-            paint_flow(&mut scene, flow.id, &geometry.route, arrow_color);
+            let style = view.styles.flows.get(&index).unwrap_or(arrow);
+            if !style.hidden.as_ref().is_some_and(|value| value.value) {
+                paint_flow(&mut scene, flow.id, &geometry.route, style);
+            }
         }
 
         for node in &measured.nodes {
@@ -292,10 +331,16 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
         Glyph::Action => &view.styles.action,
         Glyph::Decision | Glyph::Merge => &view.styles.diamond,
     };
-    let fill = style
-        .fill
+    let fill = (!style
+        .transparent_fill
         .as_ref()
-        .map_or(LightTheme::ELEMENT, |value| value.value.into());
+        .is_some_and(|fill| fill.value))
+    .then(|| {
+        style
+            .fill
+            .as_ref()
+            .map_or(LightTheme::ELEMENT, |value| value.value.into())
+    });
     let stroke = style
         .stroke
         .as_ref()
@@ -307,7 +352,7 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                 .corner_radius
                 .as_ref()
                 .map_or(10.0, |radius| radius.value),
-            Some(fill),
+            fill,
             stroke,
         ),
         Glyph::Decision | Glyph::Merge => {
@@ -326,13 +371,32 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                     at(size.width - inset, size.height),
                     at(inset, size.height),
                 ],
-                Some(fill),
+                fill,
                 Some(stroke),
             )
         }
         _ => unreachable!("terminal glyphs already painted"),
     };
-    item(scene, node.id, outline);
+    let Paint::Path {
+        commands,
+        fill,
+        stroke,
+    } = outline
+    else {
+        unreachable!("activity outline")
+    };
+    item(
+        scene,
+        node.id,
+        Paint::patterned_path(
+            commands,
+            fill,
+            style.fill_end.map(Into::into),
+            stroke,
+            style.stroke_width.as_ref().map_or(1.0, |value| value.value),
+            style.dash.as_ref().and_then(|value| value.value),
+        ),
+    );
     if let Some(text) = &node.label {
         item(
             scene,
@@ -349,7 +413,18 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
     }
 }
 
-fn paint_flow(scene: &mut Scene, id: OccurrenceId, route: &[Point], color: Color) {
+fn paint_flow(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    route: &[Point],
+    style: &diagrs_core::ElementStyle,
+) {
+    let color = style
+        .stroke
+        .as_ref()
+        .map_or(LightTheme::LINE, |value| value.value.into());
+    let width = style.stroke_width.as_ref().map_or(1.0, |value| value.value);
+    let dash = style.dash.as_ref().and_then(|value| value.value);
     let [start, rest @ ..] = route else { return };
     let [.., previous, tip] = route else { return };
     let dx = tip.x - previous.x;
@@ -370,13 +445,16 @@ fn paint_flow(scene: &mut Scene, id: OccurrenceId, route: &[Point], color: Color
     item(
         scene,
         id,
-        Paint::Path {
-            commands: std::iter::once(PathCommand::Move(*start))
+        Paint::patterned_path(
+            std::iter::once(PathCommand::Move(*start))
                 .chain(rest.iter().copied().map(PathCommand::Line))
                 .collect(),
-            fill: None,
-            stroke: Some(color),
-        },
+            None,
+            None,
+            Some(color),
+            width,
+            dash,
+        ),
     );
     item(
         scene,

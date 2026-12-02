@@ -25,6 +25,8 @@ pub enum Command {
     Message {
         from: String,
         to: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        arrow: Option<String>,
         label: Option<String>,
     },
 }
@@ -76,10 +78,20 @@ pub(super) fn parse(line: &str) -> Option<Command> {
         .map_or((line, None), |(message, label)| {
             (message, nonempty(label).map(str::to_owned))
         });
-    let (from, to) = message.split_once("->")?;
+    let (from, rest) = crate::ast::name_token(message).ok()?;
+    let (arrow, to) = crate::styles::connector::token(rest);
+    let (shaft, _) = crate::styles::connector::ConnectorStyle::from_token(arrow, None)?;
+    let body = shaft.strip_suffix('>')?;
+    if body.is_empty()
+        || !body.bytes().all(|ch| ch == b'-')
+        || arrow.split_once(']').is_some_and(|(_, tail)| tail != ">")
+    {
+        return None;
+    }
     Some(Command::Message {
         from: identifier(from.trim())?.to_owned(),
         to: identifier(to.trim())?.to_owned(),
+        arrow: (arrow != "->").then(|| arrow.to_owned()),
         label,
     })
 }
@@ -152,7 +164,9 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                     state: state.clone(),
                 })
             }
-            Command::Message { from, to, label } => {
+            Command::Message {
+                from, to, label, ..
+            } => {
                 let from = resolve(from);
                 let to = resolve(to);
                 from.zip(to).map(|(from, to)| EventKind::Message {
@@ -171,7 +185,17 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 if let Some(label) = label {
                     presentation.label(&node.span, label, label, true);
                 }
-                presentation.style(&node.span, role);
+                if let Command::Message { arrow, .. } = command {
+                    // The pinned Timing renderer consumes bracketed color only.
+                    let color = arrow.as_deref().and_then(|token| {
+                        crate::styles::connector::ConnectorStyle::from_token(token, None)?
+                            .1
+                            .color
+                    });
+                    presentation.timing_connector(&node.span, color);
+                } else {
+                    presentation.style(&node.span, role);
+                }
                 model.events.push(Event {
                     time,
                     time_origin: time_origin.clone(),

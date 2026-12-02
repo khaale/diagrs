@@ -276,6 +276,8 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         .collect();
     presentation.message_background =
         crate::styles::resolve(&arrow_rules, "sequencediagram", "arrow", &[]).fill;
+    presentation.message_style = style("arrow", &[]);
+    presentation.message_pattern = Some(diagrs_core::DashPattern::SEQUENCE);
     presentation.document.canvas = style("canvas", &[]).fill;
     presentation.box_style = style("box", &[]);
     for (id, participant) in lowerer.model.participants() {
@@ -297,14 +299,23 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             .get(&id)
             .map_or(&[][..], Vec::as_slice);
         let mut effective = style(kind, roles);
-        if let Some(inline) = lowerer.inline.remove(&id) {
-            effective.fill = Some(inline);
-            effective.fill_end = None;
+        if let Some((token, origin)) = lowerer.inline.remove(&id) {
+            if let Err(diagnostic) = crate::styles::inline_colors(&mut effective, &token, &origin) {
+                lowerer.diagnostics.push(diagnostic);
+            }
         }
         if effective.fill.is_some()
+            || effective.transparent_fill.is_some()
+            || effective.font_emphasis.is_some()
+            || effective.wrap_width.is_some()
+            || effective.minimum_width.is_some()
+            || effective.stroke_width.is_some()
+            || effective.dash.is_some()
+            || effective.corner_radius.is_some()
             || effective.stroke.is_some()
             || effective.text.is_some()
             || effective.font_size.is_some()
+            || effective.font_name.is_some()
         {
             presentation.participants.insert(id, effective);
         }
@@ -416,7 +427,7 @@ fn prepend_message_number(document: &mut RichDocument, mut number: RichDocument)
 struct Lowerer {
     model: Model,
     presentation: Presentation,
-    inline: HashMap<ParticipantId, Styled<[u8; 3]>>,
+    inline: HashMap<ParticipantId, (String, Origin)>,
     names: HashMap<String, ParticipantId>,
     // The fragment and its current branch, from outermost to innermost.
     fragments: Vec<(EventId, BranchId)>,
@@ -657,12 +668,7 @@ impl Lowerer {
                 .insert(id, declaration.stereotypes.clone());
         }
         if let Some(color) = &declaration.color {
-            match crate::styles::inline_fill(color, origin) {
-                Ok(fill) => {
-                    self.inline.insert(id, fill);
-                }
-                Err(diagnostic) => self.diagnostics.push(diagnostic),
-            }
+            self.inline.insert(id, (color.clone(), origin.clone()));
         }
         self.model.participants.push(Participant {
             name: declaration.name.clone(),
@@ -709,6 +715,12 @@ impl Lowerer {
     }
 
     fn message(&mut self, message: &syntax::Message, origin: &Origin) {
+        let id = EventId(self.model.events.len());
+        let mut style = diagrs_core::ElementStyle::default();
+        message.style.apply(&mut style, origin);
+        if style.dash.is_some() || style.hidden.is_some() {
+            self.presentation.message_overrides.insert(id, style);
+        }
         if let Some(color) = &message.color {
             let Some(stroke) = self.message_stroke(color, origin) else {
                 return;

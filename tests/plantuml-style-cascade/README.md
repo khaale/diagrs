@@ -1,0 +1,21 @@
+# PlantUML style cascade examples
+
+[fixtures.puml](fixtures.puml) contains original examples for package frames,
+wrapped labels, source-order overrides, named fills and Sequence branch colors.
+The Python driver also creates synthetic connector inputs for the supported
+families. It compares pinned Java SVG with the normal diagrs PlantUML pipe
+entry point, inspects source ranges and semantic endpoints through the native
+API, and checks exported PNG pixels.
+
+Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
+OpenJDK 17, Graphviz and Python with Pillow.
+
+```sh
+CARGO_INCREMENTAL=0 cargo build --locked -p diagrs-cli
+python3 tests/plantuml-style-cascade/check.py \
+  --diagrs target/debug/diagrs \
+  --jar /path/to/plantuml-1.2026.2.jar
+```
+
+The [support matrix](../../docs/compatibility/plantuml-style-cascade.md) records
+the tested syntax, the oracle's family differences and the remaining limits.

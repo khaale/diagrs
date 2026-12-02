@@ -64,7 +64,17 @@ pub(crate) fn resolve(
             .values_mut()
             .for_each(|label| loader.document(label));
     }
-    if let Some(data) = block.presentation_mut::<diagrs_core::UmlPresentation>() {
+    let uml = if block
+        .presentation::<diagrs_behavioral::state::Presentation>()
+        .is_some()
+    {
+        block
+            .presentation_mut::<diagrs_behavioral::state::Presentation>()
+            .map(|data| &mut data.uml)
+    } else {
+        block.presentation_mut::<diagrs_core::UmlPresentation>()
+    };
+    if let Some(data) = uml {
         for label in data.documents_mut() {
             loader.document(label);
         }

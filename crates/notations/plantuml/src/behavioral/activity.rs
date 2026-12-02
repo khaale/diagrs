@@ -27,7 +27,13 @@ pub enum Command {
         label: Option<String>,
     },
     EndIf,
+    Arrow {
+        token: String,
+        label: Option<String>,
+    },
     LegacyFlow {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        arrow: Option<String>,
         starts: bool,
         label: Option<String>,
         target: LegacyTarget,
@@ -47,7 +53,7 @@ pub(super) fn recognizes(line: &str) -> bool {
         || keyword(line, "if").is_some_and(|rest| rest.starts_with(['(', '"']))
         || line
             .strip_prefix("(*)")
-            .is_some_and(|rest| rest.trim_start().starts_with("-->"))
+            .is_some_and(|rest| rest.trim_start().starts_with(['-', '.']))
 }
 
 pub(super) fn parse(line: &str) -> Option<Command> {
@@ -92,13 +98,31 @@ pub(super) fn parse(line: &str) -> Option<Command> {
             label: Some(label.to_owned()),
         });
     }
+    if let Some(line) = line.strip_suffix(';') {
+        let (token, label) = crate::styles::connector::token(line);
+        if token.starts_with('-') && token.ends_with('>') {
+            let (shaft, mut style) =
+                crate::styles::connector::ConnectorStyle::from_token(token, None)?;
+            style.current_activity()?;
+            if shaft == "->" || shaft == "-->" {
+                return Some(Command::Arrow {
+                    token: token.to_owned(),
+                    label: nonempty(label).map(str::to_owned),
+                });
+            }
+        }
+    }
     let starts = line.starts_with("(*)");
     let tail = if starts {
         line["(*)".len()..].trim_start()
     } else {
         line
     };
-    let tail = tail.strip_prefix("-->")?.trim_start();
+    let (arrow, tail) = crate::styles::connector::token(tail);
+    let (shaft, _) = crate::styles::connector::ConnectorStyle::from_token(arrow, None)?;
+    if !matches!(shaft.as_str(), "->" | "-->" | ".>" | "..>") {
+        return None;
+    }
     let (label, tail) = if let Some(rest) = tail.strip_prefix('[') {
         let (label, tail) = rest.split_once(']')?;
         (Some(nonempty(label)?.to_owned()), tail.trim_start())
@@ -116,6 +140,7 @@ pub(super) fn parse(line: &str) -> Option<Command> {
         }
     };
     Some(Command::LegacyFlow {
+        arrow: (arrow != "-->").then(|| arrow.to_owned()),
         starts,
         label,
         target,
@@ -181,9 +206,11 @@ impl Command {
     fn syntax(&self) -> Option<Syntax> {
         match self {
             Self::LegacyFlow { .. } | Self::If { legacy: true, .. } => Some(Syntax::Legacy),
-            Self::Start | Self::End | Self::Action { .. } | Self::If { legacy: false, .. } => {
-                Some(Syntax::Current)
-            }
+            Self::Start
+            | Self::End
+            | Self::Action { .. }
+            | Self::Arrow { .. }
+            | Self::If { legacy: false, .. } => Some(Syntax::Current),
             Self::Else { .. } | Self::EndIf => None,
         }
     }
@@ -195,6 +222,7 @@ struct Pending {
     label: Option<String>,
     label_origin: Option<Origin>,
     rich: Option<RichDocument>,
+    style: Option<(crate::styles::connector::ConnectorStyle, Origin)>,
 }
 
 struct Branch {
@@ -206,13 +234,19 @@ struct Branch {
 #[derive(Default)]
 struct Lowerer {
     model: Model,
-    flows: Vec<(usize, Flow, Option<RichDocument>)>,
+    flows: Vec<(
+        usize,
+        Flow,
+        Option<RichDocument>,
+        Option<diagrs_core::ElementStyle>,
+    )>,
     presentation: Presentation,
     next_flow: usize,
     tail: Option<Pending>,
     branches: Vec<Branch>,
     legacy_actions: HashMap<String, NodeId>,
     syntax: Option<Syntax>,
+    legacy_arrow_stroke: diagrs_core::ElementStyle,
 }
 
 impl Lowerer {
@@ -225,20 +259,33 @@ impl Lowerer {
             label: label.map(str::to_owned),
             label_origin: label.map(|_| origin.clone()),
             rich: None,
+            style: None,
         }
     }
 
     fn connect(&mut self, pending: Pending, to: NodeId, origin: &Origin) {
+        let style = pending.style.as_ref().map(|(connector, origin)| {
+            let mut style = self.presentation.arrow.clone();
+            if self.syntax == Some(Syntax::Legacy) {
+                connector.apply_structural(&mut style, &self.legacy_arrow_stroke, origin);
+            } else {
+                connector.apply(&mut style, origin);
+            }
+            style
+        });
         self.flows.push((
             pending.order,
             Flow {
                 from: pending.from,
                 to,
                 label: pending.label,
-                origin: origin.clone(),
+                origin: pending
+                    .style
+                    .map_or_else(|| origin.clone(), |(_, origin)| origin),
                 label_origin: pending.label_origin,
             },
             pending.rich,
+            style,
         ));
     }
 
@@ -304,7 +351,21 @@ impl Lowerer {
                 self.node(Fact::End, origin);
             }
             Command::Action { label } => self.action(label, origin, rich(label, false, true)),
+            Command::Arrow { token, label } => {
+                let tail = self.tail.as_mut().ok_or("Activity arrow has no source")?;
+                let (_, mut style) =
+                    crate::styles::connector::ConnectorStyle::from_token(token, None)
+                        .expect("validated Activity connector");
+                style.current_activity().expect("validated Activity stroke");
+                tail.style = Some((style, origin.clone()));
+                if let Some(label) = label {
+                    tail.label = Some(label.clone());
+                    tail.label_origin = Some(origin.clone());
+                    tail.rich = rich(label, true, false);
+                }
+            }
             Command::LegacyFlow {
+                arrow,
                 starts,
                 label,
                 target,
@@ -313,6 +374,14 @@ impl Lowerer {
                     self.start(origin);
                 }
                 let missing_source = self.tail.is_none();
+                if let (Some(tail), Some(arrow)) = (&mut self.tail, arrow) {
+                    let (_, style) = crate::styles::connector::ConnectorStyle::from_token(
+                        arrow,
+                        Some(diagrs_core::DashPattern::DOTTED),
+                    )
+                    .expect("validated legacy Activity connector");
+                    tail.style = Some((style, origin.clone()));
+                }
                 if let (Some(tail), Some(label)) = (&mut self.tail, label) {
                     tail.label = Some(label.clone());
                     tail.label_origin = Some(origin.clone());
@@ -372,8 +441,10 @@ impl Lowerer {
 }
 
 pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
+    let mut rules = crate::styles::rules(ast);
     let mut graph = Lowerer {
-        presentation: presentation(ast),
+        legacy_arrow_stroke: crate::styles::legacy_arrow_stroke(&rules),
+        presentation: presentation(&mut rules),
         ..Lowerer::default()
     };
     for node in ast.nodes() {
@@ -424,8 +495,14 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             "Unclosed activity if",
         ));
     }
-    graph.flows.sort_by_key(|(order, _, _)| *order);
-    for (_, flow, rich) in graph.flows {
+    graph.flows.sort_by_key(|(order, ..)| *order);
+    for (_, flow, rich, style) in graph.flows {
+        if let Some(style) = style {
+            graph
+                .presentation
+                .flows
+                .insert(graph.model.flows.len(), style);
+        }
         if let Some(rich) = rich {
             graph
                 .presentation
@@ -438,11 +515,8 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         .with_presentation(graph.presentation)
 }
 
-fn presentation(ast: &Ast<'_>) -> Presentation {
-    use crate::styles::{resolve, rules};
-
-    let mut rules = rules(ast);
-    for rule in &mut rules {
+fn presentation(rules: &mut [diagrs_core::StyleProperty]) -> Presentation {
+    for rule in rules.iter_mut() {
         if rule.name.eq_ignore_ascii_case("ArrowColor")
             && rule
                 .selectors
@@ -453,13 +527,14 @@ fn presentation(ast: &Ast<'_>) -> Presentation {
             rule.name = "LineColor".into();
         }
     }
-    let resolve = |kind| resolve(&rules, "activitydiagram", kind, &[]);
+    let resolve = |kind| crate::styles::resolve(rules, "activitydiagram", kind, &[]);
     let action = resolve("activity");
     let mut diamond = resolve("diamond");
     if diamond.text.is_none() {
         diamond.text = action.text.clone();
     }
     Presentation {
+        canvas: resolve("canvas").fill,
         action,
         diamond,
         arrow: resolve("arrow"),

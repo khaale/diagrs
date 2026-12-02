@@ -70,6 +70,10 @@ pub struct Presentation {
     pub message_notes: std::collections::BTreeMap<usize, EventId>,
     pub box_style: diagrs_core::ElementStyle,
     pub participant_labels: std::collections::HashMap<ParticipantId, String>,
+    /// Default pattern for messages whose syntax selects a dashed shaft.
+    pub message_pattern: Option<diagrs_core::DashPattern>,
+    pub message_style: diagrs_core::ElementStyle,
+    pub message_overrides: std::collections::BTreeMap<EventId, diagrs_core::ElementStyle>,
     pub message_background: Option<diagrs_core::Styled<[u8; 3]>>,
     pub message_strokes: std::collections::BTreeMap<EventId, diagrs_core::Styled<[u8; 3]>>,
     pub event_labels: std::collections::HashMap<EventId, String>,

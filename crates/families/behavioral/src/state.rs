@@ -54,6 +54,14 @@ pub enum Endpoint {
     Final(Option<StateId>),
 }
 
+/// Endpoint paint is keyed by model identity because one command can introduce
+/// two implicit states with the same source origin.
+#[derive(Clone, Debug, Default)]
+pub struct Presentation {
+    pub uml: diagrs_core::UmlPresentation,
+    pub endpoint_fills: std::collections::HashMap<Endpoint, diagrs_core::Styled<[u8; 3]>>,
+}
+
 #[derive(Clone, Debug)]
 pub struct State {
     pub name: String,

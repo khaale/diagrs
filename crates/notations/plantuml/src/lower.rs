@@ -120,7 +120,8 @@ struct Lowerer<'a> {
     containers: Vec<Scope>,
     scopes: Vec<bool>,
     groups: Vec<VisualGroup<ElementId>>,
-    inline: HashMap<ElementId, Styled<[u8; 3]>>,
+    inline: HashMap<ElementId, (String, Origin)>,
+    legacy_arrow_stroke: diagrs_core::ElementStyle,
 }
 
 impl<'a> Lowerer<'a> {
@@ -138,11 +139,19 @@ impl<'a> Lowerer<'a> {
             scopes: Vec::new(),
             groups: Vec::new(),
             inline: HashMap::new(),
+            legacy_arrow_stroke: diagrs_core::ElementStyle::default(),
         }
     }
 
     fn lower(mut self, ast: &Ast) -> Block {
         self.diagnostics.extend(recovery_diagnostics(ast));
+        self.presentation.styles = crate::styles::rules(ast);
+        self.legacy_arrow_stroke = crate::styles::legacy_arrow_stroke(&self.presentation.styles);
+        self.presentation.relation_style =
+            crate::styles::resolve(&self.presentation.styles, "componentdiagram", "arrow", &[]);
+        self.presentation.relation_style.fill =
+            crate::styles::edge_background(&self.presentation.styles, "componentdiagram");
+        self.presentation.relation_style.fill_end = None;
         let mut engine_request = None;
         for node in &ast.nodes {
             let Node { span, kind, .. } = node;
@@ -186,12 +195,7 @@ impl<'a> Lowerer<'a> {
                             }
                         }
                         if let Some(color) = &declaration.color {
-                            match crate::styles::inline_fill(color, origin) {
-                                Ok(fill) => {
-                                    self.inline.insert(id, fill);
-                                }
-                                Err(diagnostic) => self.diagnostics.push(diagnostic),
-                            }
+                            self.inline.insert(id, (color.clone(), origin.clone()));
                         }
                     }
                     if declaration.opens_container {
@@ -230,11 +234,12 @@ impl<'a> Lowerer<'a> {
                         origin: origin.clone(),
                     });
                 }
-                NodeKind::Shared(Command::SkinParam { scope, name, .. })
+                NodeKind::Shared(Command::SkinParam { scope, name, value })
                     if scope.is_empty()
-                        && ["packageStyle", "componentStyle"]
-                            .iter()
-                            .any(|property| name.eq_ignore_ascii_case(property)) =>
+                        && (name.eq_ignore_ascii_case("componentStyle")
+                            || name.eq_ignore_ascii_case("packageStyle")
+                                && !value.eq_ignore_ascii_case("frame")
+                                && !value.eq_ignore_ascii_case("folder")) =>
                 {
                     self.problem(
                         DiagnosticKind::Unsupported,
@@ -279,15 +284,10 @@ impl<'a> Lowerer<'a> {
                 group.origin.location().clone(),
             ));
         }
-        self.presentation.styles = crate::styles::rules(ast);
         let style = |kind, roles: &[String]| {
             crate::styles::resolve(&self.presentation.styles, "componentdiagram", kind, roles)
         };
         self.presentation.document.canvas = style("canvas", &[]).fill;
-        self.presentation.relation_style = style("arrow", &[]);
-        self.presentation.relation_style.fill =
-            crate::styles::component_edge_background(&self.presentation.styles);
-        self.presentation.relation_style.fill_end = None;
         for element in self.model.elements() {
             if let Some(label) = crate::shared::label_override(&element.name) {
                 self.presentation.element_labels.insert(element.id, label);
@@ -320,14 +320,26 @@ impl<'a> Lowerer<'a> {
                     .insert(element.id, alignment);
             }
             let mut effective = style(kind, &element.roles);
-            if let Some(inline) = self.inline.remove(&element.id) {
-                effective.fill = Some(inline);
-                effective.fill_end = None;
+            if let Some((token, origin)) = self.inline.remove(&element.id) {
+                if let Err(diagnostic) =
+                    crate::styles::inline_colors(&mut effective, &token, &origin)
+                {
+                    self.diagnostics.push(diagnostic);
+                }
             }
             if effective.fill.is_some()
+                || effective.transparent_fill.is_some()
+                || effective.stroke_width.is_some()
+                || effective.dash.is_some()
+                || effective.corner_radius.is_some()
+                || effective.wrap_width.is_some()
+                || effective.minimum_width.is_some()
+                || effective.font_emphasis.is_some()
+                || effective.package_frame.is_some()
                 || effective.stroke.is_some()
                 || effective.text.is_some()
                 || effective.font_size.is_some()
+                || effective.font_name.is_some()
                 || effective.stereotype_text.is_some()
                 || effective.stereotype_size.is_some()
             {
@@ -497,6 +509,13 @@ impl<'a> Lowerer<'a> {
             direction,
             origin: origin.clone(),
         }) {
+            if arrow.style.has_overrides() {
+                let mut style = self.presentation.relation_style.clone();
+                arrow
+                    .style
+                    .apply_structural(&mut style, &self.legacy_arrow_stroke, origin);
+                self.presentation.relation_styles.insert(id, style);
+            }
             if bold.is_some() {
                 self.presentation.bold_relations.insert(id);
             }

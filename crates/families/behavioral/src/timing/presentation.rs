@@ -298,8 +298,18 @@ impl Presenter for TimingPresenter {
     fn measure_with_widths(&self, view: &View, widths: &BTreeMap<Id, f64>) -> Measured {
         let width = |id| widths.get(&id).copied().unwrap_or(230.0);
         let measure = |id, text: &str, origin: &Origin, size, bold| {
-            let width = width(id);
             let style = view.labels.styles.get(origin);
+            let width = widths
+                .get(&id)
+                .copied()
+                .or_else(|| style.and_then(|s| s.wrap_width.as_ref()).map(|v| v.value))
+                .unwrap_or_else(|| width(id));
+            let (bold, italic) = style
+                .and_then(|s| s.font_emphasis.as_ref())
+                .map_or((bold, false), |v| v.value);
+            let font_name = style
+                .and_then(|s| s.font_name.as_ref())
+                .map(|v| v.value.as_str());
             let size = style
                 .and_then(|style| style.font_size.as_ref())
                 .map_or(size, |size| size.value);
@@ -309,7 +319,10 @@ impl Presenter for TimingPresenter {
             view.labels.label(origin, text).map_or_else(
                 || {
                     if color.is_none() {
-                        return self.font.measure_styled(text, size, width, bold, false);
+                        return self
+                            .font
+                            .for_run(font_name, text)
+                            .measure_styled(text, size, width, bold, italic);
                     }
                     use diagrs_core::rich_text::{
                         Inline, Located, RichBlock, RichDocument, TextStyle,
@@ -324,7 +337,9 @@ impl Presenter for TimingPresenter {
                         size,
                         width,
                         &TextStyle {
+                            font: font_name.map(str::to_owned),
                             bold: Some(bold),
+                            italic: Some(italic),
                             foreground: color,
                             ..Default::default()
                         },
@@ -337,7 +352,9 @@ impl Presenter for TimingPresenter {
                         size,
                         width,
                         &diagrs_core::rich_text::TextStyle {
+                            font: font_name.map(str::to_owned),
                             bold: Some(bold),
+                            italic: Some(italic),
                             foreground: color,
                             ..Default::default()
                         },
@@ -554,26 +571,36 @@ impl Presenter for TimingPresenter {
                 .and_then(|origin| view.labels.styles.get(origin));
             let color = style
                 .and_then(|style| style.stroke.as_ref())
-                .map_or(Theme::LINE, |stroke| stroke.value.into());
+                .map_or(diagrs_graphics::Color(0, 0, 139), |stroke| {
+                    stroke.value.into()
+                });
             let width = style
                 .and_then(|style| style.stroke_width.as_ref())
-                .map_or(1.0, |width| width.value);
+                .map_or(1.5, |width| width.value);
+            let dash = style.and_then(|style| style.dash.as_ref()?.value);
+            let mut shaft = |points: &[(f64, f64)]| {
+                scene.items.push(Item {
+                    occurrence: Some(event.id),
+                    paint: Paint::patterned_path(
+                        path(points),
+                        None,
+                        None,
+                        Some(color),
+                        width,
+                        dash,
+                    ),
+                });
+            };
             let Point { x, y: source } = geometry.source;
             let target = geometry.target;
             if from == to {
                 let back = (x - 9.0, source - RAIL);
-                stroke(
-                    &mut scene,
-                    event.id,
-                    &[
-                        (x, source),
-                        (x + 12.0, source - RAIL),
-                        back,
-                        (target.x, target.y),
-                    ],
-                    color,
-                    width,
-                );
+                shaft(&[
+                    (x, source),
+                    (x + 12.0, source - RAIL),
+                    back,
+                    (target.x, target.y),
+                ]);
                 stroke(
                     &mut scene,
                     event.id,
@@ -586,13 +613,7 @@ impl Presenter for TimingPresenter {
                     width,
                 );
             } else {
-                stroke(
-                    &mut scene,
-                    event.id,
-                    &[(x, source), (target.x, target.y)],
-                    color,
-                    width,
-                );
+                shaft(&[(x, source), (target.x, target.y)]);
                 let back = target.y - (target.y - source).signum() * 7.0;
                 stroke(
                     &mut scene,

@@ -159,6 +159,7 @@ pub struct Arrow {
     pub visibility: Visibility,
     pub direction: Option<DirectionHint>,
     pub label: Option<String>,
+    pub(crate) style: crate::styles::connector::ConnectorStyle,
 }
 
 type Failure = (DiagnosticKind, &'static str);
@@ -915,8 +916,11 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
     let Some((line_token, tail)) = arrow_token(body) else {
         return Ok(None);
     };
-    let (heads, visibility, direction) =
-        arrow_modifiers(line_token).ok_or((Unsupported, "Unsupported arrow form or modifier"))?;
+    let (bare, mut style) = crate::styles::connector::ConnectorStyle::from_token(line_token, None)
+        .ok_or((Unsupported, "Unsupported arrow style"))?;
+    let (heads, direction) =
+        arrow_modifiers(&bare).ok_or((Unsupported, "Unsupported arrow form or modifier"))?;
+    style.punctuation(&bare);
     if left_socket && heads != ArrowHeads::None {
         return Err((
             Unsupported,
@@ -948,6 +952,12 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
     } else {
         token.to_owned()
     };
+    let (color, tail) = crate::styles::connector::split_suffix(tail);
+    if let Some(color) = color {
+        style
+            .trailing_color(color)
+            .ok_or((Unsupported, "Unsupported arrow color"))?;
+    }
     let label = if tail.is_empty() {
         None
     } else if let Some(label) = tail.strip_prefix(':') {
@@ -962,24 +972,35 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
         left_socket,
         right_socket,
         heads,
-        visibility,
+        visibility: if style.hidden {
+            Visibility::Hidden
+        } else {
+            Visibility::Visible
+        },
         direction,
         label,
+        style,
     }))
 }
 
 fn arrow_token(input: &str) -> Option<(&str, &str)> {
     let body = input.strip_prefix('<').unwrap_or(input);
     let body = body.strip_prefix('<').unwrap_or(body);
-    let mut tail = body.trim_start_matches(['-', '.']);
+    let mut tail = body.trim_start_matches(['-', '.', '~', '=']);
     if body.len() == tail.len() {
         return None;
     }
     loop {
-        if let Some(after) = tail.strip_prefix('[').and_then(|s| s.split_once(']')) {
-            let suffix = after.1;
-            if suffix.starts_with(['-', '.', '>'])
-                || suffix.find('-').is_some_and(|end| {
+        if let Some((modifiers, suffix)) = tail.strip_prefix('[').and_then(|s| s.split_once(']')) {
+            // With no second shaft or right head, a bracket can still be a
+            // modifier if a complete endpoint follows it.
+            let ends_shaft = crate::styles::connector::ConnectorStyle::parse(modifiers, false)
+                .is_some()
+                && endpoint_token(suffix.trim_start())
+                    .is_ok_and(|(_, rest)| rest.is_empty() || rest.starts_with(['#', ':']));
+            if ends_shaft
+                || suffix.starts_with(['-', '.', '~', '=', '>'])
+                || suffix.find(['-', '.', '~', '=']).is_some_and(|end| {
                     end > 0 && suffix[..end].chars().all(|ch| ch.is_ascii_alphabetic())
                 })
             {
@@ -988,8 +1009,8 @@ fn arrow_token(input: &str) -> Option<(&str, &str)> {
             }
         }
         let after_letters = tail.trim_start_matches(|ch: char| ch.is_ascii_alphabetic());
-        if after_letters.starts_with(['-', '.']) {
-            tail = after_letters.trim_start_matches(['-', '.']);
+        if after_letters.starts_with(['-', '.', '~', '=']) {
+            tail = after_letters.trim_start_matches(['-', '.', '~', '=']);
         } else {
             break;
         }
@@ -1001,7 +1022,7 @@ fn arrow_token(input: &str) -> Option<(&str, &str)> {
     Some((&input[..end], tail.trim_start()))
 }
 
-fn arrow_modifiers(token: &str) -> Option<(ArrowHeads, Visibility, Option<DirectionHint>)> {
+fn arrow_modifiers(token: &str) -> Option<(ArrowHeads, Option<DirectionHint>)> {
     let left = token.starts_with('<');
     let right = token.ends_with('>');
     let heads = match (left, right) {
@@ -1011,17 +1032,10 @@ fn arrow_modifiers(token: &str) -> Option<(ArrowHeads, Visibility, Option<Direct
         (false, false) => ArrowHeads::None,
     };
     let mut body = token.trim_start_matches('<').trim_end_matches('>');
-    let mut visibility = Visibility::Visible;
     let mut direction = None;
     while !body.is_empty() {
-        let rest = body.trim_start_matches(['-', '.']);
+        let rest = body.trim_start_matches(['-', '.', '~', '=']);
         if rest.len() != body.len() {
-            body = rest;
-        } else if let Some(rest) = body
-            .strip_prefix("[hidden]")
-            .filter(|_| visibility == Visibility::Visible)
-        {
-            visibility = Visibility::Hidden;
             body = rest;
         } else if direction.is_none() {
             let end = body
@@ -1039,7 +1053,7 @@ fn arrow_modifiers(token: &str) -> Option<(ArrowHeads, Visibility, Option<Direct
             return None;
         }
     }
-    Some((heads, visibility, direction))
+    Some((heads, direction))
 }
 
 pub(crate) fn brace_delta(line: &str) -> i32 {
@@ -1080,8 +1094,10 @@ fn style_line(line: &str, selectors: &mut Vec<String>) -> Result<NodeKind, Failu
         return Ok(NodeKind::StyleSelectorEnd);
     }
     let (name, value) = line
-        .split_once(char::is_whitespace)
+        .split_once(|ch: char| ch.is_whitespace() || ch == ':')
         .ok_or((Syntax, "Expected a style property and value"))?;
+    let value = value.trim().strip_prefix(':').unwrap_or(value.trim());
+    let value = value.trim_end_matches(';').trim();
     if selectors.is_empty() || value.contains(['{', '}']) {
         return Err((Unsupported, "Unsupported style rule"));
     }

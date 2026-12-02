@@ -93,9 +93,58 @@ pub(super) fn paint(
     footbox: bool,
     fill: Color,
     stroke: Color,
+    style: Option<&diagrs_core::ElementStyle>,
 ) {
     use ParticipantKind::*;
+    let radius = style
+        .and_then(|s| s.corner_radius.as_ref())
+        .map_or(0.0, |v| v.value);
+    let width = style
+        .and_then(|s| s.stroke_width.as_ref())
+        .map_or(1.0, |v| v.value);
+    let dash = style.and_then(|s| s.dash.as_ref()?.value);
+    let fill_end = style.and_then(|s| s.fill_end).map(Color::from);
+    let transparent =
+        style.is_some_and(|s| s.transparent_fill.as_ref().is_some_and(|fill| fill.value));
     let mut push = |paint| {
+        let paint = match paint {
+            Paint::Box {
+                bounds,
+                fill,
+                stroke,
+            } if transparent
+                || radius > 0.0
+                || width != 1.0
+                || dash.is_some()
+                || fill_end.is_some() =>
+            {
+                let Paint::Path { commands, .. } = Paint::frame(bounds, radius, None, stroke)
+                else {
+                    unreachable!("participant frame")
+                };
+                Paint::patterned_path(
+                    commands,
+                    (!transparent).then_some(fill),
+                    fill_end,
+                    Some(stroke),
+                    width,
+                    dash,
+                )
+            }
+            Paint::Path {
+                commands,
+                fill,
+                stroke,
+            } => Paint::patterned_path(
+                commands,
+                fill.filter(|_| !transparent),
+                fill_end,
+                stroke,
+                width,
+                dash,
+            ),
+            paint => paint,
+        };
         scene.items.push(Item {
             occurrence: Some(id),
             paint,

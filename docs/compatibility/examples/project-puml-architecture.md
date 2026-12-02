@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The imported project diagram retains the reviewed component and relation facts. The skinparam directive produces a coverage diagnostic, so the inventory remains partial.
+The project diagram retains the reviewed component and relation facts and renders its packages with the authored frame outline.
 
 ## Input
 
@@ -76,15 +76,11 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 **diagrs 0.1.0**
 
-Partial preview (`elk` layout)
+Preview (`elk` layout)
 
 [![diagrs, Project architecture inventory, block 1](project-puml-architecture-block-1.svg)](project-puml-architecture-block-1.svg)
 
 [PNG export](project-puml-architecture-block-1.png)
-
-The SVG shows the surviving model. See diagnostics below.
-
-- `Unsupported` at `input.puml:130..158`. Unsupported structural shape skin parameter. Authored command `skinparam packageStyle frame`.
 
 **Java PlantUML 1.2026.2 (bb8550d) · Conventional**
 
@@ -95,7 +91,7 @@ The SVG shows the surviving model. See diagnostics below.
 
 ## Observed diagrs analysis
 
-- Block 1 is **Partial** with `diagrs.structural` and 1 diagnostic(s).
+- Block 1 is **Complete** with `diagrs.structural` and 0 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
@@ -109,7 +105,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
 ```json
 {
-  "completeness": "Partial"
+  "completeness": "Complete"
 }
 ```
 
@@ -196,18 +192,10 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 }
 ```
 
-### Block 1 diagnostic locations
+### Block 1 diagnostics
 
 ```json
-[
-  {
-    "kind": "Unsupported",
-    "command": "skinparam packageStyle frame",
-    "source_span": {
-      "file": "input.puml"
-    }
-  }
-]
+[]
 ```
 
 </details>

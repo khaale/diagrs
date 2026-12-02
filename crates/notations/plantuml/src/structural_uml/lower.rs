@@ -34,8 +34,7 @@ where
         match ast.diagram_kind() {
             DiagramKind::Class => "classdiagram",
             DiagramKind::Object => "objectdiagram",
-            DiagramKind::UseCase => "usecasediagram",
-            DiagramKind::Deployment => "deploymentdiagram",
+            DiagramKind::UseCase | DiagramKind::Deployment => "componentdiagram",
             _ => unreachable!("structural UML family dispatch"),
         },
     );
@@ -63,6 +62,8 @@ where
                 declaration_kind,
                 name,
                 alias,
+                stereotypes,
+                color,
                 opens_body,
             } => {
                 let mut id = None;
@@ -89,7 +90,14 @@ where
                                 names.insert(key, id);
                             }
                             presentation.label(&node.span, name, name, false);
-                            presentation.style(&node.span, declaration_kind.style_role());
+                            if let Err(diagnostic) = presentation.declaration(
+                                &node.span,
+                                declaration_kind.style_role(),
+                                stereotypes,
+                                color.as_deref(),
+                            ) {
+                                diagnostics.push(diagnostic);
+                            }
                         } else {
                             diagnostics.push(located(
                                 origin,
@@ -134,12 +142,32 @@ where
             left,
             right,
             arrow,
+            color,
             label,
         } = command
         else {
             unreachable!("only relations are deferred");
         };
-        let Some((kind, reverse)) = arrow_kind(arrow) else {
+        let connector = crate::styles::connector::ConnectorStyle::from_token(
+            arrow,
+            Some(diagrs_core::DashPattern::DASHED),
+        )
+        .and_then(|(bare, mut style)| {
+            let description = matches!(
+                ast.diagram_kind(),
+                DiagramKind::Deployment | DiagramKind::UseCase
+            );
+            if description {
+                style.punctuation(&bare);
+            } else if bare.contains('~') {
+                return None;
+            }
+            if let Some(color) = color {
+                style.trailing_color(color)?;
+            }
+            Some((arrow_kind(&bare)?, style))
+        });
+        let Some(((kind, reverse), style)) = connector else {
             diagnostics.push(located(
                 origin,
                 DiagnosticKind::Unsupported,
@@ -173,15 +201,15 @@ where
             {
                 label
                     .as_deref()
-                    .and_then(use_case_label)
-                    .and_then(|(_, detail)| detail)
+                    .map(|label| use_case_label(label).map_or(Some(label), |(_, detail)| detail))
+                    .flatten()
             } else {
                 label.as_deref()
             };
             if let Some(label) = label {
                 presentation.relation_label(span, label);
             }
-            presentation.style(span, "arrow");
+            presentation.connector(span, &style);
         }
     }
     presentation
@@ -214,12 +242,20 @@ fn arrow_kind(token: &str) -> Option<(ArrowKind, bool)> {
     } else {
         (token, false, "")
     };
+    if body.is_empty()
+        || !body
+            .bytes()
+            .all(|ch| matches!(ch, b'-' | b'=' | b'~' | b'.'))
+    {
+        return None;
+    }
+    let body = if body.contains('.') { "." } else { "-" };
     let kind = match (body, head) {
-        ("-" | "--", "") => Solid,
-        ("-" | "--", ">") => Directed,
-        ("." | "..", ">") => DottedDirected,
-        ("-" | "--", "|") => Generalization,
-        ("." | "..", "|") => Realization,
+        ("-" | ".", "") => Solid,
+        ("-", ">") => Directed,
+        (".", ">") => DottedDirected,
+        ("-", "|") => Generalization,
+        (".", "|") => Realization,
         _ => return None,
     };
     Some((kind, reverse))
@@ -354,10 +390,9 @@ impl UmlModel for class::Model {
         };
         let kind = match kind {
             ArrowKind::Solid => Association,
-            ArrowKind::Directed => DirectedAssociation,
+            ArrowKind::Directed | ArrowKind::DottedDirected => DirectedAssociation,
             ArrowKind::Generalization => Inheritance,
             ArrowKind::Realization => Realization,
-            ArrowKind::DottedDirected => return false,
         };
         self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())
             .is_some()
@@ -396,7 +431,7 @@ impl UmlModel for object::Model {
         use object::RelationKind::*;
         let kind = match kind {
             ArrowKind::Solid => Link,
-            ArrowKind::Directed => DirectedLink,
+            ArrowKind::Directed | ArrowKind::DottedDirected => DirectedLink,
             _ => return false,
         };
         self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())
@@ -442,12 +477,9 @@ impl UmlModel for use_case::Model {
         let (kind, label) = match kind {
             ArrowKind::Solid => (Association, label),
             ArrowKind::Directed => (DirectedAssociation, label),
-            ArrowKind::DottedDirected => {
-                let Some((kind, detail)) = label.and_then(use_case_label) else {
-                    return false;
-                };
-                (kind, detail)
-            }
+            ArrowKind::DottedDirected => label
+                .and_then(use_case_label)
+                .unwrap_or((DirectedAssociation, label)),
             _ => return false,
         };
         self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())
@@ -508,7 +540,7 @@ impl UmlModel for deployment::Model {
         use deployment::RelationKind::*;
         let kind = match kind {
             ArrowKind::Solid => Connection,
-            ArrowKind::Directed => DirectedConnection,
+            ArrowKind::Directed | ArrowKind::DottedDirected => DirectedConnection,
             _ => return false,
         };
         self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())

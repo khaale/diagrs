@@ -1,4 +1,8 @@
-use diagrs_core::{Diagnostic, DiagnosticKind, ElementStyle, Origin, StyleProperty, Styled};
+pub(crate) mod connector;
+
+use diagrs_core::{
+    DashPattern, Diagnostic, DiagnosticKind, ElementStyle, Origin, StyleProperty, Styled,
+};
 
 use crate::ast::{shared::Command, Ast, NodeKind};
 
@@ -38,7 +42,7 @@ pub(crate) fn resolve(
 ) -> ElementStyle {
     let mut result = ElementStyle::default();
     let mut fill = None;
-    let mut priorities = [None; 8];
+    let mut priorities = [None; 14];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
             continue;
@@ -62,12 +66,85 @@ pub(crate) fn resolve(
                 },
             ),
             "fontcolor" => apply(&mut result.text, &mut priorities[2], priority, rule, rgb),
+            "fontname" => apply(
+                &mut result.font_name,
+                &mut priorities[13],
+                priority,
+                rule,
+                |value| {
+                    let value = value.trim_matches('"');
+                    (!value.is_empty()).then(|| value.to_owned())
+                },
+            ),
             "fontsize" => apply(
                 &mut result.font_size,
                 &mut priorities[3],
                 priority,
                 rule,
                 font_size,
+            ),
+            "linestyle" => apply(
+                &mut result.dash,
+                &mut priorities[8],
+                priority,
+                rule,
+                |value| {
+                    if rule.selectors.first().is_some_and(|s| s == "skinparam") {
+                        let legacy = match value.to_ascii_lowercase().as_str() {
+                            "dashed" => Some(DashPattern::DASHED),
+                            "dotted" => Some(DashPattern { ink: 1.0, gap: 1.0 }),
+                            _ => None,
+                        };
+                        if let Some(pattern) = legacy {
+                            return Some(Some(pattern));
+                        }
+                    }
+                    dash(value)
+                },
+            ),
+            "maximumwidth" | "wrapwidth" if kind != "arrow" => apply(
+                &mut result.wrap_width,
+                &mut priorities[9],
+                priority,
+                rule,
+                wrap_width,
+            ),
+            "maxmessagesize" if diagram == "sequencediagram" && kind == "arrow" => apply(
+                &mut result.wrap_width,
+                &mut priorities[9],
+                priority,
+                rule,
+                wrap_width,
+            ),
+            "minimumwidth" => apply(
+                &mut result.minimum_width,
+                &mut priorities[10],
+                priority,
+                rule,
+                font_size,
+            ),
+            "fontstyle" => apply(
+                &mut result.font_emphasis,
+                &mut priorities[11],
+                priority,
+                rule,
+                |value| {
+                    let value = value.to_ascii_lowercase();
+                    let emphasis = (value.contains("bold"), value.contains("italic"));
+                    (emphasis.0 || emphasis.1 || matches!(value.as_str(), "plain" | "normal"))
+                        .then_some(emphasis)
+                },
+            ),
+            "packagestyle" if kind == "package" => apply(
+                &mut result.package_frame,
+                &mut priorities[12],
+                priority,
+                rule,
+                |value| match value.to_ascii_lowercase().as_str() {
+                    "frame" => Some(true),
+                    "folder" => Some(false),
+                    _ => None,
+                },
             ),
             "roundcorner" => apply(
                 &mut result.corner_radius,
@@ -98,15 +175,126 @@ pub(crate) fn resolve(
             _ => {}
         }
     }
-    if let Some(Styled {
-        value: Background::Colored { top, bottom },
-        origin,
-    }) = fill
-    {
-        result.fill = Some(Styled { value: top, origin });
-        result.fill_end = bottom;
+    if let Some(Styled { value, origin }) = fill {
+        set_fill(&mut result, value, &origin);
     }
     result
+}
+
+fn wrap_width(value: &str) -> Option<f64> {
+    let width = value.parse::<f64>().ok()?;
+    width.is_finite().then_some(if width == 0.0 {
+        f64::INFINITY
+    } else {
+        width.abs()
+    })
+}
+
+fn dash(text: &str) -> Option<Option<DashPattern>> {
+    if text.is_empty() {
+        return Some(None);
+    }
+    let mut parts = text
+        .split(['-', ';', ','])
+        .filter(|part| !part.trim().is_empty());
+    let Some(ink) = parts
+        .next()
+        .and_then(|part| part.trim().parse::<f64>().ok())
+    else {
+        return Some(None);
+    };
+    let gap = match parts.next() {
+        Some(part) => part.trim().parse::<f64>().unwrap_or(0.0),
+        None => ink,
+    };
+    Some(
+        (ink.is_finite() && gap.is_finite() && ink > 0.0 && gap > 0.0)
+            .then_some(DashPattern { ink, gap }),
+    )
+}
+
+fn set_fill(style: &mut ElementStyle, fill: Background, origin: &Origin) {
+    style.fill = None;
+    style.fill_end = None;
+    style.transparent_fill = None;
+    match fill {
+        Background::Transparent => {
+            style.transparent_fill = Some(Styled {
+                value: true,
+                origin: origin.clone(),
+            })
+        }
+        Background::Colored { top, bottom } => {
+            style.fill = Some(Styled {
+                value: top,
+                origin: origin.clone(),
+            });
+            style.fill_end = bottom;
+        }
+    }
+}
+
+pub(crate) fn inline_colors(
+    effective: &mut ElementStyle,
+    token: &str,
+    origin: &Origin,
+) -> Result<(), Diagnostic> {
+    let invalid = || {
+        Diagnostic::located(
+            DiagnosticKind::Unsupported,
+            format!("Unsupported inline colors '{token}'"),
+            origin.location().clone(),
+        )
+    };
+    let mut style = effective.clone();
+    let token = token.strip_prefix('#').unwrap_or(token);
+    for part in token.split(';') {
+        let (role, value) = part.split_once(':').unwrap_or(("back", part));
+        match role.to_ascii_lowercase().as_str() {
+            "back" => set_fill(&mut style, background(value).ok_or_else(invalid)?, origin),
+            "text" => {
+                style.text = Some(Styled {
+                    value: rgb(value).ok_or_else(invalid)?,
+                    origin: origin.clone(),
+                })
+            }
+            "line" | "line.dashed" | "line.dotted" | "line.bold" => {
+                style.stroke = Some(Styled {
+                    value: rgb(value).ok_or_else(invalid)?,
+                    origin: origin.clone(),
+                });
+                if let Some((_, pattern)) = role.split_once('.') {
+                    connector::ConnectorStyle::parse(pattern, false)
+                        .ok_or_else(invalid)?
+                        .apply(&mut style, origin);
+                }
+            }
+            _ => return Err(invalid()),
+        }
+    }
+    *effective = style;
+    Ok(())
+}
+
+pub(crate) fn declaration_adornments(
+    mut tail: &str,
+) -> Option<(Vec<String>, Option<String>, &str)> {
+    let mut roles = Vec::new();
+    while let Some(rest) = tail.strip_prefix("<<") {
+        let (role, remainder) = rest.split_once(">>")?;
+        if role.trim().is_empty() {
+            return None;
+        }
+        roles.push(role.trim().to_owned());
+        tail = remainder.trim_start();
+    }
+    let (color, tail) = if tail.starts_with('#') {
+        let end = tail.find(char::is_whitespace).unwrap_or(tail.len());
+        (Some(tail[..end].to_owned()), tail[end..].trim_start())
+    } else {
+        (None, tail)
+    };
+    Some((roles, color, tail))
 }
 
 enum Background {
@@ -166,9 +354,56 @@ pub(crate) fn component_label_alignment(
     result.map(|style| style.value)
 }
 
+/// Graphviz's explicit structural link types use a separate legacy stroke
+/// from the style signature that applies to an ordinary arrow.
+pub(crate) fn legacy_arrow_stroke(rules: &[StyleProperty]) -> ElementStyle {
+    let legacy = |scoped: &'static str, flat: &'static str| {
+        rules.iter().rev().filter(move |rule| {
+            let [marker, scope] = rule.selectors.as_slice() else {
+                return false;
+            };
+            marker == "skinparam"
+                && ((scope.is_empty() && rule.name.eq_ignore_ascii_case(flat))
+                    || (scope.eq_ignore_ascii_case("arrow")
+                        && rule.name.eq_ignore_ascii_case(scoped)))
+        })
+    };
+    let mut result = ElementStyle::default();
+    for rule in legacy("thickness", "arrowthickness") {
+        if let Ok(value) = rule.value.parse::<f64>() {
+            if value.is_finite() && value >= 0.0 {
+                result.stroke_width = Some(Styled {
+                    value,
+                    origin: rule.origin.clone(),
+                });
+                return result;
+            }
+        }
+    }
+    if let Some(rule) = legacy("style", "arrowstyle").next() {
+        let (pattern, width) = match rule.value.to_ascii_lowercase().as_str() {
+            "dashed" => (Some(DashPattern::DASHED), 1.0),
+            "dotted" => (Some(DashPattern::DOTTED), 1.0),
+            "bold" => (None, 2.0),
+            _ => return result,
+        };
+        result.stroke_width = Some(Styled {
+            value: width,
+            origin: rule.origin.clone(),
+        });
+        if let Some(pattern) = pattern {
+            result.dash = Some(Styled {
+                value: Some(pattern),
+                origin: rule.origin.clone(),
+            });
+        }
+    }
+    result
+}
+
 /// An arrow's own background can back its label. Diagram, canvas, and
 /// other inherited backgrounds do not request an opaque label.
-pub(crate) fn component_edge_background(rules: &[StyleProperty]) -> Option<Styled<[u8; 3]>> {
+pub(crate) fn edge_background(rules: &[StyleProperty], diagram: &str) -> Option<Styled<[u8; 3]>> {
     let mut result = None;
     let mut priority = None;
     for rule in rules {
@@ -185,7 +420,7 @@ pub(crate) fn component_edge_background(rules: &[StyleProperty]) -> Option<Style
         if !explicit {
             continue;
         }
-        let Some((level, name)) = matches(rule, "componentdiagram", "arrow", &[]) else {
+        let Some((level, name)) = matches(rule, diagram, "arrow", &[]) else {
             continue;
         };
         if name == "backgroundcolor" {
@@ -219,30 +454,31 @@ fn matches(
         }
     }
     let signature = ["root", "element", "document", diagram, kind];
-    let mut level = 0;
+    // Java compares ordinary declarations in source order. Stereotype
+    // declarations get a separate priority band.
     let mut priority = 0;
-    for selector in rule
-        .selectors
-        .iter()
-        .flat_map(|path| path.split_whitespace())
-    {
-        if let Some(role) = selector.strip_prefix('.') {
-            if !roles.iter().any(|name| name.eq_ignore_ascii_case(role)) {
-                return None;
-            }
-            priority += 32;
-        } else {
-            let index = signature[level..]
-                .iter()
-                .position(|name| !name.is_empty() && selector.eq_ignore_ascii_case(name))?
-                + level;
-            level = index + 1;
-            priority += match index {
-                4 => 16,
-                3 => 8,
-                _ => 1,
-            };
-        }
+    for level in &rule.selectors {
+        let alternative = level
+            .split(',')
+            .filter_map(|path| {
+                let mut weight = 0;
+                for selector in path.split_whitespace() {
+                    if let Some(role) = selector.strip_prefix('.') {
+                        if !roles.iter().any(|name| name.eq_ignore_ascii_case(role)) {
+                            return None;
+                        }
+                        weight = 32;
+                    } else if !signature
+                        .iter()
+                        .any(|name| !name.is_empty() && selector.eq_ignore_ascii_case(name))
+                    {
+                        return None;
+                    }
+                }
+                Some(weight)
+            })
+            .max()?;
+        priority = priority.max(alternative);
     }
     Some((priority, name))
 }
@@ -270,6 +506,14 @@ fn skin(
         return None;
     }
     let (specificity, property) = if scope.is_empty() {
+        if name == "packagestyle" && kind == "package" {
+            return Some((16, name.to_owned()));
+        }
+        if (name == "wrapwidth" && kind != "canvas")
+            || (name == "maxmessagesize" && diagram == "sequencediagram" && kind == "arrow")
+        {
+            return Some((0, name.to_owned()));
+        }
         const PROPERTIES: &[&str] = &[
             "stereotypefontcolor",
             "stereotypefontsize",
@@ -279,6 +523,13 @@ fn skin(
             "linecolor",
             "borderthickness",
             "linethickness",
+            "linestyle",
+            "borderstyle",
+            "style",
+            "minimumwidth",
+            "maximumwidth",
+            "fontstyle",
+            "fontname",
             "thickness",
             "fontcolor",
             "fontsize",
@@ -295,10 +546,13 @@ fn skin(
             }
             (0, *property)
         } else if !kind.is_empty() && applies_to(prefix, diagram, kind) {
-            (16, *property)
+            (0, *property)
         } else if (prefix.is_empty() && *property == "roundcorner")
             || (matches!(prefix, "" | "default")
-                && matches!(*property, "fontcolor" | "fontsize")
+                && matches!(
+                    *property,
+                    "fontcolor" | "fontsize" | "fontstyle" | "fontname"
+                )
                 && !matches!(
                     kind,
                     "title" | "header" | "caption" | "footer" | "legend" | "box"
@@ -309,18 +563,22 @@ fn skin(
             return None;
         }
     } else if applies_to(scope, diagram, kind) {
-        (16, name)
+        (0, name)
     } else {
         return None;
     };
     Some((
-        specificity
-            + if role.is_some() || scoped_role.is_some() {
-                32
-            } else {
-                0
-            },
-        property.to_owned(),
+        if role.is_some() || scoped_role.is_some() {
+            32
+        } else {
+            specificity
+        },
+        match property {
+            "style" if kind == "arrow" => "linestyle",
+            "borderstyle" => "linestyle",
+            _ => property,
+        }
+        .to_owned(),
     ))
 }
 

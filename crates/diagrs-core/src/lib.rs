@@ -12,8 +12,8 @@ pub use analysis::{Block, Completeness, EngineRequest, Frontend};
 pub use diagnostic::{Diagnostic, DiagnosticKind};
 pub use family::Family;
 pub use presentation::{
-    Annotation, AnnotationKind, DocumentPresentation, ElementStyle, Hyperlink, InlineLink, Sprite,
-    SpritePixels, StyleProperty, Styled, TextReference, TextReferenceKind, UmlPresentation,
-    VisualGroup,
+    Annotation, AnnotationKind, DashPattern, DocumentPresentation, ElementStyle, Hyperlink,
+    InlineLink, Sprite, SpritePixels, StyleProperty, Styled, TextReference, TextReferenceKind,
+    UmlPresentation, VisualGroup,
 };
 pub use source::{ExpandedText, ExpansionSpan, Invocation, Origin, SourceFile, SourceSpan};

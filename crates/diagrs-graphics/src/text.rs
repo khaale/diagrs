@@ -38,7 +38,7 @@ impl Font {
         self
     }
 
-    pub(crate) fn for_run(&self, name: Option<&str>, text: &str) -> &Self {
+    pub fn for_run(&self, name: Option<&str>, text: &str) -> &Self {
         if let Some((_, font)) = name.and_then(|name| {
             self.faces
                 .iter()

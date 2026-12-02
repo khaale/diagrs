@@ -97,9 +97,11 @@ impl Model {
 /// Resolved visual properties supplied by a frontend or another model producer.
 #[derive(Clone, Debug, Default)]
 pub struct Presentation {
+    pub canvas: Option<diagrs_core::Styled<[u8; 3]>>,
     pub action: diagrs_core::ElementStyle,
     pub diamond: diagrs_core::ElementStyle,
     pub arrow: diagrs_core::ElementStyle,
+    pub flows: std::collections::BTreeMap<usize, diagrs_core::ElementStyle>,
     pub rich_nodes: std::collections::BTreeMap<NodeId, diagrs_core::rich_text::RichDocument>,
     pub rich_flows: std::collections::BTreeMap<usize, diagrs_core::rich_text::RichDocument>,
 }

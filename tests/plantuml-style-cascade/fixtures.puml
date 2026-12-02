@@ -1,0 +1,42 @@
+@startuml
+skinparam packageStyle frame
+skinparam componentBorderColor #223344
+<style>
+root {
+  FontColor #123456
+}
+element {
+  componentDiagram {
+    component {
+      LineColor #567890
+      FontSize 20
+      MaximumWidth 70
+      .alert {
+        BackgroundColor #334455
+      }
+    }
+  }
+}
+</style>
+skinparam componentBorderColor #abcdef
+package "Envelope" {
+  component "several words wrap together" as Wide <<alert>>
+  component "Local" as Local <<alert>> #back:aabbcc;line:287869;text:463580
+}
+@enduml
+
+@startuml
+participant Crane #Application
+participant Dolly #Technology
+alt #LightBlue ready
+Crane -> Dolly : lift
+else #LightPink deferred
+Dolly --> Crane : wait
+end
+@enduml
+
+@startuml
+component Lamp #Application
+component Shade #Technology
+Lamp --> Shade
+@enduml

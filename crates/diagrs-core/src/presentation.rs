@@ -15,16 +15,37 @@ pub struct Styled<T> {
     pub origin: Origin,
 }
 
+/// Visible and empty lengths of a repeating stroke, in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DashPattern {
+    pub ink: f64,
+    pub gap: f64,
+}
+
+impl DashPattern {
+    pub const DASHED: Self = Self { ink: 7.0, gap: 7.0 };
+    pub const DOTTED: Self = Self { ink: 1.0, gap: 3.0 };
+    pub const SEQUENCE: Self = Self { ink: 2.0, gap: 2.0 };
+}
+
 /// Effective source-authored properties, with one winning declaration per property.
 #[derive(Clone, Debug, Default)]
 pub struct ElementStyle {
     pub fill: Option<Styled<[u8; 3]>>,
+    pub transparent_fill: Option<Styled<bool>>,
     /// Bottom color of a vertical gradient whose top color and origin are in `fill`.
     pub fill_end: Option<[u8; 3]>,
     pub stroke: Option<Styled<[u8; 3]>>,
     pub stroke_width: Option<Styled<f64>>,
+    pub dash: Option<Styled<Option<DashPattern>>>,
+    pub hidden: Option<Styled<bool>>,
+    pub wrap_width: Option<Styled<f64>>,
+    pub minimum_width: Option<Styled<f64>>,
+    pub font_emphasis: Option<Styled<(bool, bool)>>,
+    pub package_frame: Option<Styled<bool>>,
     pub text: Option<Styled<[u8; 3]>>,
     pub font_size: Option<Styled<f64>>,
+    pub font_name: Option<Styled<String>>,
     pub corner_radius: Option<Styled<f64>>,
     pub stereotype_text: Option<Styled<[u8; 3]>>,
     pub stereotype_size: Option<Styled<f64>>,
@@ -213,6 +234,8 @@ pub struct UmlPresentation {
     pub canvas: Option<Styled<[u8; 3]>>,
     pub sideways: Option<bool>,
     pub styles: std::collections::HashMap<Origin, ElementStyle>,
+    pub stereotypes: std::collections::HashMap<Origin, Vec<String>>,
+    pub connector_styles: std::collections::HashMap<Origin, ElementStyle>,
     labels: Vec<crate::rich_text::RichDocument>,
     label_indexes: std::collections::HashMap<Origin, Vec<(String, usize)>>,
 }

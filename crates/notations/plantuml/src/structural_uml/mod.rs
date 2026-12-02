@@ -47,6 +47,10 @@ pub enum Command {
         declaration_kind: DeclarationKind,
         name: String,
         alias: Option<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        stereotypes: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
         opens_body: bool,
     },
     Attribute {
@@ -80,6 +84,8 @@ pub enum Command {
         left: String,
         right: String,
         arrow: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
         label: Option<String>,
     },
     CloseBody,
@@ -280,6 +286,14 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         }
         tail = after_alias;
     }
+    let (stereotypes, color, tail) = crate::styles::declaration_adornments(tail)?;
+    if kind == Object
+        && color
+            .as_ref()
+            .is_some_and(|color| color.contains([':', ';']))
+    {
+        return None;
+    }
     let opens_body = tail == "{";
     if rest.starts_with('[')
         || (kind == Boundary && !opens_body || kind == Package && !opens_body && tail != "{}")
@@ -297,6 +311,8 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         declaration_kind: kind,
         name: name.to_owned(),
         alias,
+        stereotypes,
+        color,
         opens_body,
     })
 }
@@ -385,24 +401,22 @@ fn field(line: &str) -> Option<Command> {
 
 fn relation(line: &str) -> Option<Command> {
     let (left, tail) = name_token(line).ok()?;
-    let arrow_end = tail
-        .find(|ch: char| !matches!(ch, '<' | '>' | '|' | '-' | '.'))
-        .unwrap_or(tail.len());
-    let arrow = &tail[..arrow_end];
-    let (right, suffix) = name_token(tail[arrow_end..].trim_start()).ok()?;
+    let (arrow, tail) = crate::styles::connector::token(tail);
+    let (right, suffix) = name_token(tail).ok()?;
+    let (color, suffix) = crate::styles::connector::split_suffix(suffix);
     let label = if suffix.is_empty() {
         None
     } else {
         Some(suffix.strip_prefix(':')?.trim().to_owned())
     };
-    if line.starts_with('[') || tail[arrow_end..].trim_start().starts_with('[') || arrow.is_empty()
-    {
+    if line.starts_with('[') || tail.starts_with('[') || arrow.is_empty() {
         return None;
     }
     Some(Command::Relation {
         left: left.to_owned(),
         right: right.to_owned(),
         arrow: arrow.to_owned(),
+        color: color.map(str::to_owned),
         label,
     })
 }

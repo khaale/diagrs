@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use diagrs_behavioral::state::{Endpoint, Model, State, StateId, StateMachine, Transition};
 use diagrs_core::{Block, Diagnostic, DiagnosticKind};
 
-use super::{declaration, identifier, keyword, located, nonempty, quoted};
+use super::{declaration, identifier, keyword, located, nonempty};
 use crate::ast::{Ast, NodeKind};
 
 #[derive(Debug, serde::Serialize)]
@@ -12,12 +12,19 @@ pub enum Command {
     State {
         name: String,
         alias: Option<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        stereotypes: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
         composite: bool,
     },
     Close,
     Transition {
         from: String,
         to: String,
+        arrow: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
         event: Option<String>,
         guard: Option<String>,
         action: Option<String>,
@@ -29,7 +36,9 @@ pub(super) fn recognizes(line: &str) -> bool {
         return true;
     }
     let ends = line.split_once(':').map_or(line, |(ends, _)| ends);
-    arrow(ends).is_some_and(|(left, right, _)| left == "[*]" || right == "[*]")
+    arrow(ends).is_some_and(|(left, right, _)| {
+        left == "[*]" || right.split_whitespace().next() == Some("[*]")
+    })
 }
 
 pub(crate) fn parse(line: &str) -> Option<Command> {
@@ -39,24 +48,37 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
     if let Some(rest) = declaration(line, "state") {
         let composite = rest.ends_with('{');
         let rest = rest.strip_suffix('{').unwrap_or(rest).trim_end();
-        let (name, alias) = if let Some((name, tail)) = quoted(rest) {
-            let alias = if tail.is_empty() {
-                None
-            } else {
-                Some(identifier(keyword(tail, "as")?)?.to_owned())
-            };
-            (name, alias)
+        let (name, mut tail) = crate::ast::name_token(rest).ok()?;
+        let mut alias = None;
+        if rest.starts_with('"') {
+            if let Some(remainder) = keyword(tail, "as") {
+                let (name, remainder) = crate::ast::name_token(remainder).ok()?;
+                alias = Some(identifier(name)?.to_owned());
+                tail = remainder;
+            }
         } else {
-            (identifier(rest)?, None)
-        };
+            identifier(name)?;
+        }
+        let (stereotypes, color, tail) = crate::styles::declaration_adornments(tail)?;
+        if !tail.is_empty() {
+            return None;
+        }
         return Some(Command::State {
             name: name.to_owned(),
             alias,
+            stereotypes,
+            color,
             composite,
         });
     }
     let (ends, label) = line.split_once(':').unwrap_or((line, ""));
-    let (left, right, reverse) = arrow(ends)?;
+    let (left, right, token) = arrow(ends)?;
+    let (right, suffix) = right.split_once(char::is_whitespace).unwrap_or((right, ""));
+    let (color, remainder) = crate::styles::connector::split_suffix(suffix.trim());
+    if !remainder.is_empty() {
+        return None;
+    }
+    let reverse = token.starts_with('<');
     let (from, to) = if reverse {
         (right, left)
     } else {
@@ -86,17 +108,25 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
     Some(Command::Transition {
         from: from.to_owned(),
         to: to.to_owned(),
+        arrow: token.to_owned(),
+        color: color.map(str::to_owned),
         event: nonempty(event).map(str::to_owned),
         guard,
         action,
     })
 }
 
-fn arrow(ends: &str) -> Option<(&str, &str, bool)> {
-    ["-->", "->", "<--", "<-"].into_iter().find_map(|arrow| {
-        ends.split_once(arrow)
-            .map(|(left, right)| (left.trim(), right.trim(), arrow.starts_with('<')))
-    })
+fn arrow(ends: &str) -> Option<(&str, &str, &str)> {
+    let start = if ends.starts_with("[*]") {
+        3
+    } else {
+        ends.find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '-'))?
+    };
+    let left = &ends[..start];
+    let (token, right) = crate::styles::connector::token(ends[start..].trim_start());
+    let (bare, _) = crate::styles::connector::ConnectorStyle::from_token(token, None)?;
+    let shaft = bare.strip_prefix('<').or_else(|| bare.strip_suffix('>'))?;
+    (!shaft.is_empty() && shaft.bytes().all(|ch| ch == b'-')).then_some((left, right, token))
 }
 
 pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
@@ -105,6 +135,8 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut names = HashMap::new();
     let mut scopes = Vec::<StateId>::new();
     let mut edges = Vec::new();
+    let mut declaration_fills = HashMap::new();
+    let mut endpoint_fills = HashMap::new();
     let mut opaque = 0;
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
@@ -118,31 +150,41 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             NodeKind::State(Command::State {
                 name,
                 alias,
+                stereotypes,
+                color,
                 composite,
             }) => {
                 let key = (parent, alias.as_deref().unwrap_or(name).to_owned());
                 let id = StateId(model.states.len());
-                let fresh =
-                    if let std::collections::hash_map::Entry::Vacant(slot) = names.entry(key) {
-                        slot.insert(id);
-                        presentation.label(&node.span, name, name, false);
-                        presentation.style(&node.span, "state");
-                        model.states.push(State {
-                            name: name.clone(),
-                            alias: alias.clone(),
-                            parent,
-                            implicit: false,
-                            origin: origin.clone(),
-                        });
-                        true
-                    } else {
-                        diagnostics.push(located(
-                            origin,
-                            DiagnosticKind::Unsupported,
-                            "Repeated state declaration",
-                        ));
-                        false
-                    };
+                let fresh = if let std::collections::hash_map::Entry::Vacant(slot) =
+                    names.entry(key)
+                {
+                    slot.insert(id);
+                    presentation.label(&node.span, name, name, false);
+                    if let Err(diagnostic) =
+                        presentation.declaration(&node.span, "state", stereotypes, color.as_deref())
+                    {
+                        diagnostics.push(diagnostic);
+                    }
+                    if presentation.has_inline_fill(origin) {
+                        declaration_fills.insert(id, node.span.bytes().start);
+                    }
+                    model.states.push(State {
+                        name: name.clone(),
+                        alias: alias.clone(),
+                        parent,
+                        implicit: false,
+                        origin: origin.clone(),
+                    });
+                    true
+                } else {
+                    diagnostics.push(located(
+                        origin,
+                        DiagnosticKind::Unsupported,
+                        "Repeated state declaration",
+                    ));
+                    false
+                };
                 if *composite {
                     if fresh {
                         scopes.push(id);
@@ -194,6 +236,8 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         let Command::Transition {
             from,
             to,
+            arrow,
+            color,
             event,
             guard,
             action,
@@ -248,12 +292,47 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             if let Some((_, label)) = raw.split_once(':') {
                 presentation.label(span, label.trim(), &transition.label(), true);
             }
-            presentation.style(span, "arrow");
+            let (_, style) = crate::styles::connector::ConnectorStyle::from_token(arrow, None)
+                .expect("validated State connector");
+            if let Some(color) = color {
+                let Some(value) = crate::styles::rgb(color) else {
+                    diagnostics.push(located(
+                        origin,
+                        DiagnosticKind::Unsupported,
+                        "Unsupported State endpoint color",
+                    ));
+                    continue;
+                };
+                // The suffix belongs to the endpoint written on the right,
+                // even in the reverse form of the transition.
+                let endpoint = if arrow.starts_with('<') { from } else { to };
+                let earlier_than_declaration = match endpoint {
+                    Endpoint::State(id) => declaration_fills
+                        .get(&id)
+                        .is_some_and(|&offset| offset > span.bytes().start),
+                    _ => false,
+                };
+                if !earlier_than_declaration {
+                    endpoint_fills.insert(
+                        endpoint,
+                        diagrs_core::Styled {
+                            value,
+                            origin: origin.clone(),
+                        },
+                    );
+                }
+            }
+            presentation.connector(span, &style);
             model.transitions.push(transition);
         }
     }
-    presentation.attach(Block::new::<StateMachine>(
-        ast.expanded.source().clone(),
-        model,
-    ))
+    let block = Block::new::<StateMachine>(ast.expanded.source().clone(), model);
+    if endpoint_fills.is_empty() {
+        presentation.attach(block)
+    } else {
+        presentation.attach_as(block, |uml| diagrs_behavioral::state::Presentation {
+            uml,
+            endpoint_fills,
+        })
+    }
 }

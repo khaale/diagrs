@@ -100,6 +100,7 @@ pub struct MeasuredParticipant {
     pub id: OccurrenceId,
     pub kind: ParticipantKind,
     pub repeat_header: bool,
+    pub minimum_width: Option<f64>,
     pub creation: Option<OccurrenceId>,
     pub destruction: Option<OccurrenceId>,
     pub label: MeasuredText,
@@ -108,7 +109,12 @@ pub struct MeasuredParticipant {
 impl MeasuredParticipant {
     /// Size of the full participant head, including the glyph and measured text.
     pub fn head_size(&self, padding: Size, min_card_width: f64) -> Size {
-        participant_glyph::head_size(self.kind, self.label.size, padding, min_card_width)
+        let mut size =
+            participant_glyph::head_size(self.kind, self.label.size, padding, min_card_width);
+        if let Some(width) = self.minimum_width {
+            size.width = size.width.max(width);
+        }
+        size
     }
 
     /// Origin of the label inside a placed head envelope.
@@ -453,9 +459,21 @@ impl Presenter for SequencePresenter {
             )
         };
         let rich = |document: &RichDocument, size, id| measure_rich(document, size, width(id));
+        let arrow = &view.presentation.message_style;
+        let message_font = arrow.font_name.as_ref().map(|name| name.value.as_str());
+        let message_size = arrow
+            .font_size
+            .as_ref()
+            .map_or(LightTheme::EDGE_SIZE, |value| value.value);
+        let (bold, italic) = arrow
+            .font_emphasis
+            .as_ref()
+            .map_or((false, false), |value| value.value);
         let message_width = |id, source, target| {
             widths.get(&id).copied().unwrap_or_else(|| {
-                if source == target {
+                if let Some(width) = &arrow.wrap_width {
+                    width.value
+                } else if source == target {
                     224.0
                 } else {
                     view.presentation.message_wrap.unwrap_or(224.0)
@@ -506,10 +524,19 @@ impl Presenter for SequencePresenter {
                     }
                 }
                 let occurrence = view.participant_id(id);
-                let size = view
-                    .presentation
-                    .participants
-                    .get(&id)
+                let style = view.presentation.participants.get(&id);
+                let font_name = style
+                    .and_then(|s| s.font_name.as_ref())
+                    .map(|name| name.value.as_str());
+                let label_width = widths
+                    .get(&occurrence)
+                    .copied()
+                    .or_else(|| style.and_then(|s| s.wrap_width.as_ref()).map(|v| v.value))
+                    .unwrap_or(224.0);
+                let (bold, italic) = style
+                    .and_then(|s| s.font_emphasis.as_ref())
+                    .map_or((false, false), |v| v.value);
+                let size = style
                     .and_then(|style| style.font_size.as_ref())
                     .map_or(LightTheme::LABEL_SIZE, |size| size.value);
                 let label = if let Some(document) = view.presentation.rich_participants.get(&id) {
@@ -519,10 +546,27 @@ impl Presenter for SequencePresenter {
                             .blocks
                             .insert(0, paragraph(label.trim_end().to_owned()));
                     }
-                    rich(&document, size, occurrence)
+                    self.font.measure_rich(
+                        &document,
+                        size,
+                        label_width,
+                        &TextStyle {
+                            font: font_name.map(str::to_owned),
+                            bold: Some(bold),
+                            italic: Some(italic),
+                            ..Default::default()
+                        },
+                        &view.presentation.document.sprites,
+                    )
                 } else {
                     label.push_str(name);
-                    self.font.measure(&label, size, width(occurrence))
+                    self.font.for_run(font_name, &label).measure_styled(
+                        &label,
+                        size,
+                        label_width,
+                        bold,
+                        italic,
+                    )
                 };
                 MeasuredParticipant {
                     id: occurrence,
@@ -530,6 +574,9 @@ impl Presenter for SequencePresenter {
                     creation: creation.get(&id).copied(),
                     destruction: destruction.get(&id).copied(),
                     label,
+                    minimum_width: style
+                        .and_then(|s| s.minimum_width.as_ref())
+                        .map(|v| v.value),
                     repeat_header: view.presentation.show_footboxes
                         && !view.presentation.hidden.contains(&id),
                 }
@@ -548,14 +595,21 @@ impl Presenter for SequencePresenter {
                         label: if let Some(document) =
                             view.presentation.rich_events.get(&EventId(index))
                         {
-                            Some(measure_rich(
+                            Some(self.font.measure_rich(
                                 document,
-                                LightTheme::EDGE_SIZE,
+                                message_size,
                                 message_width(
                                     view.event_id(EventId(index)),
                                     message.source,
                                     message.target,
                                 ),
+                                &TextStyle {
+                                    font: message_font.map(str::to_owned),
+                                    bold: Some(bold),
+                                    italic: Some(italic),
+                                    ..Default::default()
+                                },
+                                &view.presentation.document.sprites,
                             ))
                         } else {
                             view.presentation
@@ -564,14 +618,16 @@ impl Presenter for SequencePresenter {
                                 .or(message.label.as_ref())
                                 .filter(|label| !label.is_empty())
                                 .map(|label| {
-                                    self.font.measure(
+                                    self.font.for_run(message_font, label).measure_styled(
                                         label,
-                                        LightTheme::EDGE_SIZE,
+                                        message_size,
                                         message_width(
                                             view.event_id(EventId(index)),
                                             message.source,
                                             message.target,
                                         ),
+                                        bold,
+                                        italic,
                                     )
                                 })
                         },
@@ -1107,6 +1163,7 @@ impl Presenter for SequencePresenter {
                     is_footbox,
                     fill,
                     stroke,
+                    style,
                 );
                 text(&mut scene, Some(id), at, &participant.label, ink);
                 if let Some(link) = link {
@@ -1211,19 +1268,44 @@ impl Presenter for SequencePresenter {
             {
                 continue;
             }
+            let local = view.presentation.message_overrides.get(&event);
+            if local
+                .and_then(|style| style.hidden.as_ref())
+                .is_some_and(|value| value.value)
+            {
+                continue;
+            }
+            let style = &view.presentation.message_style;
             let stroke = view
                 .presentation
                 .message_strokes
                 .get(&event)
+                .or(style.stroke.as_ref())
                 .map_or(LightTheme::LINE, |color| color.value.into());
-            path(
-                &mut scene,
-                id,
-                &placed.route,
-                message.line == LineStyle::Dashed,
-                false,
-                stroke,
-            );
+            let dash = style
+                .dash
+                .as_ref()
+                .or_else(|| local.and_then(|style| style.dash.as_ref()))
+                .map_or_else(
+                    || {
+                        (message.line == LineStyle::Dashed).then(|| {
+                            view.presentation
+                                .message_pattern
+                                .unwrap_or(diagrs_core::DashPattern { ink: 5.0, gap: 4.0 })
+                        })
+                    },
+                    |dash| dash.value,
+                );
+            let width = style.stroke_width.as_ref().map_or(1.0, |width| width.value);
+            if let Some((&start, rest)) = placed.route.split_first() {
+                let commands = std::iter::once(PathCommand::Move(start))
+                    .chain(rest.iter().copied().map(PathCommand::Line))
+                    .collect();
+                scene.items.push(Item {
+                    occurrence: Some(id),
+                    paint: Paint::patterned_path(commands, None, None, Some(stroke), width, dash),
+                });
+            }
             let details = message.arrow_details;
             if let [.., previous, tip] = placed.route.as_slice() {
                 let head = details.target.unwrap_or(match message.head {
@@ -1260,7 +1342,11 @@ impl Presenter for SequencePresenter {
                 if let Some(background) = &view.presentation.message_background {
                     LightTheme::label_backing(&mut scene, id, at, label, background.value.into());
                 }
-                text(&mut scene, Some(id), at, label, LightTheme::INK);
+                let ink = style
+                    .text
+                    .as_ref()
+                    .map_or(LightTheme::INK, |value| value.value.into());
+                text(&mut scene, Some(id), at, label, ink);
             }
         }
         if !view.presentation.document.annotations.is_empty() {

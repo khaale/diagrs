@@ -80,6 +80,7 @@ pub enum Paint {
         commands: Vec<PathCommand>,
         fill: Option<PathFill>,
         stroke: Option<(Color, f64)>,
+        dash: Option<diagrs_core::DashPattern>,
     },
     /// Paint child items in order. The clip and children use group-local coordinates.
     Group {
@@ -109,7 +110,18 @@ impl Paint {
         stroke: Option<Color>,
         stroke_width: f64,
     ) -> Self {
-        if fill_end.is_none() && stroke_width == 1.0 {
+        Self::patterned_path(commands, fill, fill_end, stroke, stroke_width, None)
+    }
+
+    pub fn patterned_path(
+        commands: Vec<PathCommand>,
+        fill: Option<Color>,
+        fill_end: Option<Color>,
+        stroke: Option<Color>,
+        stroke_width: f64,
+        dash: Option<diagrs_core::DashPattern>,
+    ) -> Self {
+        if fill_end.is_none() && stroke_width == 1.0 && dash.is_none() {
             return Self::Path {
                 commands,
                 fill,
@@ -126,6 +138,7 @@ impl Paint {
             commands,
             fill,
             stroke: stroke.map(|color| (color, stroke_width)),
+            dash,
         }
     }
 

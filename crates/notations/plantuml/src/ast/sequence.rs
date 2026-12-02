@@ -83,6 +83,7 @@ pub struct Message {
     pub arrow: String,
     pub arrow_span: ExpansionSpan,
     pub color: Option<String>,
+    pub(crate) style: crate::styles::connector::ConnectorStyle,
     pub points_left: bool,
     pub line: LineStyle,
     pub head: ArrowHead,
@@ -707,14 +708,21 @@ fn message(
     };
     let after_dashes = shaft.trim_start_matches('-');
     let leading_dashes = shaft.len() - after_dashes.len();
-    let (color, head) = if let Some(color) = after_dashes.strip_prefix("[#") {
-        let (color, head) = color
-            .split_once(']')
-            .filter(|(color, _)| color_word(color))
-            .ok_or((Unsupported, "Unsupported sequence arrow color"))?;
-        (Some(format!("#{color}")), head)
+    use crate::styles::connector::ConnectorStyle;
+    let (style, color, head) = if let Some((modifiers, head)) = after_dashes
+        .strip_prefix('[')
+        .and_then(|tail| tail.split_once(']'))
+        .filter(|(_, head)| head.starts_with(['-', '>', '/', '\\', '_', 'x', 'o']) || left.has_head)
+    {
+        let style = ConnectorStyle::parse(modifiers, true)
+            .ok_or((Unsupported, "Unsupported sequence arrow style"))?;
+        let color = modifiers
+            .split(',')
+            .rev()
+            .find(|value| value.starts_with('#'));
+        (style, color.map(str::to_owned), head)
     } else {
-        (None, after_dashes)
+        (ConnectorStyle::default(), None, after_dashes)
     };
     let trailing = head.trim_start_matches('-');
     let dashes = leading_dashes + head.len() - trailing.len();
@@ -854,6 +862,7 @@ fn message(
         arrow: expanded.text.slice(&arrow_span).unwrap().to_owned(),
         arrow_span,
         color,
+        style,
         points_left,
         line: if dashes == 1 {
             LineStyle::Solid

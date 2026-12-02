@@ -57,10 +57,24 @@ pub enum Side {
 pub struct Style {
     pub fill: Color,
     pub fill_end: Option<Color>,
+    pub transparent_fill: bool,
     pub stroke: Color,
     pub text: Color,
     pub font_size: f64,
+    pub font_name: Option<String>,
     pub wrap_width: f64,
+    pub minimum_width: f64,
+    pub stroke_width: f64,
+    pub dash: Option<diagrs_core::DashPattern>,
+    pub corner_radius: f64,
+    pub font_emphasis: (bool, bool),
+    pub package_frame: Option<bool>,
+}
+
+impl Style {
+    fn surface_fill(&self) -> Option<Color> {
+        (!self.transparent_fill).then_some(self.fill)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -92,6 +106,10 @@ pub struct ViewEdge {
     pub rich_label: Option<RichDocument>,
     pub stroke: Color,
     pub stroke_width: f64,
+    pub dash: Option<diagrs_core::DashPattern>,
+    pub wrap_width: f64,
+    pub italic: bool,
+    pub font_name: Option<String>,
     pub text: Color,
     pub font_size: f64,
     pub bold: bool,
@@ -372,6 +390,7 @@ impl StructuralPresenter {
                         _ => LightTheme::ELEMENT,
                     },
                     fill_end: None,
+                    transparent_fill: false,
                     stroke: LightTheme::LINE,
                     text: LightTheme::INK,
                     font_size: if element.kind == ElementKind::Package {
@@ -379,10 +398,38 @@ impl StructuralPresenter {
                     } else {
                         LightTheme::LABEL_SIZE
                     },
+                    font_name: None,
                     wrap_width: 220.0,
+                    minimum_width: 0.0,
+                    stroke_width: 1.0,
+                    dash: None,
+                    corner_radius: 0.0,
+                    font_emphasis: (false, false),
+                    package_frame: None,
                 };
                 let properties = presentation.and_then(|data| data.elements.get(&element.id));
                 if let Some(properties) = properties {
+                    style.font_name = properties.font_name.as_ref().map(|name| name.value.clone());
+                    style.wrap_width = properties
+                        .wrap_width
+                        .as_ref()
+                        .map_or(style.wrap_width, |v| v.value);
+                    style.minimum_width =
+                        properties.minimum_width.as_ref().map_or(0.0, |v| v.value);
+                    style.stroke_width = properties.stroke_width.as_ref().map_or(1.0, |v| v.value);
+                    style.dash = properties.dash.as_ref().and_then(|v| v.value);
+                    style.corner_radius =
+                        properties.corner_radius.as_ref().map_or(0.0, |v| v.value);
+                    style.font_emphasis = properties
+                        .font_emphasis
+                        .as_ref()
+                        .map_or((false, false), |v| v.value);
+                    style.package_frame = properties.package_frame.as_ref().map(|v| v.value);
+                    style.transparent_fill = properties
+                        .transparent_fill
+                        .as_ref()
+                        .is_some_and(|fill| fill.value)
+                        || (style.package_frame == Some(true) && properties.fill.is_none());
                     if let Some(value) = &properties.fill {
                         let [r, g, b] = value.value;
                         style.fill = Color(r, g, b);
@@ -477,6 +524,10 @@ impl StructuralPresenter {
             .iter()
             .enumerate()
             .map(|(index, relation)| {
+                let relation_style = presentation
+                    .and_then(|data| data.relation_styles.get(&RelationId(index)))
+                    .or(relation_style);
+                let emphasis = relation_style.and_then(|style| style.font_emphasis.as_ref());
                 let id = OccurrenceId(ids.len() + index);
                 associations.insert(
                     id,
@@ -508,14 +559,23 @@ impl StructuralPresenter {
                     stroke_width: relation_style
                         .and_then(|style| style.stroke_width.as_ref())
                         .map_or(1.0, |value| value.value),
+                    dash: relation_style.and_then(|style| style.dash.as_ref()?.value),
+                    wrap_width: relation_style
+                        .and_then(|style| style.wrap_width.as_ref())
+                        .map_or(150.0, |v| v.value),
+                    italic: emphasis.is_some_and(|v| v.value.1),
+                    font_name: relation_style
+                        .and_then(|style| style.font_name.as_ref())
+                        .map(|name| name.value.clone()),
                     text: relation_style
                         .and_then(|style| style.text.as_ref())
                         .map_or(LightTheme::INK, |value| value.value.into()),
                     font_size: relation_style
                         .and_then(|style| style.font_size.as_ref())
                         .map_or(LightTheme::EDGE_SIZE, |value| value.value),
-                    bold: presentation
-                        .is_some_and(|data| data.bold_relations.contains(&RelationId(index))),
+                    bold: emphasis.is_some_and(|v| v.value.0)
+                        || presentation
+                            .is_some_and(|data| data.bold_relations.contains(&RelationId(index))),
                     direction: relation.direction.map(|value| Constraint {
                         value,
                         strength: Strength::Preference,
@@ -657,7 +717,7 @@ impl StructuralPresenter {
                         symbols::paint(&mut scene, node, symbol, geometry.bounds),
                     );
                 } else if let Some(tab) = measured_node
-                    .filter(|_| node.package_tab.is_some())
+                    .filter(|_| node.package_tab.is_some() || node.style.package_frame.is_some())
                     .and_then(|node| node.labels.first())
                 {
                     symbol_outlines.insert(
@@ -687,7 +747,9 @@ impl StructuralPresenter {
                     for (index, (&origin, label)) in
                         geometry.labels.iter().zip(&measured.labels).enumerate()
                     {
-                        let origin = if index == 0 && node.package_tab.is_some() {
+                        let origin = if index == 0
+                            && (node.package_tab.is_some() || node.style.package_frame.is_some())
+                        {
                             Point {
                                 x: geometry.bounds.origin.x + LABEL_INSET,
                                 ..origin
@@ -1133,7 +1195,17 @@ impl Presenter for StructuralPresenter {
                 .copied()
                 .unwrap_or(node.style.wrap_width);
             let measure_text = |text: &str, size, bold, italic| {
-                let mut measured = self.font.measure_styled(text, size, width, bold, italic);
+                let mut measured = self
+                    .font
+                    .for_run(node.style.font_name.as_deref(), text)
+                    .measure_styled(
+                        text,
+                        size,
+                        width,
+                        bold || node.style.package_frame == Some(true)
+                            || node.style.font_emphasis.0,
+                        italic || node.style.font_emphasis.1,
+                    );
                 align_text_lines(&mut measured, node.label_alignment);
                 measured
             };
@@ -1158,7 +1230,12 @@ impl Presenter for StructuralPresenter {
                         document,
                         node.style.font_size,
                         width,
-                        &TextStyle::default(),
+                        &TextStyle {
+                            font: node.style.font_name.clone(),
+                            bold: Some(node.style.font_emphasis.0),
+                            italic: Some(node.style.font_emphasis.1),
+                            ..TextStyle::default()
+                        },
                         &view.document.sprites,
                         match node.label_alignment {
                             LabelAlignment::Left => TextAlign::Left,
@@ -1308,9 +1385,10 @@ impl Presenter for StructuralPresenter {
                 if let ElementKind::Symbol(symbol) = node.kind {
                     symbols::padding(symbol, &mut measured.size);
                 }
-                if node.package_tab.is_some() {
+                if node.package_tab.is_some() || node.style.package_frame.is_some() {
                     measured.size.width += 8.0;
                 }
+                measured.size.width = measured.size.width.max(node.style.minimum_width);
                 result.nodes.push(measured);
             }
         }
@@ -1354,27 +1432,31 @@ impl Presenter for StructuralPresenter {
                 direction: edge.direction.clone(),
                 label: (!edge.hidden)
                     .then(|| {
-                        let width = widths.get(&edge.id).copied().unwrap_or(150.0);
+                        let width = widths.get(&edge.id).copied().unwrap_or(edge.wrap_width);
                         if let Some(document) = &edge.rich_label {
                             Some(self.font.measure_rich(
                                 document,
                                 edge.font_size,
                                 width,
                                 &TextStyle {
+                                    font: edge.font_name.clone(),
                                     bold: Some(edge.bold),
+                                    italic: Some(edge.italic),
                                     ..TextStyle::default()
                                 },
                                 &view.document.sprites,
                             ))
                         } else {
                             edge.label.as_ref().map(|label| {
-                                self.font.measure_styled(
-                                    label,
-                                    edge.font_size,
-                                    width,
-                                    edge.bold,
-                                    false,
-                                )
+                                self.font
+                                    .for_run(edge.font_name.as_deref(), label)
+                                    .measure_styled(
+                                        label,
+                                        edge.font_size,
+                                        width,
+                                        edge.bold,
+                                        edge.italic,
+                                    )
                             })
                         }
                     })
@@ -1473,7 +1555,7 @@ fn draw_interface(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
                 PathCommand::Cubic(point(k, -1.0), point(1.0, -k), point(1.0, 0.0)),
                 PathCommand::Close,
             ],
-            fill: Some(node.style.fill),
+            fill: node.style.surface_fill(),
             stroke: Some(node.style.stroke),
         },
     });
@@ -1482,7 +1564,25 @@ fn draw_interface(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
 fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
     scene.items.push(Item {
         occurrence: Some(node.id),
-        paint: if let Some(end) = node.style.fill_end {
+        paint: if node.style.transparent_fill
+            || node.style.corner_radius > 0.0
+            || node.style.stroke_width != 1.0
+            || node.style.dash.is_some()
+        {
+            let Paint::Path { commands, .. } =
+                Paint::frame(bounds, node.style.corner_radius, None, node.style.stroke)
+            else {
+                unreachable!("frame path")
+            };
+            Paint::patterned_path(
+                commands,
+                node.style.surface_fill(),
+                node.style.fill_end,
+                Some(node.style.stroke),
+                node.style.stroke_width,
+                node.style.dash,
+            )
+        } else if let Some(end) = node.style.fill_end {
             Paint::gradient_box(bounds, node.style.fill, end, node.style.stroke)
         } else {
             Paint::Box {
@@ -1652,6 +1752,7 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
         };
         commands.push(PathCommand::Line(point));
     }
+    let shaft_len = commands.len();
     if matches!(
         edge.kind,
         RelationKind::Dependency | RelationKind::Bidirectional
@@ -1663,6 +1764,24 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
     }
     for (_, arc) in from.into_iter().chain(to) {
         commands.extend(arc);
+    }
+    if let Some(dash) = edge.dash {
+        let decorations = commands.split_off(shaft_len);
+        scene.items.push(Item {
+            occurrence: Some(edge.id),
+            paint: Paint::patterned_path(
+                commands,
+                None,
+                None,
+                Some(edge.stroke),
+                edge.stroke_width,
+                Some(dash),
+            ),
+        });
+        if decorations.is_empty() {
+            return;
+        }
+        commands = decorations;
     }
     scene.items.push(Item {
         occurrence: Some(edge.id),

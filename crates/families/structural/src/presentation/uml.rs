@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use diagrs_core::{
     rich_text::{Inline, Located, RichBlock, TextStyle},
-    Block, ElementStyle, Family, Origin, UmlPresentation,
+    Block, ElementStyle, Family, Origin, Styled, UmlPresentation,
 };
 use diagrs_graphics::{
     Color, Font, Item, LightTheme as Theme, MeasuredText, OccurrenceId as Id, Paint,
@@ -102,6 +102,7 @@ pub struct Diagram<O> {
     origins: Vec<Origin>,
     objects: Vec<O>,
     source: UmlPresentation,
+    node_fills: HashMap<Id, Styled<[u8; 3]>>,
     pub direction: Option<Direction>,
 }
 
@@ -113,6 +114,7 @@ impl<O> Default for Diagram<O> {
             origins: Vec::new(),
             objects: Vec::new(),
             source: UmlPresentation::default(),
+            node_fills: HashMap::new(),
             direction: None,
         }
     }
@@ -170,6 +172,14 @@ pub trait CompoundFamily: Family {
     type Object: 'static;
 
     fn compound(model: &Self::Model) -> Diagram<Self::Object>;
+
+    fn authored_presentation(block: &Block) -> Option<&UmlPresentation> {
+        block.presentation()
+    }
+
+    fn node_fill<'a>(_block: &'a Block, _object: &Self::Object) -> Option<&'a Styled<[u8; 3]>> {
+        None
+    }
 }
 
 pub struct CompoundPresenter<F> {
@@ -191,11 +201,23 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
         label: &Label,
         size: f64,
         width: f64,
+        style: Option<&ElementStyle>,
     ) -> MeasuredText {
+        let emphasis = style.and_then(|s| s.font_emphasis.as_ref());
+        let font_name = style
+            .and_then(|s| s.font_name.as_ref())
+            .map(|name| name.value.as_str());
+        let bold = label.bold || emphasis.is_some_and(|v| v.value.0);
+        let italic = label.italic || emphasis.is_some_and(|v| v.value.1);
         view.source.label(&label.origin, &label.text).map_or_else(
             || {
-                self.font
-                    .measure_styled(&label.text, size, width, label.bold, label.italic)
+                self.font.for_run(font_name, &label.text).measure_styled(
+                    &label.text,
+                    size,
+                    width,
+                    bold,
+                    italic,
+                )
             },
             |rich| {
                 self.font.measure_rich(
@@ -203,8 +225,9 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     size,
                     width,
                     &diagrs_core::rich_text::TextStyle {
-                        bold: Some(label.bold),
-                        italic: Some(label.italic),
+                        font: font_name.map(str::to_owned),
+                        bold: Some(bold),
+                        italic: Some(italic),
                         ..Default::default()
                     },
                     &[],
@@ -234,12 +257,17 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 continue;
             };
             let bounds = placed.bounds;
-            let style = view
+            let mut style = view
                 .source
                 .styles
                 .get(&view.origins[id.0])
                 .cloned()
                 .unwrap_or_default();
+            if let Some(fill) = view.node_fills.get(id) {
+                style.fill = Some(fill.clone());
+                style.fill_end = None;
+                style.transparent_fill = None;
+            }
             let style_node = symbol_node(*id, node, &style);
             let ink = style_node.style.text;
             let stroke_color = style_node.style.stroke;
@@ -261,7 +289,11 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         ellipse(&mut scene, *id, bounds, canvas);
                     }
                     let inset = if glyph == Glyph::Final { 4.0 } else { 0.0 };
-                    ellipse(&mut scene, *id, inset_rect(bounds, inset), Theme::INK);
+                    let color = view
+                        .node_fills
+                        .get(id)
+                        .map_or(Theme::INK, |fill| fill.value.into());
+                    ellipse(&mut scene, *id, inset_rect(bounds, inset), color);
                 }
                 glyph => {
                     if let Some(symbol) = glyph.symbol() {
@@ -287,12 +319,13 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         push(
                             &mut scene,
                             *id,
-                            Paint::styled_path(
+                            Paint::patterned_path(
                                 commands,
-                                Some(style_node.style.fill),
+                                style_node.style.surface_fill(),
                                 style_node.style.fill_end,
                                 Some(stroke_color),
-                                style.stroke_width.as_ref().map_or(1.0, |width| width.value),
+                                style_node.style.stroke_width,
+                                style_node.style.dash,
                             ),
                         );
                     }
@@ -311,7 +344,12 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     continue;
                 };
                 let mut position = position.offset(symbol_offset);
-                let heading = *band == node.bands[0].0;
+                let name_index =
+                    usize::from(view.source.stereotypes.contains_key(&view.origins[id.0]));
+                let heading = node
+                    .bands
+                    .get(name_index)
+                    .is_some_and(|(heading, _)| band == heading);
                 if label.centered
                     || heading
                         && matches!(node.glyph, Glyph::Instance | Glyph::State | Glyph::UseCase)
@@ -382,10 +420,13 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             };
             let style = view
                 .source
-                .styles
+                .connector_styles
                 .get(&view.origins[id.0])
                 .cloned()
                 .unwrap_or_default();
+            if style.hidden.as_ref().is_some_and(|hidden| hidden.value) {
+                continue;
+            }
             let mut route = placed.route.clone();
             route.dedup();
             if route.len() >= 2 {
@@ -465,8 +506,24 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
 
     fn view_with_source(&self, model: &F::Model, block: &Block) -> Diagram<F::Object> {
         let mut view = self.view(model);
-        if let Some(source) = block.presentation::<UmlPresentation>() {
+        view.node_fills = view
+            .nodes
+            .iter()
+            .filter_map(|(id, _)| Some((*id, F::node_fill(block, view.object(*id)?)?.clone())))
+            .collect();
+        if let Some(source) = F::authored_presentation(block) {
             view.source = source.clone();
+            for (id, node) in &mut view.nodes {
+                let origin = &view.origins[id.0];
+                if let Some(roles) = source.stereotypes.get(origin) {
+                    let text = roles
+                        .iter()
+                        .map(|role| format!("«{role}»"))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    node.bands.insert(0, (*id, Label::new(text, origin)));
+                }
+            }
         }
         view
     }
@@ -484,11 +541,14 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             .nodes
             .iter()
             .map(|(id, node)| {
-                let width = widths.get(id).copied().unwrap_or(360.0);
-                let font_size = view
-                    .source
-                    .styles
-                    .get(&view.origins[id.0])
+                let origin = &view.origins[id.0];
+                let style = view.source.styles.get(origin);
+                let width = widths.get(id).copied().unwrap_or_else(|| {
+                    style
+                        .and_then(|style| style.wrap_width.as_ref())
+                        .map_or(360.0, |v| v.value)
+                });
+                let font_size = style
                     .and_then(|style| style.font_size.as_ref())
                     .map_or(Theme::LABEL_SIZE, |size| size.value);
                 let labels: Vec<_> = node
@@ -496,7 +556,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     .iter()
                     .map(|(_, label)| {
                         let mut band: super::MeasuredLabel =
-                            self.text(view, label, font_size, width).into();
+                            self.text(view, label, font_size, width, style).into();
                         if label.divider {
                             band.size.height += 6.0;
                         }
@@ -518,6 +578,9 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 });
                 if let Some(symbol) = node.glyph.symbol() {
                     symbols::padding(symbol, &mut size);
+                }
+                if let Some(minimum) = style.and_then(|style| style.minimum_width.as_ref()) {
+                    size.width = size.width.max(minimum.value);
                 }
                 if node.glyph == Glyph::Package {
                     size.width += 16.0;
@@ -547,48 +610,64 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
         let edges = view
             .edges
             .iter()
-            .map(|(id, edge)| MeasuredEdge {
-                id: *id,
-                from: edge.from,
-                to: edge.to,
-                hidden: false,
-                direction: None,
-                label: (!edge.label.is_empty() || edge.stereotype.is_some()).then(|| {
-                    let origin = &view.origins[id.0];
-                    let size = view
-                        .source
-                        .styles
-                        .get(origin)
-                        .and_then(|style| style.font_size.as_ref())
-                        .map_or(Theme::EDGE_SIZE, |style| style.value);
-                    let width = widths.get(id).copied().unwrap_or(260.0);
-                    if let Some(stereotype) = edge.stereotype {
-                        if let Some(rich) = view.source.label(origin, &edge.label) {
-                            let mut document = rich.clone();
-                            document.blocks.insert(
-                                0,
-                                Located::generated(RichBlock::Paragraph(vec![Located::generated(
-                                    Inline::Text(stereotype.to_owned()),
-                                )])),
-                            );
-                            return self.font.measure_rich(
-                                &document,
-                                size,
-                                width,
-                                &TextStyle::default(),
-                                &[],
-                            );
-                        }
-                        let raw = if edge.label.is_empty() {
-                            stereotype.to_owned()
-                        } else {
-                            format!("{stereotype}\n{}", edge.label)
-                        };
-                        self.font.measure(&raw, size, width)
-                    } else {
-                        self.text(view, &Label::new(&edge.label, origin), size, width)
-                    }
-                }),
+            .map(|(id, edge)| {
+                let origin = &view.origins[id.0];
+                let style = view.source.connector_styles.get(origin);
+                let hidden = style
+                    .and_then(|s| s.hidden.as_ref())
+                    .is_some_and(|v| v.value);
+                MeasuredEdge {
+                    id: *id,
+                    from: edge.from,
+                    to: edge.to,
+                    hidden,
+                    direction: None,
+                    label: (!hidden && (!edge.label.is_empty() || edge.stereotype.is_some())).then(
+                        || {
+                            let origin = &view.origins[id.0];
+                            let size = style
+                                .and_then(|style| style.font_size.as_ref())
+                                .map_or(Theme::EDGE_SIZE, |style| style.value);
+                            let width = widths.get(id).copied().unwrap_or_else(|| {
+                                style
+                                    .and_then(|s| s.wrap_width.as_ref())
+                                    .map_or(260.0, |v| v.value)
+                            });
+                            if let Some(stereotype) = edge.stereotype {
+                                if let Some(rich) = view.source.label(origin, &edge.label) {
+                                    let mut document = rich.clone();
+                                    document.blocks.insert(
+                                        0,
+                                        Located::generated(RichBlock::Paragraph(vec![
+                                            Located::generated(Inline::Text(stereotype.to_owned())),
+                                        ])),
+                                    );
+                                    return self.font.measure_rich(
+                                        &document,
+                                        size,
+                                        width,
+                                        &TextStyle::default(),
+                                        &[],
+                                    );
+                                }
+                                let raw = if edge.label.is_empty() {
+                                    stereotype.to_owned()
+                                } else {
+                                    format!("{stereotype}\n{}", edge.label)
+                                };
+                                self.font.measure(&raw, size, width)
+                            } else {
+                                self.text(
+                                    view,
+                                    &Label::new(&edge.label, origin),
+                                    size,
+                                    width,
+                                    style,
+                                )
+                            }
+                        },
+                    ),
+                }
             })
             .collect();
         MeasuredGraph {
@@ -648,6 +727,12 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 |fill| fill.value.into(),
             ),
             fill_end: authored.fill_end.map(Color::from),
+            transparent_fill: authored
+                .transparent_fill
+                .as_ref()
+                .is_some_and(|fill| fill.value)
+                || (authored.fill.is_none()
+                    && authored.package_frame.as_ref().is_some_and(|v| v.value)),
             stroke: authored
                 .stroke
                 .as_ref()
@@ -660,7 +745,14 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 .font_size
                 .as_ref()
                 .map_or(Theme::LABEL_SIZE, |font| font.value),
+            font_name: None,
             wrap_width: 320.0,
+            minimum_width: 0.0,
+            stroke_width: authored.stroke_width.as_ref().map_or(1.0, |v| v.value),
+            dash: authored.dash.as_ref().and_then(|v| v.value),
+            corner_radius: authored.corner_radius.as_ref().map_or(0.0, |v| v.value),
+            font_emphasis: (false, false),
+            package_frame: authored.package_frame.as_ref().map(|v| v.value),
         },
     }
 }
@@ -764,33 +856,19 @@ fn paint_edge(
             );
         }
     }
-    let commands = if edge.dashed {
-        route
-            .windows(2)
-            .flat_map(|points| {
-                let [a, b] = [points[0], points[1]];
-                let length = (b.x - a.x).hypot(b.y - a.y);
-                let at = move |distance: f64| Point {
-                    x: a.x + (b.x - a.x) * distance / length,
-                    y: a.y + (b.y - a.y) * distance / length,
-                };
-                (0..(length / 8.0).ceil() as usize).flat_map(move |dash| {
-                    let start = dash as f64 * 8.0;
-                    [
-                        Path::Move(at(start)),
-                        Path::Line(at((start + 4.5).min(length))),
-                    ]
-                })
-            })
-            .collect()
-    } else {
-        std::iter::once(Path::Move(route[0]))
-            .chain(route[1..].iter().copied().map(Path::Line))
-            .collect()
-    };
+    let dash = style.dash.as_ref().map_or_else(
+        || {
+            edge.dashed
+                .then_some(diagrs_core::DashPattern { ink: 4.5, gap: 3.5 })
+        },
+        |dash| dash.value,
+    );
+    let commands = std::iter::once(Path::Move(route[0]))
+        .chain(route[1..].iter().copied().map(Path::Line))
+        .collect();
     push(
         scene,
         id,
-        Paint::styled_path(commands, None, None, Some(color), width),
+        Paint::patterned_path(commands, None, None, Some(color), width, dash),
     );
 }

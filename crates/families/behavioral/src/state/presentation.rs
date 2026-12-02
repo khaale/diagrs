@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
+use diagrs_core::{Block, Styled, UmlPresentation};
 use diagrs_graphics::OccurrenceId;
 use diagrs_structural::presentation::uml::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
 use diagrs_structural::Direction;
 
-use super::{Endpoint, Model, StateId, StateMachine};
+use super::{Endpoint, Model, Presentation, StateId, StateMachine};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateObject {
@@ -14,6 +15,23 @@ pub enum StateObject {
 
 impl CompoundFamily for StateMachine {
     type Object = StateObject;
+
+    fn authored_presentation(block: &Block) -> Option<&UmlPresentation> {
+        block
+            .presentation::<Presentation>()
+            .map(|data| &data.uml)
+            .or_else(|| block.presentation())
+    }
+
+    fn node_fill<'a>(block: &'a Block, object: &Self::Object) -> Option<&'a Styled<[u8; 3]>> {
+        let StateObject::Endpoint(endpoint) = object else {
+            return None;
+        };
+        block
+            .presentation::<Presentation>()?
+            .endpoint_fills
+            .get(endpoint)
+    }
 
     fn compound(model: &Model) -> Diagram<Self::Object> {
         let mut diagram = Diagram::default();

@@ -1,0 +1,230 @@
+use diagrs_core::{DashPattern, ElementStyle, Origin, Styled};
+
+#[derive(Debug, Default)]
+pub struct ConnectorStyle {
+    pub color: Option<[u8; 3]>,
+    dash: Option<Option<DashPattern>>,
+    width: Option<f64>,
+    pub hidden: bool,
+    authored_width: bool,
+    has_width_modifier: bool,
+    plain: bool,
+    bold: bool,
+    specific_stroke: bool,
+}
+
+impl ConnectorStyle {
+    pub fn parse(modifiers: &str, sequence: bool) -> Option<Self> {
+        let mut style = Self::default();
+        for modifier in modifiers.split(',') {
+            match modifier.to_ascii_lowercase().as_str() {
+                "plain" if !sequence => style.plain = true,
+                "dashed" | "dotted" if sequence => style.dash = Some(Some(DashPattern::SEQUENCE)),
+                "dashed" | "dotted" => {
+                    let dash = if modifier.eq_ignore_ascii_case("dotted") {
+                        DashPattern::DOTTED
+                    } else {
+                        DashPattern::DASHED
+                    };
+                    style.bold = false;
+                    style.authored_width = false;
+                    style.dash = Some(Some(dash));
+                    style.width = Some(1.0);
+                }
+                "bold" if sequence => {}
+                "bold" => {
+                    style.bold = true;
+                    style.authored_width = false;
+                    style.dash = Some(None);
+                    style.width = Some(2.0);
+                }
+                "hidden" => style.hidden = true,
+                color if color.starts_with('#') => style.color = Some(super::rgb(color)?),
+                width if !sequence && width.starts_with("thickness=") => {
+                    style.authored_width = true;
+                    style.has_width_modifier = true;
+                    let width = width[10..].parse::<u16>().ok()?.into();
+                    if !style.bold {
+                        style.width = Some(width);
+                    }
+                }
+                _ => return None,
+            }
+        }
+        if style.authored_width {
+            style.dash.get_or_insert(None);
+        }
+        Some(style)
+    }
+
+    /// Keep the arrow tokenizer's shaft separate from presentation modifiers.
+    pub fn from_token(token: &str, periods: Option<DashPattern>) -> Option<(String, Self)> {
+        let mut bare = String::new();
+        let mut remainder = token;
+        let mut modifiers = Vec::new();
+        while let Some((before, after)) = remainder.split_once('[') {
+            let (body, after) = after.split_once(']')?;
+            bare.push_str(before);
+            modifiers.push(body);
+            remainder = after;
+        }
+        bare.push_str(remainder);
+        let mut style = if modifiers.is_empty() {
+            Self::default()
+        } else {
+            Self::parse(&modifiers.join(","), false)?
+        };
+        if let Some(pattern) = periods.filter(|_| bare.contains('.')) {
+            if !style.bold && style.dash.flatten().is_none() {
+                style.dash = Some(Some(pattern));
+                style.width.get_or_insert(1.0);
+            }
+        }
+        Some((bare, style))
+    }
+
+    pub fn punctuation(&mut self, shaft: &str) {
+        if self.bold || self.dash.flatten().is_some() {
+            return;
+        }
+        let (dash, width) = if shaft.contains('.') {
+            (Some(DashPattern::DASHED), 1.0)
+        } else if shaft.contains('~') {
+            (Some(DashPattern::DOTTED), 1.0)
+        } else if shaft.contains('=') {
+            (None, 2.0)
+        } else {
+            return;
+        };
+        self.dash = Some(dash);
+        if dash.is_some() {
+            self.width.get_or_insert(width);
+        } else {
+            self.width = Some(width);
+        }
+    }
+
+    pub fn trailing_color(&mut self, tail: &str) -> Option<()> {
+        let tail = tail.strip_prefix('#')?;
+        for field in tail.split(';') {
+            let (role, value) = field.split_once(':').unwrap_or((field, ""));
+            match role.to_ascii_lowercase().as_str() {
+                "line" => self.color = Some(super::rgb(value)?),
+                "line.dashed" | "line.dotted" | "line.bold" => {
+                    if !value.is_empty() {
+                        self.color = Some(super::rgb(value)?);
+                    }
+                    let local = Self::parse(role.split_once('.')?.1, false)?;
+                    self.dash = local.dash;
+                    self.width = local.width;
+                    self.specific_stroke = true;
+                }
+                _ if value.is_empty() => self.color = Some(super::rgb(role)?),
+                _ => return None,
+            }
+        }
+        Some(())
+    }
+
+    pub fn has_overrides(&self) -> bool {
+        self.color.is_some() || self.dash.is_some() || self.width.is_some() || self.hidden
+    }
+
+    pub fn current_activity(&mut self) -> Option<()> {
+        if self.plain || self.has_width_modifier {
+            return None;
+        }
+        if self.dash.flatten().is_some() {
+            self.width = Some(1.5);
+        }
+        Some(())
+    }
+
+    pub fn apply_structural(
+        &self,
+        style: &mut ElementStyle,
+        legacy: &ElementStyle,
+        origin: &Origin,
+    ) {
+        self.apply(style, origin);
+        if self.authored_width || self.specific_stroke || self.dash.is_none() {
+            return;
+        }
+
+        // Explicit structural link types use the legacy arrow stroke. A
+        // legacy thickness by itself preserves the link type's pattern.
+        if let Some(pattern) = &legacy.dash {
+            style.dash = Some(pattern.clone());
+            style.stroke_width.clone_from(&legacy.stroke_width);
+        } else if self.dash.flatten().is_some() && legacy.stroke_width.is_some() {
+            style.stroke_width.clone_from(&legacy.stroke_width);
+        }
+    }
+
+    pub fn apply(&self, style: &mut ElementStyle, origin: &Origin) {
+        if let Some(value) = self.color {
+            style.stroke = Some(Styled {
+                value,
+                origin: origin.clone(),
+            });
+        }
+        if let Some(value) = self.dash {
+            style.dash = Some(Styled {
+                value,
+                origin: origin.clone(),
+            });
+        }
+        if let Some(value) = self.width {
+            style.stroke_width = Some(Styled {
+                value,
+                origin: origin.clone(),
+            });
+        }
+        if self.hidden {
+            style.hidden = Some(Styled {
+                value: true,
+                origin: origin.clone(),
+            });
+        }
+    }
+}
+
+/// A trailing color can precede an optional relation label.
+pub(crate) fn split_suffix(tail: &str) -> (Option<&str>, &str) {
+    if !tail.starts_with('#') {
+        return (None, tail);
+    }
+    let end = tail.find(char::is_whitespace).unwrap_or(tail.len());
+    let token = &tail[..end];
+    let end = token.split_once(':').map_or(end, |(prefix, _)| {
+        let role = prefix
+            .trim_start_matches('#')
+            .rsplit(';')
+            .next()
+            .unwrap_or(prefix);
+        if role.eq_ignore_ascii_case("line") || role.to_ascii_lowercase().starts_with("line.") {
+            end
+        } else {
+            prefix.len()
+        }
+    });
+    (Some(&tail[..end]), tail[end..].trim_start())
+}
+
+pub(crate) fn token(input: &str) -> (&str, &str) {
+    let mut bracket = false;
+    let end = input
+        .char_indices()
+        .find_map(|(index, ch)| {
+            match ch {
+                '[' if input[..index].ends_with(['-', '.', '~', '=']) && !bracket => bracket = true,
+                ']' if bracket => bracket = false,
+                '<' | '>' | '|' | '-' | '.' | '~' | '=' => {}
+                _ if bracket => {}
+                _ => return Some(index),
+            }
+            None
+        })
+        .unwrap_or(input.len());
+    (&input[..end], input[end..].trim_start())
+}
