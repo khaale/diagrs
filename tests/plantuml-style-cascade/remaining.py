@@ -1557,6 +1557,169 @@ separator {{
     assert partial["completeness"] == "partial" and sibling["completeness"] == "complete"
 
 
+
+def package_role_styles(check):
+    ink, fill = "#815529", "#bc88d1"
+    for family, shape in ((family, shape) for family in ("component", "class")
+                          for shape in ("folder", "frame", "rectangle", "card", "node", "cloud", "database")):
+        body = f"skinparam packageStyle {shape}\npackage Frame {{\n  {family} Relay\n}}"
+        roles = (("group", True), ("package", shape == "folder" or family == "class"))
+        if shape != "folder":
+            roles += ((shape, family == "component"),)
+        for role, expected in roles:
+            source = styled(role, body, f"BackGroundColor {fill}\nLineColor {ink}")
+            for svg in check.svgs(source):
+                assert bool(stroke_shapes(svg, ink)) == expected, (family, shape, role)
+                assert any(e.get("fill", "").lower() == fill for e in svg.iter()) == expected
+
+    cloud = "skinparam packageStyle cloud\npackage Outer {\ncomponent Relay\n}"
+    legacy = f"skinparam PackageBorderColor {ink}\nskinparam PackageBackgroundColor {fill}\n"
+    scoped = f"skinparam package {{\nBorderColor {ink}\nBackgroundColor {fill}\n}}\n"
+    override = "skinparam CloudBorderColor #ce1284\n"
+    for settings, expected in ((legacy, ink), (scoped, ink),
+                               (legacy + override, "#ce1284"), (override + legacy, ink)):
+        for svg in check.svgs(block(settings + cloud)):
+            assert stroke_shapes(svg, expected)
+            assert any(e.get("fill", "").lower() == fill for e in svg.iter())
+
+    for shape, chamfer in (("rectangle", True), ("frame", False), ("card", False)):
+        body = f"skinparam packageStyle {shape}\npackage Frame {{\ncomponent Relay\n}}"
+        source = styled("group", body, f"BackGroundColor {fill}\nDiagonalCorner 8")
+        oracle, native = check.svgs(source)
+        item = next(e for e in oracle.iter() if e.get("fill", "").lower() == fill)
+        assert (item.tag == SVG + "path") == chamfer
+        item = next(e for e in native.iter() if e.get("fill", "").lower() == fill)
+        assert (item.get("d").count(" L") >= 7) == chamfer
+
+
+def sequence_fragment_geometry(check):
+    tab, border = "#bc88d1", "#815529"
+    body = "participant A\nparticipant B\nalt Ready\nA -> B\nelse Later\nB -> A\nend"
+
+    def source(radius, header_radius):
+        settings = f"""<style>
+group {{
+  RoundCorner {radius}
+  LineColor {border}
+  LineThickness 4
+  LineStyle 6-2
+}}
+groupHeader {{
+  BackGroundColor {tab}
+  RoundCorner {header_radius}
+}}
+</style>
+{body}"""
+        return block(settings)
+
+    for round_ in (False, True):
+        for index, svg in enumerate(check.svgs(source(18 if round_ else 0, 0 if round_ else 18))):
+            item, = (element for element in svg.iter(SVG + "path")
+                     if element.get("fill", "").lower() == tab)
+            curve = "A" if index == 0 else " Q"
+            outline = item.get("d")
+            assert (curve in outline) == round_
+            if round_:
+                if index == 0:
+                    frame = next(e for e, _ in stroke_shapes(svg, border)
+                                 if e.tag == SVG + "rect")
+                    radius = float(re.search(r"A([\d.]+),", outline)[1])
+                    assert radius == float(frame.get("rx")) == 9
+                else:
+                    left, _, start, _ = map(float, re.search(
+                        r"Q\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)", outline
+                    ).groups())
+                    assert start - left == 9
+            patterns = [(float(css.get("stroke-width", 1)), re.split(r"[, ]+", css["stroke-dasharray"]))
+                        for _, css in stroke_shapes(svg, border) if "stroke-dasharray" in css]
+            assert (1.0, ["2", "2"]) in patterns and (4.0, ["6", "2"]) in patterns
+
+    colored = source(18, 0).replace(b"alt Ready", b"alt #LightBlue Ready").replace(
+        b"else Later", b"else #LightPink Later"
+    )
+    for index, svg in enumerate(check.svgs(colored)):
+        shapes = list(svg.iter())
+        first = next(e for e in shapes if e.get("fill", "").lower() == "#add8e6")
+        last = next(e for e in shapes if e.get("fill", "").lower() == "#ffb6c1")
+        assert shapes.index(first) < shapes.index(last)
+        assert any(shapes.index(e) > shapes.index(last) and e.get("fill") == "none"
+                   for e, _ in stroke_shapes(svg, border))
+        if index == 0:
+            assert first.get("rx") == "9"
+            assert last.get("d").count("A9,9") == 2
+        else:
+            assert first.get("d").count(" Q") == 4
+            assert last.get("d") == first.get("d")
+            group = next(group for group in svg.iter(SVG + "g") if last in list(group))
+            clip = next(group.iter(SVG + "clipPath"))
+            assert group.get("clip-path") == f"url(#{clip.get('id')})"
+            frame_top = float(re.search(r"M\s*[\d.]+[, ]+([\d.]+)", first.get("d"))[1])
+            assert float(next(clip.iter(SVG + "rect")).get("y")) > frame_top
+    assert_png(check.png(colored), ("#add8e6", "#ffb6c1"), ())
+
+    radius_only = source(18, 0).replace(
+        f"  LineColor {border}\n  LineThickness 4\n  LineStyle 6-2\n".encode(), b""
+    )
+    for svg in check.svgs(radius_only):
+        fixed_dividers = [
+            css for element in svg.iter()
+            if re.split(r"[, ]+", (css := styles(element)).get("stroke-dasharray", "")) == ["2", "2"]
+            and float(css.get("stroke-width", 1)) == 1
+        ]
+        assert len(fixed_dividers) == 1
+
+
+def state_markers(check):
+    start_fill, start_line = "#bc88d1", "#815529"
+    end_fill, end_line, inline = "#177442", "#a86329", "#ffd700"
+    body = "[*] --> Relay\nRelay --> [*]"
+
+    def source(start_width=4, end_stroke=end_line, suffix=""):
+        return block(f"""<style>
+stateDiagram {{
+  circle {{
+    start {{
+      BackGroundColor {start_fill}
+      LineColor {start_line}
+      LineThickness {start_width}
+      LineStyle 6-2
+      Shadowing 6
+    }}
+    end {{
+      BackGroundColor {end_fill}
+      LineColor {end_stroke}
+      LineThickness 3
+      LineStyle 4-2
+      Shadowing 6
+    }}
+  }}
+}}
+</style>
+{body}{suffix}""")
+
+    for svg in check.svgs(source()):
+        initial, = stroke_shapes(svg, start_line)
+        assert initial[0].get("fill").lower() == start_fill
+        assert float(initial[1]["stroke-width"]) == 4
+        assert re.split(r"[, ]+", initial[1]["stroke-dasharray"]) == ["6", "2"]
+        ring, dot = stroke_shapes(svg, end_line)
+        assert ring[0].get("fill") in {"none", None}
+        assert float(ring[1]["stroke-width"]) == 3
+        assert re.split(r"[, ]+", ring[1]["stroke-dasharray"]) == ["4", "2"]
+        assert dot[0].get("fill").lower() == end_fill
+        assert float(dot[1].get("stroke-width", 1)) == 1
+        assert "stroke-dasharray" not in dot[1]
+        assert list(svg.iter(SVG + "filter"))
+    assert_png(check.png(source()), (start_fill, start_line, end_fill, end_line), ())
+    for svg in check.svgs(source(end_stroke="transparent")):
+        assert not stroke_shapes(svg, end_line)
+        assert any(e.get("fill", "").lower() == end_fill and styles(e).get("stroke") in {None, "none"}
+                   for e in svg.iter())
+    for svg in check.svgs(source(suffix=" #gold")):
+        assert any(e.get("fill", "").lower() == inline for e, _ in stroke_shapes(svg, end_line))
+    assert check.inspect(source(), "model") == check.inspect(source(start_width=6), "model")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -1606,6 +1769,9 @@ def main():
     transparent_connectors(check)
     stroke_opacity(check)
     standalone_data_styles(check)
+    package_role_styles(check)
+    sequence_fragment_geometry(check)
+    state_markers(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

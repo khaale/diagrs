@@ -165,7 +165,7 @@ pub(super) fn paint_package(
         PackageShape::Frame | PackageShape::Rectangle | PackageShape::Card
     ) {
         let radius = node.style.corner_radius.unwrap_or(2.5);
-        let frame = if node.style.diagonal_corner > 0.0 {
+        let frame = if shape == PackageShape::Rectangle && node.style.diagonal_corner > 0.0 {
             Paint::chamfered_frame(bounds, node.style.diagonal_corner, None, node.style.stroke)
         } else {
             Paint::frame(bounds, radius, None, node.style.stroke)
@@ -616,7 +616,7 @@ fn cloud(bounds: Rect) -> Vec<Path> {
     outline
 }
 
-fn ellipse(bounds: Rect) -> Vec<Path> {
+pub(super) fn ellipse(bounds: Rect) -> Vec<Path> {
     let rx = bounds.size.width / 2.0;
     let ry = bounds.size.height / 2.0;
     let p = |x, y| {

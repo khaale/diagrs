@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use diagrs_core::{Block, Styled, UmlPresentation};
+use diagrs_core::{Block, ElementStyle, Styled, UmlPresentation};
 use diagrs_graphics::OccurrenceId;
 use diagrs_structural::presentation::uml::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
 use diagrs_structural::Direction;
@@ -31,6 +31,15 @@ impl CompoundFamily for StateMachine {
             .presentation::<Presentation>()?
             .endpoint_fills
             .get(endpoint)
+    }
+
+    fn node_style<'a>(block: &'a Block, object: &Self::Object) -> Option<&'a ElementStyle> {
+        let data = block.presentation::<Presentation>()?;
+        match object {
+            StateObject::Endpoint(Endpoint::Initial(_)) => data.initial_style.as_ref(),
+            StateObject::Endpoint(Endpoint::Final(_)) => data.final_style.as_ref(),
+            _ => None,
+        }
     }
 
     fn compound(model: &Model) -> Diagram<Self::Object> {

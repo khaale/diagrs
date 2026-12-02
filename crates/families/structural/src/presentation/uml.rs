@@ -103,6 +103,7 @@ pub struct Diagram<O> {
     objects: Vec<O>,
     source: UmlPresentation,
     node_fills: HashMap<Id, Styled<[u8; 3]>>,
+    node_styles: HashMap<Id, ElementStyle>,
     pub direction: Option<Direction>,
 }
 
@@ -115,6 +116,7 @@ impl<O> Default for Diagram<O> {
             objects: Vec::new(),
             source: UmlPresentation::default(),
             node_fills: HashMap::new(),
+            node_styles: HashMap::new(),
             direction: None,
         }
     }
@@ -175,6 +177,10 @@ pub trait CompoundFamily: Family {
 
     fn authored_presentation(block: &Block) -> Option<&UmlPresentation> {
         block.presentation()
+    }
+
+    fn node_style<'a>(_block: &'a Block, _object: &Self::Object) -> Option<&'a ElementStyle> {
+        None
     }
 
     fn node_fill<'a>(_block: &'a Block, _object: &Self::Object) -> Option<&'a Styled<[u8; 3]>> {
@@ -265,9 +271,9 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             };
             let bounds = placed.bounds;
             let mut style = view
-                .source
-                .styles
-                .get(&view.origins[id.0])
+                .node_styles
+                .get(id)
+                .or_else(|| view.source.styles.get(&view.origins[id.0]))
                 .cloned()
                 .unwrap_or_default();
             if let Some(fill) = view.node_fills.get(id) {
@@ -298,6 +304,9 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         },
                     );
                     outlines.insert(*id, path);
+                }
+                glyph if glyph.is_terminal() && view.node_styles.contains_key(id) => {
+                    paint_terminal(&mut scene, *id, bounds, glyph, &style);
                 }
                 glyph if glyph.is_terminal() => {
                     if glyph == Glyph::Final {
@@ -431,7 +440,9 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 }
             }
 
-            super::style_outline(&mut scene.items[surface_start..], &style_node.style);
+            if !node.glyph.is_terminal() {
+                super::style_outline(&mut scene.items[surface_start..], &style_node.style);
+            }
 
             // The common adapter stacks measured bands at the header origin.
             // Center headings independently from left-aligned member rows.
@@ -622,6 +633,11 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             .nodes
             .iter()
             .filter_map(|(id, _)| Some((*id, F::node_fill(block, view.object(*id)?)?.clone())))
+            .collect();
+        view.node_styles = view
+            .nodes
+            .iter()
+            .filter_map(|(id, _)| Some((*id, F::node_style(block, view.object(*id)?)?.clone())))
             .collect();
         if let Some(source) = F::authored_presentation(block) {
             view.source = source.clone();
@@ -898,6 +914,50 @@ fn inset_rect(bounds: Rect, inset: f64) -> Rect {
             width: bounds.size.width - 2.0 * inset,
             height: bounds.size.height - 2.0 * inset,
         },
+    }
+}
+
+fn paint_terminal(scene: &mut Scene, id: Id, bounds: Rect, glyph: Glyph, style: &ElementStyle) {
+    let fill = (!style.transparent_fill.as_ref().is_some_and(|v| v.value))
+        .then(|| style.fill.as_ref().map_or(Theme::INK, |v| v.value.into()));
+    let stroke = (!style.has_transparent_stroke())
+        .then(|| style.stroke.as_ref().map_or(Theme::INK, |v| v.value.into()));
+    let width = style.stroke_width.as_ref().map_or(1.0, |v| v.value);
+    let dash = style.dash.as_ref().and_then(|v| v.value);
+    let shadow = style.shadow.as_ref().map_or(0.0, |v| v.value);
+    let final_state = glyph == Glyph::Final;
+    let outer = Paint::patterned_path(
+        symbols::ellipse(bounds),
+        if final_state { None } else { fill },
+        if final_state { None } else { style.fill_end },
+        stroke,
+        width,
+        dash,
+    )
+    .with_stroke_opacity(style.stroke_alpha())
+    .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value));
+    scene.items.push(
+        Item {
+            occurrence: Some(id),
+            paint: outer,
+        }
+        .with_shadow(shadow),
+    );
+    if final_state {
+        push(
+            scene,
+            id,
+            Paint::patterned_path(
+                symbols::ellipse(inset_rect(bounds, 4.0)),
+                fill,
+                style.fill_end,
+                stroke,
+                1.0,
+                None,
+            )
+            .with_stroke_opacity(style.stroke_alpha())
+            .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value)),
+        );
     }
 }
 

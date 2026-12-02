@@ -34,10 +34,10 @@ a verified subset plus the remaining boundary.
 | `FontColor`, `FontSize`, `FontName`, `FontStyle` and legacy font parameters | Partial. Body and label consumers use winning color and font metrics before layout. Roman, bold and italic styles use the supplied face and available weight axis. Font names select caller-registered faces. CLI output uses its bundled face if no matching face is registered. Class headings and member rows honor distinct scoped fonts and paint. The Object attribute alias participates in the object font cascade. Additional label hosts remain open. |
 | `MaximumWidth`, `MinimumWidth`, `wrapWidth`, `maxMessageSize` | Partial. Structural labels use measured word wrapping. Sequence messages honor the legacy size limit. Signed integer limits wrap by their absolute width. The tests cover the no-limit treatment of fractional values. Java's default thresholds and code display strategies still vary. |
 | `RoundCorner` and legacy `roundCorner` | Partial. Box-shaped structural, Activity and Sequence glyphs and typed UML cards use the authored radius. Title and caption frames also apply it. An explicit zero keeps rectangle package corners square. The tested folded note keeps its original corners in pinned Java. Other custom contours vary. |
-| `packageStyle` | Verified for Component and Class enclosures. `frame` and `folder` have their own heading contours. `node`, `cloud`, `database`, `card`, `rectangle` and `rect` paint their corresponding enclosures. For nonempty packages, the test renders children and omits the enclosure and title with `agent`, `storage`, `component1`, `component2` and `artifact`. Pinned Java produces this output but can also report a cluster-renderer exception. Empty packages with these values can produce a Java crash image. Diagrs omits the enclosure and preserves semantic containment. An unknown value uses the folder. |
+| `packageStyle` | Verified for Component and Class enclosures. `frame` and `folder` have their own heading contours. `node`, `cloud`, `database`, `card`, `rectangle` and `rect` paint their corresponding enclosures. Both families resolve `group`. Component matches the selected shape and resolves `package` on the folder. Class resolves `package` on all of these enclosures. For nonempty packages, the test renders children and omits the enclosure and title with `agent`, `storage`, `component1`, `component2` and `artifact`. Pinned Java produces this output but can also report a cluster-renderer exception. Empty packages with these values can produce a Java crash image. Diagrs omits the enclosure and preserves semantic containment. An unknown value uses the folder. |
 | `HorizontalAlignment` and `defaultTextAlignment` | Partial. Component, Activity actions and Sequence participant labels use the alignment of measured lines. Sequence participant alignment follows declaration order between the style property and the legacy setting. Activity uses the legacy setting for its lines when present. Pinned Class headings ignore that legacy setting. The shared note and typed UML label paths also consume alignment. Sequence message labels honor left, center, right, and placement relative to the written first endpoint or the arrow direction. Authored placement uses the facing ends of the route, including external rails and clearance for activation bars and newly created participants. The relative modes keep multiline text left-aligned. The pinned cases include reversed declarations, arrows with heads at both ends and generated returns. Sequence message alignment follows declaration order for `defaultTextAlignment`, the scoped and flat `SequenceMessageAlignment` spellings, and the style setting. Other label hosts still need comparison. |
 | `Shadowing` | Partial. Authored shadows reach the tested structural rectangle, Class, Object, State, Activity action and initial/final markers, Sequence participant and note. Large shadows grow the viewport so the shadow remains visible. The legacy boolean switch and the modern numeric property follow separate pinned value rules. Boundary consumption varies by glyph. |
-| `DiagonalCorner` | Partial. Chamfers on structural rectangles, Use Case system boundaries and Sequence participant cards. Java left the Class card unchanged in the tested selector. |
+| `DiagonalCorner` | Partial. Chamfers on structural rectangles, rectangular packages, Use Case system boundaries and Sequence participant cards. The pinned probes left the Class card, frame package and card package unchanged. |
 | `Padding`, `Margin` | Partial. Title, caption and legend honor clockwise insets. Activity actions use padding and minimum width in measurement. The default pinned Activity box ignores margin. |
 | `HeadColor` | Verified for Component, Class, State and Activity. Transparent head ink keeps the shaft and suppresses the head. Bracketed color restores head ink on structural links. The pinned Sequence and Timing arrow probes showed no effect from `HeadColor`. |
 | `HyperLinkColor`, `HyperlinkUnderlineStyle`, `HyperlinkUnderlineThickness` | Partial. Styled arrow links in Sequence, State and Timing, Activity labels and notes. SVG confirms color and the native stroke values. PNG distinguishes width and dash from the baseline. The legacy `HyperlinkUnderline` switch toggles the line. Pinned Java ignores the legacy `HyperlinkUnderlineStyle` and `HyperlinkUnderlineThickness` spellings. The existing link targets and resource policy still apply. |
@@ -72,7 +72,9 @@ activation fill and shadow, participant boxes and their headings, and the frame,
 operator tab and guard text of a fragment. Pinned Java keeps activation outlines
 solid at width 1 even when that scope supplies a width or dash pattern. Inline
 activation and branch fills retain their precedence. Frames and operator tabs
-use independent style properties. The legacy group background applies to the
+use independent paint. The frame corner value also rounds the top-left corner
+of the operator tab. The tested branch separator uses the frame's line color
+and keeps its 1 px width and 2/2 pattern. The legacy group background applies to the
 operator tab, and the legacy group border applies to both the frame and tab.
 Pinned box headings, guards and delay captions ignore `MaximumWidth`. Guards
 also keep their left alignment. Legacy lifeline and delay aliases have direct
@@ -126,6 +128,11 @@ Activity `end` uses a cross, while `stop` uses a ring and dot. The terminal
 declarations retain the same semantic End node and flow endpoints. Modern
 circle selectors and the tested legacy start, stop and end colors affect those
 markers.
+
+State uses `circle start` for the filled initial marker and `circle end` for
+the final ring and dot. Both consume authored fill, outline and shadow. The
+final dot keeps its fixed 1 px solid outline, and an inline endpoint color
+overrides its fill. Model endpoints and their authored ranges are unchanged.
 
 ## Remaining host boundaries
 

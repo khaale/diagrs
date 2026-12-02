@@ -341,13 +341,39 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             model.transitions.push(transition);
         }
     }
+    let terminal_style = |role| {
+        let style = presentation.effective_style(role);
+        (style.fill.is_some()
+            || style.transparent_fill.is_some()
+            || style.stroke.is_some()
+            || style.has_transparent_stroke()
+            || style.stroke_width.is_some()
+            || style.dash.is_some()
+            || style.shadow.is_some())
+        .then_some(style)
+    };
+    let mut endpoints = model
+        .transitions
+        .iter()
+        .flat_map(|edge| [edge.from, edge.to]);
+    let initial_style = endpoints
+        .clone()
+        .any(|endpoint| matches!(endpoint, Endpoint::Initial(_)))
+        .then(|| terminal_style("circle start"))
+        .flatten();
+    let final_style = endpoints
+        .any(|endpoint| matches!(endpoint, Endpoint::Final(_)))
+        .then(|| terminal_style("circle end"))
+        .flatten();
     let block = Block::new::<StateMachine>(ast.expanded.source().clone(), model);
-    if endpoint_fills.is_empty() {
+    if endpoint_fills.is_empty() && initial_style.is_none() && final_style.is_none() {
         presentation.attach(block)
     } else {
         presentation.attach_as(block, |uml| diagrs_behavioral::state::Presentation {
             uml,
             endpoint_fills,
+            initial_style,
+            final_style,
         })
     }
 }

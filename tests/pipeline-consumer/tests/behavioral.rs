@@ -199,6 +199,19 @@ fn state_transitions_are_scoped_ordered_and_located() {
 }
 
 #[test]
+fn state_style_without_terminal_nodes_keeps_uml_presentation() {
+    let source = SourceFile::new(
+        "state.puml",
+        "@startuml\n<style>\nroot {\nLineColor #815529\n}\n</style>\nstate Alpha\n@enduml\n",
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    assert!(blocks[0]
+        .presentation::<diagrs_core::UmlPresentation>()
+        .is_some());
+}
+
+#[test]
 fn timing_orders_changes_and_keeps_message_and_timestamp_origins() {
     use timing::{EventKind, LifelineId, Timing};
     let source = SourceFile::new("timing.puml", TIMING);

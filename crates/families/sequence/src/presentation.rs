@@ -1109,7 +1109,28 @@ impl Presenter for SequencePresenter {
                 }
             }
         }
+        let frame_corner = fragment_style
+            .corner_radius
+            .as_ref()
+            .map_or(0.0, |v| v.value);
         for (&id, &bounds) in &placement.fragments {
+            let ModelObject::Event(event) = view.objects[id.0] else {
+                continue;
+            };
+            let Some((_, fragment)) = view.model.events[event.0].kind.fragment() else {
+                continue;
+            };
+            let first_fill = fragment
+                .branches
+                .first()
+                .and_then(|branch| view.presentation.branch_fills.get(branch))
+                .map(|fill| fill.value.into());
+            let overlay_outline = frame_corner > 0.0
+                && fragment
+                    .branches
+                    .iter()
+                    .skip(1)
+                    .any(|branch| view.presentation.branch_fills.contains_key(branch));
             scene.items.push(
                 Item {
                     occurrence: Some(id),
@@ -1117,53 +1138,99 @@ impl Presenter for SequencePresenter {
                         bounds,
                         fragment_fill,
                         fragment_border,
-                        None,
+                        first_fill.filter(|_| frame_corner > 0.0),
                         fragment_style,
-                    ),
+                    )
+                    .with_transparent_stroke(overlay_outline),
                 }
                 .with_shadow(fragment_style.shadow.as_ref().map_or(0.0, |v| v.value)),
             );
-            let ModelObject::Event(event) = view.objects[id.0] else {
-                continue;
-            };
-            let Some((_, fragment)) = view.model.events[event.0].kind.fragment() else {
-                continue;
-            };
-            for &branch in &fragment.branches {
+            for (index, &branch) in fragment.branches.iter().enumerate() {
+                if frame_corner > 0.0 && index == 0 {
+                    continue;
+                }
                 let occurrence = view.branch_id(branch);
                 if let (Some(placed), Some(fill)) = (
                     placement.branches.get(&occurrence),
                     view.presentation.branch_fills.get(&branch),
                 ) {
-                    let mut area = placed.bounds;
-                    area.origin.x += 0.5;
-                    area.size.width -= 1.0;
-                    area.origin.y += 0.5;
-                    area.size.height -= 1.0;
-                    scene.items.push(Item {
-                        occurrence: Some(occurrence),
-                        paint: Paint::Path {
-                            commands: vec![
-                                PathCommand::Move(area.origin),
-                                PathCommand::Line(area.origin.offset(Point {
-                                    x: area.size.width,
-                                    y: 0.0,
-                                })),
-                                PathCommand::Line(area.origin.offset(Point {
-                                    x: area.size.width,
-                                    y: area.size.height,
-                                })),
-                                PathCommand::Line(area.origin.offset(Point {
-                                    x: 0.0,
-                                    y: area.size.height,
-                                })),
-                                PathCommand::Close,
-                            ],
-                            fill: Some(fill.value.into()),
-                            stroke: None,
-                        },
-                    });
+                    if frame_corner > 0.0 {
+                        // Intersect the actual frame contour with the branch even when
+                        // the radius extends above the bottom branch.
+                        let ink = Paint::frame(
+                            bounds,
+                            frame_corner,
+                            Some(fill.value.into()),
+                            fragment_border,
+                        )
+                        .with_transparent_stroke(true);
+                        scene.items.push(Item {
+                            occurrence: Some(occurrence),
+                            paint: Paint::Group {
+                                offset: Point::default(),
+                                clip: Some(placed.bounds),
+                                items: vec![Item {
+                                    occurrence: Some(occurrence),
+                                    paint: ink,
+                                }],
+                            },
+                        });
+                    } else {
+                        let area = Rect {
+                            origin: placed.bounds.origin.offset(Point { x: 0.5, y: 0.5 }),
+                            size: Size {
+                                width: placed.bounds.size.width - 1.0,
+                                height: placed.bounds.size.height - 1.0,
+                            },
+                        };
+                        let commands = vec![
+                            PathCommand::Move(area.origin),
+                            PathCommand::Line(area.origin.offset(Point {
+                                x: area.size.width,
+                                y: 0.0,
+                            })),
+                            PathCommand::Line(area.origin.offset(Point {
+                                x: area.size.width,
+                                y: area.size.height,
+                            })),
+                            PathCommand::Line(area.origin.offset(Point {
+                                x: 0.0,
+                                y: area.size.height,
+                            })),
+                            PathCommand::Close,
+                        ];
+                        scene.items.push(Item {
+                            occurrence: Some(occurrence),
+                            paint: Paint::Path {
+                                commands,
+                                fill: Some(fill.value.into()),
+                                stroke: None,
+                            },
+                        });
+                    }
                 }
+            }
+            if overlay_outline && !fragment_style.has_transparent_stroke() {
+                let Paint::Path { commands, .. } =
+                    Paint::frame(bounds, frame_corner, None, fragment_border)
+                else {
+                    unreachable!("rounded frame path")
+                };
+                scene.items.push(Item {
+                    occurrence: Some(id),
+                    paint: Paint::patterned_path(
+                        commands,
+                        None,
+                        None,
+                        Some(fragment_border),
+                        fragment_style
+                            .stroke_width
+                            .as_ref()
+                            .map_or(1.0, |v| v.value),
+                        fragment_style.dash.as_ref().and_then(|v| v.value),
+                    )
+                    .with_stroke_opacity(fragment_style.stroke_alpha()),
+                });
             }
         }
         for (&id, branch) in &placement.branches {
@@ -1172,25 +1239,36 @@ impl Presenter for SequencePresenter {
             }
             let top = branch.bounds.origin;
             if !fragment_style.has_transparent_stroke() {
-                let first = scene.items.len();
-                path(
-                    &mut scene,
-                    id,
-                    &[
-                        top,
-                        Point {
-                            x: top.x + branch.bounds.size.width,
-                            y: top.y,
-                        },
-                    ],
-                    true,
-                    false,
-                    fragment_border,
-                );
-                if let Some(opacity) = fragment_style.stroke_alpha() {
-                    for item in &mut scene.items[first..] {
-                        item.paint.set_stroke_opacity(opacity);
-                    }
+                let end = Point {
+                    x: top.x + branch.bounds.size.width,
+                    y: top.y,
+                };
+                if frame_corner > 0.0
+                    || fragment_style.stroke.is_some()
+                    || fragment_style.stroke_width.is_some()
+                    || fragment_style.dash.is_some()
+                {
+                    scene.items.push(Item {
+                        occurrence: Some(id),
+                        paint: Paint::patterned_path(
+                            vec![PathCommand::Move(top), PathCommand::Line(end)],
+                            None,
+                            None,
+                            Some(fragment_border),
+                            1.0,
+                            Some(diagrs_core::DashPattern::SEQUENCE),
+                        )
+                        .with_stroke_opacity(fragment_style.stroke_alpha()),
+                    });
+                } else {
+                    path_with_pattern(
+                        &mut scene,
+                        id,
+                        &[top, end],
+                        Some((4.0, 0.5)),
+                        false,
+                        fragment_border,
+                    );
                 }
             }
         }
@@ -1278,6 +1356,7 @@ impl Presenter for SequencePresenter {
                     operator,
                     fill.map(|fill| fill.value.into()),
                     tab_style,
+                    frame_corner,
                 );
             }
             if let (Some(at), Some(label)) = (branch.label, &measured_branch.label) {
@@ -1563,21 +1642,28 @@ fn paint_operator_tab(
     operator: &MeasuredText,
     inline: Option<Color>,
     style: &diagrs_core::ElementStyle,
+    frame_corner: f64,
 ) {
     let point = |x, y| bounds.origin.offset(Point { x, y });
     let width = bounds.size.width;
     let height = bounds.size.height;
+    let radius = frame_corner.clamp(0.0, width.min(height));
+    let mut outline = vec![
+        PathCommand::Move(point(radius, 0.0)),
+        PathCommand::Line(point(width, 0.0)),
+        PathCommand::Line(point(width, height * 0.55)),
+        PathCommand::Line(point(width - 8.0, height)),
+        PathCommand::Line(point(0.0, height)),
+    ];
+    if radius > 0.0 {
+        outline.push(PathCommand::Line(point(0.0, radius)));
+        outline.push(PathCommand::Quad(point(0.0, 0.0), point(radius, 0.0)));
+    }
+    outline.push(PathCommand::Close);
     scene.items.push(Item {
         occurrence: Some(id),
         paint: Paint::patterned_path(
-            vec![
-                PathCommand::Move(bounds.origin),
-                PathCommand::Line(point(width, 0.0)),
-                PathCommand::Line(point(width, height * 0.55)),
-                PathCommand::Line(point(width - 8.0, height)),
-                PathCommand::Line(point(0.0, height)),
-                PathCommand::Close,
-            ],
+            outline,
             surface_fill(style, LightTheme::ELEMENT, inline),
             style.fill_end.filter(|_| inline.is_none()),
             (!style.has_transparent_stroke()).then(|| {

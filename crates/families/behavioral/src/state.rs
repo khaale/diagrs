@@ -60,6 +60,8 @@ pub enum Endpoint {
 pub struct Presentation {
     pub uml: diagrs_core::UmlPresentation,
     pub endpoint_fills: std::collections::HashMap<Endpoint, diagrs_core::Styled<[u8; 3]>>,
+    pub initial_style: Option<diagrs_core::ElementStyle>,
+    pub final_style: Option<diagrs_core::ElementStyle>,
 }
 
 #[derive(Clone, Debug)]

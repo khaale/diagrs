@@ -56,6 +56,30 @@ pub(crate) fn resolve(
     kind: &str,
     roles: &[String],
 ) -> ElementStyle {
+    let base = resolve_role(rules, diagram, kind, roles);
+    if kind != "package" || diagram != "componentdiagram" {
+        return base;
+    }
+    let role = match base.package_shape.as_ref().map(|shape| shape.value) {
+        Some(PackageShape::Frame) => "group frame",
+        Some(PackageShape::Rectangle) => "group rectangle",
+        Some(PackageShape::Node) => "group node",
+        Some(PackageShape::Cloud) => "group cloud",
+        Some(PackageShape::Database) => "group database",
+        Some(PackageShape::Card) => "group card",
+        _ => return base,
+    };
+    let mut result = resolve_role(rules, diagram, role, roles);
+    result.package_shape = base.package_shape;
+    result
+}
+
+fn resolve_role(
+    rules: &[StyleProperty],
+    diagram: &str,
+    kind: &str,
+    roles: &[String],
+) -> ElementStyle {
     let mut result = ElementStyle::default();
     let mut fill = None;
     let mut head = None;
@@ -830,7 +854,13 @@ fn matches(
     ) {
         return None;
     }
-    let (parent, leaf) = kind.split_once(' ').unwrap_or(("", kind));
+    let (parent, leaf) = kind.split_once(' ').unwrap_or_else(|| {
+        if kind == "package" {
+            ("group", kind)
+        } else {
+            ("", kind)
+        }
+    });
     let document = if matches!(diagram, "jsondiagram" | "filesdiagram") {
         ""
     } else {
@@ -873,6 +903,8 @@ fn skin(
     kind: &str,
     roles: &[String],
 ) -> Option<(usize, String)> {
+    let package_group = kind.starts_with("group ");
+    let kind = kind.strip_prefix("group ").unwrap_or(kind);
     let (name, role) = name
         .split_once("<<")
         .map_or((name, None), |(name, role)| (name, role.strip_suffix(">>")));
@@ -967,7 +999,15 @@ fn skin(
             return Some((0, "linecolor".to_owned()));
         }
     }
-    let (specificity, property) = if scope.is_empty() {
+    let (specificity, property) = if package_group
+        && matches!(
+            (scope, name),
+            ("", "packagebackgroundcolor" | "packagebordercolor")
+                | ("package", "backgroundcolor" | "bordercolor")
+        ) {
+        let property = name.strip_prefix("package").unwrap_or(name);
+        (0, property)
+    } else if scope.is_empty() {
         if name == "colorarrowseparationspace" && diagram == "activitydiagram" && kind == "arrow" {
             return Some((0, name.to_owned()));
         }

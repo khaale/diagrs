@@ -19,6 +19,9 @@ transparent strokes, independent head ink, inline restoration and note dash.
 RGBA fixtures compare partial stroke opacity in SVG and PNG and test bracketed
 color in six UML families. Standalone JSON and Files fixtures verify scoped
 styles, font measurement, origin stability and sibling recovery.
+Package tests distinguish the Component and Class selector signatures.
+The Sequence fragment and State marker examples compare rounded tab corners,
+fixed branch separator strokes and styled initial and final circles.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.
