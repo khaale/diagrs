@@ -101,9 +101,35 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut presentation = crate::uml_presentation::Source::new(ast, "timingdiagram");
     let mut names = HashMap::new();
     let mut time = None;
+    let mut invalid_time = false;
+    let mut annotation_index = 0;
+    let mut note_times = std::collections::BTreeMap::new();
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
         let command = match &node.kind {
+            NodeKind::Shared(crate::ast::shared::Command::Annotation {
+                kind,
+                placement,
+                targets,
+                ..
+            }) => {
+                if *kind == diagrs_core::AnnotationKind::Note {
+                    if matches!(placement.as_str(), "top" | "bottom")
+                        && matches!(targets.as_slice(), [name] if names.contains_key(name))
+                        && !invalid_time
+                    {
+                        note_times.insert(annotation_index, time.map_or(Time(0), |(time, _)| time));
+                    } else {
+                        diagnostics.push(located(
+                            origin,
+                            DiagnosticKind::Unsupported,
+                            "Timing note requires a declared lifeline and a supported time cursor",
+                        ));
+                    }
+                }
+                annotation_index += 1;
+                continue;
+            }
             NodeKind::Timing(command) => command,
             // A relative or unrecognized time command invalidates the cursor.
             NodeKind::Recovery { .. }
@@ -115,6 +141,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                     .starts_with('@') =>
             {
                 time = None;
+                invalid_time = true;
                 continue;
             }
             _ => continue,
@@ -156,6 +183,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             }
             Command::At { time: value } => {
                 time = Some((Time(*value), origin));
+                invalid_time = false;
                 continue;
             }
             Command::Change { lifeline, state } => {
@@ -218,14 +246,26 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         }
     }
     model.events.sort_by_key(|event| event.time);
+    presentation.annotations(
+        |_, name| {
+            names
+                .get(name)
+                .map(|id: &LifelineId| diagrs_core::UmlNodeKey::Element(id.0))
+        },
+        diagnostics,
+    );
+    for index in note_times.keys() {
+        presentation.data_mut().document.annotations[*index].without_leader = true;
+    }
     let style = diagrs_behavioral::timing::Presentation {
+        note_times,
         frame: presentation.effective_style(""),
         timeline: presentation.effective_style("timeline"),
         timegrid: presentation.effective_style("timegrid"),
         ..Default::default()
     };
     let block = Block::new::<Timing>(ast.expanded.source().clone(), model);
-    if style.has_frame_or_ruler_style() {
+    if style.has_frame_or_ruler_style() || !style.note_times.is_empty() {
         presentation.attach_as(block, |uml| diagrs_behavioral::timing::Presentation {
             uml,
             ..style

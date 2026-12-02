@@ -250,6 +250,7 @@ pub struct MeasuredNote {
     pub occurrence: OccurrenceId,
     pub placement: String,
     pub message: Option<OccurrenceId>,
+    pub fragment: Option<OccurrenceId>,
     pub targets: Vec<OccurrenceId>,
 }
 
@@ -301,6 +302,38 @@ impl MeasuredSequence {
                 },
             });
         }
+        if let Some(fragment) = note.fragment {
+            let frame = placement.fragments.get(&fragment).copied();
+            let centers = || {
+                placement
+                    .participants
+                    .values()
+                    .map(|participant| participant.lifeline[0].x)
+            };
+            let bounds = match frame {
+                Some(frame) if frame.size.width > 0.0 => frame,
+                _ => {
+                    let left = centers().reduce(f64::min)?;
+                    let right = centers().reduce(f64::max)?;
+                    Rect {
+                        origin: Point {
+                            x: left,
+                            y: frame.map_or(*placement.event_rows.get(&fragment)?, |bounds| {
+                                bounds.origin.y
+                            }),
+                        },
+                        size: Size {
+                            width: right - left,
+                            height: frame.map_or(0.0, |bounds| bounds.size.height),
+                        },
+                    }
+                }
+            };
+            return Some(NoteTarget {
+                occurrence: fragment,
+                bounds,
+            });
+        }
         let mut targets = note
             .targets
             .iter()
@@ -328,7 +361,7 @@ impl MeasuredSequence {
                 .get(&note.occurrence)
                 .copied()
                 .unwrap_or(participant.lifeline[0].y + 6.0);
-            let y = if note.placement == "over" {
+            let y = if matches!(note.placement.as_str(), "over" | "across") {
                 row
             } else {
                 (row + self.annotations[index].note_height() / 2.0).min(participant.lifeline[1].y)
@@ -902,19 +935,25 @@ impl Presenter for SequencePresenter {
                     .message_notes
                     .get(&index)
                     .map(|&id| view.event_id(id));
+                let fragment = view
+                    .presentation
+                    .fragment_notes
+                    .get(&index)
+                    .map(|&id| view.event_id(id));
                 let targets: Vec<_> = annotation
                     .targets
                     .iter()
                     .filter(|id| !view.presentation.hidden.contains(id))
                     .map(|&id| view.participant_id(id))
                     .collect();
-                (message.is_some() || !targets.is_empty()).then(|| {
+                (message.is_some() || fragment.is_some() || !targets.is_empty()).then(|| {
                     (
                         index,
                         MeasuredNote {
                             occurrence: view.note_id(index),
                             placement: annotation.placement.clone(),
                             message,
+                            fragment,
                             targets,
                         },
                     )
@@ -1764,7 +1803,9 @@ impl Presenter for SequencePresenter {
                 |_| None,
                 |index, annotation| {
                     (view.presentation.message_notes.contains_key(&index)
-                        || !annotation.targets.is_empty())
+                        || view.presentation.fragment_notes.contains_key(&index)
+                        || !annotation.targets.is_empty()
+                        || matches!(annotation.placement.as_str(), "left" | "right" | "across"))
                     .then(|| measured.note_anchor(index, placement))
                 },
             );

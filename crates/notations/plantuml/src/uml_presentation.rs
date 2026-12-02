@@ -52,6 +52,21 @@ impl<'a, 'text> Source<'a, 'text> {
         &mut self.data
     }
 
+    pub fn annotations(
+        &mut self,
+        resolve: impl Fn(&crate::ast::Node, &str) -> Option<diagrs_core::UmlNodeKey>,
+        diagnostics: &mut Vec<diagrs_core::Diagnostic>,
+    ) {
+        crate::shared::collect(
+            self.ast,
+            &mut self.data.document,
+            resolve,
+            diagnostics,
+            &self.rules,
+            self.diagram,
+        );
+    }
+
     pub fn sideways(&self) -> bool {
         self.data.sideways.unwrap_or(false)
     }

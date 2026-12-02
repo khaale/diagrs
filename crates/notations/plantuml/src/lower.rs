@@ -165,6 +165,10 @@ impl<'a> Lowerer<'a> {
                 None
             }
         });
+        let note_aliases = crate::shared::NoteAliases::new(ast);
+        let mut note_links = Vec::new();
+        let mut relationship_positions = std::collections::BTreeMap::new();
+        let mut entity_positions = std::collections::BTreeMap::new();
         for node in &ast.nodes {
             let Node { span, kind, .. } = node;
             let origin = node.origin(self.expanded).unwrap();
@@ -178,6 +182,7 @@ impl<'a> Lowerer<'a> {
                         None
                     };
                     if let Some(id) = element {
+                        entity_positions.insert(span.bytes().start, id);
                         let rich = crate::creole::label(
                             self.expanded,
                             span,
@@ -227,9 +232,35 @@ impl<'a> Lowerer<'a> {
                     None => {}
                 },
                 NodeKind::Relation(arrow) if usable_scope => {
+                    if arrow.label.is_none() {
+                        let sideways = self
+                            .presentation
+                            .sideways
+                            .as_ref()
+                            .is_some_and(|side| side.value);
+                        if let Some(link) = note_aliases.link(
+                            &arrow.left.name,
+                            &arrow.right.name,
+                            &arrow.token,
+                            sideways,
+                        ) {
+                            note_links.push((link, origin));
+                            continue;
+                        }
+                    }
                     let index = self.model.relations().len();
+                    let element_count = self.model.elements().len();
                     self.relate(parent, arrow, origin);
+                    if let Some(element) = self
+                        .model
+                        .elements()
+                        .last()
+                        .filter(|_| self.model.elements().len() > element_count)
+                    {
+                        entity_positions.insert(span.bytes().start, element.id);
+                    }
                     if self.model.relations().len() > index {
+                        relationship_positions.insert(span.bytes().start, index);
                         if let Some(label) = &arrow.label {
                             let rich = crate::creole::relation_label(self.expanded, span, label);
                             if crate::creole::styled(&rich, label) {
@@ -403,11 +434,34 @@ impl<'a> Lowerer<'a> {
         crate::shared::collect(
             ast,
             &mut self.presentation.document,
-            |name| self.names.get(name).map(|named| named.id),
+            |_, name| self.names.get(name).map(|named| named.id),
             &mut self.diagnostics,
             &self.presentation.styles,
             "componentdiagram",
         );
+        crate::shared::bind_relationship_notes(
+            ast,
+            &mut self.presentation.document,
+            &relationship_positions,
+            &mut self.diagnostics,
+        );
+        crate::shared::bind_recent_entity_notes(
+            ast,
+            &mut self.presentation.document,
+            &entity_positions,
+            &mut self.diagnostics,
+        );
+        for (link, origin) in note_links {
+            if let Some(target) = self.names.get(link.target) {
+                link.bind(&mut self.presentation.document, target.id);
+            } else {
+                self.problem(
+                    DiagnosticKind::Resolution,
+                    "Unknown named note link target",
+                    origin,
+                );
+            }
+        }
         let note_targets = self
             .presentation
             .document

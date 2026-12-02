@@ -57,6 +57,7 @@ pub(crate) fn resolve(
             .for_each(|label| loader.document(label));
     }
     if let Some(data) = block.presentation_mut::<diagrs_behavioral::activity::Presentation>() {
+        loader.presentation(&mut data.document);
         data.rich_nodes
             .values_mut()
             .for_each(|label| loader.document(label));
@@ -82,6 +83,7 @@ pub(crate) fn resolve(
         block.presentation_mut::<diagrs_core::UmlPresentation>()
     };
     if let Some(data) = uml {
+        loader.presentation(&mut data.document);
         for label in data.documents_mut() {
             loader.document(label);
         }

@@ -147,19 +147,43 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                 placement,
                 ..
             }) => {
-                let message = (*kind == AnnotationKind::Note
+                // Participant references follow the same implicit declaration
+                // rule as authored message endpoints.
+                if *kind == AnnotationKind::Note
+                    && (matches!(placement.as_str(), "left" | "right") && targets.len() == 1
+                        || placement == "over" && (1..=2).contains(&targets.len()))
+                {
+                    for target in targets {
+                        lowerer.participant(target, origin);
+                    }
+                    lowerer.participant_boxes.resize(
+                        lowerer.model.participants.len(),
+                        lowerer.box_stack.last().copied(),
+                    );
+                }
+                let attached = (*kind == AnnotationKind::Note
                     && targets.is_empty()
                     && matches!(placement.as_str(), "left" | "right"))
-                .then_some(lowerer.last_message)
+                .then_some(lowerer.note_host)
                 .flatten();
-                if let Some(message) = message {
-                    lowerer
-                        .presentation
-                        .message_notes
-                        .insert(annotation_index, message);
+                match attached {
+                    Some(NoteHost::Message(message)) => {
+                        lowerer
+                            .presentation
+                            .message_notes
+                            .insert(annotation_index, message);
+                    }
+                    Some(NoteHost::Fragment(fragment)) => {
+                        lowerer
+                            .presentation
+                            .fragment_notes
+                            .insert(annotation_index, fragment);
+                    }
+                    None => {}
                 }
                 if *kind == AnnotationKind::Note
-                    && (message.is_some()
+                    && (attached.is_some()
+                        || placement == "across"
                         || !targets.is_empty()
                             && matches!(placement.as_str(), "left" | "right" | "over"))
                 {
@@ -428,7 +452,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
     crate::shared::collect(
         ast,
         &mut lowerer.presentation.document,
-        |name| lowerer.names.get(name).copied(),
+        |_, name| lowerer.names.get(name).copied(),
         &mut lowerer.diagnostics,
         &lowerer.presentation.styles,
         "sequencediagram",
@@ -463,6 +487,17 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                 .map(ParticipantId)
                 .filter(|id| !linked.contains(id)),
         );
+    }
+    for note in &mut lowerer.presentation.document.annotations {
+        if note.kind == AnnotationKind::Note && note.placement == "across" {
+            note.targets = if lowerer.model.participant_order.is_empty() {
+                (0..lowerer.model.participants.len())
+                    .map(ParticipantId)
+                    .collect()
+            } else {
+                lowerer.model.participant_order.clone()
+            };
+        }
     }
     Block::new::<Sequence>(ast.expanded.source().clone(), lowerer.model)
         .with_presentation(lowerer.presentation)
@@ -519,6 +554,12 @@ fn prepend_message_number(document: &mut RichDocument, mut number: RichDocument)
 
 type ActivationColors = [Option<Styled<diagrs_core::StrokeColor>>; 2];
 
+#[derive(Clone, Copy)]
+enum NoteHost {
+    Message(EventId),
+    Fragment(EventId),
+}
+
 #[derive(Default)]
 struct Lowerer {
     model: Model,
@@ -534,6 +575,7 @@ struct Lowerer {
     fragments: Vec<(EventId, BranchId)>,
     active: HashMap<ParticipantId, Vec<ActivationId>>,
     last_message: Option<EventId>,
+    note_host: Option<NoteHost>,
     note_since_message: bool,
     return_message: Option<EventId>,
     return_activations: BTreeMap<ActivationId, EventId>,
@@ -671,6 +713,7 @@ impl Lowerer {
             Command::End => {
                 if let Some((event, _)) = self.fragments.pop() {
                     self.fragment(event).end = Some(origin.clone());
+                    self.note_host = Some(NoteHost::Fragment(event));
                     self.lifetime_anchor = Some(LifetimeAnchor::Boundary);
                     self.deactivated_on_anchor.clear();
                     self.last_message = None;
@@ -1131,6 +1174,7 @@ impl Lowerer {
             }
         }
         self.last_message = Some(id);
+        self.note_host = Some(NoteHost::Message(id));
         self.note_since_message = false;
         self.return_message = Some(id);
         self.delayed = false;
@@ -1225,6 +1269,7 @@ impl Lowerer {
             self.inherit_branch_fill(branch, first);
             self.fragments.last_mut().unwrap().1 = branch;
             self.last_message = None;
+            self.note_host = None;
             self.return_message = None;
         } else {
             self.problem(

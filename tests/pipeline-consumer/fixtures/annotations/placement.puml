@@ -1,0 +1,61 @@
+@startuml quarry-sequence
+participant Surveyor
+participant Quarry
+participant Foundry
+Surveyor -> Quarry : Request
+alt Stock available
+note across: **Stock report**
+note across
+|= Material |= Lot |
+| Basalt | 17 |
+end note
+note right Quarry: **Ready for inspection**
+note right Quarry
+[[https://example.test/lots Lot index]]
+end note
+Quarry -> Foundry : Dispatch
+note left #tomato: Dispatch receipt
+else Stock missing
+Quarry -> Surveyor : Delay
+note right #cyan
+Delay receipt
+end note
+end
+@enduml
+
+@startuml quarry-class
+class Basalt
+package Quarry {
+  class Basalt {
+    int grade
+  }
+  note left of Basalt : **Local material**
+}
+class Foundry
+note bottom: Last classifier
+Quarry.Basalt --> Foundry : Supplied to
+note right of Quarry.Basalt
+|= Grade |= Batch |
+| A | 17 |
+end note
+note right of Basalt : **Catalog material**
+note on link : Delivery record
+note left of Quarry.Basalt::grade
+Grade field
+end note
+legend right
+**Materials key**
+[[https://example.test/lots Lot index]]
+endlegend
+@enduml
+
+@startuml quarry-object
+object "Specimen A" as Sample
+object Ledger
+Sample --> Ledger : Logged in
+legend right
+**Ledger key**
+|= Code |= Lot |
+| QT | 17 |
+end legend
+@enduml

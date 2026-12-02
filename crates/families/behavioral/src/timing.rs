@@ -51,6 +51,8 @@ pub struct Presentation {
     pub frame: diagrs_core::ElementStyle,
     pub timeline: diagrs_core::ElementStyle,
     pub timegrid: diagrs_core::ElementStyle,
+    /// Annotation indexes mapped to time cursors captured in authored order.
+    pub note_times: std::collections::BTreeMap<usize, Time>,
 }
 
 impl Presentation {

@@ -35,9 +35,13 @@ where
     let mut names = ScopedNames::default();
     let mut bodies = Vec::<(Option<_>, &Origin, String)>::new();
     let mut relations = Vec::new();
+    let mut relationship_positions = std::collections::BTreeMap::new();
+    let mut entity_positions = std::collections::BTreeMap::new();
+    let mut declaration_positions = HashMap::new();
     let mut declarations = Vec::new();
     let mut directives = Vec::new();
     let mut groups = Vec::<VisualGroup<UmlNodeKey>>::new();
+    let mut annotation_scopes = HashMap::new();
     let mut linked = std::collections::HashSet::new();
     let mut presentation = uml_presentation::Source::new(
         ast,
@@ -95,6 +99,16 @@ where
                 directives.push((*show, selector, origin, package));
                 continue;
             }
+            NodeKind::Shared(crate::ast::shared::Command::Annotation { .. }) => {
+                annotation_scopes.insert(
+                    node.span.bytes().start,
+                    bodies.last().and_then(|(id, _, _)| *id),
+                );
+                continue;
+            }
+            NodeKind::Shared(
+                crate::ast::shared::Command::TextLine(_) | crate::ast::shared::Command::EndText,
+            ) => continue,
             NodeKind::Recovery { diagnostic } => {
                 diagnostics.push(diagnostic.clone());
                 continue;
@@ -148,6 +162,12 @@ where
                             origin,
                         );
                         if let Some(id) = id {
+                            declaration_positions
+                                .entry(id)
+                                .or_insert(node.span.bytes().start);
+                            if !is_package {
+                                entity_positions.insert(node.span.bytes().start, id.into());
+                            }
                             model.set_stereotypes(id, stereotypes);
                             if let Some(spot) = spot {
                                 model.set_spot(id, spot.clone());
@@ -301,6 +321,28 @@ where
     for (_, origin, _) in bodies {
         diagnostics.push(located(origin, DiagnosticKind::Syntax, "Unclosed UML body"));
     }
+    let note_aliases = crate::shared::NoteAliases::new(ast);
+    let mut note_links = Vec::new();
+    relations.retain(|relation| {
+        if relation.label.is_some() || relation.declared_source.is_some() {
+            return true;
+        }
+        if let Some(link) = note_aliases.link(
+            relation.left,
+            relation.right,
+            relation.arrow,
+            presentation.sideways(),
+        ) {
+            note_links.push((
+                link,
+                relation.context.parent.filter(|_| scoped),
+                relation.origin,
+            ));
+            false
+        } else {
+            true
+        }
+    });
     let connectors: Vec<_> = relations
         .iter()
         .map(|relation| {
@@ -372,16 +414,30 @@ where
             .then_some(DeclarationKind::Class)
         });
         let mut resolve = |name| {
+            let at = span.bytes().start;
+            let mut introduce = |id| {
+                // A connector that can create a classifier introduces its
+                // endpoint even when a later explicit declaration was scanned.
+                if default_kind.is_some()
+                    && declaration_positions
+                        .get(&id)
+                        .is_some_and(|&existing| at < existing)
+                {
+                    declaration_positions.insert(id, at);
+                    entity_positions.insert(at, id.into());
+                }
+                id
+            };
             let scope = context.parent.filter(|_| scoped);
             let (parent, name) = if declared_source.is_some() {
                 let (parent, local) = names.inline_target(scope, name)?;
                 if let Some(&id) = names.elements.get(&(parent, local)) {
-                    return Some(id);
+                    return Some(introduce(id));
                 }
                 (parent, local)
             } else {
                 if let Some(id) = names.resolve(scope, name) {
-                    return Some(id);
+                    return Some(introduce(id));
                 }
                 if let Some((package, local)) = name.rsplit_once('.') {
                     (Some(names.resolve_package(scope, package)?), local)
@@ -391,6 +447,8 @@ where
             };
             let declaration_kind = default_kind?;
             let id = model.add_element(declaration_kind, name, None, parent, origin)?;
+            declaration_positions.insert(id, span.bytes().start);
+            entity_positions.insert(span.bytes().start, id.into());
             names.elements.insert((parent, name), id);
             if let Err(diagnostic) = presentation.declaration_at(
                 origin,
@@ -450,6 +508,7 @@ where
             ));
             continue;
         };
+        relationship_positions.insert(span.bytes().start, relation_id);
         linked.insert(left);
         linked.insert(right);
         let sideways = presentation.sideways();
@@ -481,6 +540,62 @@ where
             presentation.relation_label(span, label);
         }
         presentation.connector_at(origin, style);
+    }
+    presentation.annotations(
+        |node, name| {
+            let at = node.span.bytes().start;
+            let scope = annotation_scopes.get(&at).copied().flatten();
+            let available = |id| {
+                declaration_positions
+                    .get(&id)
+                    .is_some_and(|&declaration| declaration < at)
+            };
+            if matches!(
+                node.kind,
+                NodeKind::Shared(crate::ast::shared::Command::Annotation {
+                    binding: crate::ast::shared::NoteBinding::Member,
+                    ..
+                })
+            ) {
+                if let Some((owner, member)) = name.split_once("::") {
+                    let owner = names.resolve_available(scope, owner, available)?;
+                    return model.note_member(owner, member);
+                }
+            }
+            names
+                .resolve_available(scope, name, available)
+                .or_else(|| {
+                    names
+                        .resolve_package(scope, name)
+                        .filter(|&id| available(id))
+                })
+                .map(Into::into)
+        },
+        &mut diagnostics,
+    );
+    crate::shared::bind_relationship_notes(
+        ast,
+        &mut presentation.data_mut().document,
+        &relationship_positions,
+        &mut diagnostics,
+    );
+    crate::shared::bind_recent_entity_notes(
+        ast,
+        &mut presentation.data_mut().document,
+        &entity_positions,
+        &mut diagnostics,
+    );
+    for (link, scope, origin) in note_links {
+        if let Some(target) = names.resolve(scope, link.target) {
+            linked.insert(target);
+            link.bind(&mut presentation.data_mut().document, target.into());
+        } else {
+            diagnostics.push(located(
+                origin,
+                DiagnosticKind::Resolution,
+                "Unknown named note link target",
+            ));
+        }
     }
     apply_visibility(
         ast.diagram_kind(),
@@ -533,18 +648,36 @@ impl<Id: Copy + Eq + std::hash::Hash> ScopedNames<'_, Id> {
     }
 
     fn resolve(&self, parent: Option<Id>, name: &str) -> Option<Id> {
+        self.resolve_available(parent, name, |_| true)
+    }
+
+    fn resolve_available(
+        &self,
+        parent: Option<Id>,
+        name: &str,
+        available: impl Fn(Id) -> bool,
+    ) -> Option<Id> {
+        let eligible_in = |scope, name| {
+            self.elements
+                .get(&(scope, name))
+                .copied()
+                .filter(|&id| available(id))
+        };
         self.scopes(parent)
             .find_map(|scope| {
-                self.elements.get(&(scope, name)).copied().or_else(|| {
+                eligible_in(scope, name).or_else(|| {
                     let (prefix, local) = name.rsplit_once('.')?;
                     let package = self.package_in(scope, prefix)?;
-                    self.elements.get(&(Some(package), local)).copied()
+                    eligible_in(Some(package), local)
                 })
             })
             .or_else(|| {
                 // Keep the existing unqualified spelling usable when it identifies
-                // exactly one declaration across packages.
-                let mut candidates = self.elements.iter().filter(|((_, key), _)| *key == name);
+                // exactly one available declaration across packages.
+                let mut candidates = self
+                    .elements
+                    .iter()
+                    .filter(|((_, key), id)| *key == name && available(**id));
                 let (_, id) = candidates.next()?;
                 candidates.next().is_none().then_some(*id)
             })
@@ -825,6 +958,10 @@ trait UmlModel: Default {
 
     fn add_member(&mut self, _owner: Self::Id, _command: &Command, _origin: &Origin) {}
 
+    fn note_member(&self, _owner: Self::Id, _member: &str) -> Option<UmlNodeKey> {
+        None
+    }
+
     fn add_relation(
         &mut self,
         kind: ArrowKind,
@@ -1006,6 +1143,40 @@ impl UmlModel for class::Model {
         if let Some(member) = member {
             self.set_member_details(member, details);
         }
+    }
+
+    fn note_member(&self, owner: Self::Id, target: &str) -> Option<UmlNodeKey> {
+        let ClassItem::Classifier(owner) = owner else {
+            return None;
+        };
+        let signature = target
+            .split_once('(')
+            .and_then(|(name, params)| Some((name.trim(), params.strip_suffix(')')?)));
+        let member = self.members_of(owner).find(|member| {
+            let Some((name, params)) = signature else {
+                return member.name == target;
+            };
+            if member.kind != class::MemberKind::Operation || member.name != name {
+                return false;
+            }
+            let mut authored = params
+                .split(',')
+                .map(str::trim)
+                .filter(|param| !param.is_empty());
+            member.parameters.iter().all(|parameter| {
+                authored.next().is_some_and(|param| {
+                    let mut parts = param.split_whitespace();
+                    param == parameter.type_name
+                        || parts.next() == Some(parameter.type_name.as_str())
+                            && parts.next() == Some(parameter.name.as_str())
+                            && parts.next().is_none()
+                        || param.split_once(':').is_some_and(|(name, ty)| {
+                            name.trim() == parameter.name && ty.trim() == parameter.type_name
+                        })
+                })
+            }) && authored.next().is_none()
+        })?;
+        Some(UmlNodeKey::Member(member.id.index()))
     }
 
     fn add_relation(

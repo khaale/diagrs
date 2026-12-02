@@ -138,7 +138,7 @@ fn style_lines<'a>(
             if line.is_empty() || line.starts_with('\'') {
                 Some(Ok(NodeKind::StyleStart))
             } else {
-                let result = skin.command(line);
+                let result = skin.command(line, false);
                 if skin.unfinished() {
                     skin_origin.get_or_insert_with(span);
                 } else {

@@ -165,6 +165,9 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut names = HashMap::new();
     let mut scopes = Vec::<StateId>::new();
     let mut edges = Vec::new();
+    let mut annotation_scopes = HashMap::new();
+    let mut relationship_positions = std::collections::BTreeMap::new();
+    let mut entity_positions = std::collections::BTreeMap::new();
     let mut declaration_fills = HashMap::new();
     let mut endpoint_fills = HashMap::new();
     let mut opaque = 0;
@@ -191,6 +194,10 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 let fresh =
                     if let std::collections::hash_map::Entry::Vacant(slot) = names.entry(key) {
                         slot.insert(id);
+                        entity_positions.insert(
+                            node.span.bytes().start,
+                            diagrs_core::UmlNodeKey::Element(id.0),
+                        );
                         state_roles.insert(id, stereotypes.as_slice());
                         presentation.label(&node.span, name, name, false);
                         if let Err(diagnostic) = presentation.declaration(
@@ -240,6 +247,9 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                     crate::visibility::Selector::parse(selector, *entity_only),
                     origin,
                 ));
+            }
+            NodeKind::Shared(crate::ast::shared::Command::Annotation { .. }) => {
+                annotation_scopes.insert(node.span.bytes().start, parent);
             }
             NodeKind::State(Command::Close) => {
                 if scopes.pop().is_none() {
@@ -317,6 +327,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             let id = StateId(model.states.len());
             declared_elsewhere.insert(name.to_owned());
             names.insert(key, id);
+            entity_positions.insert(span.bytes().start, diagrs_core::UmlNodeKey::Element(id.0));
             model.states.push(State {
                 name: name.to_owned(),
                 alias: None,
@@ -377,6 +388,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 }
             }
             presentation.connector(span, &style);
+            relationship_positions.insert(span.bytes().start, model.transitions.len());
             model.transitions.push(transition);
         }
     }
@@ -435,6 +447,34 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             view.stereotypes.clear();
         }
     }
+    presentation.annotations(
+        |node, name| {
+            let name = name.to_owned();
+            let mut scope = annotation_scopes
+                .get(&node.span.bytes().start)
+                .copied()
+                .flatten();
+            loop {
+                if let Some(id) = names.get(&(scope, name.clone())) {
+                    return Some(diagrs_core::UmlNodeKey::Element(id.0));
+                }
+                scope = model.states.get(scope?.0)?.parent;
+            }
+        },
+        diagnostics,
+    );
+    crate::shared::bind_relationship_notes(
+        ast,
+        &mut presentation.data_mut().document,
+        &relationship_positions,
+        diagnostics,
+    );
+    crate::shared::bind_recent_entity_notes(
+        ast,
+        &mut presentation.data_mut().document,
+        &entity_positions,
+        diagnostics,
+    );
     let terminal_style = |role| {
         let style = presentation.effective_style(role);
         (style.fill.is_some()

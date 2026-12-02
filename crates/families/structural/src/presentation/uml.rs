@@ -9,8 +9,9 @@ use diagrs_core::{
     Block, ElementStyle, Family, Origin, Styled, UmlNodeKey, UmlPresentation,
 };
 use diagrs_graphics::{
-    Color, Font, Item, LightTheme as Theme, MeasuredText, OccurrenceId as Id, Paint,
-    PathCommand as Path, Point, Presenter, Rect, Scene, Size, Strength,
+    annotate_with_note_anchors, AnnotationLabel, Color, Font, Item, LightTheme as Theme,
+    MeasuredText, NoteTarget, OccurrenceId as Id, Paint, PathCommand as Path, Point, Presenter,
+    Rect, Scene, Size, Strength,
 };
 
 use super::{
@@ -195,9 +196,18 @@ impl<O> Diagram<O> {
         id
     }
 
-    pub fn edge(&mut self, edge: Edge, origin: &Origin, object: O) {
+    pub fn set_node_key(&mut self, occurrence: Id, key: UmlNodeKey) {
+        self.node_keys.insert(occurrence, key);
+    }
+
+    pub fn set_relation_key(&mut self, occurrence: Id, key: usize) {
+        self.relation_keys.insert(occurrence, key);
+    }
+
+    pub fn edge(&mut self, edge: Edge, origin: &Origin, object: O) -> Id {
         let id = self.occurrence(origin, object);
         self.edges.push((id, edge));
+        id
     }
 }
 
@@ -209,6 +219,10 @@ pub trait CompoundFamily: Family {
 
     fn authored_presentation(block: &Block) -> Option<&UmlPresentation> {
         block.presentation()
+    }
+
+    fn member_key(_object: &Self::Object) -> Option<UmlNodeKey> {
+        None
     }
 
     fn node_hidden(_block: &Block, _object: &Self::Object) -> bool {
@@ -312,6 +326,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             .as_ref()
             .map_or(Theme::CANVAS, |color| color.value.into());
         let mut outlines = HashMap::new();
+        let mut member_targets = HashMap::new();
+        let mut relation_labels = HashMap::new();
         let mut endpoint_label_bounds: Option<Rect> = None;
         for ((id, node), measured) in view.nodes.iter().zip(&measured_graph.nodes) {
             let Some(placed) = placement.nodes.get(id) else {
@@ -515,6 +531,26 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     continue;
                 };
                 let mut position = position.offset(symbol_offset).offset(package_offset);
+                if !measured_graph.annotations.is_empty() {
+                    if let Some(key) = view.object(*band).and_then(F::member_key) {
+                        member_targets.insert(
+                            key,
+                            NoteTarget {
+                                occurrence: *band,
+                                bounds: Rect {
+                                    origin: Point {
+                                        x: bounds.origin.x,
+                                        y: position.y,
+                                    },
+                                    size: Size {
+                                        width: bounds.size.width,
+                                        height: measured.size.height,
+                                    },
+                                },
+                            },
+                        );
+                    }
+                }
                 let heading = node
                     .bands
                     .get(name_index)
@@ -773,6 +809,15 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 paint_edge(&mut scene, *id, route, edge, start, &style, canvas);
             }
             if let (Some(origin), Some(text)) = (placed.label, &measured.label) {
+                if !measured_graph.annotations.is_empty() {
+                    relation_labels.insert(
+                        *id,
+                        Rect {
+                            origin,
+                            size: text.size,
+                        },
+                    );
+                }
                 if let Some(fill) = &style.fill {
                     Theme::label_backing(&mut scene, *id, origin, text, fill.value.into());
                 }
@@ -790,8 +835,62 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 );
             }
         }
+        let origin_shift = endpoint_label_bounds.map_or(Point::default(), |bounds| Point {
+            x: (-bounds.origin.x).max(0.0),
+            y: (-bounds.origin.y).max(0.0),
+        });
         if let Some(bounds) = endpoint_label_bounds {
             scene.include_bounds(bounds);
+        }
+        if !measured_graph.annotations.is_empty() {
+            let shift = |bounds: Rect| Rect {
+                origin: bounds.origin.offset(origin_shift),
+                ..bounds
+            };
+            let obstacles: Vec<_> = placement
+                .nodes
+                .values()
+                .map(|node| shift(node.bounds))
+                .chain(relation_labels.values().copied().map(shift))
+                .collect();
+            let targets: HashMap<_, _> = view
+                .node_keys
+                .iter()
+                .filter_map(|(&occurrence, &key)| {
+                    let bounds = placement.nodes.get(&occurrence)?.bounds;
+                    Some((key, NoteTarget { occurrence, bounds }))
+                })
+                .chain(member_targets)
+                .map(|(key, mut anchor)| {
+                    anchor.bounds = shift(anchor.bounds);
+                    (key, anchor)
+                })
+                .collect();
+            annotate_with_note_anchors(
+                &mut scene,
+                &view.source.document.annotations,
+                &measured_graph.annotations,
+                &obstacles,
+                &[],
+                |_| None,
+                |index, annotation| {
+                    if let Some(&id) = view.source.document.relationship_notes.get(&index) {
+                        return Some(view.relation_keys.iter().find_map(|(&occurrence, &key)| {
+                            if key != id {
+                                return None;
+                            }
+                            let mut anchor = NoteTarget::relationship(
+                                occurrence,
+                                &placement.edges.get(&occurrence)?.route,
+                                relation_labels.get(&occurrence).copied(),
+                            )?;
+                            anchor.bounds = shift(anchor.bounds);
+                            Some(anchor.into())
+                        }));
+                    }
+                    NoteTarget::from_targets(annotation, |id| targets.get(&id).copied())
+                },
+            );
         }
         Theme::styled_canvas(&mut scene, canvas, &view.source.canvas_decoration);
         scene
@@ -1148,6 +1247,20 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
         MeasuredGraph {
             nodes,
             edges,
+            annotations: view
+                .source
+                .document
+                .annotations
+                .iter()
+                .map(|annotation| {
+                    AnnotationLabel::measure(
+                        annotation,
+                        &self.font,
+                        &view.source.document.sprites,
+                        None,
+                    )
+                })
+                .collect(),
             endpoint_labels,
             orientation: axis.zip(view.source.orientation_origin.as_ref()).map(
                 |(value, origin)| Constraint {

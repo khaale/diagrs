@@ -13,7 +13,7 @@ mod view;
 pub use annotation::{
     annotate, annotate_measured, annotate_measured_avoiding, annotate_with_note_anchors,
     annotate_with_placed_notes, link_object, note_height, paint_aligned_link, paint_link,
-    AnnotationLabel, NoteTarget, PlacedNote,
+    AnnotationLabel, NoteAnchor, NoteTarget, PlacedNote,
 };
 pub use export::{Artifact, ExportError, ExportOptions, Exporter};
 pub use layout::{

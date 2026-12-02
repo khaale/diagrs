@@ -200,7 +200,7 @@ impl ElementStyle {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum AnnotationKind {
     Title,
     Caption,
@@ -210,12 +210,27 @@ pub enum AnnotationKind {
     Note,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NoteShape {
+    #[default]
+    Default,
+    Rectangle,
+    Hexagon,
+}
+
 /// Authored text and its resolved family-local targets.
 #[derive(Clone, Debug)]
 pub struct Annotation<Id> {
     pub kind: AnnotationKind,
     pub placement: String,
     pub targets: Vec<Id>,
+    /// An attached note whose body is placed without a leader.
+    pub without_leader: bool,
+    pub note_shape: NoteShape,
+    /// Optional name authored on a standalone note.
+    pub note_alias: Option<String>,
+    /// The authored note is retained even when its host suppresses its paint.
+    pub suppressed: bool,
     pub text: String,
     /// Visible text prepared by the notation frontend.
     pub display: String,
@@ -348,6 +363,8 @@ pub struct DocumentPresentation<Id> {
     pub canvas: Option<Styled<[u8; 3]>>,
     pub canvas_decoration: CanvasDecoration,
     pub annotations: Vec<Annotation<Id>>,
+    /// Annotation indexes mapped to the family model's relationship indexes.
+    pub relationship_notes: std::collections::BTreeMap<usize, usize>,
     pub groups: Vec<VisualGroup<Id>>,
     pub sprites: Vec<Sprite>,
     pub references: Vec<TextReference>,
@@ -361,6 +378,7 @@ impl<Id> Default for DocumentPresentation<Id> {
             canvas: None,
             canvas_decoration: CanvasDecoration::default(),
             annotations: Vec::new(),
+            relationship_notes: std::collections::BTreeMap::new(),
             groups: Vec::new(),
             sprites: Vec::new(),
             references: Vec::new(),
@@ -403,12 +421,14 @@ impl Direction {
 pub enum UmlNodeKey {
     Element(usize),
     Package(usize),
+    Member(usize),
 }
 
 /// Source-prepared labels shared by typed UML presenters. The frontend keeps
 /// authored markup and resource snapshots separate from the semantic model.
 #[derive(Clone, Debug, Default)]
 pub struct UmlPresentation {
+    pub document: DocumentPresentation<UmlNodeKey>,
     pub canvas: Option<Styled<[u8; 3]>>,
     pub canvas_decoration: CanvasDecoration,
     pub sideways: Option<bool>,

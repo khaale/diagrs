@@ -14,7 +14,7 @@ pub use family::Family;
 pub use presentation::{
     Annotation, AnnotationKind, CanvasDecoration, ConnectorTrack, DashPattern, Direction,
     DocumentPresentation, ElementStyle, GradientDirection, GradientStop, Hyperlink, InlineLink,
-    Insets, PackageShape, Sprite, SpritePixels, StrokeColor, StyleProperty, Styled, TextReference,
-    TextReferenceKind, UmlNodeKey, UmlPresentation, VisualGroup,
+    Insets, NoteShape, PackageShape, Sprite, SpritePixels, StrokeColor, StyleProperty, Styled,
+    TextReference, TextReferenceKind, UmlNodeKey, UmlPresentation, VisualGroup,
 };
 pub use source::{ExpandedText, ExpansionSpan, Invocation, Origin, SourceFile, SourceSpan};

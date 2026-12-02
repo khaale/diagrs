@@ -1,0 +1,57 @@
+@startuml quarry-bands
+class Quarry
+class Foundry
+Quarry --> Foundry : Transfer
+left header ReplacedHeader
+right header DispatchHeader
+title ReplacedTitle
+title
+**Quarry Dispatch**
+Afternoon shift
+end title
+legend ReplacedLegend
+legend top right
+**Status key**
+end legend
+caption ReplacedCaption
+caption "Dispatch summary"
+left footer ReplacedFooter
+center footer DispatchFooter
+@enduml
+
+@startuml quarry-state
+state Waiting
+state Ready
+Waiting --> Ready : Loaded
+note right of Ready : Batch released
+note left on link : Sign-off
+caption Release status
+@enduml
+
+@startuml quarry-activity
+start
+:Inspect specimen;
+note right : **Check sample**
+floating note left
+Sample retained
+end note
+:Log result;
+stop
+legend right
+**Inspections key**
+endlegend
+@enduml
+
+@startuml quarry-timing
+concise "Specimen" as Sample
+@0
+Sample is Pending
+@10
+note top of Sample: **Inspect**
+@20
+Sample is Released
+note bottom of Sample
+[[https://example.test/lots Lot index]]
+end note
+title Inspection interval
+@enduml

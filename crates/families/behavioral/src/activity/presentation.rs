@@ -7,8 +7,8 @@ use diagrs_core::{
     Block, Insets, Origin,
 };
 use diagrs_graphics::{
-    Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
-    Presenter, Rect, Scene, Size,
+    annotate_with_note_anchors, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
+    NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
 };
 
 use super::{Activity, Flow, Model, Node, NodeId, NodeKind, Presentation};
@@ -85,6 +85,7 @@ pub struct Measured {
     /// Node IDs index this inventory. Flows retain authored order.
     pub nodes: Vec<MeasuredNode>,
     pub flows: Vec<MeasuredFlow>,
+    pub annotations: Vec<AnnotationLabel>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -290,7 +291,19 @@ impl Presenter for ActivityPresenter {
                 }),
             })
             .collect();
-        Measured { nodes, flows }
+        let document = &view.styles.document;
+        let annotations = document
+            .annotations
+            .iter()
+            .map(|annotation| {
+                AnnotationLabel::measure(annotation, &self.font, &document.sprites, None)
+            })
+            .collect();
+        Measured {
+            nodes,
+            flows,
+            annotations,
+        }
     }
 
     fn paint(&self, view: &View, placed: &Placement) -> Scene {
@@ -345,7 +358,7 @@ impl Presenter for ActivityPresenter {
                 );
             }
             if let Some(label) = label {
-                flow_labels.insert(flow.id, label.origin);
+                flow_labels.insert(flow.id, label);
             }
         }
 
@@ -357,12 +370,12 @@ impl Presenter for ActivityPresenter {
         }
 
         for flow in &measured.flows {
-            if let (Some(text), Some(origin)) = (&flow.label, flow_labels.get(&flow.id).copied()) {
+            if let (Some(text), Some(label)) = (&flow.label, flow_labels.get(&flow.id)) {
                 item(
                     &mut scene,
                     flow.id,
                     Paint::Text {
-                        origin,
+                        origin: label.origin,
                         text: text.clone(),
                         fill: arrow
                             .text
@@ -380,6 +393,53 @@ impl Presenter for ActivityPresenter {
                 height: max.y - min.y,
             },
         });
+        let document = &view.styles.document;
+        if !measured.annotations.is_empty() {
+            let shift = Point {
+                x: (-min.x).max(0.0),
+                y: (-min.y).max(0.0),
+            };
+            let shift_bounds = |bounds: Rect| Rect {
+                origin: bounds.origin.offset(shift),
+                ..bounds
+            };
+            let obstacles: Vec<_> = placed
+                .nodes
+                .values()
+                .map(|node| node.bounds)
+                .chain(flow_labels.values().copied())
+                .map(shift_bounds)
+                .collect();
+            annotate_with_note_anchors(
+                &mut scene,
+                &document.annotations,
+                &measured.annotations,
+                &obstacles,
+                &[],
+                |_| None,
+                |index, annotation| {
+                    if let Some(&relation) = document.relationship_notes.get(&index) {
+                        let occurrence = view.flow_occurrence(relation);
+                        return Some(placed.flows.get(&occurrence).and_then(|flow| {
+                            let mut target = NoteTarget::relationship(
+                                occurrence,
+                                &flow.route,
+                                flow_labels.get(&occurrence).copied(),
+                            )?;
+                            target.bounds = shift_bounds(target.bounds);
+                            Some(target.into())
+                        }));
+                    }
+                    NoteTarget::from_targets(annotation, |id| {
+                        let occurrence = view.node_occurrence(id);
+                        Some(NoteTarget {
+                            occurrence,
+                            bounds: shift_bounds(placed.nodes.get(&occurrence)?.bounds),
+                        })
+                    })
+                },
+            );
+        }
         LightTheme::styled_canvas(&mut scene, canvas, &view.styles.canvas_decoration);
         scene
     }

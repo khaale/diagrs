@@ -28,6 +28,86 @@
         "sha256": "0caf692409cf12346480446cf6802500e726514dfc2930c8d77e7050cd283a50"
       }
     },
+    "annotations-bands": {
+      "block_sha256": [
+        "ebf928932edb79da8befc4bc930c6c6385fe086113bf9a9792b471b69921ccb4",
+        "cba91c1bc7b164846233624a5396c7a879449a6fce9fac5ef1c83f2a93c99341",
+        "801acdbbcaeda4f8db53b146b63542f2c5c7852157dfe9819f9b715f2e691417",
+        "e53188de47017b0a537991363d0c6483ac0297e585eab375385ab37aaa389303"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "b27a6c11e89f6d21369fde95ff8dd331b81c460857d618cfe84d85d293213ca8"
+          },
+          "status": "accepted",
+          "svg_sha256": "a9f28d88f73d113f7437f489d94afeea40b9db99e4aee51b525826ee23b8516f",
+          "type": "CLASS"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "1ada0a08941adb41c96117eebd00d18438e718c6a106635a63c1072af17c0d6a",
+          "type": "STATE"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "466913c136201b375a5cc4de4cbf97896573b4b43d77235303b295f4400cd22a",
+          "type": "ACTIVITY"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "2af299334490ef6d4c2ea9ae0e80c457ddfa872f622aafb988ba30e2a4eef83c",
+          "type": "TIMING"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/annotations/bands.puml",
+        "name": "bands.puml",
+        "sha256": "af043a47c678b343bed1a7a59ad20052296379650df082bc15de4fddbeb1ccc1"
+      }
+    },
+    "annotations-placement": {
+      "block_sha256": [
+        "4f2514f6f82dc68c56495d38e0f07061a9d7414ce0c2903d586d7d1acda29d62",
+        "fbe67848a2eecdf77ef5be14fee5922f4a7f7bed875340b95d22f81dd7ac686d",
+        "77cb479378fdb75c5b848656ce2aa5391c8835ab9ce5dc1df233a357fc39fbdc"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "791850e42694a30a68a86b58c1b50f5212f9220bcb77154cfe167d2f4549d650",
+          "type": "SEQUENCE"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "b97f9918edf77ece71c2b7533fc721fd1c5ef5217b69807a469eb8bfbc11480b"
+          },
+          "status": "accepted",
+          "svg_sha256": "b1f6680b6965d2c6b81d8e2ed7d3533a39230ce65807f7d507a2ea694a5e6ff0",
+          "type": "CLASS"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "271b3e60638d2add34ad75dbe636335e235d89ade06fd81d7455247da9133fcd"
+          },
+          "status": "accepted",
+          "svg_sha256": "5c996a54dfddc4a4613a0b4f1777d198d2a5d580e218c2466e96315681bccbba",
+          "type": "CLASS"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/annotations/placement.puml",
+        "name": "placement.puml",
+        "sha256": "a9242bdcb61b7498eaf659406730830033e8f77b7890199a1eb276d917a3e075"
+      }
+    },
     "block-comments": {
       "block_sha256": [
         "673412aaaace08ee1944d42560936c3f5e20975e5e4a264e8b56877e75bbcd75"

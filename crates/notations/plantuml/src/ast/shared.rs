@@ -1,11 +1,25 @@
-use diagrs_core::AnnotationKind;
+use diagrs_core::{AnnotationKind, NoteShape};
 
 use super::{name_token, Failure, NodeKind, Syntax, Unsupported};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum NoteBinding {
+    #[default]
+    Default,
+    BareParticipant,
+    BracedEntity,
+    Member,
+    Relationship,
+    Floating,
+    Alias(String),
+}
 
 /// Diagram-wide commands that do not introduce semantic entities.
 pub enum Command {
     Annotation {
         kind: AnnotationKind,
+        binding: NoteBinding,
+        note_shape: NoteShape,
         placement: String,
         targets: Vec<String>,
         color: Option<String>,
@@ -47,6 +61,7 @@ pub enum Command {
 
 struct TextBlock {
     ending: &'static str,
+    sprite: bool,
 }
 
 #[derive(Default)]
@@ -60,11 +75,16 @@ impl Parser {
         self.text.is_some() || self.skin.is_some()
     }
 
-    pub fn command(&mut self, line: &str) -> Option<Result<NodeKind, Failure>> {
-        self.parse(line).map(|result| result.map(NodeKind::Shared))
+    pub fn command(
+        &mut self,
+        line: &str,
+        has_legend_end: bool,
+    ) -> Option<Result<NodeKind, Failure>> {
+        self.parse(line, has_legend_end)
+            .map(|result| result.map(NodeKind::Shared))
     }
 
-    fn parse(&mut self, line: &str) -> Option<Result<Command, Failure>> {
+    fn parse(&mut self, line: &str, has_legend_end: bool) -> Option<Result<Command, Failure>> {
         use Command::*;
         if let Some(block) = &self.text {
             if block.ending == "</svg>" {
@@ -75,7 +95,10 @@ impl Parser {
             }
             return Some(Ok(
                 if line.eq_ignore_ascii_case(block.ending)
-                    || block.ending == "}"
+                    || matches!(block.ending, "end note" | "end hnote" | "end rnote")
+                        && note_end(line)
+                    || block.sprite
+                        && block.ending == "}"
                         && (line.eq_ignore_ascii_case("end sprite")
                             || line.eq_ignore_ascii_case("endsprite"))
                     || line
@@ -109,12 +132,22 @@ impl Parser {
                 color: None,
             }));
         }
-        let (keyword, tail) = split_keyword(line);
+        let (keyword, tail) = split_annotation_keyword(line);
+        let floating = keyword.eq_ignore_ascii_case("floating");
+        let (keyword, tail) = if floating {
+            let (keyword, tail) = split_annotation_keyword(tail);
+            if !keyword.eq_ignore_ascii_case("note") {
+                return None;
+            }
+            (keyword, tail)
+        } else {
+            (keyword, tail)
+        };
         let (keyword, tail, alignment) = if ["left", "center", "right"]
             .iter()
             .any(|value| keyword.eq_ignore_ascii_case(value))
         {
-            let (next, remainder) = split_keyword(tail);
+            let (next, remainder) = split_annotation_keyword(tail);
             if next.eq_ignore_ascii_case("header") || next.eq_ignore_ascii_case("footer") {
                 (next, remainder, keyword)
             } else {
@@ -139,36 +172,67 @@ impl Parser {
             "rnote" => Some((AnnotationKind::Note, "end rnote")),
             _ => None,
         };
-        if let Some((kind, ending)) = annotation {
-            let (placement, targets, text, color, block) = if kind == AnnotationKind::Note {
-                match note(tail) {
-                    Ok(note) => note,
-                    Err(failure) => return Some(Err(failure)),
+        if let Some((kind, mut ending)) = annotation {
+            let (binding, placement, targets, text, color, block) = if kind == AnnotationKind::Note
+            {
+                let braced = tail.strip_suffix('{').and_then(|head| {
+                    let (binding, side, targets, text, color, block) =
+                        note(head.trim_end(), floating).ok()?;
+                    (block
+                        && binding == NoteBinding::Default
+                        && matches!(side.as_str(), "left" | "right" | "top" | "bottom"))
+                    .then_some((NoteBinding::BracedEntity, side, targets, text, color, block))
+                });
+                if let Some(note) = braced {
+                    ending = "}";
+                    note
+                } else {
+                    match note(tail, floating) {
+                        Ok(note) => note,
+                        Err(failure) => return Some(Err(failure)),
+                    }
                 }
-            } else if kind == AnnotationKind::Legend || tail.is_empty() {
+            } else if tail.is_empty()
+                || kind == AnnotationKind::Legend && has_legend_end && legend_alignment(tail)
+            {
                 let placement = if kind == AnnotationKind::Legend {
                     tail
                 } else {
                     alignment
                 };
-                (placement.to_owned(), Vec::new(), String::new(), None, true)
+                (
+                    NoteBinding::Default,
+                    placement.to_owned(),
+                    Vec::new(),
+                    String::new(),
+                    None,
+                    true,
+                )
             } else {
                 (
+                    NoteBinding::Default,
                     alignment.to_owned(),
                     Vec::new(),
-                    tail.strip_prefix(':')
-                        .unwrap_or(tail)
-                        .trim_start()
-                        .to_owned(),
+                    band_text(tail).to_owned(),
                     None,
                     false,
                 )
             };
             if block {
-                self.text = Some(TextBlock { ending });
+                self.text = Some(TextBlock {
+                    ending,
+                    sprite: false,
+                });
             }
+            let note_shape = match lower {
+                "hnote" => NoteShape::Hexagon,
+                "rnote" => NoteShape::Rectangle,
+                _ => NoteShape::Default,
+            };
             return Some(Ok(Annotation {
                 kind,
+                binding,
+                note_shape,
                 placement,
                 targets,
                 color,
@@ -268,7 +332,10 @@ impl Parser {
         } else {
             return Err((Unsupported, "Expected a sprite block or compressed payload"));
         };
-        self.text = ending.map(|ending| TextBlock { ending });
+        self.text = ending.map(|ending| TextBlock {
+            ending,
+            sprite: true,
+        });
         Ok(Command::Sprite {
             name: name.to_owned(),
             format: format.to_owned(),
@@ -321,44 +388,187 @@ fn sequence_box(tail: &str) -> Result<Command, Failure> {
     })
 }
 
-type Note = (String, Vec<String>, String, Option<String>, bool);
+type Note = (
+    NoteBinding,
+    String,
+    Vec<String>,
+    String,
+    Option<String>,
+    bool,
+);
 
-fn note(tail: &str) -> Result<Note, Failure> {
-    let (head, text) = tail.split_once(':').map_or((tail, None), |(head, text)| {
-        (head.trim_end(), Some(text.trim_start().to_owned()))
+fn note(tail: &str, floating: bool) -> Result<Note, Failure> {
+    let mut quoted = false;
+    let mut escaped = false;
+    let colon = tail.char_indices().find_map(|(index, ch)| {
+        if ch == '"' && !escaped {
+            quoted = !quoted;
+        }
+        escaped = ch == '\\' && !escaped;
+        (ch == ':'
+            && !quoted
+            && !tail[..index].ends_with(':')
+            && !tail[index + 1..].starts_with(':'))
+        .then_some(index)
+    });
+    let (head, text) = colon.map_or((tail, None), |index| {
+        (
+            tail[..index].trim_end(),
+            Some(tail[index + 1..].trim_start().to_owned()),
+        )
     });
     let (head, color) = ending_color(head);
-    let mut targets = Vec::new();
-    let (placement, references) = if let Some((side, names)) = head.split_once(" of ") {
-        (side, names)
-    } else if let Some(names) = head.strip_prefix("over ") {
-        ("over", names)
-    } else if head
-        .strip_prefix("as ")
-        .is_some_and(|alias| name_token(alias).is_ok_and(|(_, tail)| tail.is_empty()))
-    {
-        ("", "")
-    } else if matches!(head, "left" | "right" | "top" | "bottom" | "") {
-        (head, "")
-    } else {
-        return Err((Unsupported, "Unsupported note target or placement"));
-    };
-    for name in references.split(',').filter(|name| !name.trim().is_empty()) {
-        let (name, trailing) =
-            name_token(name.trim()).map_err(|_| (Syntax, "Invalid note target"))?;
-        if !trailing.is_empty() {
-            return Err((Unsupported, "Unsupported note suffix"));
+    if text.is_none() && head.starts_with('"') {
+        if let Ok((text, suffix)) = name_token(head) {
+            let (keyword, alias) = split_keyword(suffix);
+            if keyword.eq_ignore_ascii_case("as") {
+                if let Ok((alias, "")) = name_token(alias) {
+                    return Ok((
+                        NoteBinding::Alias(alias.to_owned()),
+                        String::new(),
+                        Vec::new(),
+                        text.to_owned(),
+                        color,
+                        false,
+                    ));
+                }
+            }
         }
+    }
+
+    let (side, tail) = split_keyword(head);
+    let mut placement = side.to_ascii_lowercase();
+    let mut binding = if floating {
+        NoteBinding::Floating
+    } else {
+        NoteBinding::Default
+    };
+    let (link_keyword, link_target) =
+        if matches!(placement.as_str(), "left" | "right" | "top" | "bottom") {
+            split_keyword(tail)
+        } else {
+            (side, tail)
+        };
+    let references = if link_target.eq_ignore_ascii_case("link")
+        && (link_keyword.eq_ignore_ascii_case("on") || placement == "of")
+    {
+        binding = NoteBinding::Relationship;
+        if matches!(placement.as_str(), "on" | "of") {
+            placement = "bottom".to_owned();
+        }
+        ""
+    } else {
+        match placement.as_str() {
+            "left" | "right" | "top" | "bottom" => {
+                let (keyword, rest) = split_keyword(tail);
+                if keyword.eq_ignore_ascii_case("of") {
+                    if rest.is_empty() {
+                        return Err((Syntax, "Expected note target"));
+                    }
+                    rest
+                } else if tail.is_empty() {
+                    ""
+                } else if matches!(placement.as_str(), "left" | "right") {
+                    binding = NoteBinding::BareParticipant;
+                    tail
+                } else {
+                    return Err((Unsupported, "Unsupported note target or placement"));
+                }
+            }
+            "over" if !tail.is_empty() => tail,
+            "across" | "" if tail.is_empty() => "",
+            "as" if name_token(tail).is_ok_and(|(_, rest)| rest.is_empty()) => {
+                binding = NoteBinding::Alias(name_token(tail).unwrap().0.to_owned());
+                placement.clear();
+                ""
+            }
+            _ => return Err((Unsupported, "Unsupported note target or placement")),
+        }
+    };
+    if text.is_none() && matches!(placement.as_str(), "left" | "right") {
+        if let Some((owner, member)) = references.split_once("::") {
+            if let (Ok((owner, "")), Ok((member, ""))) = (name_token(owner), name_token(member)) {
+                return Ok((
+                    NoteBinding::Member,
+                    placement,
+                    vec![format!("{owner}::{member}")],
+                    String::new(),
+                    color,
+                    true,
+                ));
+            }
+        }
+    }
+    let mut targets = Vec::new();
+    let mut remaining = references;
+    while !remaining.is_empty() {
+        let (name, trailing) =
+            name_token(remaining).map_err(|_| (Syntax, "Invalid note target"))?;
         targets.push(name.to_owned());
+        if trailing.is_empty() {
+            break;
+        }
+        remaining = trailing
+            .strip_prefix(',')
+            .map(str::trim_start)
+            .filter(|tail| !tail.is_empty())
+            .ok_or((Unsupported, "Unsupported note suffix"))?;
     }
     let block = text.is_none();
     Ok((
-        placement.to_owned(),
+        binding,
+        placement,
         targets,
         text.unwrap_or_default(),
         color,
         block,
     ))
+}
+
+fn note_end(line: &str) -> bool {
+    let Some((prefix, rest)) = line.split_at_checked(3) else {
+        return false;
+    };
+    prefix.eq_ignore_ascii_case("end")
+        && ["note", "hnote", "rnote"]
+            .iter()
+            .any(|ending| rest.trim_start().eq_ignore_ascii_case(ending))
+}
+
+fn band_text(tail: &str) -> &str {
+    let text = tail.strip_prefix(':').unwrap_or(tail).trim_start();
+    text.strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(text)
+}
+
+fn legend_alignment(tail: &str) -> bool {
+    let (first, rest) = split_keyword(tail);
+    let aligned = |word: &str| {
+        ["left", "right", "center"]
+            .iter()
+            .any(|side| word.eq_ignore_ascii_case(side))
+    };
+    if first.eq_ignore_ascii_case("top") || first.eq_ignore_ascii_case("bottom") {
+        rest.is_empty() || aligned(rest)
+    } else {
+        rest.is_empty() && aligned(first)
+    }
+}
+
+fn split_annotation_keyword(line: &str) -> (&str, &str) {
+    let (word, tail) = split_keyword(line);
+    if let Some((keyword, _)) = word.split_once(':') {
+        if [
+            "note", "hnote", "rnote", "title", "caption", "legend", "header", "footer",
+        ]
+        .iter()
+        .any(|candidate| keyword.eq_ignore_ascii_case(candidate))
+        {
+            return (keyword, &line[keyword.len()..]);
+        }
+    }
+    (word, tail)
 }
 
 fn split_keyword(line: &str) -> (&str, &str) {

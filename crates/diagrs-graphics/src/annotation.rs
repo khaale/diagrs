@@ -1,6 +1,6 @@
 use diagrs_core::{
     rich_text::{inline_text, Inline, RichBlock, TextStyle},
-    Annotation, AnnotationKind, ElementStyle, Hyperlink, Insets, Sprite,
+    Annotation, AnnotationKind, ElementStyle, Hyperlink, Insets, NoteShape, Sprite,
 };
 
 use crate::{
@@ -22,10 +22,87 @@ pub struct NoteTarget {
     pub bounds: Rect,
 }
 
+pub struct NoteAnchor {
+    primary: NoteTarget,
+    additional: Vec<NoteTarget>,
+}
+
+impl From<NoteTarget> for NoteAnchor {
+    fn from(primary: NoteTarget) -> Self {
+        Self {
+            primary,
+            additional: Vec::new(),
+        }
+    }
+}
+
 impl NoteTarget {
+    pub fn from_targets<Id: Copy>(
+        annotation: &Annotation<Id>,
+        target: impl Fn(Id) -> Option<Self>,
+    ) -> Option<Option<NoteAnchor>> {
+        (!annotation.targets.is_empty()).then(|| {
+            let mut placed = annotation.targets.iter().copied().filter_map(target);
+            let first = placed.next()?;
+            if annotation.note_alias.is_some() {
+                Some(NoteAnchor {
+                    primary: first,
+                    additional: placed.collect(),
+                })
+            } else {
+                Some(
+                    Self {
+                        occurrence: first.occurrence,
+                        bounds: first.anchor(&annotation.placement, placed),
+                    }
+                    .into(),
+                )
+            }
+        })
+    }
+
+    /// Relationship notes sit beside the relationship label when it is present.
+    pub fn relationship(
+        occurrence: OccurrenceId,
+        route: &[Point],
+        label: Option<Rect>,
+    ) -> Option<Self> {
+        if let Some(bounds) = label {
+            return Some(Self { occurrence, bounds });
+        }
+        let segments = || {
+            route.windows(2).map(|pair| {
+                let start = pair[0];
+                let end = pair[1];
+                let length = (end.x - start.x).hypot(end.y - start.y);
+                (start, end, length)
+            })
+        };
+        let mut remaining = segments().map(|(_, _, length)| length).sum::<f64>() / 2.0;
+        let mut origin = *route.first()?;
+        for (start, end, length) in segments().filter(|(_, _, length)| *length > 0.0) {
+            if remaining <= length {
+                let t = remaining / length;
+                origin = Point {
+                    x: start.x + t * (end.x - start.x),
+                    y: start.y + t * (end.y - start.y),
+                };
+                break;
+            }
+            remaining -= length;
+        }
+        Some(Self {
+            occurrence,
+            bounds: Rect {
+                origin,
+                size: Size::default(),
+            },
+        })
+    }
+
     /// An over-note spans all of its targets; other notes attach to the first.
     pub fn anchor(self, side: &str, remaining: impl Iterator<Item = Self>) -> Rect {
-        if side == "over" {
+        if matches!(side, "over" | "across") {
             remaining.fold(self.bounds, |span, item| envelope(span, item.bounds))
         } else {
             self.bounds
@@ -297,7 +374,7 @@ impl AnnotationLabel {
         obstacles: &[Rect],
         earlier_notes: &[Rect],
     ) -> Rect {
-        let over = side == "over";
+        let over = matches!(side, "over" | "across");
         let mut size = self.note_size();
         if over {
             size.width = size.width.max(anchor.size.width + 16.0);
@@ -321,7 +398,7 @@ impl AnnotationLabel {
                     x: center.x - size.width / 2.0,
                     y: bottom(anchor) + NOTE_GAP,
                 },
-                "over" => Point {
+                "over" | "across" => Point {
                     x: center.x - size.width / 2.0,
                     y: anchor.origin.y,
                 },
@@ -459,11 +536,12 @@ struct NotePaint {
     stroke_opacity: Option<u8>,
     dash: Option<diagrs_core::DashPattern>,
     folded: bool,
+    shape: NoteShape,
     shadow: f64,
 }
 
 impl NotePaint {
-    fn new(style: &ElementStyle, default_fill: Color) -> Self {
+    fn new(style: &ElementStyle, default_fill: Color, shape: NoteShape) -> Self {
         Self {
             fill: (!style
                 .transparent_fill
@@ -487,21 +565,24 @@ impl NotePaint {
             stroke_opacity: style.stroke_alpha(),
             dash: style.dash.as_ref().and_then(|v| v.value),
             shadow: style.shadow.as_ref().map_or(0.0, |v| v.value),
-            folded: style.fill.is_some()
-                || style.transparent_fill.is_some()
-                || style.stroke.is_some()
-                || style.has_transparent_stroke()
-                || style.text.is_some()
-                || style.font_size.is_some()
-                || style.stroke_width.is_some()
-                || style.dash.is_some()
-                || style.stroke_opacity.is_some(),
+            shape,
+            folded: shape == NoteShape::Default
+                && (style.fill.is_some()
+                    || style.transparent_fill.is_some()
+                    || style.stroke.is_some()
+                    || style.has_transparent_stroke()
+                    || style.text.is_some()
+                    || style.font_size.is_some()
+                    || style.stroke_width.is_some()
+                    || style.dash.is_some()
+                    || style.stroke_opacity.is_some()),
         }
     }
 
     fn draw(self, items: &mut Vec<Item>, id: Option<OccurrenceId>, bounds: Rect) {
         if let (Some(fill), Some(border)) = (
-            self.fill.filter(|_| !self.folded && self.shadow <= 0.0),
+            self.fill
+                .filter(|_| !self.folded && self.shape == NoteShape::Default && self.shadow <= 0.0),
             self.border,
         ) {
             items.push(box_item(id, bounds, fill, border));
@@ -509,6 +590,55 @@ impl NotePaint {
         }
         let Point { x, y } = bounds.origin;
         let (right, lower) = (right(bounds), bottom(bounds));
+        if self.shape != NoteShape::Default {
+            let path = if self.shape == NoteShape::Hexagon {
+                let half = bounds.size.height / 2.0;
+                let tip = half.min(7.0);
+                vec![
+                    PathCommand::Move(Point { x, y: y + half }),
+                    PathCommand::Line(Point { x: x + tip, y }),
+                    PathCommand::Line(Point { x: right - tip, y }),
+                    PathCommand::Line(Point {
+                        x: right,
+                        y: y + half,
+                    }),
+                    PathCommand::Line(Point {
+                        x: right - tip,
+                        y: lower,
+                    }),
+                    PathCommand::Line(Point {
+                        x: x + tip,
+                        y: lower,
+                    }),
+                    PathCommand::Close,
+                ]
+            } else {
+                vec![
+                    PathCommand::Move(bounds.origin),
+                    PathCommand::Line(Point { x: right, y }),
+                    PathCommand::Line(Point { x: right, y: lower }),
+                    PathCommand::Line(Point { x, y: lower }),
+                    PathCommand::Close,
+                ]
+            };
+            items.push(
+                Item {
+                    occurrence: id,
+                    paint: Paint::patterned_path(
+                        path,
+                        self.fill,
+                        self.fill_end,
+                        self.border,
+                        self.stroke_width,
+                        self.dash,
+                    )
+                    .with_stroke_opacity(self.stroke_opacity)
+                    .with_fill_opacity(self.fill_opacity),
+                }
+                .with_shadow(self.shadow),
+            );
+            return;
+        }
         let fold = 9.0_f64
             .min(bounds.size.width / 2.0)
             .min(bounds.size.height / 2.0);
@@ -591,7 +721,7 @@ fn note_bounds_avoiding(
     shafts: &[Rect],
 ) -> Rect {
     let baseline = label.note_bounds(anchor, side, obstacles, notes);
-    if side == "over" || shafts.is_empty() {
+    if matches!(side, "over" | "across") || shafts.is_empty() {
         return baseline;
     }
     let desired = label.note_bounds(anchor, side, &[], &[]);
@@ -756,31 +886,21 @@ pub fn annotate_with_placed_notes<'a, Id: Copy>(
         shafts,
         placed,
         |index, annotation| {
-            let mut targets = annotation
-                .targets
-                .iter()
-                .filter_map(|&id| target(index, annotation, id));
-            let first = targets.next();
-            (!annotation.targets.is_empty()).then(|| {
-                first.map(|first| NoteTarget {
-                    occurrence: first.occurrence,
-                    bounds: first.anchor(&annotation.placement, targets),
-                })
-            })
+            NoteTarget::from_targets(annotation, |id| target(index, annotation, id))
         },
     );
 }
 
 /// Resolve a note to its placed anchor. Outer None denotes a free note.
 /// Inner None denotes an attached note whose target is unavailable.
-pub fn annotate_with_note_anchors<'a, Id>(
+pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
     scene: &mut Scene,
     annotations: &[Annotation<Id>],
     measured: &[AnnotationLabel],
     obstacles: &[Rect],
     shafts: &[Rect],
     placed: impl Fn(usize) -> Option<&'a PlacedNote>,
-    anchor: impl Fn(usize, &Annotation<Id>) -> Option<Option<NoteTarget>>,
+    anchor: impl Fn(usize, &Annotation<Id>) -> Option<Option<A>>,
 ) {
     if annotations.is_empty() {
         return;
@@ -794,15 +914,33 @@ pub fn annotate_with_note_anchors<'a, Id>(
         origin: Point::default(),
         size: scene.size,
     };
+    let mut latest = std::collections::HashMap::new();
+    for (index, annotation) in annotations.iter().enumerate() {
+        if annotation.kind != AnnotationKind::Note
+            && (annotation.kind != AnnotationKind::Title || !annotation.text.trim().is_empty())
+        {
+            latest.insert(annotation.kind, index);
+        }
+    }
     for (index, (annotation, label)) in annotations.iter().zip(measured).enumerate() {
+        if annotation.suppressed
+            || annotation.kind != AnnotationKind::Note
+                && latest.get(&annotation.kind) != Some(&index)
+        {
+            continue;
+        }
         let note_target = (annotation.kind == AnnotationKind::Note)
             .then(|| anchor(index, annotation))
             .flatten();
         if let Some(target) = note_target {
-            let Some(first) = target else {
+            let Some(target) = target else {
                 continue;
             };
-            let style = NotePaint::new(&annotation.style, NOTE_FILL);
+            let NoteAnchor {
+                primary: first,
+                additional,
+            } = target.into();
+            let style = NotePaint::new(&annotation.style, NOTE_FILL, annotation.note_shape);
             if let Some(geometry) = placed(index) {
                 paint_leader(scene, first.occurrence, &geometry.leader, style);
                 paint_note_body(
@@ -823,15 +961,30 @@ pub fn annotate_with_note_anchors<'a, Id>(
                 &notes,
                 shafts,
             );
-            paint_note(
-                scene,
-                first.occurrence,
-                anchor,
-                &annotation.placement,
-                label.clone(),
-                style,
-                bounds,
-            );
+            if !annotation.without_leader
+                && !matches!(annotation.placement.as_str(), "over" | "across")
+            {
+                let mut leader_style = style;
+                if annotation.note_alias.is_some() {
+                    leader_style.dash = Some(diagrs_core::DashPattern::DASHED);
+                }
+                paint_leader(
+                    scene,
+                    first.occurrence,
+                    &note_leader(anchor, &annotation.placement, bounds),
+                    leader_style,
+                );
+                for target in additional {
+                    let side = note_side_towards(target.bounds, bounds);
+                    paint_leader(
+                        scene,
+                        target.occurrence,
+                        &note_leader(target.bounds, side, bounds),
+                        leader_style,
+                    );
+                }
+            }
+            paint_note_body(scene, first.occurrence, label.clone(), style, bounds);
             notes.push(bounds);
             extent = envelope(
                 extent,
@@ -852,7 +1005,13 @@ pub fn annotate_with_note_anchors<'a, Id>(
         if matches!(
             annotation.kind,
             AnnotationKind::Title | AnnotationKind::Header
-        ) {
+        ) || annotation.kind == AnnotationKind::Legend
+            && annotation
+                .placement
+                .split_whitespace()
+                .next()
+                .is_some_and(|side| side.eq_ignore_ascii_case("top"))
+        {
             above.push((label, annotation));
         } else {
             below.push((label, annotation));
@@ -867,7 +1026,11 @@ pub fn annotate_with_note_anchors<'a, Id>(
             y: -extent.origin.y,
         },
     );
-    above.sort_by_key(|(_, annotation)| annotation.kind != AnnotationKind::Header);
+    above.sort_by_key(|(_, annotation)| match annotation.kind {
+        AnnotationKind::Header => 0,
+        AnnotationKind::Title => 1,
+        _ => 2,
+    });
     below.sort_by_key(|(_, annotation)| match annotation.kind {
         AnnotationKind::Legend => 1,
         AnnotationKind::Caption => 2,
@@ -956,8 +1119,9 @@ pub fn annotate_with_note_anchors<'a, Id>(
                         ),
                     });
                 } else {
-                    let paint = NotePaint::new(&annotation.style, LightTheme::GROUP);
-                    if paint.folded {
+                    let paint =
+                        NotePaint::new(&annotation.style, LightTheme::GROUP, annotation.note_shape);
+                    if paint.folded || annotation.note_shape != NoteShape::Default {
                         paint.draw(&mut bands, None, bounds);
                     } else {
                         bands.push(box_item(None, bounds, LightTheme::GROUP, LightTheme::GROUP));
@@ -1089,24 +1253,37 @@ fn band_x<Id>(annotation: &Annotation<Id>, width: f64, text_width: f64) -> f64 {
     match alignment.as_deref() {
         Some("left") => INSET,
         Some("right") => width - INSET - text_width,
-        None if annotation.kind == AnnotationKind::Header => width - INSET - text_width,
-        _ => (width - text_width) / 2.0,
+        _ => {
+            use diagrs_core::rich_text::TextAlign;
+            let alignment = annotation
+                .style
+                .horizontal_alignment
+                .as_ref()
+                .map(|value| value.value);
+            match alignment {
+                Some(TextAlign::Left) => INSET,
+                Some(TextAlign::Right) => width - INSET - text_width,
+                None if annotation.kind == AnnotationKind::Header => width - INSET - text_width,
+                _ => (width - text_width) / 2.0,
+            }
+        }
     }
 }
 
-fn paint_note(
-    scene: &mut Scene,
-    id: OccurrenceId,
-    anchor: Rect,
-    side: &str,
-    label: AnnotationLabel,
-    appearance: NotePaint,
-    bounds: Rect,
-) {
-    if side != "over" {
-        paint_leader(scene, id, &note_leader(anchor, side, bounds), appearance);
+fn note_side_towards(anchor: Rect, body: Rect) -> &'static str {
+    let dx = body.origin.x + body.size.width / 2.0 - anchor.origin.x - anchor.size.width / 2.0;
+    let dy = body.origin.y + body.size.height / 2.0 - anchor.origin.y - anchor.size.height / 2.0;
+    if dx.abs() >= dy.abs() {
+        if dx < 0.0 {
+            "left"
+        } else {
+            "right"
+        }
+    } else if dy < 0.0 {
+        "top"
+    } else {
+        "bottom"
     }
-    paint_note_body(scene, id, label, appearance, bounds);
 }
 
 fn note_leader(anchor: Rect, side: &str, bounds: Rect) -> [Point; 4] {

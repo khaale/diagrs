@@ -23,6 +23,13 @@ pub enum GraphObject<K, R> {
 
 impl CompoundFamily for class::Class {
     type Object = ClassObject;
+    fn member_key(object: &Self::Object) -> Option<UmlNodeKey> {
+        match object {
+            ClassObject::Member(id) => Some(UmlNodeKey::Member(id.index())),
+            _ => None,
+        }
+    }
+
     fn compound(model: &class::Model) -> Diagram<Self::Object> {
         let mut diagram = Diagram::default();
         let mut packages = Vec::new();
@@ -390,10 +397,7 @@ fn relations<K, R, O>(
 ) {
     for relation in graph.relations() {
         let (ending, dashed, label, stereotype) = edge(relation);
-        diagram
-            .relation_keys
-            .insert(Id(diagram.origins.len()), relation.id.index());
-        diagram.edge(
+        let id = diagram.edge(
             Edge {
                 from: elements[relation.from.0],
                 to: elements[relation.to.0],
@@ -405,5 +409,6 @@ fn relations<K, R, O>(
             &relation.origin,
             object(relation.id),
         );
+        diagram.set_relation_key(id, relation.id.index());
     }
 }

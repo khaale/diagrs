@@ -215,6 +215,13 @@ impl ExpandedBlock {
         let mut alternate_participants = Vec::new();
         let mut uml_groups = Vec::new();
         let mut entries = self.origin_map().iter().peekable();
+        let last_legend_end = self.origin_map().iter().rposition(|entry| {
+            entry.diagnostic.is_none()
+                && self.text.slice(&entry.expanded).is_some_and(|line| {
+                    line.eq_ignore_ascii_case("endlegend")
+                        || line.eq_ignore_ascii_case("end legend")
+                })
+        });
         let mut activity_boundaries = self
             .origin_map()
             .iter()
@@ -327,7 +334,10 @@ impl ExpandedBlock {
                     style = None;
                 }
                 item
-            } else if let Some(command) = shared.command(line) {
+            } else if let Some(command) = shared.command(
+                line,
+                last_legend_end.is_some_and(|end| end >= self.origin_map().len() - entries.len()),
+            ) {
                 if matches!(
                     command,
                     Ok(NodeKind::Shared(shared::Command::GroupStart {

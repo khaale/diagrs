@@ -97,6 +97,7 @@ impl Model {
 /// Resolved visual properties supplied by a frontend or another model producer.
 #[derive(Clone, Debug, Default)]
 pub struct Presentation {
+    pub document: diagrs_core::DocumentPresentation<NodeId>,
     pub canvas: Option<diagrs_core::Styled<[u8; 3]>>,
     pub canvas_decoration: diagrs_core::CanvasDecoration,
     pub initial: diagrs_core::ElementStyle,

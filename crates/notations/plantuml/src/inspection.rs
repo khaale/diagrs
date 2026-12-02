@@ -172,6 +172,7 @@ fn shared_command(command: &Command) -> Value {
             targets,
             color,
             text,
+            ..
         } => {
             let annotation_kind = match kind {
                 AnnotationKind::Title => "title",

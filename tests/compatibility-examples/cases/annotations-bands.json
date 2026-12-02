@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "annotations-bands",
+  "title": "Document bands and family note attachments",
+  "description": "Later directives replace earlier bands, and a top legend sits above the graph. The State, Activity and Timing notes identify a state or transition, the preceding Activity action, and a lifeline at its authored time.",
+  "input": {
+    "name": "bands.puml",
+    "file": "tests/pipeline-consumer/fixtures/annotations/bands.puml"
+  },
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 4
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Block 3 status",
+      "at": "/blocks/3",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Block 4 status",
+      "at": "/blocks/4",
+      "matches": {
+        "completeness": "Complete"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "activity",
+      "png": true
+    },
+    {
+      "engine": "timing",
+      "png": true
+    }
+  ]
+}

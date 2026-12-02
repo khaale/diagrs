@@ -14,7 +14,7 @@ use diagrs_core::{
     AnnotationKind, Block, Origin, SpritePixels,
 };
 use diagrs_graphics::{
-    annotate_with_placed_notes, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
+    annotate_with_note_anchors, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
     MeasuredText, NoteTarget, OccurrenceId, Paint, PathCommand, PlacedNote, Point, Presenter, Rect,
     Scene, Size, Strength,
 };
@@ -1072,7 +1072,7 @@ impl StructuralPresenter {
                     Some((note.annotation, geometry))
                 })
                 .collect();
-            annotate_with_placed_notes(
+            annotate_with_note_anchors(
                 &mut scene,
                 &view.document.annotations,
                 &measured.annotations,
@@ -1083,26 +1083,45 @@ impl StructuralPresenter {
                         .get(&index)
                         .or_else(|| placed.notes.get(&index))
                 },
-                |_, annotation, id| {
-                    let occurrence = view.occurrences().find_map(|(occurrence, association)| {
-                        (association.model == ModelObject::Element(id)).then_some(occurrence)
-                    })?;
-                    let mut bounds = occupied_bounds(occurrence)?;
-                    if let (Some(&symbol), Some(outline), Some(node)) = (
-                        symbols.get(&occurrence),
-                        symbol_outlines.get(&occurrence),
-                        placed.nodes.get(&occurrence),
-                    ) {
-                        if bounds == node.bounds {
-                            bounds = symbols::note_anchor(
-                                symbol,
-                                bounds,
-                                outline,
-                                &annotation.placement,
+                |index, annotation| {
+                    if let Some(&id) = view.document.relationship_notes.get(&index) {
+                        return Some(view.occurrences().find_map(|(occurrence, association)| {
+                            if association.model != ModelObject::Relation(RelationId(id)) {
+                                return None;
+                            }
+                            let edge = placed.edges.get(&occurrence)?;
+                            let label = edge.label.zip(edge_labels.get(&occurrence)).map(
+                                |(origin, text)| Rect {
+                                    origin,
+                                    size: text.size,
+                                },
                             );
-                        }
+                            NoteTarget::relationship(occurrence, &edge.route, label).map(Into::into)
+                        }));
                     }
-                    Some(NoteTarget { occurrence, bounds })
+                    NoteTarget::from_targets(annotation, |id| {
+                        let occurrence =
+                            view.occurrences().find_map(|(occurrence, association)| {
+                                (association.model == ModelObject::Element(id))
+                                    .then_some(occurrence)
+                            })?;
+                        let mut bounds = occupied_bounds(occurrence)?;
+                        if let (Some(&symbol), Some(outline), Some(node)) = (
+                            symbols.get(&occurrence),
+                            symbol_outlines.get(&occurrence),
+                            placed.nodes.get(&occurrence),
+                        ) {
+                            if bounds == node.bounds {
+                                bounds = symbols::note_anchor(
+                                    symbol,
+                                    bounds,
+                                    outline,
+                                    &annotation.placement,
+                                );
+                            }
+                        }
+                        Some(NoteTarget { occurrence, bounds })
+                    })
                 },
             );
         }

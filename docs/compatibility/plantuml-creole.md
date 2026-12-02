@@ -37,7 +37,7 @@ defines the inventory.
 
 | Classification | Evidence and remaining work |
 | --- | --- |
-| Missing in an existing presenter | Activity actions, decisions and flow labels now use rich text. Activity notes, shared titles and legends still need annotation placement, and Activity sprite declarations still need a scoped declaration path. |
+| Missing in an existing presenter | Activity actions, decisions, flow labels, notes and document bands use rich text. Activity sprite declarations still need a scoped declaration path. [Annotation placement](plantuml-annotations.md) |
 | Pinned oracle limitation | Standalone Creole rules trigger a Java SVG rendering exception in [the standalone rules probe](../../tests/rich-text/document-rules.puml). |
 | Family prerequisite | The class-member link, table and tree and the state-title table/tree probes in [the guide inventory](../../tests/rich-text/guide-probes.json) are Java-only. Typed class/object/deployment and State analysis coexist with the component-symbol path, and their full family renderers are pending. The Java-only Gantt, MindMap, nwdiag and WBS appendix cases lack a matching frontend and presenter. Combined use-case/component shape evidence covers the rendered symbol, with standalone use-case family constructs tracked separately. |
 | Intentional resource boundary | Default-off independent grants and a caller-supplied snapshot still mediate image reads. Archive entries, absolute file paths, lossless and extended WebP and SVG features outside the bounded shapes subset are excluded. Navigation links remain passive. |

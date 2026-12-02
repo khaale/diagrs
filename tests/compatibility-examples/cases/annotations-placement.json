@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "annotations-placement",
+  "title": "Sequence and structural annotation placement",
+  "description": "Across notes span three lifelines, bare side notes identify Quarry, and colored callouts follow their branch messages. Simple and qualified classifier targets remain distinct. The Class and Object legends align to the right.",
+  "input": {
+    "name": "placement.puml",
+    "file": "tests/pipeline-consumer/fixtures/annotations/placement.puml"
+  },
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 3
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Block 3 status",
+      "at": "/blocks/3",
+      "matches": {
+        "completeness": "Complete"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "sequence",
+      "png": true
+    },
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "elk",
+      "png": true
+    }
+  ]
+}

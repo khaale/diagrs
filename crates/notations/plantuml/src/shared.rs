@@ -3,13 +3,16 @@ use diagrs_core::{
     InlineLink, Sprite, StyleProperty, TextReference, TextReferenceKind,
 };
 
-use crate::ast::{shared::Command, Ast, NodeKind};
+use crate::ast::{
+    shared::{Command, NoteBinding},
+    Ast, DiagramKind, NodeKind,
+};
 
 /// Collect text and resources after family lowering so references can resolve forward.
 pub(crate) fn collect<Id>(
     ast: &Ast,
     presentation: &mut DocumentPresentation<Id>,
-    resolve: impl Fn(&str) -> Option<Id>,
+    resolve: impl Fn(&crate::ast::Node, &str) -> Option<Id>,
     diagnostics: &mut Vec<Diagnostic>,
     styles: &[StyleProperty],
     diagram: &str,
@@ -26,15 +29,80 @@ pub(crate) fn collect<Id>(
             match command {
                 Command::Annotation {
                     kind,
+                    binding,
+                    note_shape,
                     placement,
                     targets,
                     color,
                     text,
                 } => {
+                    let family = ast.diagram_kind();
+                    let valid = match binding {
+                        NoteBinding::BareParticipant => {
+                            family == DiagramKind::Sequence && targets.len() == 1
+                        }
+                        NoteBinding::BracedEntity => matches!(
+                            family,
+                            DiagramKind::Class
+                                | DiagramKind::Object
+                                | DiagramKind::Component
+                                | DiagramKind::Deployment
+                                | DiagramKind::UseCase
+                                | DiagramKind::State
+                        ),
+                        NoteBinding::Member => family == DiagramKind::Class,
+                        NoteBinding::Floating => family == DiagramKind::Activity,
+                        NoteBinding::Alias(_) => matches!(
+                            family,
+                            DiagramKind::Class
+                                | DiagramKind::Object
+                                | DiagramKind::Component
+                                | DiagramKind::Deployment
+                                | DiagramKind::UseCase
+                                | DiagramKind::State
+                                | DiagramKind::Unknown
+                        ),
+                        NoteBinding::Relationship => {
+                            family != DiagramKind::Sequence && family != DiagramKind::Timing
+                        }
+                        NoteBinding::Default if *kind == AnnotationKind::Note => match family {
+                            DiagramKind::Sequence => match placement.as_str() {
+                                "across" => targets.is_empty(),
+                                "over" => (1..=2).contains(&targets.len()),
+                                "left" | "right" => targets.len() <= 1,
+                                _ => false,
+                            },
+                            _ => {
+                                !matches!(placement.as_str(), "across" | "over")
+                                    && targets.len() <= 1
+                            }
+                        },
+                        NoteBinding::Default => true,
+                    };
+                    if !valid
+                        || *note_shape != diagrs_core::NoteShape::Default
+                            && family != DiagramKind::Sequence
+                    {
+                        diagnostics.push(Diagnostic::located(
+                            DiagnosticKind::Unsupported,
+                            "Unsupported note form for this diagram family",
+                            origin.location().clone(),
+                        ));
+                    }
+                    let mut suppressed = false;
                     let targets = targets
                         .iter()
                         .filter_map(|name| {
-                            resolve(name).or_else(|| {
+                            resolve(node, name).or_else(|| {
+                                if *binding == NoteBinding::Member
+                                    && name
+                                        .split_once("::")
+                                        .and_then(|(owner, _)| resolve(node, owner))
+                                        .is_some()
+                                {
+                                    suppressed = true;
+                                    return None;
+                                }
                                 diagnostics.push(Diagnostic::located(
                                     DiagnosticKind::Resolution,
                                     format!("Unknown note target '{name}'"),
@@ -46,7 +114,7 @@ pub(crate) fn collect<Id>(
                         .collect();
                     let mut source = crate::creole::LabelSource::new(ast.expanded);
                     if !text.is_empty() {
-                        source.append(text, &node.span, true);
+                        source.append(text, &node.span, !matches!(binding, NoteBinding::Alias(_)));
                     }
                     sources.push(source);
                     payload = Some(Payload::Annotation(presentation.annotations.len()));
@@ -79,6 +147,13 @@ pub(crate) fn collect<Id>(
                         links: Vec::new(),
                         rich: None,
                         targets,
+                        without_leader: false,
+                        note_shape: *note_shape,
+                        note_alias: match binding {
+                            NoteBinding::Alias(alias) => Some(alias.clone()),
+                            _ => None,
+                        },
+                        suppressed,
                         origin: origin.clone(),
                     });
                 }
@@ -121,7 +196,7 @@ pub(crate) fn collect<Id>(
                 item.alias.as_deref().or(Some(&item.name))
             }
             NodeKind::Shared(Command::Link { target }) => {
-                if resolve(target).is_none() {
+                if resolve(node, target).is_none() {
                     diagnostics.push(Diagnostic::located(
                         DiagnosticKind::Resolution,
                         format!("Unknown hyperlink owner '{target}'"),
@@ -141,7 +216,7 @@ pub(crate) fn collect<Id>(
             let base = node.span.bytes().start;
             if let TextReferenceKind::Link { target, label } = &kind {
                 if let Some(id) = association
-                    .and_then(&resolve)
+                    .and_then(|name| resolve(node, name))
                     .filter(|_| outside_quoted_name(&line[..start]))
                 {
                     if let Some(link) = https_link(target, label.clone()) {
@@ -172,6 +247,151 @@ pub(crate) fn collect<Id>(
         let rich = source.parse(true);
         if crate::creole::styled(&rich, &annotation.text) {
             annotation.rich = Some(rich);
+        }
+    }
+}
+
+pub(crate) fn annotations<'a>(ast: &'a Ast<'_>) -> impl Iterator<Item = &'a crate::ast::Node> {
+    ast.nodes()
+        .iter()
+        .filter(|node| matches!(node.kind, NodeKind::Shared(Command::Annotation { .. })))
+}
+
+pub(crate) struct NoteAliases<'a> {
+    aliases: std::collections::HashMap<&'a str, usize>,
+}
+
+pub(crate) struct NoteLink<'a> {
+    pub annotation: usize,
+    pub target: &'a str,
+    pub placement: &'static str,
+}
+
+impl<'a> NoteAliases<'a> {
+    pub fn new(ast: &'a Ast<'_>) -> Self {
+        Self {
+            aliases: annotations(ast)
+                .enumerate()
+                .filter_map(|(index, node)| {
+                    let NodeKind::Shared(Command::Annotation {
+                        binding: NoteBinding::Alias(alias),
+                        ..
+                    }) = &node.kind
+                    else {
+                        return None;
+                    };
+                    Some((alias.as_str(), index))
+                })
+                .collect(),
+        }
+    }
+
+    /// Identify a plain dotted attachment before family lowering can turn its
+    /// named note endpoint into a semantic entity or relation.
+    pub fn link(
+        &self,
+        left: &'a str,
+        right: &'a str,
+        arrow: &str,
+        sideways: bool,
+    ) -> Option<NoteLink<'a>> {
+        let vertical = match arrow {
+            "." => sideways,
+            ".." => !sideways,
+            _ => return None,
+        };
+        let (annotation, target, first) = match (self.aliases.get(left), self.aliases.get(right)) {
+            (Some(&index), None) => (index, right, true),
+            (None, Some(&index)) => (index, left, false),
+            _ => return None,
+        };
+        let placement = match (vertical, first) {
+            (true, true) => "top",
+            (true, false) => "bottom",
+            (false, true) => "left",
+            (false, false) => "right",
+        };
+        Some(NoteLink {
+            annotation,
+            target,
+            placement,
+        })
+    }
+}
+
+impl NoteLink<'_> {
+    pub fn bind<Id: Copy + PartialEq>(
+        &self,
+        presentation: &mut DocumentPresentation<Id>,
+        target: Id,
+    ) {
+        let annotation = &mut presentation.annotations[self.annotation];
+        if annotation.placement.is_empty() {
+            annotation.placement = self.placement.to_owned();
+        }
+        if !annotation.targets.contains(&target) {
+            annotation.targets.push(target);
+        }
+    }
+}
+
+pub(crate) fn bind_recent_entity_notes<Id: Copy>(
+    ast: &Ast,
+    presentation: &mut DocumentPresentation<Id>,
+    entities: &std::collections::BTreeMap<usize, Id>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (index, node) in annotations(ast).enumerate() {
+        let NodeKind::Shared(Command::Annotation {
+            kind: AnnotationKind::Note,
+            binding: NoteBinding::Default | NoteBinding::BracedEntity,
+            placement,
+            targets,
+            ..
+        }) = &node.kind
+        else {
+            continue;
+        };
+        if !targets.is_empty() || !matches!(placement.as_str(), "left" | "right" | "top" | "bottom")
+        {
+            continue;
+        }
+        if let Some((_, &target)) = entities.range(..node.span.bytes().start).next_back() {
+            presentation.annotations[index].targets.push(target);
+        } else {
+            let origin = ast.expanded.origin(&node.span).unwrap();
+            diagnostics.push(Diagnostic::located(
+                DiagnosticKind::Resolution,
+                "Side note has no preceding entity",
+                origin.location().clone(),
+            ));
+        }
+    }
+}
+
+pub(crate) fn bind_relationship_notes<Id>(
+    ast: &Ast,
+    presentation: &mut DocumentPresentation<Id>,
+    relationships: &std::collections::BTreeMap<usize, usize>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (index, node) in annotations(ast).enumerate() {
+        let NodeKind::Shared(Command::Annotation {
+            binding: NoteBinding::Relationship,
+            ..
+        }) = &node.kind
+        else {
+            continue;
+        };
+        if let Some((_, &relation)) = relationships.range(..node.span.bytes().start).next_back() {
+            presentation.relationship_notes.insert(index, relation);
+        } else {
+            let origin = ast.expanded.origin(&node.span).unwrap();
+            diagnostics.push(Diagnostic::located(
+                DiagnosticKind::Resolution,
+                "Relationship note has no preceding relationship",
+                origin.location().clone(),
+            ));
         }
     }
 }

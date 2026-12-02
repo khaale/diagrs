@@ -97,6 +97,8 @@ pub struct Presentation {
     pub nested_boxes: bool,
     pub box_fills: std::collections::BTreeMap<usize, diagrs_core::Styled<[u8; 3]>>,
     pub message_notes: std::collections::BTreeMap<usize, EventId>,
+    /// Notes authored immediately after a fragment's closing command.
+    pub fragment_notes: std::collections::BTreeMap<usize, EventId>,
     pub box_style: diagrs_core::ElementStyle,
     pub lifeline_style: diagrs_core::ElementStyle,
     pub lifeline_delay_style: diagrs_core::ElementStyle,

@@ -4,11 +4,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use diagrs_core::{
     rich_text::{Inline, Located, RichBlock, RichDocument, TextStyle},
-    Block, DashPattern, ElementStyle, Origin, UmlPresentation,
+    Block, DashPattern, ElementStyle, Origin, UmlNodeKey, UmlPresentation,
 };
 use diagrs_graphics::{
-    Color, Font, Item, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, LightTheme as Theme,
-    MeasuredText, OccurrenceId as Id, Paint, PathCommand as Path, Point, Presenter, Scene, Size,
+    annotate_with_note_anchors, AnnotationLabel, Color, Font, Item, LayoutEngine, LayoutIssue,
+    LayoutOptions, LayoutOutput, LightTheme as Theme, MeasuredText, NoteTarget, OccurrenceId as Id,
+    Paint, PathCommand as Path, Point, Presenter, Rect, Scene, Size,
 };
 
 use super::{has_stroke, EventKind, LifelineId, LifelineKind, Model, Presentation, Time, Timing};
@@ -118,6 +119,8 @@ pub enum Mark {
 pub struct Measured {
     pub lanes: Vec<Lane>,
     pub ticks: Vec<Tick>,
+    pub annotations: Vec<AnnotationLabel>,
+    pub lane_note_padding: Vec<[f64; 2]>,
 }
 
 /// The layout contract returns indexes in measured order and root coordinates.
@@ -159,9 +162,16 @@ impl LayoutEngine<Measured, Placement> for TimingLayout {
         let mut y = INSET;
         let lanes: Vec<_> = lanes
             .iter()
-            .map(|lane| {
+            .enumerate()
+            .map(|(index, lane)| {
+                let [above, below] = measured
+                    .lane_note_padding
+                    .get(index)
+                    .copied()
+                    .unwrap_or_default();
+                y += above;
                 let top = y;
-                y += lane.title.size.height + INSET + lane.row_height() + 2.0 * INSET;
+                y += lane.title.size.height + INSET + lane.row_height() + 2.0 * INSET + below;
                 top
             })
             .collect();
@@ -476,9 +486,49 @@ impl Presenter for TimingPresenter {
                 },
             );
         }
+        let document = &view.styles.uml.document;
+        let annotations: Vec<_> = document
+            .annotations
+            .iter()
+            .map(|annotation| {
+                AnnotationLabel::measure(annotation, &self.font, &document.sprites, None)
+            })
+            .collect();
+        let mut lane_note_padding = vec![[0.0_f64; 2]; lanes.len()];
+        for (&index, &time) in &view.styles.note_times {
+            let Some(annotation) = document.annotations.get(index) else {
+                continue;
+            };
+            let [UmlNodeKey::Element(lane)] = annotation.targets.as_slice() else {
+                continue;
+            };
+            let Some(padding) = lane_note_padding.get_mut(*lane) else {
+                continue;
+            };
+            let side = usize::from(annotation.placement == "bottom");
+            if lanes[*lane].kind == LifelineKind::Concise {
+                padding[side] = padding[side].max(annotations[index].note_height() + 22.0);
+            }
+            let id = Id(tick_base + view.model.events.len() + index);
+            ticks.entry(time).or_insert_with(|| Tick {
+                id,
+                time,
+                label: measure(
+                    id,
+                    &time.0.to_string(),
+                    None,
+                    Theme::EDGE_SIZE,
+                    false,
+                    Some(timeline),
+                ),
+                events: Vec::new(),
+            });
+        }
         Measured {
             lanes,
             ticks: ticks.into_values().collect(),
+            annotations,
+            lane_note_padding,
         }
     }
 
@@ -506,6 +556,7 @@ impl Presenter for TimingPresenter {
             for (lane, &top) in measured.lanes.iter().zip(&placement.lanes) {
                 text(&mut scene, lane.id, INSET, top, &lane.title);
             }
+            paint_annotations(&mut scene, view, measured, placement);
             Theme::styled_canvas(&mut scene, canvas, &view.styles.uml.canvas_decoration);
             return scene;
         };
@@ -745,9 +796,53 @@ impl Presenter for TimingPresenter {
             Theme::LINE,
             Some(timeline),
         );
+        paint_annotations(&mut scene, view, measured, placement);
         Theme::styled_canvas(&mut scene, canvas, &view.styles.uml.canvas_decoration);
         scene
     }
+}
+
+fn paint_annotations(scene: &mut Scene, view: &View, measured: &Measured, placement: &Placement) {
+    annotate_with_note_anchors(
+        scene,
+        &view.styles.uml.document.annotations,
+        &measured.annotations,
+        &[],
+        &[],
+        |_| None,
+        |index, annotation| {
+            let time = view.styles.note_times.get(&index)?;
+            Some((|| {
+                let [UmlNodeKey::Element(lane)] = annotation.targets.as_slice() else {
+                    return None;
+                };
+                let x = *placement.ticks.get(
+                    measured
+                        .ticks
+                        .binary_search_by_key(time, |tick| tick.time)
+                        .ok()?,
+                )?;
+                let top = *placement.lanes.get(*lane)?;
+                let lane = measured.lanes.get(*lane)?;
+                if lane.kind != LifelineKind::Concise {
+                    return None;
+                }
+                let x = x + measured.annotations.get(index)?.note_size().width / 2.0;
+                let y = if annotation.placement == "top" {
+                    top
+                } else {
+                    top + lane.title.size.height + INSET + lane.row_height()
+                };
+                Some(NoteTarget {
+                    occurrence: lane.id,
+                    bounds: Rect {
+                        origin: Point { x, y },
+                        size: Size::default(),
+                    },
+                })
+            })())
+        },
+    );
 }
 
 fn text(scene: &mut Scene, id: Id, x: f64, y: f64, text: &MeasuredText) {

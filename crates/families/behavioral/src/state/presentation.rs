@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use diagrs_core::{Block, ElementStyle, Styled, UmlPresentation};
+use diagrs_core::{Block, ElementStyle, Styled, UmlNodeKey, UmlPresentation};
 use diagrs_graphics::OccurrenceId;
 use diagrs_structural::presentation::uml::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
 use diagrs_structural::Direction;
@@ -78,13 +78,15 @@ impl CompoundFamily for StateMachine {
                 Glyph::State
             };
             let association = StateObject::Endpoint(Endpoint::State(StateId(index)));
-            states.push(diagram.node(
+            let occurrence = diagram.node(
                 parent,
                 glyph,
                 &state.origin,
                 association,
                 vec![(Label::new(&state.name, &state.origin), association)],
-            ));
+            );
+            diagram.set_node_key(occurrence, UmlNodeKey::Element(index));
+            states.push(occurrence);
         }
         let mut terminals = HashMap::new();
         for (index, transition) in model.transitions.iter().enumerate() {
@@ -113,7 +115,7 @@ impl CompoundFamily for StateMachine {
             else {
                 continue;
             };
-            diagram.edge(
+            let occurrence = diagram.edge(
                 Edge {
                     from,
                     to,
@@ -125,6 +127,7 @@ impl CompoundFamily for StateMachine {
                 &transition.origin,
                 StateObject::Transition(index),
             );
+            diagram.set_relation_key(occurrence, index);
         }
         diagram
     }

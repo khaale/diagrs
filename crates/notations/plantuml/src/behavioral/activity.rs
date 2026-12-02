@@ -249,6 +249,7 @@ struct Lowerer {
     presentation: Presentation,
     next_flow: usize,
     tail: Option<Pending>,
+    last_node: Option<NodeId>,
     branches: Vec<Branch>,
     legacy_actions: HashMap<String, NodeId>,
     syntax: Option<Syntax>,
@@ -304,6 +305,7 @@ impl Lowerer {
         if let Some(pending) = self.tail.take() {
             self.connect(pending, id, origin);
         }
+        self.last_node = Some(id);
         id
     }
 
@@ -457,6 +459,12 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         presentation: presentation(&mut rules),
         ..Lowerer::default()
     };
+    use crate::ast::shared::{Command as Shared, NoteBinding};
+    use diagrs_core::AnnotationKind;
+
+    let mut annotation_index = 0;
+    let mut targets = Vec::new();
+    let mut relationship_orders = Vec::new();
     for node in ast.nodes() {
         let origin = node.origin(ast.expanded).unwrap();
         match &node.kind {
@@ -494,7 +502,60 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                     diagnostics.push(located(origin, DiagnosticKind::Syntax, message));
                 }
             }
-            NodeKind::Recovery { .. } => graph.tail = None,
+            NodeKind::Shared(Shared::Annotation {
+                kind,
+                binding,
+                placement,
+                targets: names,
+                ..
+            }) => {
+                let index = annotation_index;
+                annotation_index += 1;
+                if *kind != AnnotationKind::Note {
+                    continue;
+                }
+                match binding {
+                    NoteBinding::Relationship if graph.syntax == Some(Syntax::Legacy) => {
+                        if let Some((order, ..)) = graph.flows.last() {
+                            relationship_orders.push((index, *order));
+                        } else {
+                            diagnostics.push(located(
+                                origin,
+                                DiagnosticKind::Resolution,
+                                "Activity note has no preceding flow",
+                            ));
+                        }
+                    }
+                    NoteBinding::Default | NoteBinding::Floating
+                        if names.is_empty()
+                            && matches!(placement.as_str(), "" | "left" | "right") =>
+                    {
+                        if let Some(node) = graph
+                            .tail
+                            .as_ref()
+                            .map(|pending| pending.from)
+                            .or(graph.last_node)
+                        {
+                            targets.push((index, node, *binding == NoteBinding::Floating));
+                        } else {
+                            diagnostics.push(located(
+                                origin,
+                                DiagnosticKind::Resolution,
+                                "Activity note has no preceding node",
+                            ));
+                        }
+                    }
+                    _ => diagnostics.push(located(
+                        origin,
+                        DiagnosticKind::Unsupported,
+                        "Unsupported Activity note form",
+                    )),
+                }
+            }
+            NodeKind::Recovery { .. } => {
+                graph.tail = None;
+                graph.last_node = None;
+            }
             _ => {}
         }
     }
@@ -506,6 +567,34 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         ));
     }
     graph.flows.sort_by_key(|(order, ..)| *order);
+    crate::shared::collect(
+        ast,
+        &mut graph.presentation.document,
+        |_, _| None,
+        diagnostics,
+        &rules,
+        "activitydiagram",
+    );
+    for (index, node, floating) in targets {
+        let annotation = &mut graph.presentation.document.annotations[index];
+        annotation.targets.push(node);
+        annotation.without_leader = floating;
+        if annotation.placement.is_empty() {
+            annotation.placement = "left".to_owned();
+        }
+    }
+    for (index, order) in relationship_orders {
+        if let Ok(relation) = graph
+            .flows
+            .binary_search_by_key(&order, |(order, ..)| *order)
+        {
+            graph
+                .presentation
+                .document
+                .relationship_notes
+                .insert(index, relation);
+        }
+    }
     for (_, flow, rich, style) in graph.flows {
         if let Some(style) = style {
             graph
