@@ -286,25 +286,10 @@ impl<'a> LabelSource<'a> {
                 } else {
                     Some(span.clone())
                 };
-                let source = if exact {
-                    let map = self.expanded.origin_map();
-                    let index = map.partition_point(|entry| entry.expanded.bytes().end < bytes.end);
-                    map.get(index).and_then(|entry| {
-                        let line = self.expanded.text().slice(&entry.expanded)?;
-                        let authored = self.expanded.authored_slice(&origin.authored)?;
-                        if line != authored {
-                            return None;
-                        }
-                        let offset = origin.authored.bytes().start + bytes.start
-                            - entry.expanded.bytes().start;
-                        self.expanded.files().iter().find_map(|file| {
-                            file.slice(&origin.authored)?;
-                            file.span(offset + relative.start..offset + relative.end)
-                        })
-                    })
-                } else {
-                    None
-                };
+                let source = expanded
+                    .as_ref()
+                    .filter(|_| exact)
+                    .and_then(|span| self.expanded.exact_authored_span(span));
                 Some(TextOrigin {
                     source,
                     expanded,

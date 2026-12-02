@@ -615,3 +615,71 @@ fn expanded_sequence_forms_preserve_typed_facts_and_utf8_origins_in_both_version
         assert_eq!(fact_at(3, "& group Dispatch")["parallel"], true);
     }
 }
+
+#[test]
+fn comment_diagnostics_preserve_sibling_order_and_authored_bytes_in_both_views() {
+    let source = SourceFile::new(
+        "comments.puml",
+        concat!(
+            "@startuml(recovery.svg)\r\n",
+            "com/'''gap'''/ponent \"Café\" as A\r\n",
+            "/' interruption é\r\n",
+            "@endfiles\r\n",
+            "@enduml\r\n",
+            "@startfiles\r\n",
+            "/ assets\r\n",
+            "/'''path'''/\r\n",
+            "@endfiles\r\n",
+            "@startjson\r\n",
+            "{\"value\":\"/'''json'''/\"}\r\n",
+            "@endjson\r\n",
+            "@startuml(sibling.svg)\r\n",
+            "component Sibling\r\n",
+            "@enduml\r\n",
+        ),
+    );
+    let mut app = Application::new();
+    app.register_frontend(PLANTUML, PlantUml::default());
+    app.register_family::<Structural>().unwrap();
+    app.register_data_families().unwrap();
+
+    for view in [InspectionView::Ast, InspectionView::Model] {
+        let report = inspect(&app, PLANTUML, &source, view);
+        assert!(report["diagnostics"].as_array().unwrap().is_empty());
+        let blocks = report["blocks"].as_array().unwrap();
+        assert_eq!(blocks.len(), 4);
+        for (index, block) in blocks.iter().enumerate() {
+            assert_eq!(block["id"], index + 1);
+            let diagnostics = block["diagnostics"].as_array().unwrap();
+            if index == 0 {
+                assert_ne!(block["completeness"], "complete");
+                assert_eq!(diagnostics.len(), 1, "{block}");
+                assert_eq!(
+                    text(&source, &diagnostics[0]["source"]),
+                    "/' interruption é"
+                );
+            } else {
+                assert!(diagnostics.is_empty(), "{block}");
+                assert_eq!(block["completeness"], "complete");
+            }
+        }
+        let first = &blocks[0]["data"];
+        let sibling = &blocks[3]["data"];
+        match view {
+            InspectionView::Ast => {
+                let node = &first["nodes"][0];
+                assert_eq!(
+                    text(&source, &node["origin"]["authored"]),
+                    "com/'''gap'''/ponent \"Café\" as A"
+                );
+                assert_eq!(sibling["nodes"][0]["syntax"]["name"], "Sibling");
+            }
+            InspectionView::Model => {
+                assert_eq!(first["elements"][0]["name"], "Café");
+                assert_eq!(sibling["elements"][0]["name"], "Sibling");
+                assert!(blocks[1]["data"].to_string().contains("'''path'''"));
+                assert!(blocks[2]["data"].to_string().contains("/'''json'''/"));
+            }
+        }
+    }
+}

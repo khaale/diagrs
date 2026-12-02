@@ -27,11 +27,13 @@ pub(super) fn block(file: &SourceFile, suffix: Option<&str>) -> Option<Selection
     let mut opening = None;
     let mut artwork = None;
     for (text, span, next) in lines(file, file.full_span()) {
-        let text: &str = &text;
-        if sprites::literal_line(&mut artwork, text) {
+        if sprites::literal_line(&mut artwork, &text) {
             continue;
         }
-        if let Some(header) = uml_header(text) {
+        if let Some(header) = uml_header(&text) {
+            if !text.uml_opening_before_comments {
+                continue;
+            }
             let selected = match (&index, suffix) {
                 (Some(Ok(index)), _) => *index == frames,
                 (None, Some(name)) => header_id(header) == Some(name),

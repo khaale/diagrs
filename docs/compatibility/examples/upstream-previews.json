@@ -254,6 +254,74 @@
         "sha256": "728af7f21d8531f6a1de2f2aa3129c94acb1307ada58a0385c5b3e1201bd5885"
       }
     },
+    "comments-boundaries": {
+      "block_sha256": [
+        "2822de53c3809c94defa728b734f1fb2173483a8e5b262f011d1e5482772785c",
+        "9a761df3ca925f84e59bae70f54871bf1d32e7f89fb870884a205afab24a9a83"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "5a33abb7d1df533acacfe64a914288687792a17e53407e2e96af448a03cd0804"
+          },
+          "status": "accepted",
+          "svg_sha256": "f576f9451600fca3658b9d611abb7c6f536db9db1cc0384fa9bb6d724adf7f18",
+          "type": "DESCRIPTION"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "3c1c3ec4c6c01382e18b3d7aac24a77e32b87d407f93357e52b970e3c95c27c1",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/comments/boundaries.puml",
+        "name": "boundaries.puml",
+        "sha256": "c39d5cfd3a3d02c46de52e8bc3c2dd8e1d3b3da802eae8121fd1cc16897c1a97"
+      }
+    },
+    "comments-split": {
+      "block_sha256": [
+        "8ad692cb3f7901c0414b2b4e40c2648791ae8061ba22fd720813cb623e612ea8",
+        "a324fefe14319550182e323074ba9a79288d8ccd7a5bcfc0638580e192e6acff",
+        "21e5a50e4b1f6754b067792c151020bcf0c9bf4e394ea8aa8cd468ba3f9f423d"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "2b6e1eb639cd80d73eb23d83162a832d6740814418fb910d0845647beb68f0e3"
+          },
+          "status": "accepted",
+          "svg_sha256": "ca6a6b2e5f0bf895110b2c66e1442d253477cffaa61c3734037e0459e52ded05",
+          "type": "DESCRIPTION"
+        },
+        {
+          "line": 1,
+          "message": "Syntax Error? (Assumed diagram type: sequence)",
+          "status": "rejected"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "591e3a308a8b899cd6e141ded756e99e98c985208506eb3415cb744424bac308"
+          },
+          "status": "accepted",
+          "svg_sha256": "55b8905c8ecd4967cf77a0463f07b55723797cb7170bd61added63ba46170791",
+          "type": "DESCRIPTION"
+        }
+      ],
+      "source": {
+        "file": "tests/pipeline-consumer/fixtures/comments/split.puml",
+        "name": "split.puml",
+        "sha256": "b53271c50c773d03407042f039c52e8ed59a642cdbb0937d5b44d08440a59cd3"
+      }
+    },
     "component-layout": {
       "block_sha256": [
         "4aecc3aa1992c8f922a4b97ab8789569be5c9d8ab6c8c8b56503cc56e08bf19e"

@@ -195,7 +195,7 @@ fn same_document_subpart_executes_then_replays_its_latest_definition() {
         concat!(
             "@startuml\n",
             "!startsub unit\ncomponent First\n!endsub\n",
-            "!startsub unit\ncomponent Second\n!endsub\n",
+            "!startsub unit\ncom/'''gap'''/ponent Second\n!endsub\n",
             "!includesub unit\n",
             "@enduml\n",
         ),
@@ -209,7 +209,16 @@ fn same_document_subpart_executes_then_replays_its_latest_definition() {
     let replayed = &expanded.origin_map()[2];
     assert_eq!(
         source.slice(&replayed.origin.authored),
-        Some("component Second")
+        Some("com/'''gap'''/ponent Second")
+    );
+    assert_eq!(
+        expanded
+            .authored_fragments(&replayed.expanded)
+            .unwrap()
+            .iter()
+            .map(|span| source.slice(span).unwrap())
+            .collect::<Vec<_>>(),
+        ["com", "ponent Second"]
     );
     assert_eq!(
         source.slice(&replayed.origin.includes[0]),
@@ -301,6 +310,41 @@ fn named_frames_are_shared_by_the_document_and_include_scanners() {
         .analyze()
         .validate_strict()
         .is_ok());
+}
+
+#[test]
+fn included_opening_keywords_distinguish_inline_splices_from_continuations() {
+    let source = SourceFile::new(
+        "input.puml",
+        "@startuml\n!include probe.iuml\ncomponent Main\n@enduml\n",
+    );
+    for (opening, selected) in [
+        ("@sta/'''gap'''/rtuml", "component Valid"),
+        ("/' prefix '/ @startuml", "component Valid"),
+        ("@st/'''gap'''/a\\\nrtuml", "component Valid"),
+        ("@sta\\\nrtuml", "component First"),
+        ("@sta\\\nrt/'''gap'''/uml", "component First"),
+        ("@startuml/'''suffix'''/", "component First"),
+    ] {
+        let probe = SourceFile::new(
+            "probe.iuml",
+            format!(
+                "{opening}\ncomponent First\n@enduml\n@startuml(id=real)\ncomponent Valid\n@enduml\n"
+            ),
+        );
+        let resolver = |_: &Path, path: &Path| {
+            assert_eq!(path, Path::new("probe.iuml"));
+            Some(probe.clone())
+        };
+        let expanded = Document::scan(&source)
+            .expand_with_options(0, &resolver, LOCAL)
+            .unwrap();
+        assert_eq!(
+            expanded.text().text(),
+            format!("{selected}\ncomponent Main\n")
+        );
+        assert!(expanded.analyze().validate_strict().is_ok());
+    }
 }
 
 #[test]

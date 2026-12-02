@@ -1,0 +1,5 @@
+' !include hidden.iuml
+/' hide a resource request
+!include hidden.iuml
+'/
+com/'''keyword'''/ponent "Pièce" as Part

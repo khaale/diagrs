@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "comments-boundaries",
+  "title": "PlantUML comment boundaries and quoted text",
+  "description": "Ordinary comment delimiters inside a quoted label survive. Special inline comments splice quoted text, comment lines in a continuation disappear, and the sequence sibling keeps its apostrophe.",
+  "input": {
+    "name": "boundaries.puml",
+    "file": "tests/pipeline-consumer/fixtures/comments/boundaries.puml"
+  },
+  "assertions": [
+    {
+      "label": "Independent frames",
+      "at": "/block_count",
+      "equals": 2
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Quoted ordinary delimiters",
+      "at": "/blocks/1/model/components/A/name",
+      "equals": "Café /' raw '/"
+    },
+    {
+      "label": "Quoted special splice",
+      "at": "/blocks/1/model/components/B/name",
+      "equals": "Thé chaud"
+    },
+    {
+      "label": "Component count excludes hidden commands",
+      "at": "/blocks/1/model/element_count",
+      "equals": 3
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Complete"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    },
+    {
+      "engine": "sequence"
+    }
+  ]
+}

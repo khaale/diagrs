@@ -20,7 +20,7 @@ use diagrs_core::{
     SourceSpan,
 };
 
-use crate::document::{lines, AuthoredBlock, Document};
+use crate::document::{lines, project, AuthoredBlock, Document};
 
 use crate::input::{
     ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, LocalIncludeSelection,
@@ -40,6 +40,28 @@ pub struct OriginEntry {
     pub expanded: ExpansionSpan,
     pub origin: Origin,
     pub(crate) diagnostic: Option<Diagnostic>,
+    fragments: Vec<Range<usize>>,
+}
+
+impl OriginEntry {
+    fn projected_ranges(
+        &self,
+        bytes: Range<usize>,
+        unchanged: bool,
+    ) -> impl Iterator<Item = Range<usize>> + '_ {
+        let authored = self.origin.authored.bytes();
+        let start = authored.start;
+        let contiguous = self.fragments.is_empty().then(|| {
+            if unchanged {
+                start + bytes.start..start + bytes.end
+            } else {
+                authored
+            }
+        });
+        contiguous.into_iter().chain(
+            project(&self.fragments, bytes).map(move |part| start + part.start..start + part.end),
+        )
+    }
 }
 
 impl ExpandedBlock {
@@ -70,38 +92,82 @@ impl ExpandedBlock {
 
     /// Looks up the origin for a span contained within one expanded command.
     pub fn origin(&self, span: &ExpansionSpan) -> Option<&Origin> {
+        Some(&self.origin_entry(span)?.origin)
+    }
+
+    fn origin_entry(&self, span: &ExpansionSpan) -> Option<&OriginEntry> {
         self.text.slice(span)?;
         let bytes = span.bytes();
         let index = self
             .map
             .partition_point(|entry| entry.expanded.bytes().end < bytes.end);
         let entry = self.map.get(index)?;
-        (entry.expanded.bytes().start <= bytes.start).then_some(&entry.origin)
+        (entry.expanded.bytes().start <= bytes.start).then_some(entry)
     }
 
     pub fn authored_slice(&self, span: &SourceSpan) -> Option<&str> {
         self.files.iter().find_map(|file| file.slice(span))
     }
 
-    /// Narrows an origin when the expanded command still matches its source.
-    /// Transformed commands retain their full authored and invocation ranges.
+    /// Returns the authored byte ranges contributing to a span within one command.
+    /// Generated text without a byte-for-byte mapping retains its authored envelope.
+    pub fn authored_fragments(&self, span: &ExpansionSpan) -> Option<Vec<SourceSpan>> {
+        let entry = self.origin_entry(span)?;
+        let start = entry.expanded.bytes().start;
+        let (file, unchanged) = self.projection_source(entry);
+        Some(
+            entry
+                .projected_ranges(
+                    span.bytes().start - start..span.bytes().end - start,
+                    unchanged,
+                )
+                .map(|range| file.span(range).unwrap())
+                .collect(),
+        )
+    }
+
+    pub(crate) fn exact_authored_span(&self, span: &ExpansionSpan) -> Option<SourceSpan> {
+        let entry = self.origin_entry(span)?;
+        let (file, unchanged) = self.projection_source(entry);
+        if !unchanged && entry.fragments.is_empty() {
+            return None;
+        }
+        let start = entry.expanded.bytes().start;
+        let bytes = span.bytes();
+        let mut ranges = entry.projected_ranges(bytes.start - start..bytes.end - start, unchanged);
+        let range = ranges.next()?;
+        if ranges.next().is_some() {
+            return None;
+        }
+        file.span(range)
+    }
+
+    fn projection_source(&self, entry: &OriginEntry) -> (&SourceFile, bool) {
+        let authored = &entry.origin.authored;
+        self.files
+            .iter()
+            .find_map(|file| {
+                let raw = file.slice(authored)?;
+                Some((file, self.text.slice(&entry.expanded) == Some(raw)))
+            })
+            .expect("authored command snapshot")
+    }
+
+    /// Narrows a subcommand origin to the envelope of its contributing fragments.
     pub(crate) fn subcommand_origins(
         &self,
         span: &ExpansionSpan,
     ) -> impl Fn(Range<usize>) -> Origin + '_ {
-        let origin = self.origin(span).expect("expanded command origin");
-        let expanded = self.text.slice(span).expect("expanded command text");
-        let authored_file = self
-            .files
-            .iter()
-            .find(|file| file.slice(&origin.authored) == Some(expanded));
+        let entry = self.origin_entry(span).expect("expanded command origin");
+        let offset = span.bytes().start - entry.expanded.bytes().start;
+        let (file, unchanged) = self.projection_source(entry);
         move |bytes| {
-            let mut origin = origin.clone();
-            if let Some(file) = authored_file {
-                let start = origin.authored.bytes().start;
-                origin.authored = file
-                    .span(start + bytes.start..start + bytes.end)
-                    .expect("subcommand within authored command");
+            let mut origin = entry.origin.clone();
+            let mut fragments =
+                entry.projected_ranges(offset + bytes.start..offset + bytes.end, unchanged);
+            if let Some(first) = fragments.next() {
+                let end = fragments.last().map_or(first.end, |last| last.end);
+                origin.authored = file.span(first.start..end).unwrap();
             }
             origin
         }
@@ -183,6 +249,14 @@ impl Document {
 struct BodyLine {
     text: String,
     origin: Origin,
+    fragments: Vec<Range<usize>>,
+}
+
+struct PendingOrigin {
+    bytes: Range<usize>,
+    origin: Origin,
+    diagnostic: Option<Diagnostic>,
+    fragments: Vec<Range<usize>>,
 }
 
 struct Procedure {
@@ -263,7 +337,7 @@ struct Expander<'a> {
     active_resources: HashSet<(PathBuf, SelectionKey)>,
     subparts: HashMap<String, (PathBuf, Rc<Vec<BodyLine>>)>,
     text: String,
-    entries: Vec<(Range<usize>, Origin, Option<Diagnostic>)>,
+    entries: Vec<PendingOrigin>,
     diagnostics: Vec<Diagnostic>,
     sprite_payload: Option<&'static str>,
 }
@@ -308,6 +382,7 @@ impl<'a> Expander<'a> {
                     BodyLine {
                         text: text.to_owned(),
                         origin: Origin::direct(span),
+                        fragments: Vec::new(),
                     },
                     None,
                 );
@@ -324,10 +399,11 @@ impl<'a> Expander<'a> {
         let map = self
             .entries
             .into_iter()
-            .map(|(bytes, origin, diagnostic)| OriginEntry {
-                expanded: text.span(bytes).unwrap(),
-                origin,
-                diagnostic,
+            .map(|entry| OriginEntry {
+                expanded: text.span(entry.bytes).unwrap(),
+                origin: entry.origin,
+                diagnostic: entry.diagnostic,
+                fragments: entry.fragments,
             })
             .collect();
         ExpandedBlock {
@@ -377,9 +453,11 @@ impl<'a> Expander<'a> {
                 origin.invocations.clone_from(&parent.invocations);
             }
             Some(if text.len() < bytes || depth == 0 {
+                let (text, fragments) = text.into_parts();
                 Ok(BodyLine {
-                    text: text.to_owned(),
+                    text,
                     origin,
+                    fragments,
                 })
             } else {
                 Err(origin)
@@ -680,6 +758,7 @@ impl<'a> Expander<'a> {
                 Ok(BodyLine {
                     text: item.text.clone(),
                     origin,
+                    fragments: item.fragments.clone(),
                 })
             } else {
                 Err(origin)
@@ -974,7 +1053,18 @@ impl<'a> Expander<'a> {
                 substitute(&item.text, &values, bytes.saturating_sub(1))
             };
             Some(match text {
-                Some(text) if bytes > 0 => Ok(BodyLine { text, origin }),
+                Some(text) if bytes > 0 => {
+                    let fragments = if text == item.text {
+                        item.fragments.clone()
+                    } else {
+                        Vec::new()
+                    };
+                    Ok(BodyLine {
+                        text,
+                        origin,
+                        fragments,
+                    })
+                }
                 _ => Err(origin),
             })
         });
@@ -1015,8 +1105,12 @@ impl<'a> Expander<'a> {
     fn emit(&mut self, line: BodyLine, diagnostic: Option<Diagnostic>) {
         let start = self.text.len();
         self.text.push_str(&line.text);
-        self.entries
-            .push((start..self.text.len(), line.origin, diagnostic));
+        self.entries.push(PendingOrigin {
+            bytes: start..self.text.len(),
+            origin: line.origin,
+            diagnostic,
+            fragments: line.fragments,
+        });
         self.text.push('\n');
     }
 }

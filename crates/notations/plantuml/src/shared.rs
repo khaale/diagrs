@@ -137,11 +137,6 @@ pub(crate) fn collect<Id>(
         if tokens.peek().is_none() {
             continue;
         }
-        let authored_file = ast
-            .expanded
-            .files()
-            .iter()
-            .find(|file| file.slice(&origin.authored) == Some(line));
         for (start, end, kind) in tokens {
             let base = node.span.bytes().start;
             if let TextReferenceKind::Link { target, label } = &kind {
@@ -154,14 +149,13 @@ pub(crate) fn collect<Id>(
                     }
                 }
             }
+            let expanded = ast.expanded.text().span(base + start..base + end).unwrap();
+            let source = ast.expanded.exact_authored_span(&expanded);
             presentation.references.push(TextReference {
                 kind,
                 authored: line[start..end].to_owned(),
-                expanded: ast.expanded.text().span(base + start..base + end).unwrap(),
-                source: authored_file.and_then(|file| {
-                    let offset = origin.authored.bytes().start;
-                    file.span(offset + start..offset + end)
-                }),
+                expanded,
+                source,
                 origin: origin.clone(),
                 owner: association.map(str::to_owned),
             });

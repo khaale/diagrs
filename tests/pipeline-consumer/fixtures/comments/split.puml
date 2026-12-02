@@ -1,0 +1,12 @@
+@startuml
+com/'''keyword'''/ponent "Café" as A
+component B
+A -/'''arrow-2'''/-> B : livré
+@enduml
+@startuml
+component "Échec" /'''gap'''/ as C ???
+component Recovery
+@enduml
+@startuml
+component Sibling
+@enduml

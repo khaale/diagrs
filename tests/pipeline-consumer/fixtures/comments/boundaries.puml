@@ -1,0 +1,22 @@
+@startuml
+' a line comment containing @enduml
+/' opening
+component Ghost
+nested /' opener does not start a new level
+'/
+/' leading '/ component "Café /' raw '/" as A
+component "Thé/'''tag'''/ chaud" as B /' trailing '/
+/' both '/ component Hidden /' boundaries '/
+compo\
+' skipped continuation line
+/' skipped continuation block
+discard this
+'/
+nent C
+A --> B
+B --> C
+@enduml
+@startuml
+participant Client
+Client -> Service : après ' encore
+@enduml

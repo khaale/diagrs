@@ -14,6 +14,8 @@ Each example pairs the public diagrs API with a pinned upstream renderer. See th
 - [C4 definitions loaded with macro calls denied](c4-macros-denied.md)
 - [Class compartments and signatures](class-details.md)
 - [Nested Class packages](class-packages.md)
+- [PlantUML comment boundaries and quoted text](comments-boundaries.md)
+- [Commands split by PlantUML comments](comments-split.md)
 - [Authored component layout pragma](component-layout.md)
 - [Component note and its target](component-note.md)
 - [Port ownership and cross-package relations](component-ports.md)

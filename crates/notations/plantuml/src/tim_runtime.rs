@@ -229,9 +229,16 @@ impl Expander<'_> {
             return Err(unsupported(line));
         }
         self.charge_bytes(text.len() + 1, line)?;
+        let text = text.trim_end().to_owned();
+        let fragments = if text == line.text && origin.authored == line.origin.authored {
+            line.fragments.clone()
+        } else {
+            Vec::new()
+        };
         let line = BodyLine {
-            text: text.trim_end().to_owned(),
+            text,
             origin,
+            fragments,
         };
         if line.text.starts_with('!') {
             self.expand_line(line, depth);
@@ -607,6 +614,7 @@ fn at_call(item: &BodyLine, call: &BodyLine) -> BodyLine {
     BodyLine {
         text: item.text.clone(),
         origin,
+        fragments: item.fragments.clone(),
     }
 }
 

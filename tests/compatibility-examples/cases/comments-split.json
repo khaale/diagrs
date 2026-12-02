@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "comments-split",
+  "title": "Commands split by PlantUML comments",
+  "description": "Special inline comments splice a component keyword and a relation arrow. A separate malformed command retains a UTF-8 diagnostic range, and the final diagram renders independently.",
+  "input": {
+    "name": "split.puml",
+    "file": "tests/pipeline-consumer/fixtures/comments/split.puml"
+  },
+  "assertions": [
+    {
+      "label": "Independent frames",
+      "at": "/block_count",
+      "equals": 3
+    },
+    {
+      "label": "Block 1 status",
+      "at": "/blocks/1",
+      "matches": {
+        "completeness": "Complete"
+      }
+    },
+    {
+      "label": "Non-ASCII component name",
+      "at": "/blocks/1/model/components/A/name",
+      "equals": "Café"
+    },
+    {
+      "label": "Authored split keyword comment",
+      "at": "/comments/0/text",
+      "equals": "/'''keyword'''/"
+    },
+    {
+      "label": "Authored split arrow comment",
+      "at": "/comments/1/text",
+      "equals": "/'''arrow-2'''/"
+    },
+    {
+      "label": "Block 2 status",
+      "at": "/blocks/2",
+      "matches": {
+        "completeness": "Partial"
+      }
+    },
+    {
+      "label": "Diagnostic includes the original bytes after the gap",
+      "at": "/blocks/2/diagnostics",
+      "matches": [
+        {
+          "source_span": {
+            "file": "split.puml",
+            "start_byte": 110,
+            "end_byte": 149
+          }
+        }
+      ]
+    },
+    {
+      "label": "Block 3 status",
+      "at": "/blocks/3",
+      "matches": {
+        "completeness": "Complete"
+      }
+    }
+  ],
+  "previews": [
+    {
+      "engine": "elk"
+    },
+    {
+      "engine": "elk"
+    },
+    {
+      "engine": "elk"
+    }
+  ]
+}
