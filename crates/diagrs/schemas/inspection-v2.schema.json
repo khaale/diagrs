@@ -435,7 +435,7 @@
           "type": "object",
           "required": ["kind", "declaration_kind", "name", "alias", "opens_body"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "abstract_class", "interface", "enum", "entity", "component", "package", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}, "stereotypes": {"type": "array", "items": {"type": "string"}}, "color": {"type": "string"}, "spot": {"$ref": "#/$defs/classSpot"}, "inheritance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/classParent"}}}
+          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "abstract_class", "interface", "enum", "entity", "component", "package", "database", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}, "stereotypes": {"type": "array", "items": {"type": "string"}}, "color": {"type": "string"}, "spot": {"$ref": "#/$defs/classSpot"}, "inheritance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/classParent"}}}
         },
         {
           "type": "object",
@@ -462,6 +462,7 @@
             "name": {"type": "string"},
             "type_name": {"type": ["string", "null"]},
             "required": {"type": "boolean"},
+            "visibility": {"enum": ["public", "private", "protected", "package"]},
             "stereotypes": {"type": "array", "items": {"type": "string"}}
           }
         },
@@ -497,7 +498,7 @@
           "type": "object",
           "required": ["kind", "left", "right", "arrow", "label"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "relation"}, "left": {"type": "string"}, "right": {"type": "string"}, "arrow": {"type": "string"}, "left_multiplicity": {"type": "string"}, "right_multiplicity": {"type": "string"}, "color": {"type": "string"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {"kind": {"const": "relation"}, "left": {"type": "string"}, "right": {"type": "string"}, "arrow": {"type": "string"}, "left_multiplicity": {"type": "string"}, "right_multiplicity": {"type": "string"}, "left_member": {"type": "string", "minLength": 1}, "right_member": {"type": "string", "minLength": 1}, "color": {"type": "string"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
         },
         {
           "type": "object",

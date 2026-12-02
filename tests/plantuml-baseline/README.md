@@ -74,6 +74,7 @@ authored source for use by stage-specific comparisons.
 |---|---|---|
 | [`multi-block`](cases/multi-block/expected.json) | Three `SEQUENCE` blocks | Block order, two block-local participants per block, and three distinct messages |
 | [`c4-container`](cases/c4-container/expected.json) | `DESCRIPTION` | Bundled include, C4 aliases, titles and roles, resolved relation and its label, and authored macro call spans |
+| [`class-object-residual`](cases/class-object-residual/expected.json) | Eight `CLASS` blocks and five syntax rejections | Abstract classifier and Entity rows, database scope, compact crow’s-foot arrow, implicit classifiers, scoped Object endpoints and marker ownership, and recovery after a malformed qualifier |
 | [`activity-style`](cases/activity-style/expected.json) | `ACTIVITY` | Nested selectors, color declarations and the fill of each action |
 | [`invalid-pragma`](cases/invalid-pragma/expected.json) | `ERROR`, exit 200, Java line 1 | Diagnostic on an incomplete pragma |
 | [`project-puml-architecture`](cases/project-puml-architecture/expected.json) | `DESCRIPTION` | Component aliases, package membership and selected cross-package dependencies |

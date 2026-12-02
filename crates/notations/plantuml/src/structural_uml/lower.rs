@@ -144,7 +144,7 @@ where
                     key.to_owned()
                 };
                 if !matches!(bodies.last(), Some((None, _, _))) {
-                    let is_package = *declaration_kind == DeclarationKind::Package;
+                    let is_package = declaration_kind.is_package();
                     let parent = bodies.last().and_then(|(id, _, _)| *id);
                     let scope = parent.filter(|_| scoped);
                     if !is_package && names.elements.contains_key(&(scope, key)) {
@@ -194,6 +194,7 @@ where
                                         },
                                     ),
                                     multiplicities: [None, None],
+                                    members: [None, None],
                                     color: None,
                                     label: None,
                                     origin: target.origin.as_ref().unwrap_or(origin),
@@ -231,6 +232,17 @@ where
                             ) {
                                 diagnostics.push(diagnostic);
                             }
+                            if *declaration_kind == DeclarationKind::Database {
+                                let style = presentation
+                                    .data_mut()
+                                    .styles
+                                    .entry(origin.clone())
+                                    .or_default();
+                                style.package_shape = Some(diagrs_core::Styled {
+                                    value: diagrs_core::PackageShape::Database,
+                                    origin: origin.clone(),
+                                });
+                            }
                         } else {
                             diagnostics.push(located(
                                 origin,
@@ -257,6 +269,8 @@ where
             Command::Relation {
                 left,
                 right,
+                left_member,
+                right_member,
                 arrow,
                 left_multiplicity,
                 right_multiplicity,
@@ -270,6 +284,7 @@ where
                     arrow,
                     implicit_kind: None,
                     multiplicities: [left_multiplicity.as_deref(), right_multiplicity.as_deref()],
+                    members: [left_member.as_deref(), right_member.as_deref()],
                     color: color.as_deref(),
                     label: label.as_deref(),
                     origin,
@@ -324,7 +339,10 @@ where
     let note_aliases = crate::shared::NoteAliases::new(ast);
     let mut note_links = Vec::new();
     relations.retain(|relation| {
-        if relation.label.is_some() || relation.declared_source.is_some() {
+        if relation.label.is_some()
+            || relation.declared_source.is_some()
+            || relation.members.iter().any(Option::is_some)
+        {
             return true;
         }
         if let Some(link) = note_aliases.link(
@@ -364,7 +382,7 @@ where
                 if let Some(color) = relation.color {
                     style.trailing_color(color)?;
                 }
-                Some((arrow_kind(&bare, scoped)?, style))
+                Some((arrow_kind(&bare, ast.diagram_kind())?, style))
             })
         })
         .collect();
@@ -392,6 +410,7 @@ where
             right,
             implicit_kind,
             multiplicities,
+            members,
             label,
             origin,
             span,
@@ -408,36 +427,69 @@ where
             }
             continue;
         };
+        let scoped_implicit = ast.diagram_kind() == DiagramKind::Class
+            && (matches!(kind, ArrowKind::Solid) && context.parent.is_some()
+                || hint.is_some()
+                    && matches!(
+                        kind,
+                        ArrowKind::Solid | ArrowKind::Directed | ArrowKind::DottedDirected
+                    ));
         let default_kind = implicit_kind.or_else(|| {
-            (ast.diagram_kind() == DiagramKind::Class
-                && (kind.has_class_ending() || multiplicities.iter().any(Option::is_some)))
+            (scoped_implicit
+                || ast.diagram_kind() == DiagramKind::Class
+                    && (kind.has_class_ending() || multiplicities.iter().any(Option::is_some)))
             .then_some(DeclarationKind::Class)
         });
         let mut resolve = |name| {
             let at = span.bytes().start;
-            let mut introduce = |id| {
-                // A connector that can create a classifier introduces its
-                // endpoint even when a later explicit declaration was scanned.
-                if default_kind.is_some()
-                    && declaration_positions
-                        .get(&id)
-                        .is_some_and(|&existing| at < existing)
-                {
-                    declaration_positions.insert(id, at);
-                    entity_positions.insert(at, id.into());
-                }
-                id
-            };
+            let mut introduce =
+                |id: <F::Model as UmlModel>::Id, declaration_positions: &mut HashMap<_, _>| {
+                    // A connector that can create a classifier introduces its
+                    // endpoint even when a later explicit declaration was scanned.
+                    if default_kind.is_some()
+                        && declaration_positions
+                            .get(&id)
+                            .is_some_and(|&existing| at < existing)
+                    {
+                        declaration_positions.insert(id, at);
+                        entity_positions.insert(at, id.into());
+                    }
+                    id
+                };
             let scope = context.parent.filter(|_| scoped);
             let (parent, name) = if declared_source.is_some() {
                 let (parent, local) = names.inline_target(scope, name)?;
                 if let Some(&id) = names.elements.get(&(parent, local)) {
-                    return Some(introduce(id));
+                    return Some(introduce(id, &mut declaration_positions));
                 }
                 (parent, local)
             } else {
-                if let Some(id) = names.resolve(scope, name) {
-                    return Some(introduce(id));
+                let existing = if scoped_implicit && !name.contains('.') {
+                    let available = |id| {
+                        declaration_positions
+                            .get(&id)
+                            .is_some_and(|&seen| seen < at)
+                    };
+                    // Resolve names already visible at the connector. If the
+                    // connector introduces a classifier, its later declaration
+                    // can complete it only in the same scope.
+                    names
+                        .resolve_available(scope, name, available)
+                        .or_else(|| {
+                            names
+                                .resolve_package(scope, name)
+                                .filter(|&id| available(id))
+                        })
+                        .or_else(|| names.elements.get(&(scope, name)).copied())
+                        .or_else(|| names.packages.get(&(scope, name)).copied())
+                } else {
+                    names.resolve(scope, name)
+                };
+                if let Some(id) = existing {
+                    if names.package_paths.contains_key(&id) {
+                        return Some(id);
+                    }
+                    return Some(introduce(id, &mut declaration_positions));
                 }
                 if let Some((package, local)) = name.rsplit_once('.') {
                     (Some(names.resolve_package(scope, package)?), local)
@@ -494,13 +546,26 @@ where
             ));
             continue;
         };
-        let (from, to, multiplicities) = if reverse {
-            (right, left, [multiplicities[1], multiplicities[0]])
+        let (from, to, ends) = if reverse {
+            (
+                right,
+                left,
+                RelationEnds {
+                    multiplicities: [multiplicities[1], multiplicities[0]],
+                    members: [members[1], members[0]],
+                },
+            )
         } else {
-            (left, right, multiplicities)
+            (
+                left,
+                right,
+                RelationEnds {
+                    multiplicities,
+                    members,
+                },
+            )
         };
-        let Some(relation_id) = model.add_relation(kind, from, to, label, multiplicities, origin)
-        else {
+        let Some(relation_id) = model.add_relation(kind, from, to, label, ends, origin) else {
             diagnostics.push(located(
                 origin,
                 DiagnosticKind::Unsupported,
@@ -712,6 +777,7 @@ struct PendingRelation<'a, Id> {
     arrow: &'a str,
     implicit_kind: Option<DeclarationKind>,
     multiplicities: [Option<&'a str>; 2],
+    members: [Option<&'a str>; 2],
     color: Option<&'a str>,
     label: Option<&'a str>,
     origin: &'a Origin,
@@ -798,6 +864,14 @@ fn apply_visibility<Id: Copy + Eq + std::hash::Hash + Into<UmlNodeKey>>(
                     }
                 }
             }
+            Selector::Portion { target, portion }
+                if family == DiagramKind::Class
+                    && !show
+                    && target.eq_ignore_ascii_case("empty")
+                    && portion.eq_ignore_ascii_case("members") =>
+            {
+                // The Class presenter only creates bands for populated compartments.
+            }
             Selector::Portion { .. } | Selector::Unsupported => diagnostics.push(located(
                 origin,
                 DiagnosticKind::Unsupported,
@@ -834,8 +908,8 @@ enum ArrowKind {
     DottedDirected,
     Generalization,
     Realization,
-    Composition,
-    Aggregation,
+    Composition { navigable: bool },
+    Aggregation { navigable: bool },
     EntityRelationship(Option<class::Cardinality>, Option<class::Cardinality>),
 }
 
@@ -843,7 +917,7 @@ impl ArrowKind {
     fn has_class_ending(self) -> bool {
         matches!(
             self,
-            Self::Composition | Self::Aggregation | Self::EntityRelationship(..)
+            Self::Composition { .. } | Self::Aggregation { .. } | Self::EntityRelationship(..)
         )
     }
 }
@@ -852,15 +926,17 @@ pub(super) fn class_relation_evidence(arrow: &str, has_multiplicity: bool) -> bo
     crate::styles::connector::ConnectorStyle::from_token(arrow, None)
         .and_then(|(bare, _)| {
             (!bare.contains('~'))
-                .then(|| arrow_kind(&bare, true))
+                .then(|| arrow_kind(&bare, DiagramKind::Class))
                 .flatten()
         })
         .is_some_and(|(kind, _, _)| has_multiplicity || kind.has_class_ending())
 }
 
-fn arrow_kind(token: &str, classifier: bool) -> Option<(ArrowKind, bool, Option<Direction>)> {
+fn arrow_kind(token: &str, family: DiagramKind) -> Option<(ArrowKind, bool, Option<Direction>)> {
     use ArrowKind::*;
-    let classified = classifier.then(|| class_endings(token)).flatten();
+    let classified = matches!(family, DiagramKind::Class | DiagramKind::Object)
+        .then(|| class_endings(token, family == DiagramKind::Object))
+        .flatten();
     let (body, reverse, head) = if let Some((body, reverse, _)) = classified {
         (body, reverse, "")
     } else if let Some(body) = token.strip_prefix("<|") {
@@ -880,7 +956,10 @@ fn arrow_kind(token: &str, classifier: bool) -> Option<(ArrowKind, bool, Option<
         None
     } else {
         let word = remainder.trim_end_matches(shaft);
-        if word.len() == remainder.len() || body.len() == remainder.len() {
+        if (word.len() == remainder.len()
+            && !matches!(classified, Some((_, _, EntityRelationship(..)))))
+            || body.len() == remainder.len()
+        {
             return None;
         }
         Some(crate::ast::direction_hint(word)?)
@@ -903,7 +982,7 @@ fn arrow_kind(token: &str, classifier: bool) -> Option<(ArrowKind, bool, Option<
     Some((kind, reverse, direction))
 }
 
-fn class_endings(token: &str) -> Option<(&str, bool, ArrowKind)> {
+fn class_endings(token: &str, object: bool) -> Option<(&str, bool, ArrowKind)> {
     use class::Cardinality::*;
     let left = [
         ("}o", ZeroOrMany),
@@ -930,14 +1009,29 @@ fn class_endings(token: &str) -> Option<(&str, bool, ArrowKind)> {
     if from.is_some() || to.is_some() {
         return Some((body, false, ArrowKind::EntityRelationship(from, to)));
     }
-    [('*', ArrowKind::Composition), ('o', ArrowKind::Aggregation)]
-        .into_iter()
-        .find_map(|(end, kind)| {
-            token
-                .strip_prefix(end)
-                .map(|body| (body, false, kind))
-                .or_else(|| token.strip_suffix(end).map(|body| (body, true, kind)))
-        })
+    ['*', 'o'].into_iter().find_map(|end| {
+        let (body, reverse, navigable) = if let Some(body) = token.strip_prefix(end) {
+            // Sequence circle arrows can have the same spelling. Combined
+            // diamond and navigation markers are supported in Object only.
+            let shaft = object.then(|| body.strip_suffix('>')).flatten();
+            (shaft.unwrap_or(body), false, shaft.is_some())
+        } else {
+            let body = token.strip_suffix(end)?;
+            let shaft = object.then(|| body.strip_prefix('<')).flatten();
+            (shaft.unwrap_or(body), true, shaft.is_some())
+        };
+        let kind = if end == '*' {
+            ArrowKind::Composition { navigable }
+        } else {
+            ArrowKind::Aggregation { navigable }
+        };
+        Some((body, reverse, kind))
+    })
+}
+
+struct RelationEnds<'a> {
+    multiplicities: [Option<&'a str>; 2],
+    members: [Option<&'a str>; 2],
 }
 
 trait UmlModel: Default {
@@ -968,7 +1062,7 @@ trait UmlModel: Default {
         from: Self::Id,
         to: Self::Id,
         label: Option<&str>,
-        _multiplicities: [Option<&str>; 2],
+        _ends: RelationEnds<'_>,
         origin: &Origin,
     ) -> Option<usize>;
 }
@@ -1006,7 +1100,7 @@ impl UmlModel for class::Model {
         };
         let alias = alias.map(str::to_owned);
         let kind = match kind {
-            DeclarationKind::Package => {
+            DeclarationKind::Package | DeclarationKind::Database => {
                 return self
                     .add_package(name.into(), alias, package, origin.clone())
                     .map(ClassItem::Package)
@@ -1096,9 +1190,16 @@ impl UmlModel for class::Model {
                 name,
                 type_name,
                 required,
+                visibility,
                 stereotypes,
             } => (
-                self.add_attribute(owner, name.clone(), type_name.clone(), None, origin.clone()),
+                self.add_attribute(
+                    owner,
+                    name.clone(),
+                    type_name.clone(),
+                    *visibility,
+                    origin.clone(),
+                ),
                 class::MemberDetails {
                     required: *required,
                     stereotypes: stereotypes.clone(),
@@ -1185,10 +1286,11 @@ impl UmlModel for class::Model {
         from: Self::Id,
         to: Self::Id,
         label: Option<&str>,
-        multiplicities: [Option<&str>; 2],
+        ends: RelationEnds<'_>,
         origin: &Origin,
     ) -> Option<usize> {
         use class::RelationKind::*;
+        let multiplicities = ends.multiplicities;
         let (ClassItem::Classifier(from), ClassItem::Classifier(to)) = (from, to) else {
             return None;
         };
@@ -1197,8 +1299,10 @@ impl UmlModel for class::Model {
             ArrowKind::Directed | ArrowKind::DottedDirected => (DirectedAssociation, None, None),
             ArrowKind::Generalization => (Inheritance, None, None),
             ArrowKind::Realization => (Realization, None, None),
-            ArrowKind::Composition => (Composition, None, None),
-            ArrowKind::Aggregation => (Aggregation, None, None),
+            ArrowKind::Composition { navigable: false } => (Composition, None, None),
+            ArrowKind::Aggregation { navigable: false } => (Aggregation, None, None),
+            ArrowKind::Composition { navigable: true }
+            | ArrowKind::Aggregation { navigable: true } => return None,
             ArrowKind::EntityRelationship(from, to) => (EntityRelationship, from, to),
         };
         let id = self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())?;
@@ -1264,18 +1368,25 @@ impl UmlModel for object::Model {
         from: Self::Id,
         to: Self::Id,
         label: Option<&str>,
-        multiplicities: [Option<&str>; 2],
+        ends: RelationEnds<'_>,
         origin: &Origin,
     ) -> Option<usize> {
         use object::RelationKind::*;
         let kind = match kind {
             ArrowKind::Solid => Link,
             ArrowKind::Directed | ArrowKind::DottedDirected => DirectedLink,
-            ArrowKind::Composition => Composition,
+            ArrowKind::Composition { navigable: false } => Composition,
+            ArrowKind::Composition { navigable: true } => DirectedComposition,
+            ArrowKind::Aggregation { navigable: false } => Aggregation,
+            ArrowKind::Aggregation { navigable: true } => DirectedAggregation,
             _ => return None,
         };
         let id = self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())?;
-        self.set_multiplicities(id, multiplicities.map(|label| label.map(str::to_owned)));
+        self.set_multiplicities(
+            id,
+            ends.multiplicities.map(|label| label.map(str::to_owned)),
+        );
+        self.set_endpoint_members(id, ends.members.map(|member| member.map(str::to_owned)));
         Some(id.index())
     }
 }
@@ -1312,7 +1423,7 @@ impl UmlModel for use_case::Model {
         from: Self::Id,
         to: Self::Id,
         label: Option<&str>,
-        _multiplicities: [Option<&str>; 2],
+        _ends: RelationEnds<'_>,
         origin: &Origin,
     ) -> Option<usize> {
         use use_case::RelationKind::*;
@@ -1377,7 +1488,7 @@ impl UmlModel for deployment::Model {
         from: Self::Id,
         to: Self::Id,
         label: Option<&str>,
-        _multiplicities: [Option<&str>; 2],
+        _ends: RelationEnds<'_>,
         origin: &Origin,
     ) -> Option<usize> {
         use deployment::RelationKind::*;

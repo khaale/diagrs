@@ -1,0 +1,129 @@
+@startuml
+hide empty members
+class Unstocked
+abstract Kestrel #Gold{
++ altitude: Meter
+-- Réglages --
+<i>historic: Flag
+launch(Code)
++ dock(place: Dock): Bool
+}
+entity Mooring #LightBlue{
+* number: Int
+raw fields
+****
+caption:
++ dock(): Bool
++ replicas: Int[*]
+}
+@enduml
+
+@startuml
+database "Harbor store" as Quay #Gold{
+entity Pier {
+code: Text
+}
+}
+class Vessel
+Pier -- Vessel
+@enduml
+
+@startuml
+class Dock
+class group
+Dock -{ Mooring
+group -L{ Mooring
+group -- Dock
+@enduml
+
+@startuml
+package Inland {
+class Trail
+class Ridge
+Trail *-- Ridge
+}
+package Coastal {
+Ridge -- Fjord
+}
+@enduml
+
+@startuml
+class Quay
+Stack -down-> Quay
+Quay -up-> Buoy
+@enduml
+
+@startuml
+package North {
+object "North launch" as craft {
+état : docked
+}
+}
+package South {
+object "South launch" as craft {
+code : blue
+}
+}
+North.craft "mooring" o-- "berths" South.craft : berths
+North.craft::état "harbor" o-left-> "sea" South.craft::code : convoy
+North.craft::état "bow" <-right-o "stern" South.craft::code : return
+South.craft::absent ..> North.craft::état : status
+North.craft "locker" *--> "ticket" South.craft : manifest
+@enduml
+
+@startuml
+object Dock
+object Boat
+Dock:: -left-> Boat::code
+@enduml
+
+@startuml
+object Pier {
+origin : West
+}
+object Ferry {
+finish : East
+}
+Pier::absent -left-> Ferry::absent
+@enduml
+
+@startuml
+class Beacon { code: Text }
+@enduml
+
+@startuml
+object Dock {
+read only : true
+}
+object Boat {
+code = blue
+}
+Dock::"read only" -left-> Boat::code
+@enduml
+
+@startuml
+Package "Coastal markers" {
+Entity Buoy {
+height: Int
+}
+Class Beacon
+Buoy -- Beacon
+}
+@enduml
+
+@startuml
+database "Cargo store" as Quay #Gold{
+entity Pier {
+code: Text
+}
+queue "Cargo orders" as Orders
+}
+class Vessel
+Pier -- Vessel
+@enduml
+
+@startuml
+class Vessel
+rectangle "Staging bin" as Staging #Gold
+Vessel -- Staging
+@enduml

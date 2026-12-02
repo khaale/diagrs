@@ -999,3 +999,296 @@ package Repository {
         Some("unsigned long span")
     );
 }
+
+#[test]
+fn residual_class_object_syntax_preserves_facts_and_recovers_siblings() {
+    use class::{ClassifierKind, MemberKind, Visibility};
+    use object::RelationKind;
+
+    let source = SourceFile::new(
+        "class-object-residual.puml",
+        include_str!("../../plantuml-baseline/cases/class-object-residual/input.puml"),
+    );
+    let app = application(plantuml::PlantUml::default());
+    let (blocks, _) = app.analyze_recovering(plantuml::NOTATION, &source).unwrap();
+    let syntax = inspect(&app, &source, InspectionView::Ast);
+    let portable = inspect(&app, &source, InspectionView::Model);
+    assert_eq!(blocks.len(), 13);
+    for (index, block) in blocks.iter().enumerate() {
+        assert_eq!(
+            block.validate_strict().is_ok(),
+            matches!(index, 0..=5 | 7 | 10),
+            "block {} diagnostics: {:?}",
+            index + 1,
+            block.diagnostics()
+        );
+    }
+
+    for view in [&syntax, &portable] {
+        assert!(view["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|block| { block["projection"]["status"] == "available" }));
+    }
+
+    let class = blocks[0].model::<class::Class>().unwrap();
+    let [empty, kestrel, mooring] = class.graph().elements() else {
+        panic!("expected an empty Class, an abstract Class and an Entity");
+    };
+    assert_eq!(class.members_of(empty.id).count(), 0);
+    assert_eq!(kestrel.kind, ClassifierKind::AbstractClass);
+    assert_eq!(mooring.kind, ClassifierKind::Entity);
+    let expected_rows = [
+        (MemberKind::Attribute, "altitude", "+ altitude: Meter"),
+        (MemberKind::Separator, "Réglages", "-- Réglages --"),
+        (
+            MemberKind::TextRow,
+            "<i>historic: Flag",
+            "<i>historic: Flag",
+        ),
+        (MemberKind::TextRow, "launch(Code)", "launch(Code)"),
+        (MemberKind::Operation, "dock", "+ dock(place: Dock): Bool"),
+        (MemberKind::Attribute, "number", "* number: Int"),
+        (MemberKind::TextRow, "raw fields", "raw fields"),
+        (MemberKind::TextRow, "****", "****"),
+        (MemberKind::TextRow, "caption:", "caption:"),
+        (MemberKind::Operation, "dock", "+ dock(): Bool"),
+        (MemberKind::Attribute, "replicas", "+ replicas: Int[*]"),
+    ];
+    assert_eq!(class.members().len(), expected_rows.len());
+    let facts = &portable["blocks"][0]["data"]["payload"];
+    let nodes = syntax["blocks"][0]["data"]["nodes"].as_array().unwrap();
+    for (member, (kind, name, authored)) in class.members().iter().zip(expected_rows) {
+        assert_eq!((member.kind, member.name.as_str()), (kind, name));
+        assert_eq!(source.slice(&member.origin.authored), Some(authored));
+        let fact = &facts["members"][member.id.index()];
+        let ast = nodes.iter().find(|node| node["text"] == authored).unwrap();
+        assert_eq!(fact["origin"], ast["origin"]);
+    }
+    let parameter = &class.members()[4].parameters[0];
+    assert_eq!(parameter.type_name, "Dock");
+    assert_eq!(
+        source.slice(&parameter.origin.authored),
+        Some("place: Dock")
+    );
+    assert!(class.members()[5].details.required);
+    assert_eq!(class.members()[10].visibility, Some(Visibility::Public));
+    assert_eq!(class.members()[10].type_name.as_deref(), Some("Int[*]"));
+
+    let database = blocks[1].model::<class::Class>().unwrap();
+    let [container] = database.packages() else {
+        panic!("expected the database enclosure to own a package scope");
+    };
+    assert_eq!(
+        database.package_of(database.graph().elements()[0].id),
+        Some(container.id)
+    );
+    assert_eq!(
+        source.slice(&container.origin.authored),
+        Some("database \"Harbor store\" as Quay #Gold{")
+    );
+    assert_eq!(container.alias.as_deref(), Some("Quay"));
+    let scoped = blocks[3].model::<class::Class>().unwrap();
+    let [_, ridge, fjord] = scoped.graph().elements() else {
+        panic!("expected one implicit Class");
+    };
+    assert_eq!(scoped.package_of(fjord.id), Some(scoped.packages()[1].id));
+    let edge = &scoped.graph().relations()[1];
+    assert_eq!((edge.from, edge.to), (ridge.id, fjord.id));
+
+    let objects = blocks[5].model::<object::Object>().unwrap();
+    let [north, dock, south, sea] = objects.graph().elements() else {
+        panic!("expected two scoped Object instances");
+    };
+    assert_eq!(dock.parent, Some(north.id));
+    assert_eq!(sea.parent, Some(south.id));
+    assert_eq!(dock.alias, sea.alias);
+    let [berths, convoy, back, status, manifest] = objects.graph().relations() else {
+        panic!("expected four links");
+    };
+    assert_eq!(berths.kind, RelationKind::Aggregation);
+    assert_eq!(manifest.kind, RelationKind::DirectedComposition);
+    assert_eq!(
+        (convoy.kind, convoy.from, convoy.to),
+        (RelationKind::DirectedAggregation, dock.id, sea.id)
+    );
+    assert_eq!(
+        (back.kind, back.from, back.to),
+        (RelationKind::DirectedAggregation, sea.id, dock.id)
+    );
+    assert_eq!(
+        (status.kind, status.from, status.to),
+        (RelationKind::DirectedLink, sea.id, dock.id)
+    );
+    for (edge, label, from, to) in [
+        (
+            convoy,
+            "convoy",
+            json!({"member": "état", "multiplicity": "harbor"}),
+            json!({"member": "code", "multiplicity": "sea"}),
+        ),
+        (
+            back,
+            "return",
+            json!({"member": "code", "multiplicity": "stern"}),
+            json!({"member": "état", "multiplicity": "bow"}),
+        ),
+        (
+            status,
+            "status",
+            json!({"member": "absent"}),
+            json!({"member": "état"}),
+        ),
+    ] {
+        let fact = &portable["blocks"][5]["data"]["payload"]["relations"][edge.id.index()];
+        assert_eq!(fact["from_end"], from);
+        assert_eq!(fact["to_end"], to);
+        assert!(slice(&source, &fact["origin"]["authored"]).ends_with(label));
+    }
+    let schema = jsonschema::draft202012::new(
+        &serde_json::from_str(include_str!(
+            "../../../crates/families/structural/src/uml/structural-uml-v1.schema.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    schema
+        .validate(&portable["blocks"][5]["data"]["payload"])
+        .unwrap();
+
+    let diagnostic = &blocks[6].diagnostics()[0];
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some("Dock:: -left-> Boat::code")
+    );
+    assert!(blocks[7].model::<object::Object>().is_some());
+}
+
+#[test]
+fn sequence_circle_arrows_do_not_supply_class_family_evidence() {
+    let source = SourceFile::new(
+        "circle-arrows.puml",
+        "@startuml\nparticipant Buoy\nparticipant Harbor\nBuoy o-> Harbor\n@enduml\n\
+         @startuml\nBuoy <-o Harbor\n@enduml\n",
+    );
+    let app = application(plantuml::PlantUml::default());
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 2);
+    for block in &blocks {
+        block.validate_strict().unwrap();
+        assert!(block.model::<diagrs::sequence::Sequence>().is_some());
+    }
+}
+
+#[test]
+fn object_member_qualifiers_require_adjacency_and_keep_colon_labels() {
+    let source = SourceFile::new(
+        "object-colons.puml",
+        "@startuml\nobject Buoy\nobject Harbor\n\
+         Buoy -> Harbor ::case\nBuoy -> Harbor :: case\nBuoy -> Harbor::\nBuoy -> Harbor:: code\n\
+         Buoy -> Harbor::flag about things\n\
+         Buoy::position -> Harbor::code\nBuoy ::code -> Harbor\n@enduml\n",
+    );
+    let app = application(plantuml::PlantUml::default());
+    let (blocks, _) = app.analyze_recovering(plantuml::NOTATION, &source).unwrap();
+    let model = blocks[0].model::<object::Object>().unwrap();
+    let [first, second, empty, spaced, attached, qualified] = model.graph().relations() else {
+        panic!("expected five labeled links and one qualified link");
+    };
+    for (edge, label) in [
+        (first, ":case"),
+        (second, ": case"),
+        (empty, ":"),
+        (spaced, ": code"),
+        (attached, ":flag about things"),
+    ] {
+        assert_eq!(edge.label.as_deref(), Some(label));
+        assert!(model.endpoint_members(edge.id).is_none());
+    }
+    assert_eq!(
+        model
+            .endpoint_members(qualified.id)
+            .unwrap()
+            .each_ref()
+            .map(Option::as_deref),
+        [Some("position"), Some("code")]
+    );
+    let [diagnostic] = blocks[0].diagnostics() else {
+        panic!("expected one diagnostic for the detached left qualifier");
+    };
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some("Buoy ::code -> Harbor")
+    );
+}
+
+#[test]
+fn implicit_classifiers_use_the_current_scope_before_later_foreign_declarations() {
+    let app = application(plantuml::PlantUml::default());
+    for (body, expected_scope, count) in [
+        (
+            "package First {\nclass Anchor\nAnchor -- Beacon\n}\npackage Second {\nclass Beacon\n}",
+            Some("First"),
+            2,
+        ),
+        (
+            "class Anchor\nAnchor -down-> Beacon\npackage Second {\nclass Beacon\n}",
+            None,
+            2,
+        ),
+        (
+            "package First {\nclass Anchor\nAnchor -- Beacon\nclass Beacon\n}",
+            Some("First"),
+            1,
+        ),
+        (
+            "package Earlier {\nclass Beacon\n}\npackage Current {\nclass Anchor\nAnchor -- Beacon\nclass Beacon\n}",
+            Some("Earlier"),
+            2,
+        ),
+    ] {
+        let source = SourceFile::new(
+            "implicit-scope.puml",
+            format!("@startuml\n{body}\n@enduml\n"),
+        );
+        let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+        blocks[0].validate_strict().unwrap();
+        let model = blocks[0].model::<class::Class>().unwrap();
+        let graph = model.graph();
+        let target = graph.element(graph.relations()[0].to).unwrap();
+        assert_eq!(target.name, "Beacon");
+        assert_eq!(
+            model
+                .package_of(target.id)
+                .and_then(|id| model.package(id))
+                .map(|package| package.name.as_str()),
+            expected_scope
+        );
+        assert_eq!(
+            graph
+                .elements()
+                .iter()
+                .filter(|element| element.name == "Beacon")
+                .count(),
+            count
+        );
+    }
+
+    let source = SourceFile::new(
+        "package-relation.puml",
+        "@startuml\nclass Anchor\nAnchor -down-> Beacon\npackage Beacon {\nclass Contained\n}\n@enduml\n",
+    );
+    let (blocks, _) = app.analyze_recovering(plantuml::NOTATION, &source).unwrap();
+    let model = blocks[0].model::<class::Class>().unwrap();
+    assert_eq!(model.packages()[0].name, "Beacon");
+    assert_eq!(model.graph().elements().len(), 2);
+    assert!(model.graph().relations().is_empty());
+    let [diagnostic] = blocks[0].diagnostics() else {
+        panic!("expected an unsupported package endpoint");
+    };
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some("Anchor -down-> Beacon")
+    );
+}

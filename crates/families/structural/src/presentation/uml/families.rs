@@ -74,7 +74,7 @@ impl CompoundFamily for class::Class {
                     let mut label = member_label(member);
                     label.divider = label.section_rule.is_none()
                         && (index == 0 || member.kind == class::MemberKind::Separator);
-                    if member.kind != class::MemberKind::Separator {
+                    if member.kind == class::MemberKind::Attribute && member.visibility.is_none() {
                         label.entity_field_required = Some(member.details.required);
                     }
                     labels.push((label, ClassObject::Member(member.id)));
@@ -243,9 +243,10 @@ impl CompoundFamily for object::Object {
                 (glyph, labels)
             },
             |relation| {
+                use object::RelationKind::*;
                 let ending = match relation.kind {
-                    object::RelationKind::Link | object::RelationKind::Composition => Ending::None,
-                    object::RelationKind::DirectedLink => Ending::Arrow,
+                    Link | Composition | Aggregation => Ending::None,
+                    DirectedLink | DirectedComposition | DirectedAggregation => Ending::Arrow,
                 };
                 (
                     ending,
@@ -256,10 +257,11 @@ impl CompoundFamily for object::Object {
             },
         );
         for ((id, _), relation) in diagram.edges.iter().zip(model.graph().relations()) {
-            let start = if relation.kind == object::RelationKind::Composition {
-                Ending::Diamond { filled: true }
-            } else {
-                Ending::None
+            use object::RelationKind::*;
+            let start = match relation.kind {
+                Composition | DirectedComposition => Ending::Diamond { filled: true },
+                Aggregation | DirectedAggregation => Ending::Diamond { filled: false },
+                Link | DirectedLink => Ending::None,
             };
             let labels = model.multiplicities(relation.id);
             if labels.is_some() || !matches!(start, Ending::None) {

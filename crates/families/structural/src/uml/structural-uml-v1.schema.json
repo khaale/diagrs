@@ -18,7 +18,7 @@
       "properties": {
         "kind": {"const": "object"},
         "elements": {"type": "array", "items": {"$ref": "#/$defs/element", "properties": {"kind": {"enum": ["instance", "package"]}}}},
-        "relations": {"type": "array", "items": {"$ref": "#/$defs/relation", "properties": {"kind": {"enum": ["link", "directed_link", "composition"]}}}},
+        "relations": {"type": "array", "items": {"$ref": "#/$defs/relation", "properties": {"kind": {"enum": ["link", "directed_link", "composition", "directed_composition", "aggregation", "directed_aggregation"]}}}},
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}}
       },
       "required": ["fields"],
@@ -108,8 +108,11 @@
     },
     "endpoint": {
       "type": "object",
-      "required": ["multiplicity"],
-      "properties": {"multiplicity": {"type": "string"}},
+      "minProperties": 1,
+      "properties": {
+        "multiplicity": {"type": "string"},
+        "member": {"type": "string", "minLength": 1}
+      },
       "additionalProperties": false
     },
     "member": {

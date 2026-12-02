@@ -366,7 +366,9 @@ fn connector_token(input: &str, directions: bool, class_ends: bool) -> (&str, &s
                 {
                     let suffix =
                         input[index..].trim_start_matches(|c: char| c.is_ascii_alphabetic());
-                    if !suffix.starts_with(['-', '.', '~', '=', '[']) {
+                    if !(suffix.starts_with(['-', '.', '~', '=', '['])
+                        || class_ends && suffix.starts_with(['{', '}']))
+                    {
                         return Some(index);
                     }
                     direction_end = input.len() - suffix.len();

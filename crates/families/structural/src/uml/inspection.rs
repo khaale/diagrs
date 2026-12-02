@@ -189,12 +189,25 @@ pub(super) fn object(model: &object::Model, _: InspectionVersion) -> Value {
         Link => "link",
         DirectedLink => "directed_link",
         Composition => "composition",
+        DirectedComposition => "directed_composition",
+        Aggregation => "aggregation",
+        DirectedAggregation => "directed_aggregation",
     });
     for (fact, link) in links.iter_mut().zip(model.graph().relations()) {
         if let Some(labels) = model.multiplicities(link.id) {
             for (key, label) in ["from_end", "to_end"].into_iter().zip(labels) {
                 if let Some(label) = label {
                     fact[key] = json!({"multiplicity": label});
+                }
+            }
+        }
+        if let Some(members) = model.endpoint_members(link.id) {
+            for (key, member) in ["from_end", "to_end"].into_iter().zip(members) {
+                if let Some(member) = member {
+                    if fact[key].is_null() {
+                        fact[key] = json!({});
+                    }
+                    fact[key]["member"] = json!(member);
                 }
             }
         }

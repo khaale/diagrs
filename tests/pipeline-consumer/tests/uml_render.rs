@@ -642,3 +642,120 @@ fn member_text_ending_in_a_brace_leaves_later_visibility_directives_active() {
         assert!(!svg.contains("<title>Draft</title>"));
     }
 }
+
+#[test]
+fn residual_class_rows_and_object_decorations_render_at_their_semantic_ends() {
+    use diagrs::structural::{
+        presentation::uml::ClassObject,
+        uml::{class, object},
+    };
+
+    let mut bodies = include_str!("../../plantuml-baseline/cases/class-object-residual/input.puml")
+        .split_terminator("@enduml")
+        .filter_map(|block| block.trim().split_once('\n'))
+        .map(|(_, body)| body.trim_end());
+    let (block, rendered) = render(bodies.next().unwrap());
+    let class = block.model::<class::Class>().unwrap();
+    let view = rendered.view::<Diagram<ClassObject>>().unwrap();
+    for classifier in class.graph().elements() {
+        let mut previous = f64::NEG_INFINITY;
+        for member in class.members_of(classifier.id) {
+            let item = rendered.scene.items.iter().find(|item| {
+                item.occurrence.and_then(|id| view.object(id))
+                    == Some(&ClassObject::Member(member.id))
+                    && matches!(item.paint, Paint::Text { .. })
+            });
+            let Some(Paint::Text { origin, .. }) = item.map(|item| &item.paint) else {
+                panic!("missing visible member {:?}", member.name);
+            };
+            assert!(
+                origin.y > previous,
+                "member rows must follow authored order"
+            );
+            previous = origin.y;
+        }
+    }
+    let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+    for label in [
+        "historic: Flag",
+        "launch(Code)",
+        "raw fields",
+        "****",
+        "caption:",
+    ] {
+        assert!(svg.contains(&format!("<title>{label}</title>")), "{label}");
+    }
+    let (_, database) = render(bodies.next().unwrap());
+    let svg = std::str::from_utf8(&database.artifact.bytes).unwrap();
+    assert!(svg.contains("fill=\"#ffd700\"") && svg.contains("<title>Harbor store</title>"));
+
+    let (block, rendered) = render(bodies.nth(3).unwrap());
+    let model = block.model::<object::Object>().unwrap();
+    type View = Diagram<GraphObject<object::ElementKind, object::RelationKind>>;
+    let view = rendered.view::<View>().unwrap();
+    let placement = rendered.placement::<PlacedGraph>().unwrap();
+    for relation in model
+        .graph()
+        .relations()
+        .iter()
+        .filter(|relation| relation.kind != object::RelationKind::DirectedLink)
+    {
+        let filled = relation.kind == object::RelationKind::DirectedComposition;
+        let expected = GraphObject::Relation(relation.id);
+        let mut diamond = None;
+        let mut arrow = None;
+        let mut labels = Vec::new();
+        for item in &rendered.scene.items {
+            let Some(id) = item.occurrence else { continue };
+            if view.object(id) != Some(&expected) {
+                continue;
+            }
+            assert_eq!(view.origin(id), Some(&relation.origin));
+            match &item.paint {
+                Paint::Path {
+                    commands,
+                    fill: Some(fill),
+                    stroke: Some(stroke),
+                    ..
+                } => {
+                    if let [PathCommand::Move(tip), PathCommand::Line(_), PathCommand::Line(_), PathCommand::Line(_), PathCommand::Close] =
+                        commands.as_slice()
+                    {
+                        assert_eq!(
+                            fill == stroke,
+                            filled,
+                            "diamond fill must match the relation kind"
+                        );
+                        assert!(diamond.replace((id, tip)).is_none());
+                    }
+                }
+                Paint::Path {
+                    commands,
+                    fill: None,
+                    ..
+                } => {
+                    if let [PathCommand::Move(_), PathCommand::Line(tip), PathCommand::Line(_)] =
+                        commands.as_slice()
+                    {
+                        if Some(tip) == placement.edges[&id].route.last() {
+                            arrow = Some(id);
+                        }
+                    }
+                }
+                Paint::Text { origin, .. } => labels.push(*origin),
+                _ => {}
+            }
+        }
+        let (edge, tip) = diamond.expect("expected a diamond");
+        assert_eq!(Some(tip), placement.edges[&edge].route.first());
+        assert_eq!(
+            arrow,
+            (relation.kind != object::RelationKind::Aggregation).then_some(edge)
+        );
+        let positions = placement.endpoint_labels[&edge];
+        assert_eq!(labels[..2], positions.map(Option::unwrap));
+    }
+    let (_, recovered) = render(bodies.nth(1).unwrap());
+    let svg = std::str::from_utf8(&recovered.artifact.bytes).unwrap();
+    assert!(svg.contains("<title>Pier</title>") && svg.contains("<title>Ferry</title>"));
+}

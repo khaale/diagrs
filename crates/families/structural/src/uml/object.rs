@@ -50,6 +50,12 @@ pub enum RelationKind {
     DirectedLink,
     /// From the whole instance to the part.
     Composition,
+    /// From the whole instance to the navigable part.
+    DirectedComposition,
+    /// From the aggregate instance to the part.
+    Aggregation,
+    /// From the aggregate instance to the navigable part.
+    DirectedAggregation,
 }
 
 pub type RelationId = Id<RelationKind>;
@@ -59,6 +65,7 @@ pub struct Model {
     graph: Graph<ElementKind, RelationKind>,
     fields: Vec<Field>,
     multiplicities: HashMap<RelationId, [Option<String>; 2]>,
+    endpoint_members: HashMap<RelationId, [Option<String>; 2]>,
 }
 
 impl Model {
@@ -182,6 +189,24 @@ impl Model {
             self.multiplicities.insert(id, labels);
         } else {
             self.multiplicities.remove(&id);
+        }
+    }
+
+    /// Authored member qualifiers in semantic endpoint order. A qualifier can
+    /// name an absent field while the relationship still resolves to its owner.
+    pub fn endpoint_members(&self, id: RelationId) -> Option<&[Option<String>; 2]> {
+        self.endpoint_members.get(&id)
+    }
+
+    pub fn set_endpoint_members(&mut self, id: RelationId, members: [Option<String>; 2]) {
+        if self.graph.relation(id).is_none() {
+            return;
+        }
+        let members = members.map(|member| member.filter(|name| !name.is_empty()));
+        if members.iter().any(Option::is_some) {
+            self.endpoint_members.insert(id, members);
+        } else {
+            self.endpoint_members.remove(&id);
         }
     }
 }

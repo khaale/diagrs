@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Independently authored for close-plantuml-class-object-syntax",
+    "source": "input.puml",
+    "review": "The pinned Java SVG shows classifier and Entity rows, the colored database enclosure, crow's-foot placement, implicit classifiers and Object diamonds, arrows and endpoint labels. The malformed qualifier is followed by a valid Object block."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {
+        "model": {"abstract_class": "Kestrel", "typed_parameter": "place: Dock", "required_field": "number", "public_field": "replicas"},
+        "scene": {"display_rows": ["historic: Flag", "launch(Code)", "raw fields", "****", "caption:"]}
+      }
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {
+        "model": {"container": "Harbor store", "alias": "Quay", "child": "Pier", "other_classifier": "Vessel"},
+        "scene": {"container_shape": "database", "fill": "#FFD700"}
+      }
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"classifier_named_group": "group", "crow_foot_endpoint": "Mooring", "compact_hint": "left"}}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"existing_endpoint": "Inland.Ridge", "implicit_endpoint": "Coastal.Fjord"}}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"implicit_endpoints": ["Stack", "Buoy"], "anchor": "Quay"}}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {
+        "model": {"owners": ["North.craft", "South.craft"], "member_qualifiers": ["état", "code", "absent"]},
+        "scene": {"convoy": {"aggregate": "harbor", "target": "sea"}, "return": {"aggregate": "stern", "target": "bow"}, "manifest": {"whole": "locker", "target": "ticket"}}
+      }
+    },
+    {"java": {"status": "rejected", "line": 3, "message": "Syntax Error? (Assumed diagram type: class)"}, "facts": {}},
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"owners": ["Pier", "Ferry"], "unmatched_member": "absent"}}
+    },
+    {"java": {"status": "rejected", "line": 1, "message": "Syntax Error?"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 7, "message": "Syntax Error? (Assumed diagram type: class)"}, "facts": {}},
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"case_insensitive_package": "Coastal markers", "children": ["Buoy", "Beacon"]}}
+    },
+    {"java": {"status": "rejected", "line": 5, "message": "Use 'allowmixing' if you want to mix classes and other UML elements. (Assumed diagram type: class)"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 2, "message": "Use 'allowmixing' if you want to mix classes and other UML elements. (Assumed diagram type: class)"}, "facts": {}}
+  ]
+}
