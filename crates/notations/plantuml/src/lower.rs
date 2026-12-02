@@ -339,6 +339,7 @@ impl<'a> Lowerer<'a> {
                 || effective.hyperlink_paint().is_some()
                 || effective.package_shape.is_some()
                 || effective.stroke.is_some()
+                || effective.has_transparent_stroke()
                 || effective.text.is_some()
                 || effective.font_size.is_some()
                 || effective.font_name.is_some()

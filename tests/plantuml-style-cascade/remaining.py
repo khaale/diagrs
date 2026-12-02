@@ -1720,6 +1720,164 @@ stateDiagram {{
     assert check.inspect(source(), "model") == check.inspect(source(start_width=6), "model")
 
 
+
+def text_alpha_styles(check):
+    ink, link = "#815529", "#a86329"
+
+    def paints(svg, label):
+        parents = {child: parent for parent in svg.iter() for child in parent}
+        matches = []
+        for element in svg.iter():
+            if element.tag == SVG + "text" and (element.text or "").strip() == label:
+                matches.append(element)
+            if element.tag == SVG + "title" and (element.text or "").strip() == label:
+                parent = parents[element]
+                matches.extend(child for child in parent if child.tag == SVG + "path")
+        values = []
+        for element in matches:
+            css = {}
+            while element is not None:
+                css = styles(element) | css
+                element = parents.get(element)
+            values.append((css.get("fill", "").lower(), float(css.get("fill-opacity", 1))))
+        return values
+
+    high = 128 / 255
+    for role, host, text in (
+        ("component", "component Cedar", "Cedar"),
+        ("class", "class Cedar", "Cedar"),
+        ("object", "object Cedar", "Cedar"),
+        ("participant", "participant Cedar", "Cedar"),
+        ("state", "state Cedar", "Cedar"),
+        ("activity", "start\n:Cedar;\nstop", "Cedar"),
+        ("activity", "start\nif (Cedar) then (Yes)\n:Ship;\nendif\nstop", "Cedar"),
+        ("title", "title Cedar\ncomponent Relay", "Cedar"),
+        ("note", "component Relay\nnote right of Relay: Cedar", "Cedar"),
+        ("robust", 'robust "Lane" as A\n@0\nA is Cedar\n@1\nA is Completion', "Cedar"),
+    ):
+        for svg in check.svgs(styled(role, host, f"FontColor {ink}80")):
+            matches = paints(svg, text)
+            assert matches and all(color == ink and abs(alpha - high) < 0.0001
+                                   for color, alpha in matches), (role, matches)
+
+    body = "participant A\nparticipant B\nA -> B : Cedar <color:red>Relay</color> Trail"
+    source = styled("arrow", body, f"FontColor {ink}80")
+    for svg in check.svgs(source):
+        assert all(abs(paints(svg, label.strip())[0][1] - high) < 0.0001
+                   for label in ("Cedar", "Trail"))
+        assert paints(svg, "Relay") == [("#ff0000", 1.0)]
+    for svg in check.svgs(source.replace(b"color:red", b"color:#17744240")):
+        color, opacity = paints(svg, "Relay")[0]
+        assert color == "#177442" and abs(opacity - 64 / 255) < 0.0001
+    html = source.replace(b"<color:red>Relay</color>", b'<font color="#17744240">Relay</font>')
+    for svg in check.svgs(html):
+        color, opacity = paints(svg, "Relay")[0]
+        assert color == ink and abs(opacity - high) < 0.0001
+    oracle, native = check.svgs(html.replace(b"#17744240", b"transparent"))
+    assert not paints(oracle, "Relay")
+    assert paints(native, "Relay") == [("#000000", 0.0)]
+
+    for alias, color, alpha in (("red", "#ff0000", 1.0), ("#17744240", "#177442", 64 / 255)):
+        stereotype = styled(
+            "component",
+            f"skinparam ComponentStereotypeFontColor {alias}\ncomponent Cedar <<Tree>>",
+            f"FontColor {ink}80",
+        )
+        for svg in check.svgs(stereotype):
+            assert paints(svg, "«Tree»")[0][0] == color
+            assert abs(paints(svg, "«Tree»")[0][1] - alpha) < 0.0001
+            assert paints(svg, "Cedar")[0][0] == ink
+            assert abs(paints(svg, "Cedar")[0][1] - high) < 0.0001
+
+    bands = "rectangle Panel [\n== Heading\nSample row\n]"
+    baseline = check.svgs(styled("rectangle", bands, f"FontColor {ink}"))
+    translucent = check.svgs(styled("rectangle", bands, f"FontColor {ink}80"))
+    for before, after in zip(baseline, translucent):
+        assert before.get("width") == after.get("width")
+        assert before.get("height") == after.get("height")
+        for label in ("Heading", "Sample row"):
+            assert abs(paints(after, label)[0][1] - high) < 0.0001
+
+    body = "participant A\nparticipant B\nA -> B : [[https://example.test Cedar]]"
+    def linked(color):
+        return styled("arrow", body, f"HyperLinkColor {color}\nHyperlinkUnderlineThickness 3\nHyperlinkUnderlineStyle 4-2")
+    for index, svg in enumerate(check.svgs(linked(link + "80"))):
+        assert paints(svg, "Cedar")[0][0] == link
+        assert abs(paints(svg, "Cedar")[0][1] - high) < 0.0001
+        if index:
+            (_, stroke), = stroke_shapes(svg, link)
+            assert abs(float(stroke["stroke-opacity"]) - high) < 0.0001
+            assert float(stroke["stroke-width"]) == 3
+            assert re.split(r"[, ]+", stroke["stroke-dasharray"]) == ["4", "2"]
+        assert any("https://example.test" in e.attrib.values() for e in svg.iter(SVG + "a"))
+    clear = linked("transparent")
+    oracle, native = check.svgs(clear)
+    assert not paints(oracle, "Cedar")
+    assert paints(native, "Cedar") == [("#000000", 0.0)]
+    assert check.inspect(linked("#a8632900"), "model") == check.inspect(linked("#a8632980"), "model")
+
+    source = block(f"""<style>
+root {{
+  BackGroundColor transparent
+}}
+arrow {{
+  HyperLinkColor {link}80
+  HyperlinkUnderlineThickness 5
+}}
+</style>
+{body}""")
+    java_png = run(check.java[:-1] + ["-tpng"], source)
+    for png in (java_png, check.png(source)):
+        image = Image.open(BytesIO(png)).convert("RGBA")
+        expected = tuple(bytes.fromhex(link[1:]))
+        assert any(120 <= alpha <= 132 and max(abs(a - b) for a, b in zip((r, g, b), expected)) < 10
+                   for r, g, b, alpha in image.getdata())
+
+
+def minimum_width_styles(check):
+    legacy = "skinparam MinClassWidth 250\n"
+    for host in ("class Cedar", "object Cedar", "component Cedar", "participant Cedar",
+                 "collections Cedar", "start\n:Cedar;\nstop"):
+        for initial, configured in zip(check.svgs(block(host)), check.svgs(block(legacy + host))):
+            assert float(initial.get("width").removesuffix("px")) < 250
+            assert float(configured.get("width").removesuffix("px")) >= 250
+    for host in ("actor Cedar", "state Cedar"):
+        for initial, configured in zip(check.svgs(block(host)), check.svgs(block(legacy + host))):
+            assert initial.get("width") == configured.get("width")
+    for width in ("0", "-1"):
+        source = styled("class", "class Cedar", f"MinimumWidth {width}").replace(
+            b"@startuml\n", b"@startuml\n" + legacy.encode(), 1
+        )
+        for before, after in zip(check.svgs(block("class Cedar")), check.svgs(source)):
+            assert before.get("width") == after.get("width")
+    for svg in check.svgs(styled("class", "class Cedar", "MinimumWidth 250.5")):
+        assert float(svg.get("width").removesuffix("px")) >= 250.5
+    classifier = "class Relay\ninterface Cedar <<checked>>"
+    selected = styled(".checked", classifier, "MinimumWidth 250")
+    for before, after in zip(check.svgs(block(classifier)), check.svgs(selected)):
+        assert float(after.get("width").removesuffix("px")) > float(before.get("width").removesuffix("px"))
+    activity = "start\n:X;\nstop"
+    original = check.svgs(block(activity))
+    for width in ("0", "-1"):
+        source = styled("activity", activity, f"MinimumWidth {width}").replace(
+            b"@startuml\n", b"@startuml\n" + legacy.encode(), 1
+        )
+        for before, after in zip(original, check.svgs(source)):
+            assert before.get("width") == after.get("width")
+
+
+def transparent_outline_only(check):
+    for role, oracle_fill in (("rectangle", "#f1f1f1"), ("participant", "#e2e2f0")):
+        body = f"{role} Cedar"
+        for source in (
+            styled(role, body, "LineColor transparent"),
+            block(f"skinparam {role}BorderColor transparent\n{body}"),
+        ):
+            for svg, fill in zip(check.svgs(source), (oracle_fill, "#f7fafc")):
+                contours = [styles(e) for e in svg.iter() if e.get("fill", "").lower() == fill]
+                assert contours and all(css.get("stroke") in {None, "none"} for css in contours)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -1772,6 +1930,9 @@ def main():
     package_role_styles(check)
     sequence_fragment_geometry(check)
     state_markers(check)
+    text_alpha_styles(check)
+    minimum_width_styles(check)
+    transparent_outline_only(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

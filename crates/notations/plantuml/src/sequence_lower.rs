@@ -328,6 +328,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             || effective.show_stereotype.is_some()
             || effective.line_alignment().is_some()
             || effective.stroke.is_some()
+            || effective.has_transparent_stroke()
             || effective.text.is_some()
             || effective.font_size.is_some()
             || effective.font_name.is_some()

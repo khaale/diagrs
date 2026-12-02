@@ -124,6 +124,7 @@ pub struct ElementStyle {
     pub font_emphasis: Option<Styled<(bool, bool)>>,
     pub package_shape: Option<Styled<PackageShape>>,
     pub text: Option<Styled<[u8; 3]>>,
+    pub text_opacity: Option<Styled<u8>>,
     pub font_size: Option<Styled<f64>>,
     pub font_name: Option<Styled<String>>,
     pub show_stereotype: Option<Styled<bool>>,
@@ -135,9 +136,11 @@ pub struct ElementStyle {
     pub default_alignment: Option<Styled<crate::rich_text::TextAlign>>,
     pub corner_radius: Option<Styled<f64>>,
     pub hyperlink_color: Option<Styled<[u8; 3]>>,
+    pub hyperlink_opacity: Option<Styled<u8>>,
     pub hyperlink_underline_width: Option<Styled<f64>>,
     pub hyperlink_underline_dash: Option<Styled<Option<DashPattern>>>,
     pub stereotype_text: Option<Styled<[u8; 3]>>,
+    pub stereotype_text_opacity: Option<Styled<u8>>,
     pub stereotype_size: Option<Styled<f64>>,
 }
 
@@ -154,6 +157,10 @@ impl ElementStyle {
 
     pub fn stroke_alpha(&self) -> Option<u8> {
         self.stroke_opacity.as_ref().map(|v| v.value)
+    }
+
+    pub fn text_alpha(&self) -> Option<u8> {
+        self.text_opacity.as_ref().map(|v| v.value)
     }
 
     pub fn head_alpha(&self) -> Option<u8> {
@@ -180,6 +187,7 @@ impl ElementStyle {
                 .hyperlink_color
                 .as_ref()
                 .map_or([0, 0, 255], |color| color.value),
+            opacity: self.hyperlink_opacity.as_ref().map(|value| value.value),
             underline_width: self
                 .hyperlink_underline_width
                 .as_ref()

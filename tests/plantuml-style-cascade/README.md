@@ -21,7 +21,9 @@ color in six UML families. Standalone JSON and Files fixtures verify scoped
 styles, font measurement, origin stability and sibling recovery.
 Package tests distinguish the Component and Class selector signatures.
 The Sequence fragment and State marker examples compare rounded tab corners,
-fixed branch separator strokes and styled initial and final circles.
+fixed branch separator strokes and styled initial and final circles. Text
+fixtures compare RGBA glyph and hyperlink paint, inline color restoration,
+transparent contours and the hosts that measure `MinClassWidth`.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.

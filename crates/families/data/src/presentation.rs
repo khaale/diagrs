@@ -372,7 +372,7 @@ impl<F: Family> Presenter for OutlinePresenter<F> {
             if let Some(alignment) = style.and_then(|s| s.horizontal_alignment.as_ref()) {
                 label.align_lines(alignment.value);
             }
-            label
+            label.with_foreground_opacity(style.and_then(ElementStyle::text_alpha))
         };
         MeasuredOutline {
             rows: view

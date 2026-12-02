@@ -247,6 +247,7 @@ pub enum Decoration {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HyperlinkPaint {
     pub color: [u8; 3],
+    pub opacity: Option<u8>,
     pub underline_width: f64,
     pub underline_dash: Option<crate::DashPattern>,
 }
@@ -260,6 +261,7 @@ pub struct TextStyle {
     pub font: Option<String>,
     pub size: Option<f64>,
     pub foreground: Option<[u8; 3]>,
+    pub foreground_opacity: Option<u8>,
     pub background: Option<[u8; 3]>,
     pub baseline: Option<Baseline>,
     pub underline: Option<Decoration>,

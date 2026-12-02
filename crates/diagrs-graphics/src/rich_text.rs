@@ -17,6 +17,7 @@ pub struct RichFragment {
     pub origins: Vec<TextOrigin>,
     pub link: Option<(String, Option<String>)>,
     pub foreground: Option<Color>,
+    pub foreground_opacity: Option<u8>,
     pub paint: FragmentPaint,
 }
 
@@ -40,6 +41,7 @@ struct Style {
     italic: bool,
     font: Option<String>,
     foreground: Option<Color>,
+    foreground_opacity: Option<u8>,
     background: Option<Color>,
     baseline: Option<Baseline>,
     underline: Option<Decoration>,
@@ -61,7 +63,10 @@ impl Style {
         result.bold = change.bold.unwrap_or(result.bold);
         result.italic = change.italic.unwrap_or(result.italic);
         result.font = change.font.clone().or(result.font);
-        result.foreground = change.foreground.map(Color::from).or(result.foreground);
+        if let Some(color) = change.foreground {
+            result.foreground = Some(color.into());
+            result.foreground_opacity = change.foreground_opacity;
+        }
         result.background = change.background.map(Color::from).or(result.background);
         result.baseline = change.baseline.or(result.baseline);
         result.underline = change.underline.or(result.underline);
@@ -554,6 +559,7 @@ impl Layouter<'_> {
                 } => {
                     let mut style = style.clone();
                     style.foreground = Some(Color(0, 76, 158));
+                    style.foreground_opacity = None;
                     style.underline = Some(Decoration::Ink);
                     self.runs(runs, content, &style, Some((target, tooltip.as_deref())));
                 }
@@ -618,6 +624,7 @@ impl Layouter<'_> {
                         } = asset
                         {
                             style.foreground = Some((*color).into());
+                            style.foreground_opacity = None;
                         }
                         let placement = match asset {
                             TextAsset::Image { placement, .. } => *placement,
@@ -737,10 +744,13 @@ impl Layouter<'_> {
             let foreground = hyperlink
                 .map(|style| style.color.into())
                 .or(run.style.foreground);
+            let foreground_opacity =
+                hyperlink.map_or(run.style.foreground_opacity, |style| style.opacity);
             let text = matches!(run.paint, FragmentPaint::Text(_));
             result.rich.push(RichFragment {
                 bounds,
                 foreground,
+                foreground_opacity,
                 paint: run.paint,
                 origins: run.origins.clone(),
                 link: run.link.clone(),
@@ -751,6 +761,7 @@ impl Layouter<'_> {
                 result.rich.push(RichFragment {
                     bounds,
                     foreground,
+                    foreground_opacity,
                     paint: FragmentPaint::Stroke {
                         commands,
                         width: style.underline_width,
@@ -770,9 +781,9 @@ impl Layouter<'_> {
                 (run.style.strike, -0.3 * run.style.size, false),
                 (run.style.wave, 1.8, true),
             ] {
-                let foreground = match decoration {
-                    Some(Decoration::Ink) => run.style.foreground,
-                    Some(Decoration::Color(color)) => Some(color.into()),
+                let (foreground, foreground_opacity) = match decoration {
+                    Some(Decoration::Ink) => (run.style.foreground, run.style.foreground_opacity),
+                    Some(Decoration::Color(color)) => (Some(color.into()), None),
                     _ => continue,
                 };
                 let mut path = Vec::new();
@@ -803,6 +814,7 @@ impl Layouter<'_> {
                 result.rich.push(RichFragment {
                     bounds,
                     foreground,
+                    foreground_opacity,
                     paint: FragmentPaint::Stroke {
                         commands: path,
                         width: 1.0,
@@ -895,6 +907,7 @@ fn empty() -> MeasuredText {
         size: Size::default(),
         lines: Vec::new(),
         rich: Vec::new(),
+        foreground_opacity: None,
     }
 }
 
@@ -904,6 +917,7 @@ fn fragment(bounds: Rect, origins: Vec<TextOrigin>, paint: FragmentPaint) -> Ric
         origins,
         link: None,
         foreground: None,
+        foreground_opacity: None,
         paint,
     }
 }

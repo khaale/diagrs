@@ -164,6 +164,7 @@ impl Font {
             size: bounds,
             lines: measured,
             rich: Vec::new(),
+            foreground_opacity: None,
         }
     }
 }
@@ -186,9 +187,16 @@ pub struct MeasuredText {
     pub lines: Vec<TextLine>,
     /// Independently positioned, source-linked fragments for a structured label.
     pub rich: Vec<crate::RichFragment>,
+    /// Opacity of inherited glyph ink. Inline foreground paint may replace it.
+    pub foreground_opacity: Option<u8>,
 }
 
 impl MeasuredText {
+    pub fn with_foreground_opacity(mut self, opacity: Option<u8>) -> Self {
+        self.foreground_opacity = opacity;
+        self
+    }
+
     pub fn align_lines(&mut self, alignment: diagrs_core::rich_text::TextAlign) {
         for line in &mut self.lines {
             let offset = alignment.offset(self.size.width, line.width);

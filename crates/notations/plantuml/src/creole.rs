@@ -11,7 +11,10 @@ use diagrs_core::{
     ExpansionSpan,
 };
 
-use crate::{styles::rgb, ExpandedBlock};
+use crate::{
+    styles::{ink_color, rgb},
+    ExpandedBlock,
+};
 
 pub(crate) fn standalone(expanded: &ExpandedBlock) -> crate::ast::Ast<'_> {
     use crate::ast::{shared::Command, Ast, DiagramKind, Node, NodeKind};
@@ -931,7 +934,11 @@ fn style(name: &str, arg: Option<&str>) -> Option<TextStyle> {
         "s" => style.strike = Some(decoration),
         "w" => style.wave = Some(decoration),
         "plain" => style.reset = true,
-        "color" => style.foreground = Some(rgb(arg?)?),
+        "color" => {
+            let (color, opacity) = ink_color(arg?)?;
+            style.foreground = Some(color);
+            style.foreground_opacity = opacity;
+        }
         "back" => style.background = Some(rgb(arg?)?),
         "size" => style.size = Some(arg?.parse::<u16>().ok()?.min(512).into()),
         "font" => style.font = Some(arg?.to_owned()),
@@ -964,7 +971,15 @@ fn font_attributes(input: &str) -> Option<TextStyle> {
         remaining = rest;
         match key {
             "size" => format.size = style("size", Some(value))?.size,
-            "color" => format.foreground = Some(rgb(value)?),
+            "color" => {
+                let (color, opacity) = ink_color(value)?;
+                // The HTML-style attribute inherits the current ink for
+                // eight-digit hex. The Creole color tag consumes that form.
+                if opacity.is_none() || value.eq_ignore_ascii_case("transparent") {
+                    format.foreground = Some(color);
+                    format.foreground_opacity = opacity;
+                }
+            }
             "face" => format.font = Some(value.to_owned()),
             _ => return None,
         }

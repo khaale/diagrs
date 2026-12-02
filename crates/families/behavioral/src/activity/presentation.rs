@@ -184,6 +184,7 @@ impl Presenter for ActivityPresenter {
                     measured
                 }
             }
+            .with_foreground_opacity(style.text_alpha())
         };
         let nodes = view
             .model
@@ -244,7 +245,7 @@ impl Presenter for ActivityPresenter {
                 let padding = authored.map_or(padding, |v| (v.left + v.right, v.top + v.bottom));
                 let min_width = action
                     .and_then(|style| style.minimum_width.as_ref())
-                    .map_or(base.0, |v| v.value);
+                    .map_or(base.0, |v| v.value.max(base.0));
                 let content = label.as_ref().map_or(Size::default(), |label| label.size);
                 MeasuredNode {
                     id: view.node_occurrence(id),

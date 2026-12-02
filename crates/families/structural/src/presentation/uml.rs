@@ -218,35 +218,38 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
         let alignment = style
             .and_then(ElementStyle::line_alignment)
             .unwrap_or_default();
-        view.source.label(&label.origin, &label.text).map_or_else(
-            || {
-                let mut measured = self.font.for_run(font_name, &label.text).measure_styled(
-                    &label.text,
-                    size,
-                    width,
-                    bold,
-                    italic,
-                );
-                measured.align_lines(alignment);
-                measured
-            },
-            |rich| {
-                self.font.measure_rich_aligned(
-                    rich,
-                    size,
-                    width,
-                    &diagrs_core::rich_text::TextStyle {
-                        font: font_name.map(str::to_owned),
-                        hyperlink: style.and_then(ElementStyle::hyperlink_paint),
-                        bold: Some(bold),
-                        italic: Some(italic),
-                        ..Default::default()
-                    },
-                    &[],
-                    alignment,
-                )
-            },
-        )
+        view.source
+            .label(&label.origin, &label.text)
+            .map_or_else(
+                || {
+                    let mut measured = self.font.for_run(font_name, &label.text).measure_styled(
+                        &label.text,
+                        size,
+                        width,
+                        bold,
+                        italic,
+                    );
+                    measured.align_lines(alignment);
+                    measured
+                },
+                |rich| {
+                    self.font.measure_rich_aligned(
+                        rich,
+                        size,
+                        width,
+                        &diagrs_core::rich_text::TextStyle {
+                            font: font_name.map(str::to_owned),
+                            hyperlink: style.and_then(ElementStyle::hyperlink_paint),
+                            bold: Some(bold),
+                            italic: Some(italic),
+                            ..Default::default()
+                        },
+                        &[],
+                        alignment,
+                    )
+                },
+            )
+            .with_foreground_opacity(style.and_then(ElementStyle::text_alpha))
     }
 
     fn paint_graph(
@@ -711,7 +714,10 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 if let Some(symbol) = node.glyph.symbol() {
                     symbols::padding(symbol, &mut size);
                 }
-                if let Some(minimum) = style.and_then(|style| style.minimum_width.as_ref()) {
+                if let Some(minimum) = style
+                    .and_then(|style| style.minimum_width.as_ref())
+                    .filter(|_| !matches!(node.glyph, Glyph::State | Glyph::Actor))
+                {
                     size.width = size.width.max(minimum.value);
                 }
                 if node.glyph == Glyph::Package {
@@ -783,24 +789,33 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                                             Located::generated(Inline::Text(stereotype.to_owned())),
                                         ])),
                                     );
-                                    return self.font.measure_rich(
-                                        &document,
-                                        size,
-                                        width,
-                                        &TextStyle {
-                                            hyperlink: style
-                                                .and_then(ElementStyle::hyperlink_paint),
-                                            ..TextStyle::default()
-                                        },
-                                        &[],
-                                    );
+                                    return self
+                                        .font
+                                        .measure_rich(
+                                            &document,
+                                            size,
+                                            width,
+                                            &TextStyle {
+                                                hyperlink: style
+                                                    .and_then(ElementStyle::hyperlink_paint),
+                                                ..TextStyle::default()
+                                            },
+                                            &[],
+                                        )
+                                        .with_foreground_opacity(
+                                            style.and_then(ElementStyle::text_alpha),
+                                        );
                                 }
                                 let raw = if edge.label.is_empty() {
                                     stereotype.to_owned()
                                 } else {
                                     format!("{stereotype}\n{}", edge.label)
                                 };
-                                self.font.measure(&raw, size, width)
+                                self.font
+                                    .measure(&raw, size, width)
+                                    .with_foreground_opacity(
+                                        style.and_then(ElementStyle::text_alpha),
+                                    )
                             } else {
                                 self.text(
                                     view,
@@ -861,6 +876,7 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
         package_tab: None,
         rich_label: None,
         stereotype: None,
+        stereotype_opacity: None,
         label_alignment: LabelAlignment::Left,
         style: Style {
             fill: authored.fill.as_ref().map_or_else(
@@ -888,6 +904,7 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 .text
                 .as_ref()
                 .map_or(Theme::INK, |text| text.value.into()),
+            text_opacity: authored.text_alpha(),
             font_size: authored
                 .font_size
                 .as_ref()

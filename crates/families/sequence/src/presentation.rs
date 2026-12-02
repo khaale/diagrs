@@ -603,8 +603,16 @@ impl Presenter for SequencePresenter {
                     kind: participant.kind,
                     creation: creation.get(&id).copied(),
                     destruction: destruction.get(&id).copied(),
-                    label,
+                    label: label.with_foreground_opacity(
+                        style.and_then(diagrs_core::ElementStyle::text_alpha),
+                    ),
                     minimum_width: style
+                        .filter(|_| {
+                            matches!(
+                                participant.kind,
+                                ParticipantKind::Participant | ParticipantKind::Collections
+                            )
+                        })
                         .and_then(|s| s.minimum_width.as_ref())
                         .map(|v| v.value),
                     repeat_header: view.presentation.show_footboxes
@@ -630,7 +638,7 @@ impl Presenter for SequencePresenter {
                     EventKind::Message(message) => MeasuredEvent::Message(MeasuredMessage {
                         source: view.endpoint(message.source),
                         target: view.endpoint(message.target),
-                        label: if let Some(document) =
+                        label: (if let Some(document) =
                             view.presentation.rich_events.get(&EventId(index))
                         {
                             Some(self.font.measure_rich_aligned(
@@ -673,7 +681,8 @@ impl Presenter for SequencePresenter {
                                     measured.align_lines(message_lines);
                                     measured
                                 })
-                        },
+                        })
+                        .map(|label| label.with_foreground_opacity(arrow.text_alpha())),
                         label_padding: LightTheme::LABEL_BACKING_PADDING,
                         parallel: message.parallel,
                         short: message.arrow_details.short,
@@ -1718,7 +1727,7 @@ fn sequence_label(
             italic,
         );
     measured.align_lines(style.line_alignment().unwrap_or_default());
-    measured
+    measured.with_foreground_opacity(style.text_alpha())
 }
 
 fn sequence_rich_label(
@@ -1747,6 +1756,7 @@ fn sequence_rich_label(
         sprites,
         style.line_alignment().unwrap_or_default(),
     )
+    .with_foreground_opacity(style.text_alpha())
 }
 
 fn surface_fill(

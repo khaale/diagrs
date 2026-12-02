@@ -349,6 +349,7 @@ impl Presenter for TimingPresenter {
                         bold: Some(bold),
                         italic: Some(italic),
                         foreground: color,
+                        foreground_opacity: style.and_then(ElementStyle::text_alpha),
                         ..Default::default()
                     },
                     &[],

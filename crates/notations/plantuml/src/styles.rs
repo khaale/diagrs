@@ -83,6 +83,9 @@ fn resolve_role(
     let mut result = ElementStyle::default();
     let mut fill = None;
     let mut head = None;
+    let mut text = None;
+    let mut hyperlink = None;
+    let mut stereotype_text = None;
     let mut stroke = None;
     let mut priorities = [None; 26];
     for rule in rules {
@@ -129,11 +132,11 @@ fn resolve_role(
                 },
             ),
             "hyperlinkcolor" => apply(
-                &mut result.hyperlink_color,
+                &mut hyperlink,
                 &mut priorities[15],
                 priority,
                 rule,
-                rgb,
+                ink_color,
             ),
             "hyperlinkunderlinethickness" => apply(
                 &mut result.hyperlink_underline_width,
@@ -156,7 +159,7 @@ fn resolve_role(
                 rule,
                 dash,
             ),
-            "fontcolor" => apply(&mut result.text, &mut priorities[2], priority, rule, rgb),
+            "fontcolor" => apply(&mut text, &mut priorities[2], priority, rule, ink_color),
             "fontname" => apply(
                 &mut result.font_name,
                 &mut priorities[13],
@@ -212,7 +215,13 @@ fn resolve_role(
                 &mut priorities[10],
                 priority,
                 rule,
-                font_size,
+                |value| {
+                    value
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|v| v.is_finite())
+                        .map(|v| v.max(0.0))
+                },
             ),
             "fontstyle" => apply(
                 &mut result.font_emphasis,
@@ -360,11 +369,11 @@ fn resolve_role(
                 },
             ),
             "stereotypefontcolor" => apply(
-                &mut result.stereotype_text,
+                &mut stereotype_text,
                 &mut priorities[4],
                 priority,
                 rule,
-                rgb,
+                ink_color,
             ),
             "stereotypefontsize" => apply(
                 &mut result.stereotype_size,
@@ -407,7 +416,29 @@ fn resolve_role(
             });
         }
     }
+    (result.text, result.text_opacity) = split_ink(text);
+    (result.hyperlink_color, result.hyperlink_opacity) = split_ink(hyperlink);
+    (result.stereotype_text, result.stereotype_text_opacity) = split_ink(stereotype_text);
     result
+}
+
+fn split_ink(
+    ink: Option<Styled<([u8; 3], Option<u8>)>>,
+) -> (Option<Styled<[u8; 3]>>, Option<Styled<u8>>) {
+    let Some(Styled {
+        value: (color, opacity),
+        origin,
+    }) = ink
+    else {
+        return (None, None);
+    };
+    (
+        Some(Styled {
+            value: color,
+            origin: origin.clone(),
+        }),
+        opacity.map(|value| Styled { value, origin }),
+    )
 }
 
 fn nonnegative(value: &str) -> Option<f64> {
@@ -535,10 +566,10 @@ pub(crate) fn inline_colors(
         match role.to_ascii_lowercase().as_str() {
             "back" => set_fill(&mut style, background(value).ok_or_else(invalid)?, origin),
             "text" => {
-                style.text = Some(Styled {
-                    value: rgb(value).ok_or_else(invalid)?,
+                (style.text, style.text_opacity) = split_ink(Some(Styled {
+                    value: ink_color(value).ok_or_else(invalid)?,
                     origin: origin.clone(),
-                })
+                }));
             }
             "line" | "line.dashed" | "line.dotted" | "line.bold" => {
                 if value
@@ -607,15 +638,20 @@ enum Background {
 }
 
 pub(crate) fn stroke_color(value: &str) -> Option<diagrs_core::StrokeColor> {
-    let (rgb, opacity) = if value
+    let (rgb, opacity) = ink_color(value)?;
+    Some(diagrs_core::StrokeColor { rgb, opacity })
+}
+
+pub(crate) fn ink_color(value: &str) -> Option<([u8; 3], Option<u8>)> {
+    if value
+        .trim()
         .trim_start_matches('#')
         .eq_ignore_ascii_case("transparent")
     {
-        ([0, 0, 0], Some(0))
+        Some(([0, 0, 0], Some(0)))
     } else {
-        paint_color(value)?
-    };
-    Some(diagrs_core::StrokeColor { rgb, opacity })
+        paint_color(value)
+    }
 }
 
 fn paint_color(value: &str) -> Option<([u8; 3], Option<u8>)> {
@@ -1010,6 +1046,9 @@ fn skin(
     } else if scope.is_empty() {
         if name == "colorarrowseparationspace" && diagram == "activitydiagram" && kind == "arrow" {
             return Some((0, name.to_owned()));
+        }
+        if name == "minclasswidth" {
+            return Some((0, "minimumwidth".to_owned()));
         }
         if name == "defaulttextalignment" {
             return (!matches!(kind, "class" | "class header")).then(|| (0, name.to_owned()));

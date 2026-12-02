@@ -219,12 +219,12 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 .unwrap();
                 if text.rich.is_empty() {
                     for line in &text.lines {
-                        glyphs(svg, line);
+                        glyphs(svg, line, text.foreground_opacity);
                     }
                 } else {
                     svg.push_str(r#"<g pointer-events="none">"#);
                     for fragment in &text.rich {
-                        rich(svg, fragment, *fill, clips);
+                        rich(svg, fragment, *fill, text.foreground_opacity, clips);
                     }
                     svg.push_str("</g>");
                 }
@@ -313,19 +313,39 @@ fn open_link(svg: &mut String, destination: &str) -> bool {
     allowed
 }
 
-fn glyphs(svg: &mut String, line: &diagrs_graphics::TextLine) {
+fn glyphs(svg: &mut String, line: &diagrs_graphics::TextLine, opacity: Option<u8>) {
     svg.push_str("<g><title>");
     escape(svg, &line.text, false);
-    svg.push_str("</title><path d=\"");
+    svg.push_str("</title><path");
+    paint_opacity(svg, "fill", opacity);
+    svg.push_str(" d=\"");
     path(svg, &line.outline);
     svg.push_str("\"/></g>");
 }
 
-fn rich(svg: &mut String, fragment: &RichFragment, inherited: Color, ids: &mut usize) {
+fn paint_opacity(svg: &mut String, channel: &str, opacity: Option<u8>) {
+    if let Some(opacity) = opacity.filter(|opacity| *opacity != 255) {
+        let opacity = f64::from(opacity) / 255.0;
+        write!(svg, r#" {channel}-opacity="{opacity}""#).unwrap();
+    }
+}
+
+fn rich(
+    svg: &mut String,
+    fragment: &RichFragment,
+    inherited: Color,
+    inherited_opacity: Option<u8>,
+    ids: &mut usize,
+) {
     let width = fragment.bounds.size.width;
     let height = fragment.bounds.size.height;
     let Point { x, y } = fragment.bounds.origin;
     let foreground = fragment.foreground.unwrap_or(inherited);
+    let opacity = if fragment.foreground.is_some() {
+        fragment.foreground_opacity
+    } else {
+        inherited_opacity
+    };
     let linked = fragment
         .link
         .as_ref()
@@ -350,7 +370,7 @@ fn rich(svg: &mut String, fragment: &RichFragment, inherited: Color, ids: &mut u
         .unwrap();
     }
     match &fragment.paint {
-        FragmentPaint::Text(line) => glyphs(svg, line),
+        FragmentPaint::Text(line) => glyphs(svg, line, opacity),
         FragmentPaint::Fill(fill) => {
             write!(
                 svg,
@@ -370,6 +390,7 @@ fn rich(svg: &mut String, fragment: &RichFragment, inherited: Color, ids: &mut u
                 color(foreground)
             )
             .unwrap();
+            paint_opacity(svg, "stroke", opacity);
             if let Some(dash) = dash {
                 write!(svg, r#" stroke-dasharray="{} {}""#, dash.ink, dash.gap).unwrap();
             }

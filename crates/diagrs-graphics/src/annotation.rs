@@ -170,6 +170,7 @@ impl AnnotationLabel {
             .or_else(|| annotation.style.wrap_width.as_ref().map(|v| v.value))
             .unwrap_or(ANNOTATION_WRAP);
         let alignment = annotation.style.line_alignment().unwrap_or_default();
+        let opacity = annotation.style.text_alpha();
         if let Some(document) = &annotation.rich {
             let legacy_link = !annotation.links.is_empty()
                 && document.plain_text() == annotation.display
@@ -184,20 +185,22 @@ impl AnnotationLabel {
                             ))))
                 ));
             if !legacy_link || annotation.style.hyperlink_paint().is_some() {
-                let text = font.measure_rich_aligned(
-                    document,
-                    size,
-                    width,
-                    &TextStyle {
-                        font: name.map(str::to_owned),
-                        bold: Some(bold),
-                        italic: Some(italic),
-                        hyperlink: annotation.style.hyperlink_paint(),
-                        ..Default::default()
-                    },
-                    sprites,
-                    alignment,
-                );
+                let text = font
+                    .measure_rich_aligned(
+                        document,
+                        size,
+                        width,
+                        &TextStyle {
+                            font: name.map(str::to_owned),
+                            bold: Some(bold),
+                            italic: Some(italic),
+                            hyperlink: annotation.style.hyperlink_paint(),
+                            ..Default::default()
+                        },
+                        sprites,
+                        alignment,
+                    )
+                    .with_foreground_opacity(opacity);
                 return Self {
                     size: text.size,
                     items: vec![text_item(id, Point::default(), text, ink)],
@@ -205,7 +208,9 @@ impl AnnotationLabel {
             }
         }
         let font = font.for_run(name, &annotation.display);
-        let mut text = font.measure_styled(&annotation.display, size, width, bold, italic);
+        let mut text = font
+            .measure_styled(&annotation.display, size, width, bold, italic)
+            .with_foreground_opacity(opacity);
         text.align_lines(alignment);
         if annotation.links.is_empty() || text.lines.is_empty() {
             return Self {
@@ -237,7 +242,7 @@ impl AnnotationLabel {
                 x += measured.size.width;
                 items.push(match link {
                     Some(link) => link_item(id, origin, measured, link, |_| 0.0),
-                    None => text_item(id, origin, measured, ink),
+                    None => text_item(id, origin, measured.with_foreground_opacity(opacity), ink),
                 });
             };
             for (offset, ch) in line.text.char_indices() {

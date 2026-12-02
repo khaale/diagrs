@@ -542,6 +542,7 @@ fn presentation(rules: &mut [diagrs_core::StyleProperty]) -> Presentation {
     let mut diamond = resolve("diamond");
     if diamond.text.is_none() {
         diamond.text = action.text.clone();
+        diamond.text_opacity = action.text_opacity.clone();
     }
     let (canvas, canvas_decoration) = crate::styles::canvas(rules, "activitydiagram");
     Presentation {

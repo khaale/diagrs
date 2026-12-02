@@ -63,6 +63,7 @@ pub struct Style {
     pub stroke_opacity: Option<u8>,
     pub stroke: Color,
     pub text: Color,
+    pub text_opacity: Option<u8>,
     pub font_size: f64,
     pub font_name: Option<String>,
     pub hyperlink: Option<diagrs_core::rich_text::HyperlinkPaint>,
@@ -95,6 +96,7 @@ pub struct ViewNode {
     pub package_tab: Option<String>,
     pub rich_label: Option<RichDocument>,
     pub stereotype: Option<(String, f64, Color)>,
+    pub stereotype_opacity: Option<u8>,
     pub label_alignment: LabelAlignment,
     pub style: Style,
 }
@@ -126,6 +128,7 @@ pub struct ViewEdge {
     pub hyperlink: Option<diagrs_core::rich_text::HyperlinkPaint>,
     pub font_name: Option<String>,
     pub text: Color,
+    pub text_opacity: Option<u8>,
     pub font_size: f64,
     pub bold: bool,
     pub label_background: Option<Color>,
@@ -413,6 +416,7 @@ impl StructuralPresenter {
                     stroke_opacity: None,
                     stroke: LightTheme::LINE,
                     text: LightTheme::INK,
+                    text_opacity: None,
                     font_size: if element.kind == ElementKind::Package {
                         LightTheme::GROUP_SIZE
                     } else {
@@ -435,6 +439,7 @@ impl StructuralPresenter {
                     style.hyperlink = properties.hyperlink_paint();
                     style.transparent_stroke = properties.has_transparent_stroke();
                     style.stroke_opacity = properties.stroke_alpha();
+                    style.text_opacity = properties.text_alpha();
                     style.font_name = properties.font_name.as_ref().map(|name| name.value.clone());
                     style.wrap_width = properties
                         .wrap_width
@@ -488,6 +493,13 @@ impl StructuralPresenter {
                 }
                 let stereotype_size = properties.and_then(|style| style.stereotype_size.as_ref());
                 let stereotype_text = properties.and_then(|style| style.stereotype_text.as_ref());
+                let stereotype_opacity = if stereotype_text.is_some() {
+                    properties
+                        .and_then(|style| style.stereotype_text_opacity.as_ref())
+                        .map(|value| value.value)
+                } else {
+                    style.text_opacity
+                };
                 let show_stereotype = presentation
                     .and_then(|data| data.show_stereotypes)
                     .unwrap_or(true);
@@ -537,6 +549,7 @@ impl StructuralPresenter {
                     side,
                     style,
                     stereotype,
+                    stereotype_opacity,
                     label_alignment,
                     label_bands: label_bands.cloned(),
                     rich_label: presentation
@@ -629,6 +642,7 @@ impl StructuralPresenter {
                     text: relation_style
                         .and_then(|style| style.text.as_ref())
                         .map_or(LightTheme::INK, |value| value.value.into()),
+                    text_opacity: relation_style.and_then(diagrs_core::ElementStyle::text_alpha),
                     font_size: relation_style
                         .and_then(|style| style.font_size.as_ref())
                         .map_or(LightTheme::EDGE_SIZE, |value| value.value),
@@ -1279,7 +1293,7 @@ impl Presenter for StructuralPresenter {
                         italic || node.style.font_emphasis.1,
                     );
                 measured.align_lines(node.label_alignment);
-                measured
+                measured.with_foreground_opacity(node.style.text_opacity)
             };
             let rich = node.rich_label.as_ref().filter(|document| {
                 let plain = matches!(node.labels.as_slice(), [label] if document.blocks.iter().all(|block|
@@ -1316,6 +1330,7 @@ impl Presenter for StructuralPresenter {
                             LabelAlignment::Right => TextAlign::Right,
                         },
                     )
+                    .with_foreground_opacity(node.style.text_opacity)
                     .into()]
             } else {
                 node.labels
@@ -1348,6 +1363,7 @@ impl Presenter for StructuralPresenter {
                                         |run, width| {
                                             self.font
                                                 .measure_styled(run, size, width, *bold, *italic)
+                                                .with_foreground_opacity(node.style.text_opacity)
                                         },
                                     )
                                 }
@@ -1381,7 +1397,8 @@ impl Presenter for StructuralPresenter {
                     .collect()
             };
             if let Some((text, size, color)) = &node.stereotype {
-                let text = measure_text(text, *size, false, true);
+                let text = measure_text(text, *size, false, true)
+                    .with_foreground_opacity(node.stereotype_opacity);
                 labels.insert(
                     0,
                     MeasuredLabel {
@@ -1508,7 +1525,7 @@ impl Presenter for StructuralPresenter {
                 label: (!edge.hidden)
                     .then(|| {
                         let width = widths.get(&edge.id).copied().unwrap_or(edge.wrap_width);
-                        if let Some(document) = &edge.rich_label {
+                        let label = if let Some(document) = &edge.rich_label {
                             Some(self.font.measure_rich(
                                 document,
                                 edge.font_size,
@@ -1534,7 +1551,8 @@ impl Presenter for StructuralPresenter {
                                         edge.italic,
                                     )
                             })
-                        }
+                        };
+                        label.map(|label| label.with_foreground_opacity(edge.text_opacity))
                     })
                     .flatten(),
             })
