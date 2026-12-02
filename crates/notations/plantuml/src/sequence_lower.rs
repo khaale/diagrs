@@ -319,6 +319,7 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             || effective.diagonal_corner.is_some()
             || effective.shadow.is_some()
             || effective.show_stereotype.is_some()
+            || effective.line_alignment().is_some()
             || effective.stroke.is_some()
             || effective.text.is_some()
             || effective.font_size.is_some()

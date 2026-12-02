@@ -77,6 +77,11 @@ pub enum Paint {
         fill: Color,
         stroke: Color,
     },
+    TranslucentBox {
+        bounds: Rect,
+        fill: Color,
+        opacity: u8,
+    },
     Path {
         commands: Vec<PathCommand>,
         fill: Option<Color>,

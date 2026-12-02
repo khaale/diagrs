@@ -916,8 +916,9 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
     let Some((line_token, tail)) = arrow_token(body) else {
         return Ok(None);
     };
-    let (bare, mut style) = crate::styles::connector::ConnectorStyle::from_token(line_token, None)
-        .ok_or((Unsupported, "Unsupported arrow style"))?;
+    let (bare, mut style) =
+        crate::styles::connector::ConnectorStyle::from_description_token(line_token)
+            .ok_or((Unsupported, "Unsupported arrow style"))?;
     let (heads, direction) =
         arrow_modifiers(&bare).ok_or((Unsupported, "Unsupported arrow form or modifier"))?;
     style.punctuation(&bare);
@@ -994,7 +995,7 @@ fn arrow_token(input: &str) -> Option<(&str, &str)> {
         if let Some((modifiers, suffix)) = tail.strip_prefix('[').and_then(|s| s.split_once(']')) {
             // With no second shaft or right head, a bracket can still be a
             // modifier if a complete endpoint follows it.
-            let ends_shaft = crate::styles::connector::ConnectorStyle::parse(modifiers, false)
+            let ends_shaft = crate::styles::connector::ConnectorStyle::parse_description(modifiers)
                 .is_some()
                 && endpoint_token(suffix.trim_start())
                     .is_ok_and(|(_, rest)| rest.is_empty() || rest.starts_with(['#', ':']));

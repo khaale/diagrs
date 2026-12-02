@@ -17,6 +17,7 @@ pub(crate) fn canvas(
         CanvasDecoration {
             gradient: style.fill_end,
             transparent: style.transparent_fill,
+            opacity: style.fill_opacity,
         },
     )
 }
@@ -57,14 +58,20 @@ pub(crate) fn resolve(
 ) -> ElementStyle {
     let mut result = ElementStyle::default();
     let mut fill = None;
-    let mut priorities = [None; 23];
+    let mut priorities = [None; 25];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
             continue;
         };
         let priority = specificity;
         match name.as_str() {
-            "backgroundcolor" => apply(&mut fill, &mut priorities[0], priority, rule, background),
+            "backgroundcolor" => apply(&mut fill, &mut priorities[0], priority, rule, |value| {
+                if kind == "canvas" {
+                    alpha_background(value).or_else(|| background(value))
+                } else {
+                    background(value)
+                }
+            }),
             "linecolor" | "bordercolor" | "color" if kind == "arrow" || name != "color" => {
                 apply(&mut result.stroke, &mut priorities[1], priority, rule, rgb)
             }
@@ -202,6 +209,42 @@ pub(crate) fn resolve(
                     }
                     _ => Some(PackageShape::Folder),
                 },
+            ),
+            "horizontalalignment" => apply(
+                &mut result.horizontal_alignment,
+                &mut priorities[23],
+                priority,
+                rule,
+                alignment,
+            ),
+            "defaulttextalignment"
+                if diagram == "sequencediagram"
+                    && matches!(
+                        kind,
+                        "participant"
+                            | "actor"
+                            | "boundary"
+                            | "control"
+                            | "entity"
+                            | "database"
+                            | "collections"
+                            | "queue"
+                    ) =>
+            {
+                apply(
+                    &mut result.horizontal_alignment,
+                    &mut priorities[23],
+                    priority,
+                    rule,
+                    alignment,
+                )
+            }
+            "defaulttextalignment" => apply(
+                &mut result.default_alignment,
+                &mut priorities[24],
+                priority,
+                rule,
+                alignment,
             ),
             "showstereotype" => apply(
                 &mut result.show_stereotype,
@@ -362,6 +405,7 @@ fn set_fill(style: &mut ElementStyle, fill: Background, origin: &Origin) {
     style.fill = None;
     style.fill_end = None;
     style.transparent_fill = None;
+    style.fill_opacity = None;
     match fill {
         Background::Transparent => {
             style.transparent_fill = Some(Styled {
@@ -369,12 +413,20 @@ fn set_fill(style: &mut ElementStyle, fill: Background, origin: &Origin) {
                 origin: origin.clone(),
             })
         }
-        Background::Colored { top, bottom } => {
+        Background::Colored {
+            top,
+            bottom,
+            opacity,
+        } => {
             style.fill = Some(Styled {
                 value: top,
                 origin: origin.clone(),
             });
             style.fill_end = bottom;
+            style.fill_opacity = opacity.map(|value| Styled {
+                value,
+                origin: origin.clone(),
+            });
         }
     }
 }
@@ -447,7 +499,20 @@ enum Background {
     Colored {
         top: [u8; 3],
         bottom: Option<GradientStop>,
+        opacity: Option<u8>,
     },
+}
+
+fn alpha_background(value: &str) -> Option<Background> {
+    let rgba = value.trim().strip_prefix('#')?;
+    if rgba.len() != 8 || !rgba.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(Background::Colored {
+        top: rgb(&rgba[..6])?,
+        bottom: None,
+        opacity: u8::from_str_radix(&rgba[6..], 16).ok(),
+    })
 }
 
 fn background(value: &str) -> Option<Background> {
@@ -470,10 +535,25 @@ fn background(value: &str) -> Option<Background> {
                     color: rgb(bottom.trim())?,
                     direction,
                 }),
+                opacity: None,
             });
         }
     }
-    rgb(value).map(|top| Background::Colored { top, bottom: None })
+    rgb(value).map(|top| Background::Colored {
+        top,
+        bottom: None,
+        opacity: None,
+    })
+}
+
+fn alignment(value: &str) -> Option<diagrs_core::rich_text::TextAlign> {
+    use diagrs_core::rich_text::TextAlign;
+    match value.to_ascii_lowercase().as_str() {
+        "left" => Some(TextAlign::Left),
+        "center" => Some(TextAlign::Center),
+        "right" | "right:right" => Some(TextAlign::Right),
+        _ => None,
+    }
 }
 
 pub(crate) fn component_label_alignment(
@@ -481,8 +561,6 @@ pub(crate) fn component_label_alignment(
     kind: &str,
     roles: &[String],
 ) -> Option<diagrs_structural::LabelAlignment> {
-    use diagrs_structural::LabelAlignment;
-
     let mut result = None;
     let mut priority = None;
     for rule in rules {
@@ -499,15 +577,7 @@ pub(crate) fn component_label_alignment(
             }
             level + 1
         };
-        apply(&mut result, &mut priority, level, rule, |value| match value
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "left" => Some(LabelAlignment::Left),
-            "center" => Some(LabelAlignment::Center),
-            "right" => Some(LabelAlignment::Right),
-            _ => None,
-        });
+        apply(&mut result, &mut priority, level, rule, alignment);
     }
     result.map(|style| style.value)
 }
@@ -611,7 +681,11 @@ fn matches(
             return skin(scope, &name, diagram, kind, roles);
         }
     }
-    let signature = ["root", "element", "document", diagram, kind];
+    if name == "defaulttextalignment" {
+        return None;
+    }
+    let (parent, leaf) = kind.split_once(' ').unwrap_or(("", kind));
+    let signature = ["root", "element", "document", diagram, parent, leaf];
     // Java compares ordinary declarations in source order. Stereotype
     // declarations get a separate priority band.
     let mut priority = 0;
@@ -670,6 +744,12 @@ fn skin(
         return None;
     }
     let (specificity, property) = if scope.is_empty() {
+        if name == "defaulttextalignment" {
+            return (!matches!(kind, "class" | "class header")).then(|| (0, name.to_owned()));
+        }
+        if name == "notetextalignment" && kind == "note" {
+            return Some((0, "horizontalalignment".to_owned()));
+        }
         if name == "hyperlinkunderline" {
             return Some((0, "hyperlinkunderlinethickness".to_owned()));
         }
@@ -713,6 +793,22 @@ fn skin(
             .iter()
             .find(|property| name.ends_with(**property))?;
         let prefix = &name[..name.len() - property.len()];
+        let prefix = match (prefix, kind, *property) {
+            ("class", "class", "fontcolor" | "fontname" | "fontsize" | "fontstyle") => return None,
+            ("classattribute", "class", "fontcolor" | "fontname" | "fontsize" | "fontstyle") => {
+                "class"
+            }
+            (
+                "classattribute" | "class",
+                "class header",
+                "fontcolor" | "fontname" | "fontsize" | "fontstyle",
+            )
+            | ("classheader", "class header", "backgroundcolor") => "class header",
+            ("objectattribute", "object", "fontcolor" | "fontname" | "fontsize" | "fontstyle") => {
+                "object"
+            }
+            _ => prefix,
+        };
         if kind == "canvas" {
             if name != "backgroundcolor" {
                 return None;
@@ -736,7 +832,21 @@ fn skin(
         } else {
             return None;
         }
-    } else if applies_to(scope, diagram, kind) {
+    } else if scope == "class"
+        && kind == "class"
+        && matches!(name, "fontcolor" | "fontname" | "fontsize" | "fontstyle")
+    {
+        return None;
+    } else if (matches!(name, "fontcolor" | "fontname" | "fontsize" | "fontstyle")
+        && matches!(
+            (scope, kind),
+            ("class" | "classattribute", "class header")
+                | ("classattribute", "class")
+                | ("objectattribute", "object")
+        ))
+        || (scope == "classheader" && kind == "class header" && name == "backgroundcolor")
+        || applies_to(scope, diagram, kind)
+    {
         (0, name)
     } else {
         return None;

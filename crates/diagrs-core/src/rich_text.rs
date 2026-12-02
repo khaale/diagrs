@@ -92,6 +92,18 @@ pub enum TextAlign {
     Right,
 }
 
+impl TextAlign {
+    /// Offset content inside its available width.
+    pub fn offset(self, available: f64, width: f64) -> f64 {
+        let remaining = (available - width).max(0.0);
+        match self {
+            Self::Left => 0.0,
+            Self::Center => remaining / 2.0,
+            Self::Right => remaining,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct TableCell {
     pub origins: Vec<TextOrigin>,

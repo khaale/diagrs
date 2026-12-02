@@ -35,7 +35,7 @@ pub(super) fn measure(
         .collect();
     if objects.is_empty() {
         let mut measured = measure_text(text, wrap_width);
-        super::align_text_lines(&mut measured, alignment);
+        measured.align_lines(alignment);
         return measured.into();
     }
 

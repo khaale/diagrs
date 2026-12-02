@@ -3,6 +3,9 @@ use diagrs_core::{DashPattern, ElementStyle, Origin, Styled};
 #[derive(Debug, Default)]
 pub struct ConnectorStyle {
     pub color: Option<[u8; 3]>,
+    parallel_colors: Vec<[u8; 3]>,
+    nonvisual_modifier: bool,
+    no_rank: bool,
     dash: Option<Option<DashPattern>>,
     width: Option<f64>,
     pub hidden: bool,
@@ -15,40 +18,63 @@ pub struct ConnectorStyle {
 
 impl ConnectorStyle {
     pub fn parse(modifiers: &str, sequence: bool) -> Option<Self> {
+        Self::parse_groups(modifiers, sequence, false)
+    }
+
+    pub fn parse_description(modifiers: &str) -> Option<Self> {
+        Self::parse_groups(modifiers, false, true)
+    }
+
+    fn parse_groups(modifiers: &str, sequence: bool, parallel: bool) -> Option<Self> {
         let mut style = Self::default();
-        for modifier in modifiers.split(',') {
-            match modifier.to_ascii_lowercase().as_str() {
-                "plain" if !sequence => style.plain = true,
-                "dashed" | "dotted" if sequence => style.dash = Some(Some(DashPattern::SEQUENCE)),
-                "dashed" | "dotted" => {
-                    let dash = if modifier.eq_ignore_ascii_case("dotted") {
-                        DashPattern::DOTTED
-                    } else {
-                        DashPattern::DASHED
-                    };
-                    style.bold = false;
-                    style.authored_width = false;
-                    style.dash = Some(Some(dash));
-                    style.width = Some(1.0);
-                }
-                "bold" if sequence => {}
-                "bold" => {
-                    style.bold = true;
-                    style.authored_width = false;
-                    style.dash = Some(None);
-                    style.width = Some(2.0);
-                }
-                "hidden" => style.hidden = true,
-                color if color.starts_with('#') => style.color = Some(super::rgb(color)?),
-                width if !sequence && width.starts_with("thickness=") => {
-                    style.authored_width = true;
-                    style.has_width_modifier = true;
-                    let width = width[10..].parse::<u16>().ok()?.into();
-                    if !style.bold {
-                        style.width = Some(width);
+        for (index, group) in modifiers.split(';').enumerate() {
+            if index > 0 && !parallel {
+                return None;
+            }
+            let mut color = None;
+            for modifier in group.split(',') {
+                match modifier.to_ascii_lowercase().as_str() {
+                    "plain" if !sequence => style.plain = true,
+                    "dashed" | "dotted" if sequence => {
+                        style.dash = Some(Some(DashPattern::SEQUENCE))
                     }
+                    "dashed" | "dotted" => {
+                        let dash = if modifier.eq_ignore_ascii_case("dotted") {
+                            DashPattern::DOTTED
+                        } else {
+                            DashPattern::DASHED
+                        };
+                        style.bold = false;
+                        style.authored_width = false;
+                        style.dash = Some(Some(dash));
+                        style.width = Some(1.0);
+                    }
+                    "bold" if sequence => {}
+                    "bold" => {
+                        style.bold = true;
+                        style.authored_width = false;
+                        style.dash = Some(None);
+                        style.width = Some(2.0);
+                    }
+                    "hidden" => style.hidden = true,
+                    "norank" if !sequence => style.no_rank = true,
+                    "single" | "node" if !sequence => style.nonvisual_modifier = true,
+                    value if value.starts_with('#') => color = Some(super::rgb(value)?),
+                    width if !sequence && width.starts_with("thickness=") => {
+                        style.authored_width = true;
+                        style.has_width_modifier = true;
+                        let width = width[10..].parse::<u16>().ok()?.into();
+                        if !style.bold {
+                            style.width = Some(width);
+                        }
+                    }
+                    _ => return None,
                 }
-                _ => return None,
+            }
+            if index == 0 {
+                style.color = color;
+            } else if let Some(color) = color {
+                style.parallel_colors.push(color);
             }
         }
         if style.authored_width {
@@ -59,6 +85,18 @@ impl ConnectorStyle {
 
     /// Keep the arrow tokenizer's shaft separate from presentation modifiers.
     pub fn from_token(token: &str, periods: Option<DashPattern>) -> Option<(String, Self)> {
+        Self::parse_token(token, periods, |value| Self::parse(value, false))
+    }
+
+    pub fn from_description_token(token: &str) -> Option<(String, Self)> {
+        Self::parse_token(token, None, Self::parse_description)
+    }
+
+    fn parse_token(
+        token: &str,
+        periods: Option<DashPattern>,
+        parse: impl FnOnce(&str) -> Option<Self>,
+    ) -> Option<(String, Self)> {
         let mut bare = String::new();
         let mut remainder = token;
         let mut modifiers = Vec::new();
@@ -72,7 +110,7 @@ impl ConnectorStyle {
         let mut style = if modifiers.is_empty() {
             Self::default()
         } else {
-            Self::parse(&modifiers.join(","), false)?
+            parse(&modifiers.join(","))?
         };
         if let Some(pattern) = periods.filter(|_| bare.contains('.')) {
             if !style.bold && style.dash.flatten().is_none() {
@@ -127,11 +165,16 @@ impl ConnectorStyle {
     }
 
     pub fn has_overrides(&self) -> bool {
-        self.color.is_some() || self.dash.is_some() || self.width.is_some() || self.hidden
+        self.color.is_some()
+            || self.dash.is_some()
+            || self.width.is_some()
+            || self.hidden
+            || self.no_rank
+            || !self.parallel_colors.is_empty()
     }
 
     pub fn current_activity(&mut self) -> Option<()> {
-        if self.plain || self.has_width_modifier {
+        if self.plain || self.has_width_modifier || self.nonvisual_modifier || self.no_rank {
             return None;
         }
         if self.dash.flatten().is_some() {
@@ -170,6 +213,12 @@ impl ConnectorStyle {
             style.stroke = Some(color.clone());
             style.head_color = Some(color);
         }
+        if !self.parallel_colors.is_empty() {
+            style.parallel_colors = Some(Styled {
+                value: self.parallel_colors.clone(),
+                origin: origin.clone(),
+            });
+        }
         if let Some(value) = self.dash {
             style.dash = Some(Styled {
                 value,
@@ -179,6 +228,12 @@ impl ConnectorStyle {
         if let Some(value) = self.width {
             style.stroke_width = Some(Styled {
                 value,
+                origin: origin.clone(),
+            });
+        }
+        if self.no_rank {
+            style.no_rank = Some(Styled {
+                value: true,
                 origin: origin.clone(),
             });
         }

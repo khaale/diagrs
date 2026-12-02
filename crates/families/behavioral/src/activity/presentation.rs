@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use diagrs_core::{
     rich_text::{RichDocument, TextStyle},
-    Block, Origin,
+    Block, Insets, Origin,
 };
 use diagrs_graphics::{
     Color, Font, Item, LightTheme, MeasuredText, OccurrenceId, Paint, PathCommand, Point,
@@ -59,6 +59,19 @@ pub struct MeasuredNode {
     pub size: Size,
     pub label: Option<MeasuredText>,
     pub label_offset_y: f64,
+    label_alignment: diagrs_core::rich_text::TextAlign,
+    label_padding: Insets,
+}
+
+impl MeasuredNode {
+    pub fn label_x(&self, center: f64, width: f64) -> f64 {
+        use diagrs_core::rich_text::TextAlign;
+        match self.label_alignment {
+            TextAlign::Left => center - self.size.width / 2.0 + self.label_padding.left,
+            TextAlign::Right => center + self.size.width / 2.0 - width - self.label_padding.right,
+            TextAlign::Center => center - width / 2.0,
+        }
+    }
 }
 
 pub struct MeasuredFlow {
@@ -146,8 +159,9 @@ impl Presenter for ActivityPresenter {
                 .font_emphasis
                 .as_ref()
                 .map_or((false, false), |v| v.value);
+            let alignment = style.line_alignment().unwrap_or_default();
             match rich {
-                Some(doc) => self.font.measure_rich(
+                Some(doc) => self.font.measure_rich_aligned(
                     doc,
                     size,
                     width,
@@ -159,11 +173,16 @@ impl Presenter for ActivityPresenter {
                         ..Default::default()
                     },
                     &[],
+                    alignment,
                 ),
-                None => self
-                    .font
-                    .for_run(name, text)
-                    .measure_styled(text, size, width, bold, italic),
+                None => {
+                    let mut measured = self
+                        .font
+                        .for_run(name, text)
+                        .measure_styled(text, size, width, bold, italic);
+                    measured.align_lines(alignment);
+                    measured
+                }
             }
         };
         let nodes = view
@@ -205,6 +224,16 @@ impl Presenter for ActivityPresenter {
                 let authored = action
                     .and_then(|style| style.padding.as_ref())
                     .map(|v| v.value);
+                use diagrs_core::rich_text::TextAlign;
+                let label_alignment = action
+                    .and_then(|style| style.horizontal_alignment.as_ref())
+                    .map_or(TextAlign::Center, |v| v.value);
+                let label_padding = authored.unwrap_or(Insets {
+                    top: padding.1 / 2.0,
+                    bottom: padding.1 / 2.0,
+                    left: padding.0 / 2.0,
+                    right: padding.0 / 2.0,
+                });
                 let padding = authored.map_or(padding, |v| (v.left + v.right, v.top + v.bottom));
                 let min_width = action
                     .and_then(|style| style.minimum_width.as_ref())
@@ -215,10 +244,17 @@ impl Presenter for ActivityPresenter {
                     glyph,
                     size: Size {
                         width: min_width.max(content.width + padding.0),
-                        height: base.1.max(content.height + padding.1),
+                        height: authored
+                            .map_or(base.1, |_| 1.0)
+                            .max(content.height + padding.1),
                     },
                     label,
-                    label_offset_y: authored.map_or(0.0, |v| (v.bottom - v.top) / 2.0),
+                    label_offset_y: authored.map_or(0.0, |v| match label_alignment {
+                        TextAlign::Left => (v.top - v.bottom) / 2.0,
+                        _ => (v.bottom - v.top) / 2.0,
+                    }),
+                    label_alignment,
+                    label_padding,
                 }
             })
             .collect();

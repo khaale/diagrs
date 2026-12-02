@@ -7,7 +7,7 @@ use std::{
 
 use diagrs_graphics::{OccurrenceId as Id, Point, Rect, Size};
 use diagrs_structural::presentation::{
-    MeasuredEdge, MeasuredGraph, MeasuredPort, PlacedGraph, Side, LABEL_INSET,
+    MeasuredEdge, MeasuredGraph, MeasuredPort, PlacedEdge, PlacedGraph, Side, LABEL_INSET,
 };
 
 use super::{close, Axis, EPSILON};
@@ -657,6 +657,149 @@ fn native_shaft_clear(
                 !hits(a, b, padded(item.bounds, -tolerance - EPSILON))
             })
     })
+}
+
+/// Route visible unranked edges around the finalized placement. The ranking
+/// pass never sees them, and clearance can move only their own shafts.
+pub(super) fn route_unranked(
+    graph: &MeasuredGraph,
+    ranked: &[MeasuredEdge],
+    placed: &mut PlacedGraph,
+) {
+    let center = |bounds: Rect| {
+        bounds.origin.offset(Point {
+            x: bounds.size.width / 2.0,
+            y: bounds.size.height / 2.0,
+        })
+    };
+    let bounds = |id| {
+        placed.nodes.get(&id).map(|node| node.bounds).or_else(|| {
+            placed.ports.get(&id).map(|port| Rect {
+                origin: port.anchor,
+                size: Size::default(),
+            })
+        })
+    };
+    for edge in &graph.edges {
+        let (Some(a), Some(b)) = (bounds(edge.from), bounds(edge.to)) else {
+            continue;
+        };
+        let [mut start, mut end] = [center(a), center(b)];
+        let route = if edge.from == edge.to {
+            start.x = right(a);
+            end.y = bottom(a);
+            vec![
+                start,
+                Point {
+                    x: start.x + HEADING_ROUTE_INSET,
+                    y: start.y,
+                },
+                Point {
+                    x: start.x + HEADING_ROUTE_INSET,
+                    y: end.y + HEADING_ROUTE_INSET,
+                },
+                Point {
+                    x: end.x,
+                    y: end.y + HEADING_ROUTE_INSET,
+                },
+                end,
+            ]
+        } else if a.origin.x >= right(b) || b.origin.x >= right(a) {
+            let dir = if start.x < end.x { 1.0 } else { -1.0 };
+            start.x += dir * a.size.width / 2.0;
+            end.x -= dir * b.size.width / 2.0;
+            let x = f64::midpoint(start.x, end.x);
+            vec![start, Point { x, y: start.y }, Point { x, y: end.y }, end]
+        } else {
+            let dir = if start.y < end.y { 1.0 } else { -1.0 };
+            start.y += dir * a.size.height / 2.0;
+            end.y -= dir * b.size.height / 2.0;
+            let y = f64::midpoint(start.y, end.y);
+            vec![start, Point { x: start.x, y }, Point { x: end.x, y }, end]
+        };
+        placed.edges.insert(
+            edge.id,
+            PlacedEdge {
+                route: simplify(route.into_iter()),
+                label: None,
+            },
+        );
+    }
+    let mut shapes = obstacles(graph, placed);
+    shapes.extend(
+        ranked
+            .iter()
+            .filter_map(|edge| label_obstacle(edge, placed)),
+    );
+    let borders: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
+    let borders: Vec<_> = borders
+        .into_iter()
+        .map(|id| placed.nodes[&id].bounds)
+        .collect();
+    let preserved = ranked
+        .iter()
+        .map(|edge| edge.id)
+        .filter(|id| placed.edges.contains_key(id))
+        .collect();
+    refine_fixed(
+        graph,
+        placed,
+        shapes.clone(),
+        &borders,
+        Some(&preserved),
+        true,
+    );
+    for edge in &graph.edges {
+        let Some(mut layout) = placed.edges.remove(&edge.id) else {
+            continue;
+        };
+        if let Some(label) = &edge.label {
+            let origin = place_label(
+                &layout.route,
+                label.size,
+                placed,
+                edge.id,
+                &shapes,
+                &borders,
+                None,
+            )
+            .unwrap_or_else(|| Point {
+                x: placed.size.width + CLEARANCE,
+                y: layout.route.first().map_or(CLEARANCE, |p| p.y),
+            });
+            layout.label = Some(origin);
+            shapes.push(Obstacle {
+                bounds: padded(
+                    Rect {
+                        origin,
+                        size: label.size,
+                    },
+                    CLEARANCE,
+                ),
+                kind: ObstacleKind::EdgeLabel(edge.id),
+            });
+        }
+        placed.size = layout
+            .route
+            .iter()
+            .copied()
+            .chain(
+                layout
+                    .label
+                    .zip(edge.label.as_ref())
+                    .map(|(origin, label)| {
+                        origin.offset(Point {
+                            x: label.size.width,
+                            y: label.size.height,
+                        })
+                    }),
+            )
+            .fold(placed.size, |size, point| Size {
+                width: size.width.max(point.x + ROUTE_MARGIN),
+                height: size.height.max(point.y + ROUTE_MARGIN),
+            });
+        placed.edges.insert(edge.id, layout);
+    }
 }
 
 /// Keep clear native shafts fixed and repair only the ones that intrude on
@@ -1905,6 +2048,7 @@ mod tests {
                 from: Id(from),
                 to: Id(to),
                 hidden: false,
+                no_rank: false,
                 direction: None,
                 label: None,
             });

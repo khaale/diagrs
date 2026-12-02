@@ -542,6 +542,9 @@ impl Presenter for SequencePresenter {
                 let size = style
                     .and_then(|style| style.font_size.as_ref())
                     .map_or(LightTheme::LABEL_SIZE, |size| size.value);
+                let alignment = style
+                    .and_then(diagrs_core::ElementStyle::line_alignment)
+                    .unwrap_or_default();
                 let label = if let Some(document) = view.presentation.rich_participants.get(&id) {
                     let mut document = document.clone();
                     if !label.is_empty() {
@@ -549,7 +552,7 @@ impl Presenter for SequencePresenter {
                             .blocks
                             .insert(0, paragraph(label.trim_end().to_owned()));
                     }
-                    self.font.measure_rich(
+                    self.font.measure_rich_aligned(
                         &document,
                         size,
                         label_width,
@@ -561,16 +564,19 @@ impl Presenter for SequencePresenter {
                             ..Default::default()
                         },
                         &view.presentation.document.sprites,
+                        alignment,
                     )
                 } else {
                     label.push_str(name);
-                    self.font.for_run(font_name, &label).measure_styled(
+                    let mut measured = self.font.for_run(font_name, &label).measure_styled(
                         &label,
                         size,
                         label_width,
                         bold,
                         italic,
-                    )
+                    );
+                    measured.align_lines(alignment);
+                    measured
                 };
                 MeasuredParticipant {
                     id: occurrence,

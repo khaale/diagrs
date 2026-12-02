@@ -188,6 +188,32 @@ pub struct MeasuredText {
     pub rich: Vec<crate::RichFragment>,
 }
 
+impl MeasuredText {
+    pub fn align_lines(&mut self, alignment: diagrs_core::rich_text::TextAlign) {
+        for line in &mut self.lines {
+            let offset = alignment.offset(self.size.width, line.width);
+            if offset == 0.0 {
+                continue;
+            }
+            for command in &mut line.outline {
+                match command {
+                    PathCommand::Move(p) | PathCommand::Line(p) => p.x += offset,
+                    PathCommand::Quad(p, q) => {
+                        p.x += offset;
+                        q.x += offset;
+                    }
+                    PathCommand::Cubic(p, q, r) => {
+                        p.x += offset;
+                        q.x += offset;
+                        r.x += offset;
+                    }
+                    PathCommand::Close => {}
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextLine {
     pub text: String,

@@ -144,7 +144,9 @@ def decoration(check):
         assert shadowed.width > unshadowed.width and shadowed.height > unshadowed.height
         shadow_region = shadowed.crop((unshadowed.width, unshadowed.height,
                                       shadowed.width, shadowed.height))
-        assert any(max(rgb) < 225 for rgb in shadow_region.getdata())
+        assert any(max(rgb) < 225 for _, rgb in shadow_region.getcolors(
+            shadow_region.width * shadow_region.height
+        ))
     for role, content in (("rectangle", "rectangle Signal"), ("participant", "participant Signal")):
         for svg in check.svgs(styled(role, content, background + "\nDiagonalCorner 8")):
             matches = [e for e in svg.iter() if e.get("fill", "").lower() == ink]
@@ -235,6 +237,222 @@ def hyperlink(check, role, content):
 
 
 
+def label_paints(svg):
+    labels = {}
+    def visit(node, inherited):
+        color = node.get("fill", inherited)
+        if node.tag in {SVG + "title", SVG + "text"}:
+            labels[node.text] = color.lower()
+        for child in node:
+            visit(child, color)
+    visit(svg, "")
+    return labels
+
+
+def typed_bands(check):
+    title, body, header, line = "#a86329", "#922585", "#bc88d1", "#177442"
+    definition = "class Relay {\nvalue: Nat\nping()\n}"
+    legacy = block(f"""skinparam classAttributeFontColor {body}
+skinparam classFontColor {title}
+{definition}""")
+    for svg in check.svgs(legacy):
+        labels = label_paints(svg)
+        assert labels["Relay"] == title, labels
+        assert {paint for name, paint in labels.items() if name and
+                (name.startswith("value") or name.startswith("ping"))} == {body}
+    modern = styled("class", definition, f"""FontColor {body}
+LineColor {line}
+LineThickness 3
+header {{
+  FontColor {title}
+  BackGroundColor {header}
+}}""")
+    for svg in check.svgs(modern):
+        assert label_paints(svg)["Relay"] == title
+        assert any(e.get("fill", "").lower() == header for e in svg.iter())
+        separators = [(node, style) for node, style in stroke_shapes(svg, line) if
+                      node.tag == SVG + "line" or node.get("d", "").count(" L") == 1]
+        assert len(separators) >= 2
+        assert all(float(style["stroke-width"]) == 3 for _, style in separators)
+    assert_png(check.png(modern), (header, title, body, line), ())
+    for source in (legacy, modern):
+        inline = source.replace(b"class Relay {", b"class Relay #text:1188aa {")
+        for svg in check.svgs(inline):
+            labels = label_paints(svg)
+            assert labels["Relay"] == "#1188aa", labels
+            assert {paint for name, paint in labels.items() if name and
+                    (name.startswith("value") or name.startswith("ping"))} == {"#1188aa"}
+    gradient = styled("class", definition, f"""BackGroundColor {header}
+header {{
+  BackGroundColor {header}-#0011ff
+}}""")
+    for svg in check.svgs(gradient):
+        assert any([e.get("stop-color").lower() for e in ramp] == [header, "#0011ff"]
+                   for ramp in svg.iter(SVG + "linearGradient"))
+    obj = block(f"""skinparam objectFontColor {title}
+skinparam objectAttributeFontColor {body}
+object Relay {{
+  value = Nat
+}}""")
+    for svg in check.svgs(obj):
+        labels = label_paints(svg)
+        assert labels["Relay"] == body and labels["value = Nat"] == body
+
+
+def aligned_labels(check):
+    def starts(svg):
+        out = {}
+        for node in svg.iter(SVG + "text"):
+            if node.text in {"longer signal", "small"}:
+                out[node.text] = float(node.get("x"))
+        def outlines(node, x):
+            shift = re.match(r"translate\((-?[\d.]+)", node.get("transform", ""))
+            if shift:
+                x += float(shift.group(1))
+            title = node.find(SVG + "title")
+            path = node.find(SVG + "path")
+            if path is not None and title is not None and title.text in {"longer signal", "small"}:
+                coords = re.findall(r"[MLQC]\s*(-?[\d.]+)[, ]+-?[\d.]+", path.get("d"))
+                out[title.text] = x + min(map(float, coords))
+            for child in node:
+                outlines(child, x)
+        outlines(svg, 0)
+        return out
+    for role, command in (
+        ("activity", "start\n:longer signal\\nsmall;\nstop"),
+        ("participant", r'participant "longer signal\nsmall" as A'),
+    ):
+        for before, after in (
+            (styled(role, command, "HorizontalAlignment left"), styled(role, command, "HorizontalAlignment right")),
+            (block("skinparam defaultTextAlignment left\n" + command),
+             block("skinparam defaultTextAlignment right\n" + command)),
+        ):
+            for baseline, aligned in zip(check.svgs(before), check.svgs(after)):
+                x, y = starts(baseline), starts(aligned)
+                assert abs(x["small"] - x["longer signal"]) < 3, (role, x)
+                assert y["small"] > y["longer signal"] + 10, (role, y)
+
+    legacy = "skinparam defaultTextAlignment left"
+    for role, command in (
+        ("activity", "start\n:longer signal\\nsmall;\nstop"),
+        ("participant", 'participant "longer signal\\nsmall" as A'),
+    ):
+        modern = f"<style>\n{role} {{\nHorizontalAlignment right\n}}\n</style>"
+        for rules, right_aligned in (
+            ([legacy, modern], role == "participant"),
+            ([modern, legacy], False),
+        ):
+            for svg in check.svgs(block("\n".join([*rules, command]))):
+                starts_at = starts(svg)
+                shift = abs(starts_at["small"] - starts_at["longer signal"])
+                assert (shift > 10 if right_aligned else shift < 3), (role, shift)
+
+    participant = 'participant "longer signal\\nsmall" as A'
+    explicit = styled("participant", participant, "HorizontalAlignment left")
+    ignored = styled("participant", participant, "HorizontalAlignment left\nDefaultTextAlignment right")
+    for baseline, candidate in zip(check.svgs(explicit), check.svgs(ignored)):
+        assert starts(baseline) == starts(candidate)
+
+    classifier = 'class "longer signal\\nsmall" as A'
+    left = block("skinparam defaultTextAlignment left\n" + classifier)
+    right = block("skinparam defaultTextAlignment right\n" + classifier)
+    for baseline, aligned in zip(check.svgs(left), check.svgs(right)):
+        assert starts(baseline) == starts(aligned)
+
+
+def extra_connectors(check):
+    first, second, third = "#a86329", "#922585", "#177442"
+    token = f"-[{first};{second},dotted;{third},thickness=3]->"
+    for left, right in (("component", "component"), ("artifact", "artifact"), ("actor", "usecase")):
+        source = block(f"{left} A\n{right} B\nA {token} B")
+        for svg in check.svgs(source):
+            assert all(stroke_shapes(svg, color) for color in (first, second, third))
+            assert any("stroke-dasharray" not in style for _, style in stroke_shapes(svg, first))
+            for color in (second, third):
+                shaft, = stroke_shapes(svg, color)
+                assert re.split(r"[, ]+", shaft[1]["stroke-dasharray"]) == ["1", "3"]
+                assert float(shaft[1]["stroke-width"]) == 3
+        image = Image.open(BytesIO(check.png(source))).convert("RGB")
+        pixels = [rgb for _, rgb in image.getcolors(image.width * image.height)]
+        for color in (first, second, third):
+            ink = bytes.fromhex(color[1:])
+            assert any(max(abs(a - b) for a, b in zip(rgb, ink)) < 45 for rgb in pixels), (left, color)
+        assert token in str(check.inspect(source, "ast"))
+    for family in ("class", "state"):
+        source = block(f"{family} A\n{family} B\nA {token} B")
+        run(check.java, source, status=200)
+        run(check.cli + ["-tsvg"], source, status=200)
+    for family in ("component", "class", "state"):
+        source = block(f"{family} A\n{family} B\nA -[single,node,{first}]-> B")
+        for svg in check.svgs(source):
+            assert stroke_shapes(svg, first)
+
+    source = "component A\ncomponent B\ncomponent C\nA --> B"
+    absent = block(source)
+    ranked = block(source + "\nA --> C")
+    norank = block(source + f"\nA -[norank,{third}]-> C")
+    def visual_y(svg, label):
+        for text in svg.iter(SVG + "text"):
+            if text.text == label:
+                return float(text.get("y"))
+        def find(node, y):
+            match = re.match(r"translate\(-?[\d.]+ (-?[\d.]+)\)", node.get("transform", ""))
+            if match:
+                y += float(match.group(1))
+            title = node.find(SVG + "title")
+            if title is not None and title.text == label and node.find(SVG + "path") is not None:
+                return y
+            return next((found for child in node if (found := find(child, y)) is not None), None)
+        return find(svg, 0)
+    for without, ordinary, unranked in zip(check.svgs(absent), check.svgs(ranked), check.svgs(norank)):
+        gap = lambda svg: visual_y(svg, "C") - visual_y(svg, "A")
+        assert abs(gap(unranked) - gap(without)) < 3
+        assert abs(gap(ordinary) - gap(unranked)) > 20
+        assert stroke_shapes(unranked, third)
+    assert_png(check.png(norank), (third,), ())
+
+
+def unranked_detour(check):
+    ink = "#ff0088"
+    source = "component A\ncomponent B\ncomponent C\nA --> B\nB --> C"
+    def cards(svg):
+        return [tuple(float(e.get(key)) for key in ("x", "y", "width", "height"))
+                for e in svg.iter(SVG + "rect") if float(e.get("width")) > 20
+                and float(e.get("height")) > 20 and e.get("stroke") != e.get("fill")]
+    for orient in ("", "left to right direction\n"):
+        ordinary = block(orient + source)
+        detour = block(orient + source + f"\nA -[norank,{ink}]-> C : unranked label")
+        oracle, native = check.svgs(detour)
+        assert any(e.text == "unranked label" for e in oracle.iter(SVG + "text"))
+        assert "unranked label" in label_paints(native)
+        assert cards(native) == cards(check.svgs(ordinary)[1])
+        _, (left, top, w, h), _ = cards(native)
+        shafts = [e.get("d") for e, _ in stroke_shapes(native, ink)]
+        shaft = max(shafts, key=lambda d: d.count("L"))
+        first_subpath = shaft.split("M")[1]
+        points = [(float(x), float(y)) for x, y in re.findall(
+            r"(?:^|L)\s*(-?[\d.]+) (-?[\d.]+)", first_subpath
+        )]
+        assert len(points) >= 4
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            if x1 == x2 and left < x1 < left + w:
+                assert max(y1, y2) <= top or min(y1, y2) >= top + h
+            elif y1 == y2 and top < y1 < top + h:
+                assert max(x1, x2) <= left or min(x1, x2) >= left + w
+
+
+def translucent_canvas(check):
+    color = (168, 99, 41)
+    source = block("skinparam BackgroundColor #a8632980\nrectangle Relay")
+    java, native = check.svgs(source)
+    assert "#a8632980" in java.get("style").lower()
+    fill, = (e for e in native.iter() if e.get("fill") == "#a86329" and "fill-opacity" in e.attrib)
+    assert round(float(fill.get("fill-opacity")) * 255) == 128
+    for data in (run([*check.java[:-1], "-tpng"], source), check.png(source)):
+        pixel = Image.open(BytesIO(data)).convert("RGBA").getpixel((1, 1))
+        assert abs(pixel[3] - 128) <= 1 and max(abs(a - b) for a, b in zip(pixel, color)) <= 1, pixel
+
+
 def legacy_hyperlink_controls(check):
     content = "participant A\nparticipant B\nA -> B : [[https://example.test linked text]]"
     def source(setting):
@@ -278,6 +496,11 @@ def main():
     ]:
         hyperlink(check, role, content)
     legacy_hyperlink_controls(check)
+    typed_bands(check)
+    aligned_labels(check)
+    translucent_canvas(check)
+    extra_connectors(check)
+    unranked_detour(check)
     print("Pinned package and decoration observations passed")
 
 

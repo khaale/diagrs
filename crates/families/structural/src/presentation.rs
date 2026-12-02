@@ -104,11 +104,13 @@ pub struct ViewEdge {
     pub kind: RelationKind,
     pub sockets: Sockets,
     pub hidden: bool,
+    pub no_rank: bool,
     pub direction: Option<Constraint<Direction>>,
     pub label: Option<String>,
     pub rich_label: Option<RichDocument>,
     pub stroke: Color,
     pub head_color: Option<Color>,
+    pub parallel_colors: Vec<[u8; 3]>,
     pub stroke_width: f64,
     pub dash: Option<diagrs_core::DashPattern>,
     pub wrap_width: f64,
@@ -286,6 +288,8 @@ pub struct MeasuredEdge {
     pub from: OccurrenceId,
     pub to: OccurrenceId,
     pub hidden: bool,
+    /// Route this connector after ranking the other edges.
+    pub no_rank: bool,
     pub direction: Option<Constraint<Direction>>,
     pub label: Option<MeasuredText>,
 }
@@ -561,6 +565,9 @@ impl StructuralPresenter {
                         .and_then(|data| data.sockets.get(&RelationId(index)).copied())
                         .unwrap_or_default(),
                     hidden: relation.hidden,
+                    no_rank: relation_style
+                        .and_then(|style| style.no_rank.as_ref())
+                        .is_some_and(|v| v.value),
                     kind: relation.kind,
                     label_background: relation_style
                         .and_then(|style| style.fill.as_ref())
@@ -568,6 +575,9 @@ impl StructuralPresenter {
                     head_color: relation_style
                         .and_then(|style| style.head_color.as_ref())
                         .map(|color| color.value.into()),
+                    parallel_colors: relation_style
+                        .and_then(|style| style.parallel_colors.as_ref())
+                        .map_or_else(Vec::new, |colors| colors.value.clone()),
                     stroke: relation_style
                         .and_then(|style| style.stroke.as_ref())
                         .map_or(LightTheme::LINE, |value| value.value.into()),
@@ -1234,7 +1244,7 @@ impl Presenter for StructuralPresenter {
                         bold || node.style.package_shape.is_some() || node.style.font_emphasis.0,
                         italic || node.style.font_emphasis.1,
                     );
-                align_text_lines(&mut measured, node.label_alignment);
+                measured.align_lines(node.label_alignment);
                 measured
             };
             let rich = node.rich_label.as_ref().filter(|document| {
@@ -1459,6 +1469,7 @@ impl Presenter for StructuralPresenter {
                 from: edge.from,
                 to: edge.to,
                 hidden: edge.hidden,
+                no_rank: edge.no_rank,
                 direction: edge.direction.clone(),
                 label: (!edge.hidden)
                     .then(|| {
@@ -1637,30 +1648,6 @@ fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
     );
 }
 
-fn align_text_lines(text: &mut MeasuredText, alignment: LabelAlignment) {
-    for line in &mut text.lines {
-        let offset = alignment.offset(text.size.width, line.width);
-        if offset == 0.0 {
-            continue;
-        }
-        for command in &mut line.outline {
-            match command {
-                PathCommand::Move(p) | PathCommand::Line(p) => p.x += offset,
-                PathCommand::Quad(p, q) => {
-                    p.x += offset;
-                    q.x += offset;
-                }
-                PathCommand::Cubic(p, q, r) => {
-                    p.x += offset;
-                    q.x += offset;
-                    r.x += offset;
-                }
-                PathCommand::Close => {}
-            }
-        }
-    }
-}
-
 fn draw_text(scene: &mut Scene, id: OccurrenceId, origin: Point, text: &MeasuredText, fill: Color) {
     scene.items.push(Item {
         occurrence: Some(id),
@@ -1795,6 +1782,7 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
         };
         commands.push(PathCommand::Line(point));
     }
+    let parallel_route = (!edge.parallel_colors.is_empty()).then(|| commands.clone());
     let mut heads = Vec::new();
     if matches!(
         edge.kind,
@@ -1846,6 +1834,47 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
         scene.items.push(Item {
             occurrence: Some(edge.id),
             paint: Paint::styled_path(heads, None, None, Some(head_color), edge.stroke_width),
+        });
+    }
+    if let Some(commands) = parallel_route {
+        paint_parallel_shafts(
+            scene,
+            edge.id,
+            &commands,
+            &edge.parallel_colors,
+            edge.stroke_width,
+            edge.dash,
+        );
+    }
+}
+
+fn paint_parallel_shafts(
+    scene: &mut Scene,
+    occurrence: OccurrenceId,
+    commands: &[PathCommand],
+    colors: &[[u8; 3]],
+    width: f64,
+    dash: Option<diagrs_core::DashPattern>,
+) {
+    for (index, &color) in colors.iter().enumerate() {
+        let shift = 2.0 * (index + 1) as f64;
+        scene.items.push(Item {
+            occurrence: Some(occurrence),
+            paint: Paint::Group {
+                offset: Point { x: shift, y: shift },
+                clip: None,
+                items: vec![Item {
+                    occurrence: Some(occurrence),
+                    paint: Paint::patterned_path(
+                        commands.to_vec(),
+                        None,
+                        None,
+                        Some(color.into()),
+                        width,
+                        dash,
+                    ),
+                }],
+            },
         });
     }
 }

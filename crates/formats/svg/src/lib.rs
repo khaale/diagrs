@@ -64,6 +64,20 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 )
                 .unwrap();
             }
+            Paint::TranslucentBox {
+                bounds,
+                fill,
+                opacity,
+            } => {
+                let opacity = f64::from(*opacity) / 255.0;
+                write!(
+                    svg,
+                    r#"<rect {} fill="{}" fill-opacity="{opacity}"/>"#,
+                    rect(*bounds),
+                    color(*fill)
+                )
+                .unwrap();
+            }
             Paint::Path {
                 commands,
                 fill,

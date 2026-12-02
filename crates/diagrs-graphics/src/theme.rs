@@ -38,6 +38,27 @@ impl LightTheme {
         if style.transparent.as_ref().is_some_and(|value| value.value) {
             return;
         }
+        if let Some(opacity) = style
+            .opacity
+            .as_ref()
+            .filter(|opacity| opacity.value < u8::MAX)
+        {
+            scene.items.insert(
+                0,
+                Item {
+                    occurrence: None,
+                    paint: Paint::TranslucentBox {
+                        bounds: Rect {
+                            origin: Point::default(),
+                            size: scene.size,
+                        },
+                        fill: color,
+                        opacity: opacity.value,
+                    },
+                },
+            );
+            return;
+        }
         if let Some(end) = style.gradient {
             let paint = Paint::gradient_box(
                 Rect {

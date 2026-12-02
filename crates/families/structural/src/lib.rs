@@ -369,25 +369,7 @@ impl LabelBand {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LabelAlignment {
-    #[default]
-    Left,
-    Center,
-    Right,
-}
-
-impl LabelAlignment {
-    /// Offset content inside its available width.
-    pub fn offset(self, available: f64, width: f64) -> f64 {
-        let remaining = (available - width).max(0.0);
-        match self {
-            Self::Left => 0.0,
-            Self::Center => remaining / 2.0,
-            Self::Right => remaining,
-        }
-    }
-}
+pub use diagrs_core::rich_text::TextAlign as LabelAlignment;
 
 #[derive(Default, Debug)]
 pub struct Presentation {

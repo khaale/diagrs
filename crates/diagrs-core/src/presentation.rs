@@ -67,6 +67,7 @@ pub struct GradientStop {
 pub struct CanvasDecoration {
     pub gradient: Option<GradientStop>,
     pub transparent: Option<Styled<bool>>,
+    pub opacity: Option<Styled<u8>>,
 }
 
 /// Insets with the same clockwise order as PlantUML's style declarations.
@@ -83,13 +84,16 @@ pub struct Insets {
 pub struct ElementStyle {
     pub fill: Option<Styled<[u8; 3]>>,
     pub transparent_fill: Option<Styled<bool>>,
+    pub fill_opacity: Option<Styled<u8>>,
     /// End color and direction of a gradient whose initial color and origin are in `fill`.
     pub fill_end: Option<GradientStop>,
     pub stroke: Option<Styled<[u8; 3]>>,
     pub head_color: Option<Styled<[u8; 3]>>,
+    pub parallel_colors: Option<Styled<Vec<[u8; 3]>>>,
     pub stroke_width: Option<Styled<f64>>,
     pub dash: Option<Styled<Option<DashPattern>>>,
     pub hidden: Option<Styled<bool>>,
+    pub no_rank: Option<Styled<bool>>,
     pub wrap_width: Option<Styled<f64>>,
     pub minimum_width: Option<Styled<f64>>,
     pub font_emphasis: Option<Styled<(bool, bool)>>,
@@ -102,6 +106,8 @@ pub struct ElementStyle {
     pub margin: Option<Styled<Insets>>,
     pub diagonal_corner: Option<Styled<f64>>,
     pub shadow: Option<Styled<f64>>,
+    pub horizontal_alignment: Option<Styled<crate::rich_text::TextAlign>>,
+    pub default_alignment: Option<Styled<crate::rich_text::TextAlign>>,
     pub corner_radius: Option<Styled<f64>>,
     pub hyperlink_color: Option<Styled<[u8; 3]>>,
     pub hyperlink_underline_width: Option<Styled<f64>>,
@@ -111,6 +117,13 @@ pub struct ElementStyle {
 }
 
 impl ElementStyle {
+    pub fn line_alignment(&self) -> Option<crate::rich_text::TextAlign> {
+        self.default_alignment
+            .as_ref()
+            .or(self.horizontal_alignment.as_ref())
+            .map(|v| v.value)
+    }
+
     pub fn hyperlink_paint(&self) -> Option<crate::rich_text::HyperlinkPaint> {
         (self.hyperlink_color.is_some()
             || self.hyperlink_underline_width.is_some()
@@ -318,6 +331,7 @@ pub struct UmlPresentation {
     pub canvas_decoration: CanvasDecoration,
     pub sideways: Option<bool>,
     pub styles: std::collections::HashMap<Origin, ElementStyle>,
+    pub class_headers: std::collections::HashMap<Origin, ElementStyle>,
     pub stereotypes: std::collections::HashMap<Origin, Vec<String>>,
     pub connector_styles: std::collections::HashMap<Origin, ElementStyle>,
     labels: Vec<crate::rich_text::RichDocument>,

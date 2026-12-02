@@ -57,6 +57,23 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             node_spacing: options.node_spacing.or(Some(self.node_spacing)),
         };
         options.validate(self.capabilities())?;
+        if graph.edges.iter().any(|edge| edge.no_rank) {
+            let mut ranked = graph.clone();
+            ranked.edges.retain(|edge| !edge.no_rank);
+            let mut result = self.place(&ranked, options)?;
+            let ranked_edges = std::mem::take(&mut ranked.edges);
+            ranked.edges.extend(
+                graph
+                    .edges
+                    .iter()
+                    .filter(|edge| edge.no_rank && !edge.hidden)
+                    .cloned(),
+            );
+            if !ranked.edges.is_empty() {
+                routing::route_unranked(&ranked, &ranked_edges, &mut result.placement);
+            }
+            return Ok(result);
+        }
         let axis = graph
             .orientation
             .as_ref()

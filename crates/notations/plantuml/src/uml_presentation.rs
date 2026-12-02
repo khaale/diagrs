@@ -94,6 +94,14 @@ impl<'a, 'text> Source<'a, 'text> {
                 .stereotypes
                 .insert(origin.clone(), stereotypes.to_vec());
         }
+        if role == "class" && !self.rules.is_empty() {
+            let mut header =
+                styles::resolve(&self.rules, self.diagram, "class header", stereotypes);
+            if let Some(color) = color {
+                styles::inline_colors(&mut header, color, origin)?;
+            }
+            self.data.class_headers.insert(origin.clone(), header);
+        }
         if !self.rules.is_empty() || color.is_some() {
             self.data.styles.insert(origin.clone(), style);
         }

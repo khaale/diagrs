@@ -169,6 +169,7 @@ impl AnnotationLabel {
         let width = width
             .or_else(|| annotation.style.wrap_width.as_ref().map(|v| v.value))
             .unwrap_or(ANNOTATION_WRAP);
+        let alignment = annotation.style.line_alignment().unwrap_or_default();
         if let Some(document) = &annotation.rich {
             let legacy_link = !annotation.links.is_empty()
                 && document.plain_text() == annotation.display
@@ -183,7 +184,7 @@ impl AnnotationLabel {
                             ))))
                 ));
             if !legacy_link || annotation.style.hyperlink_paint().is_some() {
-                let text = font.measure_rich(
+                let text = font.measure_rich_aligned(
                     document,
                     size,
                     width,
@@ -195,6 +196,7 @@ impl AnnotationLabel {
                         ..Default::default()
                     },
                     sprites,
+                    alignment,
                 );
                 return Self {
                     size: text.size,
@@ -203,7 +205,8 @@ impl AnnotationLabel {
             }
         }
         let font = font.for_run(name, &annotation.display);
-        let text = font.measure_styled(&annotation.display, size, width, bold, italic);
+        let mut text = font.measure_styled(&annotation.display, size, width, bold, italic);
+        text.align_lines(alignment);
         if annotation.links.is_empty() || text.lines.is_empty() {
             return Self {
                 size: text.size,
@@ -221,7 +224,7 @@ impl AnnotationLabel {
         for (row, line) in text.lines.iter().enumerate() {
             let mut active = None;
             let mut start = 0;
-            let mut x = 0.0;
+            let mut x = alignment.offset(text.size.width, line.width);
             let mut draw = |chunk: &str, link: Option<&Hyperlink>| {
                 if chunk.is_empty() {
                     return;

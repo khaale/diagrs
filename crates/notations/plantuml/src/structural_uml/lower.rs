@@ -148,15 +148,17 @@ where
         else {
             unreachable!("only relations are deferred");
         };
-        let connector = crate::styles::connector::ConnectorStyle::from_token(
-            arrow,
-            Some(diagrs_core::DashPattern::DASHED),
-        )
+        use crate::styles::connector::ConnectorStyle;
+        let description = matches!(
+            ast.diagram_kind(),
+            DiagramKind::Deployment | DiagramKind::UseCase
+        );
+        let connector = if description {
+            ConnectorStyle::from_description_token(arrow)
+        } else {
+            ConnectorStyle::from_token(arrow, Some(diagrs_core::DashPattern::DASHED))
+        }
         .and_then(|(bare, mut style)| {
-            let description = matches!(
-                ast.diagram_kind(),
-                DiagramKind::Deployment | DiagramKind::UseCase
-            );
             if description {
                 style.punctuation(&bare);
             } else if bare.contains('~') {

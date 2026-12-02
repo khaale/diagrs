@@ -8,7 +8,8 @@ entry point, inspects source ranges and semantic endpoints through the native
 API, and checks exported PNG pixels. [remaining.py](remaining.py) exercises
 package shapes, distinct head ink, styled hyperlinks, shadows and chamfers,
 scoped Sequence stereotypes, annotation and Activity measurements, and canvas
-transparency and gradients.
+transparency, partial opacity and gradients. The driver also probes Class
+compartments, multiline alignment, parallel shafts and rank opt-out.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.

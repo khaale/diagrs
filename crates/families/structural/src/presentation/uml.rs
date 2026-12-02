@@ -209,18 +209,23 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             .map(|name| name.value.as_str());
         let bold = label.bold || emphasis.is_some_and(|v| v.value.0);
         let italic = label.italic || emphasis.is_some_and(|v| v.value.1);
+        let alignment = style
+            .and_then(ElementStyle::line_alignment)
+            .unwrap_or_default();
         view.source.label(&label.origin, &label.text).map_or_else(
             || {
-                self.font.for_run(font_name, &label.text).measure_styled(
+                let mut measured = self.font.for_run(font_name, &label.text).measure_styled(
                     &label.text,
                     size,
                     width,
                     bold,
                     italic,
-                )
+                );
+                measured.align_lines(alignment);
+                measured
             },
             |rich| {
-                self.font.measure_rich(
+                self.font.measure_rich_aligned(
                     rich,
                     size,
                     width,
@@ -232,6 +237,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         ..Default::default()
                     },
                     &[],
+                    alignment,
                 )
             },
         )
@@ -271,6 +277,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             }
             let style_node = symbol_node(*id, node, &style);
             let ink = style_node.style.text;
+            let name_index = usize::from(view.source.stereotypes.contains_key(&view.origins[id.0]));
+            let header = view.source.class_headers.get(&view.origins[id.0]);
             let stroke_color = style_node.style.stroke;
             match node.glyph {
                 Glyph::Package => {
@@ -321,11 +329,29 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         if radius > 0.0 {
                             outlines.insert(*id, commands.clone());
                         }
+                        let fill_header = header.filter(|header| {
+                            let origin = &view.origins[id.0];
+                            style
+                                .fill
+                                .as_ref()
+                                .is_none_or(|body| &body.origin != origin)
+                                && !style
+                                    .transparent_fill
+                                    .as_ref()
+                                    .is_some_and(|body| &body.origin == origin)
+                                && header.fill.as_ref().is_some_and(|fill| {
+                                    style
+                                        .fill
+                                        .as_ref()
+                                        .is_none_or(|body| body.value != fill.value)
+                                        || style.fill_end != header.fill_end
+                                })
+                        });
                         scene.items.push(
                             Item {
                                 occurrence: Some(*id),
                                 paint: Paint::patterned_path(
-                                    commands,
+                                    commands.clone(),
                                     style_node.style.surface_fill(),
                                     style_node.style.fill_end,
                                     Some(stroke_color),
@@ -335,6 +361,53 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             }
                             .with_shadow(style_node.style.shadow),
                         );
+                        if let Some(header) = fill_header {
+                            let header_height = measured
+                                .labels
+                                .iter()
+                                .take(name_index + 1)
+                                .map(|band| band.size.height)
+                                .sum::<f64>()
+                                + 2.0 * LABEL_INSET;
+                            let header_fill = Paint::patterned_path(
+                                commands.clone(),
+                                header.fill.as_ref().map(|fill| fill.value.into()),
+                                header.fill_end,
+                                None,
+                                1.0,
+                                None,
+                            );
+                            push(
+                                &mut scene,
+                                *id,
+                                Paint::Group {
+                                    offset: Point::default(),
+                                    clip: Some(Rect {
+                                        origin: bounds.origin,
+                                        size: Size {
+                                            height: header_height.min(bounds.size.height),
+                                            ..bounds.size
+                                        },
+                                    }),
+                                    items: vec![Item {
+                                        occurrence: Some(*id),
+                                        paint: header_fill,
+                                    }],
+                                },
+                            );
+                            push(
+                                &mut scene,
+                                *id,
+                                Paint::patterned_path(
+                                    commands,
+                                    None,
+                                    None,
+                                    Some(stroke_color),
+                                    style_node.style.stroke_width,
+                                    style_node.style.dash,
+                                ),
+                            );
+                        }
                     }
                 }
             }
@@ -353,12 +426,14 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     continue;
                 };
                 let mut position = position.offset(symbol_offset).offset(package_offset);
-                let name_index =
-                    usize::from(view.source.stereotypes.contains_key(&view.origins[id.0]));
                 let heading = node
                     .bands
                     .get(name_index)
                     .is_some_and(|(heading, _)| band == heading);
+                let ink = header
+                    .filter(|_| heading)
+                    .and_then(|style| style.text.as_ref())
+                    .map_or(ink, |v| v.value.into());
                 if label.centered
                     || heading
                         && matches!(node.glyph, Glyph::Instance | Glyph::State | Glyph::UseCase)
@@ -372,20 +447,26 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         } else {
                             text.size.height + 5.0
                         };
-                    stroke(
+                    push(
                         &mut scene,
                         *band,
-                        stroke_color,
-                        vec![
-                            Path::Move(Point {
-                                x: bounds.origin.x,
-                                y,
-                            }),
-                            Path::Line(Point {
-                                x: bounds.origin.x + bounds.size.width,
-                                y,
-                            }),
-                        ],
+                        Paint::patterned_path(
+                            vec![
+                                Path::Move(Point {
+                                    x: bounds.origin.x,
+                                    y,
+                                }),
+                                Path::Line(Point {
+                                    x: bounds.origin.x + bounds.size.width,
+                                    y,
+                                }),
+                            ],
+                            None,
+                            None,
+                            Some(stroke_color),
+                            style_node.style.stroke_width,
+                            style_node.style.dash,
+                        ),
                     );
                 }
                 if heading && node.glyph == Glyph::Instance {
@@ -557,15 +638,19 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                         .and_then(|style| style.wrap_width.as_ref())
                         .map_or(360.0, |v| v.value)
                 });
-                let font_size = style
-                    .and_then(|style| style.font_size.as_ref())
-                    .map_or(Theme::LABEL_SIZE, |size| size.value);
+                let header = view.source.class_headers.get(origin);
+                let name_index = usize::from(view.source.stereotypes.contains_key(origin));
                 let labels: Vec<_> = node
                     .bands
                     .iter()
-                    .map(|(_, label)| {
+                    .enumerate()
+                    .map(|(index, (_, label))| {
+                        let role = header.filter(|_| index == name_index).or(style);
+                        let font_size = role
+                            .and_then(|style| style.font_size.as_ref())
+                            .map_or(Theme::LABEL_SIZE, |size| size.value);
                         let mut band: super::MeasuredLabel =
-                            self.text(view, label, font_size, width, style).into();
+                            self.text(view, label, font_size, width, role).into();
                         if label.divider {
                             band.size.height += 6.0;
                         }
@@ -636,6 +721,9 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     from: edge.from,
                     to: edge.to,
                     hidden,
+                    no_rank: style
+                        .and_then(|style| style.no_rank.as_ref())
+                        .is_some_and(|v| v.value),
                     direction: None,
                     label: (!hidden && (!edge.label.is_empty() || edge.stereotype.is_some())).then(
                         || {
@@ -888,12 +976,19 @@ fn paint_edge(
         },
         |dash| dash.value,
     );
-    let commands = std::iter::once(Path::Move(route[0]))
+    let commands: Vec<_> = std::iter::once(Path::Move(route[0]))
         .chain(route[1..].iter().copied().map(Path::Line))
         .collect();
+    let parallel = style
+        .parallel_colors
+        .as_ref()
+        .map(|colors| (commands.clone(), &colors.value));
     push(
         scene,
         id,
         Paint::patterned_path(commands, None, None, Some(color), width, dash),
     );
+    if let Some((commands, colors)) = parallel {
+        super::paint_parallel_shafts(scene, id, &commands, colors, width, dash);
+    }
 }
