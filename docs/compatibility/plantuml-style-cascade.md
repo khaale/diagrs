@@ -78,6 +78,21 @@ Pinned box headings, guards and delay captions ignore `MaximumWidth`. Guards
 also keep their left alignment. Legacy lifeline and delay aliases have direct
 controls.
 
+## Timing style hosts
+
+Timing declarations inherit title typography from `timingDiagram`. The
+`robust` and `concise` selectors style state labels and the corresponding
+trace or ribbon. Both consume authored stroke color, width and dash. Concise
+ribbons also consume fill. The `timeline` selector sets the axis and ticks,
+including its measured font. `timegrid` consumes line color and retains the
+pinned 0.5 px width and 3/5 pattern. The ruler paints over the frame, and a
+styled declaration-only timeline renders a zero tick without a model event.
+The tested Timing labels ignore authored `MaximumWidth` while the layout API
+can still supply measured widths. The unrelated `lifeline` selector has
+no effect on the tested Timing roles. Scoped Timing styles use modern selectors
+and inherit the tested global default font parameters. Synthetic cases check SVG paint, raster
+colors, increased measured font size and unchanged model and origin output.
+
 ## Denied C4 gallery baseline
 
 The public `c4-include-denied` analysis gallery case fails the expected null model
@@ -106,4 +121,4 @@ PlantUML commands. Unimplemented annotation syntax belongs to
 [Complete PlantUML Annotations](../../openspec/changes/complete-plantuml-annotations/proposal.md).
 Image fetching and sprite artwork stay under the existing resource changes.
 Open renderer coverage includes transparent outlines outside Activity terminal
-markers, Timing ruler and lane styles, and additional glyph geometry and paint.
+markers and additional glyph geometry and paint.

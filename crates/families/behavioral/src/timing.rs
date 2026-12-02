@@ -44,6 +44,32 @@ impl Family for Timing {
     }
 }
 
+/// Source-authored timing presentation, independent of tick and lifeline facts.
+#[derive(Clone, Debug, Default)]
+pub struct Presentation {
+    pub uml: diagrs_core::UmlPresentation,
+    pub frame: diagrs_core::ElementStyle,
+    pub timeline: diagrs_core::ElementStyle,
+    pub timegrid: diagrs_core::ElementStyle,
+}
+
+impl Presentation {
+    /// Whether this diagram supplies presentation beyond ordinary typed UML labels.
+    pub fn has_frame_or_ruler_style(&self) -> bool {
+        has_stroke(&self.frame)
+            || has_stroke(&self.timeline)
+            || self.timeline.font_size.is_some()
+            || self.timeline.font_name.is_some()
+            || self.timeline.font_emphasis.is_some()
+            || self.timeline.text.is_some()
+            || self.timegrid.stroke.is_some()
+    }
+}
+
+pub(crate) fn has_stroke(style: &diagrs_core::ElementStyle) -> bool {
+    style.stroke.is_some() || style.stroke_width.is_some() || style.dash.is_some()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct LifelineId(pub usize);
 

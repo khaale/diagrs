@@ -67,11 +67,15 @@ impl<'a, 'text> Source<'a, 'text> {
         }
     }
 
+    pub fn effective_style(&self, role: &str) -> diagrs_core::ElementStyle {
+        styles::resolve(&self.rules, self.diagram, role, &[])
+    }
+
     pub fn style(&mut self, span: &ExpansionSpan, role: &str) {
         if self.rules.is_empty() {
             return;
         }
-        let style = styles::resolve(&self.rules, self.diagram, role, &[]);
+        let style = self.effective_style(role);
         self.data
             .styles
             .insert(self.ast.expanded.origin(span).unwrap().clone(), style);

@@ -2,13 +2,16 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use diagrs_core::{Block, Origin, UmlPresentation};
+use diagrs_core::{
+    rich_text::{Inline, Located, RichBlock, RichDocument, TextStyle},
+    Block, DashPattern, ElementStyle, Origin, UmlPresentation,
+};
 use diagrs_graphics::{
-    Font, Item, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, LightTheme as Theme,
+    Color, Font, Item, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, LightTheme as Theme,
     MeasuredText, OccurrenceId as Id, Paint, PathCommand as Path, Point, Presenter, Scene, Size,
 };
 
-use super::{EventKind, LifelineId, LifelineKind, Model, Time, Timing};
+use super::{has_stroke, EventKind, LifelineId, LifelineKind, Model, Presentation, Time, Timing};
 
 const INSET: f64 = 14.0;
 const RAIL: f64 = 12.0;
@@ -17,7 +20,7 @@ const STATE_HEIGHT: f64 = 24.0;
 #[derive(Clone)]
 pub struct View {
     model: Model,
-    labels: UmlPresentation,
+    styles: Presentation,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,6 +38,11 @@ impl View {
 
     pub fn origin(&self, id: Id) -> Option<&Origin> {
         self.association(id).map(|(_, origin)| origin)
+    }
+
+    fn event_style(&self, id: Id) -> Option<&ElementStyle> {
+        self.origin(id)
+            .and_then(|origin| self.styles.uml.styles.get(origin))
     }
 
     fn association(&self, id: Id) -> Option<(TimingObject, &Origin)> {
@@ -279,14 +287,16 @@ impl Presenter for TimingPresenter {
     fn view(&self, model: &Model) -> View {
         View {
             model: model.clone(),
-            labels: UmlPresentation::default(),
+            styles: Presentation::default(),
         }
     }
 
     fn view_with_source(&self, model: &Model, block: &Block) -> View {
         let mut view = self.view(model);
-        if let Some(labels) = block.presentation::<UmlPresentation>() {
-            view.labels = labels.clone();
+        if let Some(styles) = block.presentation::<Presentation>() {
+            view.styles = styles.clone();
+        } else if let Some(labels) = block.presentation::<UmlPresentation>() {
+            view.styles.uml = labels.clone();
         }
         view
     }
@@ -296,75 +306,54 @@ impl Presenter for TimingPresenter {
     }
 
     fn measure_with_widths(&self, view: &View, widths: &BTreeMap<Id, f64>) -> Measured {
-        let width = |id| widths.get(&id).copied().unwrap_or(230.0);
-        let measure = |id, text: &str, origin: &Origin, size, bold| {
-            let style = view.labels.styles.get(origin);
-            let width = widths
-                .get(&id)
-                .copied()
-                .or_else(|| style.and_then(|s| s.wrap_width.as_ref()).map(|v| v.value))
-                .unwrap_or_else(|| width(id));
-            let (bold, italic) = style
-                .and_then(|s| s.font_emphasis.as_ref())
-                .map_or((bold, false), |v| v.value);
-            let font_name = style
-                .and_then(|s| s.font_name.as_ref())
-                .map(|v| v.value.as_str());
-            let size = style
-                .and_then(|style| style.font_size.as_ref())
-                .map_or(size, |size| size.value);
-            let color = style
-                .and_then(|style| style.text.as_ref())
-                .map(|color| color.value);
-            view.labels.label(origin, text).map_or_else(
-                || {
-                    if color.is_none() {
-                        return self
-                            .font
-                            .for_run(font_name, text)
-                            .measure_styled(text, size, width, bold, italic);
-                    }
-                    use diagrs_core::rich_text::{
-                        Inline, Located, RichBlock, RichDocument, TextStyle,
-                    };
-                    let document = RichDocument {
+        let measure =
+            |id, text: &str, origin: Option<&Origin>, size, bold, style: Option<&ElementStyle>| {
+                let width = widths.get(&id).copied().unwrap_or(230.0);
+                let (bold, italic) = style
+                    .and_then(|s| s.font_emphasis.as_ref())
+                    .map_or((bold, false), |v| v.value);
+                let font_name = style
+                    .and_then(|s| s.font_name.as_ref())
+                    .map(|v| v.value.as_str());
+                let size = style
+                    .and_then(|style| style.font_size.as_ref())
+                    .map_or(size, |size| size.value);
+                let color = style
+                    .and_then(|style| style.text.as_ref())
+                    .map(|color| color.value);
+                let rich = origin.and_then(|origin| view.styles.uml.label(origin, text));
+                if rich.is_none() && color.is_none() {
+                    return self
+                        .font
+                        .for_run(font_name, text)
+                        .measure_styled(text, size, width, bold, italic);
+                }
+                let generated;
+                let rich = if let Some(rich) = rich {
+                    rich
+                } else {
+                    generated = RichDocument {
                         blocks: vec![Located::generated(RichBlock::Paragraph(vec![
                             Located::generated(Inline::Text(text.to_owned())),
                         ]))],
                     };
-                    self.font.measure_rich(
-                        &document,
-                        size,
-                        width,
-                        &TextStyle {
-                            font: font_name.map(str::to_owned),
-                            hyperlink: style.and_then(diagrs_core::ElementStyle::hyperlink_paint),
-                            bold: Some(bold),
-                            italic: Some(italic),
-                            foreground: color,
-                            ..Default::default()
-                        },
-                        &[],
-                    )
-                },
-                |rich| {
-                    self.font.measure_rich(
-                        rich,
-                        size,
-                        width,
-                        &diagrs_core::rich_text::TextStyle {
-                            font: font_name.map(str::to_owned),
-                            hyperlink: style.and_then(diagrs_core::ElementStyle::hyperlink_paint),
-                            bold: Some(bold),
-                            italic: Some(italic),
-                            foreground: color,
-                            ..Default::default()
-                        },
-                        &[],
-                    )
-                },
-            )
-        };
+                    &generated
+                };
+                self.font.measure_rich(
+                    rich,
+                    size,
+                    width,
+                    &TextStyle {
+                        font: font_name.map(str::to_owned),
+                        hyperlink: style.and_then(ElementStyle::hyperlink_paint),
+                        bold: Some(bold),
+                        italic: Some(italic),
+                        foreground: color,
+                        ..Default::default()
+                    },
+                    &[],
+                )
+            };
         let mut lanes: Vec<_> = view
             .model
             .lifelines
@@ -373,7 +362,14 @@ impl Presenter for TimingPresenter {
             .map(|(index, lane)| Lane {
                 id: Id(index),
                 kind: lane.kind,
-                title: measure(Id(index), &lane.name, &lane.origin, Theme::LABEL_SIZE, true),
+                title: measure(
+                    Id(index),
+                    &lane.name,
+                    Some(&lane.origin),
+                    Theme::LABEL_SIZE,
+                    true,
+                    view.styles.uml.styles.get(&lane.origin),
+                ),
                 levels: Vec::new(),
                 level_height: STATE_HEIGHT,
             })
@@ -384,6 +380,7 @@ impl Presenter for TimingPresenter {
         let tick_base = event_base + view.model.events.len();
         for (index, event) in view.model.events.iter().enumerate() {
             let event_id = Id(event_base + index);
+            let style = view.styles.uml.styles.get(&event.origin);
             let (kind, label) = match &event.kind {
                 EventKind::Change { lifeline, state } => {
                     let Some(lane) = lanes.get_mut(lifeline.0) else {
@@ -391,8 +388,14 @@ impl Presenter for TimingPresenter {
                     };
                     let index = *levels[lifeline.0].entry(state).or_insert_with(|| {
                         let level = lane.levels.len();
-                        let label =
-                            measure(event_id, state, &event.origin, Theme::EDGE_SIZE, false);
+                        let label = measure(
+                            event_id,
+                            state,
+                            Some(&event.origin),
+                            Theme::EDGE_SIZE,
+                            false,
+                            style,
+                        );
                         lane.level_height = lane.level_height.max(label.size.height + 6.0);
                         lane.levels.push((event_id, label));
                         level
@@ -403,7 +406,14 @@ impl Presenter for TimingPresenter {
                             level: index,
                         },
                         (lane.kind == LifelineKind::Concise).then(|| {
-                            measure(event_id, state, &event.origin, Theme::EDGE_SIZE, false)
+                            measure(
+                                event_id,
+                                state,
+                                Some(&event.origin),
+                                Theme::EDGE_SIZE,
+                                false,
+                                style,
+                            )
                         }),
                     )
                 }
@@ -417,7 +427,14 @@ impl Presenter for TimingPresenter {
                             to: to.0,
                         },
                         label.as_ref().map(|text| {
-                            measure(event_id, text, &event.origin, Theme::EDGE_SIZE, false)
+                            measure(
+                                event_id,
+                                text,
+                                Some(&event.origin),
+                                Theme::EDGE_SIZE,
+                                false,
+                                style,
+                            )
                         }),
                     )
                 }
@@ -427,10 +444,13 @@ impl Presenter for TimingPresenter {
                 .or_insert_with(|| Tick {
                     id: Id(tick_base + index),
                     time: event.time,
-                    label: self.font.measure(
+                    label: measure(
+                        Id(tick_base + index),
                         &event.time.0.to_string(),
+                        None,
                         Theme::EDGE_SIZE,
-                        width(Id(tick_base + index)),
+                        false,
+                        Some(&view.styles.timeline),
                     ),
                     events: Vec::new(),
                 })
@@ -440,6 +460,20 @@ impl Presenter for TimingPresenter {
                     kind,
                     label,
                 });
+        }
+        let timeline = &view.styles.timeline;
+        if ticks.is_empty() && !lanes.is_empty() && view.styles.has_frame_or_ruler_style() {
+            let time = Time(0);
+            let id = Id(tick_base);
+            ticks.insert(
+                time,
+                Tick {
+                    id,
+                    time,
+                    label: measure(id, "0", None, Theme::EDGE_SIZE, false, Some(timeline)),
+                    events: Vec::new(),
+                },
+            );
         }
         Measured {
             lanes,
@@ -462,7 +496,8 @@ impl Presenter for TimingPresenter {
             ..Scene::default()
         };
         let canvas = view
-            .labels
+            .styles
+            .uml
             .canvas
             .as_ref()
             .map_or(Theme::CANVAS, |color| color.value.into());
@@ -470,17 +505,61 @@ impl Presenter for TimingPresenter {
             for (lane, &top) in measured.lanes.iter().zip(&placement.lanes) {
                 text(&mut scene, lane.id, INSET, top, &lane.title);
             }
-            Theme::styled_canvas(&mut scene, canvas, &view.labels.canvas_decoration);
+            Theme::styled_canvas(&mut scene, canvas, &view.styles.uml.canvas_decoration);
             return scene;
         };
 
+        let frame = &view.styles.frame;
+        if has_stroke(frame) {
+            let left = INSET / 2.0;
+            let right = placement.end + left;
+            let bottom = placement.axis;
+            let mut contour = path(&[(left, bottom), (left, left), (right, left), (right, bottom)]);
+            for &top in placement.lanes.iter().skip(1) {
+                let y = top - left;
+                contour.extend(path(&[(left, y), (right, y)]));
+            }
+            let (color, width, dash) = outline(Some(frame), Theme::LINE);
+            scene.items.push(Item {
+                occurrence: None,
+                paint: Paint::patterned_path(contour, None, None, Some(color), width, dash),
+            });
+        }
+        let split_grid = has_stroke(&view.styles.timeline) || view.styles.timegrid.stroke.is_some();
+        let grid = &view.styles.timegrid;
+        let timeline = &view.styles.timeline;
         for (tick, &x) in measured.ticks.iter().zip(&placement.ticks) {
-            line(
-                &mut scene,
-                tick.id,
-                &[(x, INSET), (x, placement.axis + 5.0)],
-                Theme::GROUP,
-            );
+            if split_grid {
+                let grid_color = grid
+                    .stroke
+                    .as_ref()
+                    .map_or(Theme::GROUP, |v| v.value.into());
+                scene.items.push(Item {
+                    occurrence: Some(tick.id),
+                    paint: Paint::patterned_path(
+                        path(&[(x, INSET), (x, placement.axis)]),
+                        None,
+                        None,
+                        Some(grid_color),
+                        0.5,
+                        Some(DashPattern { ink: 3.0, gap: 5.0 }),
+                    ),
+                });
+                styled_line(
+                    &mut scene,
+                    tick.id,
+                    &[(x, placement.axis), (x, placement.axis + 5.0)],
+                    Theme::LINE,
+                    Some(timeline),
+                );
+            } else {
+                line(
+                    &mut scene,
+                    tick.id,
+                    &[(x, INSET), (x, placement.axis + 5.0)],
+                    Theme::GROUP,
+                );
+            }
             text(
                 &mut scene,
                 tick.id,
@@ -526,12 +605,25 @@ impl Presenter for TimingPresenter {
                     .get(change_index + 1)
                     .map_or(placement.end, |(tick, _, _)| placement.ticks[*tick]);
                 let y = y_at(index, level);
+                let style = view.event_style(event.id);
                 if lane.kind == LifelineKind::Robust {
                     if change_index > 0 {
                         let previous = y_at(index, changes[index][change_index - 1].1);
-                        line(&mut scene, event.id, &[(x, previous), (x, y)], Theme::LINE);
+                        styled_line(
+                            &mut scene,
+                            event.id,
+                            &[(x, previous), (x, y)],
+                            Theme::LINE,
+                            style,
+                        );
                     }
-                    line(&mut scene, event.id, &[(x, y), (end, y)], Theme::LINE);
+                    styled_line(
+                        &mut scene,
+                        event.id,
+                        &[(x, y), (end, y)],
+                        Theme::LINE,
+                        style,
+                    );
                 } else if end > x {
                     let bevel = ((end - x) / 2.0).min(5.0);
                     let half = lane.level_height / 2.0;
@@ -547,6 +639,7 @@ impl Presenter for TimingPresenter {
                             (x + bevel, y + half),
                         ],
                         Theme::GROUP,
+                        style,
                     );
                     if let Some(label) = &event.label {
                         text(
@@ -568,9 +661,7 @@ impl Presenter for TimingPresenter {
             let Mark::Message { from, to } = event.kind else {
                 continue;
             };
-            let style = view
-                .origin(event.id)
-                .and_then(|origin| view.labels.styles.get(origin));
+            let style = view.event_style(event.id);
             let color = style
                 .and_then(|style| style.stroke.as_ref())
                 .map_or(diagrs_graphics::Color(0, 0, 139), |stroke| {
@@ -634,13 +725,14 @@ impl Presenter for TimingPresenter {
                 text(&mut scene, event.id, origin.x, origin.y, label);
             }
         }
-        line(
+        styled_line(
             &mut scene,
             measured.ticks[0].id,
             &[(start, placement.axis), (placement.end, placement.axis)],
             Theme::LINE,
+            Some(timeline),
         );
-        Theme::styled_canvas(&mut scene, canvas, &view.labels.canvas_decoration);
+        Theme::styled_canvas(&mut scene, canvas, &view.styles.uml.canvas_decoration);
         scene
     }
 }
@@ -673,16 +765,59 @@ fn stroke(
     });
 }
 
-fn polygon(scene: &mut Scene, id: Id, points: &[(f64, f64)], fill: diagrs_graphics::Color) {
-    let mut commands = path(points);
-    commands.push(Path::Close);
+fn outline(style: Option<&ElementStyle>, default: Color) -> (Color, f64, Option<DashPattern>) {
+    style.map_or((default, 1.0, None), |style| {
+        (
+            style.stroke.as_ref().map_or(default, |v| v.value.into()),
+            style.stroke_width.as_ref().map_or(1.0, |v| v.value),
+            style.dash.as_ref().and_then(|v| v.value),
+        )
+    })
+}
+
+fn styled_line(
+    scene: &mut Scene,
+    id: Id,
+    points: &[(f64, f64)],
+    color: Color,
+    style: Option<&ElementStyle>,
+) {
+    let (color, width, dash) = outline(style, color);
     scene.items.push(Item {
         occurrence: Some(id),
-        paint: Paint::Path {
+        paint: Paint::patterned_path(path(points), None, None, Some(color), width, dash),
+    });
+}
+
+fn polygon(
+    scene: &mut Scene,
+    id: Id,
+    points: &[(f64, f64)],
+    fill: Color,
+    style: Option<&ElementStyle>,
+) {
+    let mut commands = path(points);
+    commands.push(Path::Close);
+    let (stroke, width, dash) = outline(style, Theme::LINE);
+    let mut color = Some(fill);
+    if let Some(style) = style {
+        if style.transparent_fill.as_ref().is_some_and(|v| v.value) {
+            color = None;
+        } else if let Some(fill) = &style.fill {
+            color = Some(fill.value.into());
+        }
+    }
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::patterned_path(
             commands,
-            fill: Some(fill),
-            stroke: Some(Theme::LINE),
-        },
+            color,
+            style.and_then(|v| v.fill_end),
+            Some(stroke),
+            width,
+            dash,
+        )
+        .with_fill_opacity(style.and_then(|v| v.fill_opacity.as_ref()).map(|v| v.value)),
     });
 }
 

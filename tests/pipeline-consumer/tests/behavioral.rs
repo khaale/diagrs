@@ -204,6 +204,9 @@ fn timing_orders_changes_and_keeps_message_and_timestamp_origins() {
     let source = SourceFile::new("timing.puml", TIMING);
     let blocks = app().analyze(NOTATION, &source).unwrap();
     blocks[0].validate_strict().unwrap();
+    assert!(blocks[0]
+        .presentation::<diagrs_core::UmlPresentation>()
+        .is_some());
     let model = blocks[0].model::<Timing>().unwrap();
     let expected = source_facts("timing", 0);
     for (index, lifeline) in model.lifelines.iter().enumerate() {

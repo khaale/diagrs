@@ -1004,6 +1004,149 @@ A -> B : Clear overlay""")
     assert len(bars) == 3 and start > max(float(bar.get("x")) + float(bar.get("width")) for bar in bars)
 
 
+def timing_host_styles(check):
+    command = """robust "Relay A" as A
+concise "Relay B" as B
+@0
+A is low
+B is off
+@10
+A is high
+B is on
+@20
+A is low
+B is off
+A -> B : Signal"""
+    robust, concise, grid, axis = "#815529", "#177442", "#146c81", "#a86329"
+    fill, robust_text, concise_text, axis_text = "#bc88d1", "#972447", "#3b478f", "#860e80"
+    colors = (robust, concise, grid, axis)
+    scopes = {
+        "robust": (robust, robust_text),
+        "concise": (concise, concise_text),
+        "timegrid": (grid, "#b03e97"),
+        "timeline": (axis, axis_text),
+    }
+
+    def source(size):
+        rules = "\n".join(f"""{role} {{
+  LineColor {line}
+  LineStyle 4-2
+  LineThickness 3
+  FontColor {font}
+  FontSize {size}
+  BackGroundColor {fill}
+}}""" for role, (line, font) in scopes.items())
+        return block(f"<style>\n{rules}\n</style>\n{command}")
+
+    for normal, large in zip(check.svgs(source(12)), check.svgs(source(26))):
+        for color in colors:
+            shapes = stroke_shapes(large, color)
+            assert shapes, color
+            for _, css in shapes:
+                pattern, width = ("3,5", 0.5) if color == grid else ("4,2", 3)
+                assert re.split(r"[, ]+", css["stroke-dasharray"]) == pattern.split(",")
+                assert float(css["stroke-width"]) == width
+        assert any(shape.get("fill", "").lower() == fill for shape, _ in stroke_shapes(large, concise))
+        assert not any(shape.get("fill", "").lower() == fill for shape, _ in stroke_shapes(large, robust))
+        metric = lambda svg: float(svg.get("height").removesuffix("px"))
+        assert metric(large) > metric(normal) + 10
+        labels = label_paints(large)
+        for group, expected in ((("low", "high"), robust_text), (("off", "on"), concise_text),
+                                (("0", "10", "20"), axis_text)):
+            assert all(labels[label] == expected for label in group), labels
+        assert labels["Relay A"] != robust_text
+        assert labels["Relay B"] != concise_text
+        assert "#b03e97" not in set(labels.values())
+    assert_png(check.png(source(26)), (robust, concise, axis, fill, robust_text, concise_text, axis_text), ())
+
+    # Diagram typography is inherited, and the frame uses the enclosing stroke.
+    outer = styled("timingDiagram", command, f"LineColor {axis}\nLineThickness 3\nFontColor {axis_text}")
+    for svg in check.svgs(outer):
+        labels = label_paints(svg)
+        assert all(labels[name] == axis_text for name in ("Relay A", "Relay B", "Signal", "20"))
+        assert any(float(css["stroke-width"]) == 3 for _, css in stroke_shapes(svg, axis))
+
+    # The unrelated lifeline selector has no effect on a Timing renderer.
+    inert = styled("lifeline", command, f"FontColor {axis_text}\nLineColor {axis}")
+    for svg in check.svgs(inert):
+        assert axis_text not in label_paints(svg).values() and not stroke_shapes(svg, axis)
+
+    for alias in (f"DefaultFontColor {axis_text}", f"default {{\nFontColor {axis_text}\n}}"):
+        for svg in check.svgs(block(f"skinparam {alias}\n{command}")):
+            labels = label_paints(svg)
+            assert all(labels[text] == axis_text for text in ("Relay A", "low", "on", "20"))
+    legacy = f"""skinparam RobustFontColor {axis_text}
+skinparam concise {{
+  BackGroundColor {fill}
+}}
+skinparam TimelineLineColor {axis}
+skinparam timegrid {{
+  LineColor {grid}
+}}"""
+    for svg in check.svgs(block(f"{legacy}\n{command}")):
+        assert axis_text not in label_paints(svg).values()
+        assert not stroke_shapes(svg, axis) and not stroke_shapes(svg, grid)
+        assert not any(e.get("fill", "").lower() == fill for e in svg.iter())
+
+    frame = """<style>
+timingDiagram {
+  LineColor #ce1284
+  LineThickness 4
+  timeline {
+    LineColor #12842e
+    LineThickness 2
+  }
+  timegrid {
+    LineColor #146c81
+  }
+}
+</style>"""
+    for body in (command, 'robust "Relay A" as A'):
+        source_with_frame = block(frame + "\n" + body)
+        java, native = check.svgs(source_with_frame)
+        for svg, data in zip((java, native), (
+            run([*check.java[:-1], "-tpng"], source_with_frame), check.png(source_with_frame)
+        )):
+            assert "0" in label_paints(svg)
+            assert stroke_shapes(svg, "#ce1284") and stroke_shapes(svg, "#146c81")
+            image = Image.open(BytesIO(data)).convert("RGB")
+            for shape, _ in stroke_shapes(svg, "#12842e"):
+                if shape.tag == SVG + "line":
+                    x1, y1, x2, y2 = (float(shape.get(key)) for key in ("x1", "y1", "x2", "y2"))
+                else:
+                    values = re.findall(r"[ML](-?[\d.]+)[, ]+(-?[\d.]+)", shape.get("d", ""))
+                    if len(values) != 2:
+                        continue
+                    (x1, y1), (x2, y2) = (tuple(map(float, pair)) for pair in values)
+                if abs(y2 - y1) < 0.1 and x2 - x1 > 20:
+                    middle = (round((x1 + x2) / 2), round(y1))
+                    assert any(max(abs(a - b) for a, b in zip(image.getpixel((x, y)), (18, 132, 46))) < 35
+                               for x in range(middle[0] - 3, middle[0] + 4)
+                               for y in range(middle[1] - 1, middle[1] + 2)), middle
+                    break
+            else:
+                raise AssertionError("The styled Timing ruler did not paint a horizontal axis")
+    empty, = check.inspect(block(frame + '\nrobust "Relay A" as A'), "model")
+    assert empty["data"].get("payload", empty["data"])["events"] == []
+
+    wrapping = command.replace("Relay A", "Relay with a long title").replace(
+        "A is low", 'A is "A wide persistent status"').replace("B is off", 'B is "A wide concise value"')
+    plain = check.svgs(block(wrapping))
+    for role in ("robust", "concise", "timingDiagram"):
+        for before, after in zip(plain, check.svgs(styled(role, wrapping, "MaximumWidth 23"))):
+            assert (before.get("width"), before.get("height")) == (after.get("width"), after.get("height"))
+            assert label_paints(before) == label_paints(after)
+
+    # Equal-sized style changes leave model events, endpoints, ticks and origins intact.
+    assert check.inspect(source(12), "model") == check.inspect(source(26), "model")
+
+    denied, = check.inspect(block(command.replace(
+        "Signal", "<img:https://example.test/mark.png>"
+    )), "model")
+    assert [diagnostic["kind"] for diagnostic in denied["diagnostics"]] == ["policy_denied"]
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -1048,6 +1191,7 @@ def main():
     spaced_activity_tracks(check)
     sequence_decoration(check)
     sequence_message_alignment(check)
+    timing_host_styles(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

@@ -71,6 +71,13 @@ pub(crate) fn resolve(
         block
             .presentation_mut::<diagrs_behavioral::state::Presentation>()
             .map(|data| &mut data.uml)
+    } else if block
+        .presentation::<diagrs_behavioral::timing::Presentation>()
+        .is_some()
+    {
+        block
+            .presentation_mut::<diagrs_behavioral::timing::Presentation>()
+            .map(|data| &mut data.uml)
     } else {
         block.presentation_mut::<diagrs_core::UmlPresentation>()
     };

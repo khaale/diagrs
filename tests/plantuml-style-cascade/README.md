@@ -13,7 +13,8 @@ compartments, multiline alignment, parallel structural and Activity strokes,
 rank opt-out, straight and turning Activity tracks, transparent heads, fixed port and marker geometry, and RGBA
 shape fills and gradient stops. Sequence probes distinguish lifelines, delays,
 activation bars, participant boxes, fragment paint and directional message
-label placement.
+label placement. Timing probes cover grid and ruler strokes, state labels,
+robust traces and concise ribbons.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.

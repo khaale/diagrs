@@ -144,7 +144,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 } else {
                     names.insert(alias.clone(), LifelineId(model.lifelines.len()));
                     presentation.label(&node.span, name, name, false);
-                    presentation.style(&node.span, "lifeline");
+                    presentation.style(&node.span, "");
                     model.lifelines.push(Lifeline {
                         kind: *notation,
                         name: name.clone(),
@@ -179,7 +179,13 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         if let Some(kind) = fact {
             if let Some((time, time_origin)) = time {
                 let (label, role) = match &kind {
-                    EventKind::Change { state, .. } => (Some(state), "lifeline"),
+                    EventKind::Change { lifeline, state } => {
+                        let role = match model.lifelines[lifeline.0].kind {
+                            LifelineKind::Robust => "robust",
+                            LifelineKind::Concise => "concise",
+                        };
+                        (Some(state), role)
+                    }
                     EventKind::Message { label, .. } => (label.as_ref(), "arrow"),
                 };
                 if let Some(label) = label {
@@ -212,5 +218,19 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         }
     }
     model.events.sort_by_key(|event| event.time);
-    presentation.attach(Block::new::<Timing>(ast.expanded.source().clone(), model))
+    let style = diagrs_behavioral::timing::Presentation {
+        frame: presentation.effective_style(""),
+        timeline: presentation.effective_style("timeline"),
+        timegrid: presentation.effective_style("timegrid"),
+        ..Default::default()
+    };
+    let block = Block::new::<Timing>(ast.expanded.source().clone(), model);
+    if style.has_frame_or_ruler_style() {
+        presentation.attach_as(block, |uml| diagrs_behavioral::timing::Presentation {
+            uml,
+            ..style
+        })
+    } else {
+        presentation.attach(block)
+    }
 }

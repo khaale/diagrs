@@ -859,6 +859,20 @@ fn skin(
     if scoped_role.is_some_and(|role| !roles.iter().any(|name| name.eq_ignore_ascii_case(role))) {
         return None;
     }
+    if diagram == "timingdiagram"
+        && matches!(kind, "" | "robust" | "concise" | "timeline" | "timegrid")
+    {
+        let key = format!("{scope}{name}");
+        let property = match key.as_str() {
+            "defaultfontcolor" => "fontcolor",
+            "defaultfontsize" => "fontsize",
+            "defaultfontname" => "fontname",
+            "hyperlinkcolor" => "hyperlinkcolor",
+            "hyperlinkunderline" => "hyperlinkunderlinethickness",
+            _ => return None,
+        };
+        return Some((0, property.to_owned()));
+    }
     if kind == "port" && (scope == "port" || (scope.is_empty() && name.starts_with("port"))) {
         return None;
     }
