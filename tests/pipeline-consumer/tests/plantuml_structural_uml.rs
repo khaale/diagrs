@@ -19,6 +19,9 @@ const MIXED: &str = include_str!("../../plantuml-baseline/cases/m7p-mixed/input.
 const CLASS_DETAILS: &str = include_str!("../../plantuml-baseline/cases/class-details/input.puml");
 const CLASS_FACTS: &str = include_str!("../../plantuml-baseline/cases/class-details/expected.json");
 
+const STRUCTURAL_GAPS: &str =
+    include_str!("../../plantuml-baseline/cases/structural-input-gaps/input.puml");
+
 fn application(frontend: plantuml::PlantUml) -> Application {
     let mut app = Application::new();
     app.register_frontend(plantuml::NOTATION, frontend);
@@ -186,19 +189,14 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
     assert_eq!(direct.len(), expected["blocks"].as_array().unwrap().len());
     for (index, block) in direct.iter().enumerate() {
         let expected = &expected["blocks"][index]["facts"]["model"];
-        let (completeness, strict) = if index == 0 {
-            ("complete", true)
-        } else {
-            ("partial", false)
-        };
-        assert_eq!(block.validate_strict().is_ok(), strict);
+        block.validate_strict().unwrap();
         let model = &model["blocks"][index];
         let ast = &ast["blocks"][index];
         assert_eq!(model["family"], class::Class::KEY);
         assert_eq!(ast["family"], class::Class::KEY);
         assert_eq!(ast["data"]["diagram_kind"], "class");
-        assert_eq!(model["completeness"], completeness);
-        assert_eq!(ast["completeness"], completeness);
+        assert_eq!(model["completeness"], "complete");
+        assert_eq!(ast["completeness"], "complete");
         assert_eq!(model["diagnostics"], ast["diagnostics"]);
         assert_eq!(model["projection"]["status"], "available");
         let payload = &model["data"]["payload"];
@@ -218,6 +216,7 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
                     class::ClassifierKind::Enum => "enum",
                     class::ClassifierKind::Interface => "interface",
                     class::ClassifierKind::Entity => "entity",
+                    class::ClassifierKind::Component => "component",
                 };
                 let authored = source.slice(&item.origin.authored).unwrap();
                 assert_eq!(portable["kind"], kind);
@@ -250,6 +249,7 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
                 class::MemberKind::Attribute => "attribute",
                 class::MemberKind::Operation => "operation",
                 class::MemberKind::Separator => "separator",
+                class::MemberKind::TextRow => "text_row",
             };
             let visibility = member.visibility.map(|value| match value {
                 class::Visibility::Private => "private",
@@ -257,9 +257,11 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
                 class::Visibility::Package => "package",
                 class::Visibility::Public => "public",
             });
+            assert_eq!(portable["name"], member.name);
+            let name_key = if member.kind == class::MemberKind::TextRow { "text" } else { "name" };
+            assert_eq!(command[name_key], member.name);
             for projection in [portable, command] {
                 assert_eq!(projection["kind"], kind);
-                assert_eq!(projection["name"], member.name);
                 assert_eq!(projection["type_name"], json!(member.type_name));
                 assert_eq!(projection["visibility"], json!(visibility));
             }
@@ -770,4 +772,230 @@ fn class_and_er_preserve_typed_facts_and_authored_ranges_across_dispatch() {
         let facts = &portable["blocks"][index]["data"];
         assert_eq!(facts["events"][0]["fact"]["label"], label);
     }
+}
+
+#[test]
+fn structural_input_gaps_preserve_typed_facts_scopes_and_utf8_origins() {
+    let source = SourceFile::new("structural-input-gaps.puml", STRUCTURAL_GAPS);
+    let app = application(plantuml::PlantUml::default());
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 5);
+    for block in &blocks {
+        block.validate_strict().unwrap();
+    }
+    let syntax = inspect(&app, &source, InspectionView::Ast);
+    let portable = inspect(&app, &source, InspectionView::Model);
+
+    use class::{MemberKind, RelationKind};
+    let class = blocks[0].model::<class::Class>().unwrap();
+    let [first, second] = class.packages() else {
+        panic!("expected two scoped packages")
+    };
+    assert_eq!(first.name, "observatory-core");
+    assert_eq!(second.alias.as_deref(), Some("field-kit"));
+    let [interface, base, inner, sibling, other] = class.graph().elements() else {
+        panic!("expected two separately scoped Spectrograph declarations");
+    };
+    assert_eq!(inner.name, sibling.name);
+    assert_eq!(class.package_of(inner.id), Some(first.id));
+    assert_eq!(class.package_of(sibling.id), Some(second.id));
+    assert_eq!(
+        class
+            .graph()
+            .relations()
+            .iter()
+            .map(|edge| (edge.kind, edge.from, edge.to))
+            .collect::<Vec<_>>(),
+        [
+            (RelationKind::Inheritance, inner.id, base.id),
+            (RelationKind::Realization, inner.id, interface.id),
+            (RelationKind::Association, sibling.id, other.id),
+            (RelationKind::DirectedAssociation, inner.id, other.id),
+        ]
+    );
+    let payload = &portable["blocks"][0]["data"]["payload"];
+    let caption = &class.members()[1];
+    let row = &class.members()[3];
+    assert_eq!(
+        (caption.kind, caption.name.as_str()),
+        (MemberKind::Separator, "Réglages")
+    );
+    assert_eq!(
+        (row.kind, row.name.as_str()),
+        (MemberKind::TextRow, "+ stores calibrated frames")
+    );
+    for (member, expected) in [
+        (caption, "-- Réglages --"),
+        (row, "+ stores calibrated frames"),
+    ] {
+        assert_eq!(source.slice(&member.origin.authored), Some(expected));
+        let fact = &payload["members"][member.id.index()];
+        assert_eq!(slice(&source, &fact["origin"]["authored"]), expected);
+        let ast = syntax["blocks"][0]["data"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["text"] == expected)
+            .unwrap();
+        assert_eq!(ast["origin"], fact["origin"]);
+    }
+    assert_eq!(payload["members"][1]["section_rule"], "solid");
+    assert_eq!(payload["members"][2]["kind"], "operation");
+    assert_eq!(
+        slice(&source, &payload["relations"][1]["origin"]["authored"]),
+        "Optics"
+    );
+
+    let objects = blocks[1].model::<object::Object>().unwrap();
+    let [outer, part, nested, whole] = objects.graph().elements() else {
+        panic!("expected containers and two instances");
+    };
+    assert_eq!(part.parent, Some(outer.id));
+    assert_eq!(whole.parent, Some(nested.id));
+    assert_eq!(nested.parent, Some(outer.id));
+    let edge = &objects.graph().relations()[0];
+    assert_eq!(
+        (edge.kind, edge.from, edge.to),
+        (object::RelationKind::Composition, whole.id, part.id)
+    );
+    assert_eq!(
+        objects
+            .multiplicities(edge.id)
+            .unwrap()
+            .each_ref()
+            .map(Option::as_deref),
+        [Some("1"), Some("loose parts")]
+    );
+    let facts = &portable["blocks"][1]["data"]["payload"];
+    let object_schema = jsonschema::draft202012::new(
+        &serde_json::from_str(include_str!(
+            "../../../crates/families/structural/src/uml/structural-uml-v1.schema.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    object_schema.validate(facts).unwrap();
+    assert_eq!(facts["relations"][0]["from_end"]["multiplicity"], "1");
+    assert_eq!(
+        facts["relations"][0]["to_end"]["multiplicity"],
+        "loose parts"
+    );
+    let field = &facts["fields"][0];
+    assert_eq!(field["value"], "calibration on Monday");
+    assert_eq!(field["text"], "phase : calibration on Monday");
+    assert_eq!(slice(&source, &field["origin"]["authored"]), field["text"]);
+
+    let mixed = blocks[2].model::<class::Class>().unwrap();
+    let [component, classifier] = mixed.graph().elements() else {
+        panic!("expected both element kinds");
+    };
+    assert_eq!(component.kind, class::ClassifierKind::Component);
+    assert_eq!(classifier.kind, class::ClassifierKind::Class);
+    let link = &mixed.graph().relations()[0];
+    assert_eq!((link.from, link.to), (component.id, classifier.id));
+    assert_eq!(mixed.members()[0].owner, classifier.id);
+    let components = blocks[3].model::<diagrs::structural::Structural>().unwrap();
+    let [forward, back] = components.relations() else {
+        panic!("expected both authored relationships");
+    };
+    assert_eq!((back.from, back.to), (forward.to, forward.from));
+    assert_eq!(forward.direction, Some(diagrs::Direction::Right));
+    assert_eq!(back.direction, Some(diagrs::Direction::Right));
+    let description = syntax["blocks"][3]["data"]["nodes"].as_array().unwrap();
+    for (index, direction, heads) in [(2, "right", "right"), (3, "left", "left")] {
+        let arrow = &description[index]["syntax"];
+        assert_eq!(arrow["direction"], direction);
+        assert_eq!(arrow["heads"], heads);
+        assert_eq!(arrow["left"]["name"], "Input");
+        assert_eq!(arrow["right"]["name"], "Output");
+    }
+
+    let entity = blocks[4].model::<class::Class>().unwrap();
+    let [number, divider, wavelength, caption, pressure] = entity.members() else {
+        panic!("expected entity section boundaries between typed fields");
+    };
+    assert!(number.details.required);
+    assert_eq!(
+        divider.details.section_rule,
+        Some(class::SectionRule::Solid)
+    );
+    assert_eq!(
+        caption.details.section_rule,
+        Some(class::SectionRule::Dotted)
+    );
+    assert_eq!(caption.name, "Conditions");
+    assert_eq!(wavelength.type_name.as_deref(), Some("Float"));
+    assert_eq!(pressure.type_name.as_deref(), Some("Pascal"));
+}
+
+#[test]
+fn inline_inheritance_introduces_local_targets_before_reference_resolution() {
+    let source = SourceFile::new(
+        "archive.puml",
+        "@startuml
+package Repository {
+  class Record
+  package Archive {
+    class Reader {
+      +unsigned long capacity
+      +unsigned long measure(unsigned long span)
+    }
+    Reader --> Record
+    Reader --> Entry
+    class Index extends Record, Entry
+    class Scan extends Repository.Record
+    class Scanner implements Decoder
+    interface Transport extends Decoder, Channel
+  }
+}
+@enduml",
+    );
+    let app = application(plantuml::PlantUml::default());
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let model = blocks[0].model::<class::Class>().unwrap();
+    let graph = model.graph();
+    let [repository, archive] = model.packages() else {
+        panic!("expected both authored package scopes");
+    };
+    let by_name = |name, package| {
+        graph
+            .elements()
+            .iter()
+            .find(|element| element.name == name && model.package_of(element.id) == Some(package))
+            .unwrap()
+            .id
+    };
+    let [existing_association, forward_association, inherited_local, inherited_entry, inherited_absolute, realization, extends_decoder, extends_channel] =
+        graph.relations()
+    else {
+        panic!("expected every relation in authored order");
+    };
+    let local = by_name("Record", archive.id);
+    let absolute = by_name("Record", repository.id);
+    assert_ne!(local, absolute);
+    assert_eq!(existing_association.to, absolute);
+    assert_eq!(forward_association.to, by_name("Entry", archive.id));
+    assert_eq!(inherited_local.to, local);
+    assert_eq!(inherited_entry.to, forward_association.to);
+    assert_eq!(inherited_absolute.to, absolute);
+    let decoder = by_name("Decoder", archive.id);
+    assert_eq!(realization.to, decoder);
+    assert_eq!(
+        graph.element(decoder).unwrap().kind,
+        class::ClassifierKind::Interface
+    );
+    assert_eq!(extends_decoder.to, decoder);
+    assert_eq!(extends_channel.to, by_name("Channel", archive.id));
+
+    let [capacity, measure] = model.members() else {
+        panic!("expected typed compound specifiers");
+    };
+    assert_eq!(capacity.type_name.as_deref(), Some("unsigned long"));
+    assert_eq!(measure.type_name.as_deref(), Some("unsigned long"));
+    assert_eq!(measure.parameters[0].type_name, "unsigned long");
+    assert_eq!(
+        source.slice(&measure.parameters[0].origin.authored),
+        Some("unsigned long span")
+    );
 }

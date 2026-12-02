@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "class-details",
   "title": "Class compartments and signatures",
-  "description": "Classifier headers, enum literals, visibility, parameters and inheritance. Two later blocks show how supported members survive unsupported signatures.",
+  "description": "Classifier headers, enum literals, visibility, parameters and inheritance. Two later blocks preserve quoted defaults in free-form rows between typed operations.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/class-details/input.puml"
@@ -69,19 +69,22 @@
       }
     },
     {
-      "label": "Recovered block status",
+      "label": "Free-form row block status",
       "at": "/blocks/2/completeness",
-      "equals": "Partial"
+      "equals": "Complete"
     },
     {
-      "label": "First unsupported signature location",
-      "at": "/blocks/2/diagnostics/0/command",
-      "equals": "+broken(c : Char = '{')"
+      "label": "Free-form operation row",
+      "at": "/blocks/2/model/members/2",
+      "matches": {
+        "kind": "text_row",
+        "name": "+broken(c : Char = '{')"
+      }
     },
     {
       "label": "Interface-first block status",
       "at": "/blocks/3/completeness",
-      "equals": "Partial"
+      "equals": "Complete"
     }
   ],
   "upstream": "tests/plantuml-baseline/cases/class-details/expected.json"

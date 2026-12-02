@@ -57,6 +57,7 @@ pub(super) fn class(model: &class::Model, version: InspectionVersion) -> Value {
                 Operation => "operation",
                 EnumLiteral => "enum_literal",
                 Separator => "separator",
+                TextRow => "text_row",
             };
             let mut fact = json!({
                 "id": member.id.0, "owner": member.owner.0, "kind": kind,
@@ -77,6 +78,9 @@ pub(super) fn class(model: &class::Model, version: InspectionVersion) -> Value {
             if member.details.is_abstract {
                 fact["is_abstract"] = json!(true);
             }
+            if let Some(rule) = member.details.section_rule {
+                fact["section_rule"] = json!(rule.as_str());
+            }
             if !member.parameters.is_empty() {
                 fact["parameters"] = Value::Array(
                     member.parameters.iter().map(|parameter| json!({
@@ -94,6 +98,7 @@ pub(super) fn class(model: &class::Model, version: InspectionVersion) -> Value {
         Interface => "interface",
         Enum => "enum",
         Entity => "entity",
+        Component => "component",
     });
     for (fact, classifier) in classifiers.iter_mut().zip(model.graph().elements()) {
         let roles = model.stereotypes(classifier.id);
@@ -170,21 +175,37 @@ pub(super) fn object(model: &object::Model, _: InspectionVersion) -> Value {
         .fields()
         .iter()
         .map(|field| {
-            json!({
+            let mut fact = json!({
                 "owner": field.owner.0, "name": field.name, "value": field.value,
-                "origin": origin(&field.origin),
-            })
+                "origin": origin(&field.origin)
+            });
+            if let Some(text) = &field.text {
+                fact["text"] = json!(text);
+            }
+            fact
         })
         .collect();
+    let mut links = relations(model.graph(), |kind| match kind {
+        Link => "link",
+        DirectedLink => "directed_link",
+        Composition => "composition",
+    });
+    for (fact, link) in links.iter_mut().zip(model.graph().relations()) {
+        if let Some(labels) = model.multiplicities(link.id) {
+            for (key, label) in ["from_end", "to_end"].into_iter().zip(labels) {
+                if let Some(label) = label {
+                    fact[key] = json!({"multiplicity": label});
+                }
+            }
+        }
+    }
     json!({
         "kind": "object",
         "elements": elements(model.graph(), |kind| match kind {
             Instance => "instance",
+            Package => "package",
         }),
-        "relations": relations(model.graph(), |kind| match kind {
-            Link => "link",
-            DirectedLink => "directed_link",
-        }),
+        "relations": links,
         "fields": fields,
     })
 }

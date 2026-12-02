@@ -23,7 +23,8 @@
               "abstract_class",
               "interface",
               "enum",
-              "entity"
+              "entity",
+              "component"
             ]
           },
           "parent": {
@@ -314,7 +315,8 @@
             "attribute",
             "operation",
             "enum_literal",
-            "separator"
+            "separator",
+            "text_row"
           ]
         },
         "name": {
@@ -352,6 +354,9 @@
         },
         "is_abstract": {
           "type": "boolean"
+        },
+        "section_rule": {
+          "enum": ["solid", "dotted", "double", "thin"]
         }
       },
       "if": {
@@ -360,7 +365,8 @@
             "enum": [
               "attribute",
               "enum_literal",
-            "separator"
+            "separator",
+            "text_row"
             ]
           }
         }

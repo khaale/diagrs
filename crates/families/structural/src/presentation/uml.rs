@@ -29,6 +29,7 @@ const FIELD_INSET: f64 = 12.0;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Glyph {
     Classifier,
+    Component,
     Instance,
     Package,
     Boundary,
@@ -67,7 +68,7 @@ pub enum Ending {
     Cardinality(Cardinality),
 }
 
-struct ClassEnds {
+struct EdgeEnds {
     start: Ending,
     multiplicities: [Option<String>; 2],
 }
@@ -80,6 +81,7 @@ pub struct Label {
     pub underline: bool,
     pub entity_field_required: Option<bool>,
     pub divider: bool,
+    pub section_rule: Option<crate::uml::class::SectionRule>,
     pub centered: bool,
 }
 
@@ -93,6 +95,7 @@ impl Label {
             underline: false,
             entity_field_required: None,
             divider: false,
+            section_rule: None,
             centered: false,
         }
     }
@@ -119,7 +122,7 @@ pub use families::{ClassObject, GraphObject};
 pub struct Diagram<O> {
     nodes: Vec<(Id, Node)>,
     edges: Vec<(Id, Edge)>,
-    class_ends: HashMap<Id, ClassEnds>,
+    edge_ends: HashMap<Id, EdgeEnds>,
     origins: Vec<Origin>,
     objects: Vec<O>,
     source: UmlPresentation,
@@ -136,7 +139,7 @@ impl<O> Default for Diagram<O> {
         Self {
             nodes: Vec::new(),
             edges: Vec::new(),
-            class_ends: HashMap::new(),
+            edge_ends: HashMap::new(),
             origins: Vec::new(),
             objects: Vec::new(),
             source: UmlPresentation::default(),
@@ -489,6 +492,15 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 super::style_outline(&mut scene.items[surface_start..], &style_node.style);
             }
 
+            if node.glyph == Glyph::Component {
+                super::draw_component_symbol(
+                    &mut scene,
+                    &style_node,
+                    bounds,
+                    super::COMPONENT_SYMBOL,
+                );
+            }
+
             // The common adapter stacks measured bands at the header origin.
             // Center headings independently from left-aligned member rows.
             let package_offset =
@@ -549,6 +561,20 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     );
                     position.x += (SPOT_SIZE + SPOT_GAP) / 2.0;
                     position.y += (measured.size.height - text.size.height) / 2.0;
+                }
+                if let Some(rule) = label.section_rule {
+                    paint_section_rule(
+                        &mut scene,
+                        *band,
+                        bounds,
+                        position,
+                        (!label.text.is_empty()).then_some(text.size),
+                        &style_node.style,
+                        rule,
+                    );
+                    if !label.text.is_empty() {
+                        position.y += 3.0;
+                    }
                 }
                 if label.divider || heading && node.glyph == Glyph::CompositeState {
                     let y = position.y
@@ -693,7 +719,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         }
                     }
                 }
-                let details = view.class_ends.get(id);
+                let details = view.edge_ends.get(id);
                 if let Some(labels) = measured_graph.endpoint_labels.get(id) {
                     let positions = placement.endpoint_labels.get(id);
                     for (end, tip, next) in [(0, 0, 1), (1, last, last - 1)] {
@@ -915,6 +941,18 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                             .unwrap_or(360.0);
                         let mut band: super::MeasuredLabel =
                             self.text(view, label, font_size, width, role).into();
+                        if label.section_rule.is_some() {
+                            if label.text.is_empty() {
+                                band.size.height = 6.0;
+                            } else {
+                                band.size.height += 6.0;
+                                band.size.width += 16.0;
+                            }
+                        }
+                        if index == 0 && node.glyph == Glyph::Component {
+                            band.size.width += super::COMPONENT_SYMBOL.width + super::SYMBOL_GAP;
+                            band.size.height = band.size.height.max(super::COMPONENT_SYMBOL.height);
+                        }
                         if label.divider {
                             if label.text.is_empty() {
                                 band.size.height = 6.0;
@@ -1078,7 +1116,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             .edges
             .iter()
             .filter_map(|(id, _)| {
-                let details = view.class_ends.get(id)?;
+                let details = view.edge_ends.get(id)?;
                 let style = view.source.connector_styles.get(&view.origins[id.0]);
                 if style
                     .and_then(|style| style.hidden.as_ref())
@@ -1138,14 +1176,68 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
     }
 }
 
+fn paint_section_rule(
+    scene: &mut Scene,
+    id: Id,
+    bounds: Rect,
+    position: Point,
+    caption: Option<Size>,
+    style: &Style,
+    rule: crate::uml::class::SectionRule,
+) {
+    use crate::uml::class::SectionRule::*;
+    let y = position.y + caption.map_or(0.0, |size| size.height / 2.0) + 2.0;
+    let left = bounds.origin.x;
+    let right = left + bounds.size.width;
+    let mut segments = vec![(left, right)];
+    if let Some(size) = caption {
+        segments = vec![
+            (left, position.x - 3.0),
+            (position.x + size.width + 3.0, right),
+        ];
+    }
+    let offsets: &[f64] = if rule == Double { &[0.0, 2.0] } else { &[0.0] };
+    let dash = (rule == Dotted).then_some(diagrs_core::DashPattern { ink: 1.0, gap: 2.0 });
+    let width = if rule == Thin {
+        style.stroke_width / 2.0
+    } else {
+        style.stroke_width
+    };
+    for (x1, x2) in segments {
+        for offset in offsets {
+            let y = y + offset;
+            push(
+                scene,
+                id,
+                Paint::patterned_path(
+                    vec![
+                        Path::Move(Point { x: x1, y }),
+                        Path::Line(Point { x: x2, y }),
+                    ],
+                    None,
+                    None,
+                    (!style.transparent_stroke).then_some(style.stroke),
+                    width,
+                    dash,
+                )
+                .with_stroke_opacity(style.stroke_opacity),
+            );
+        }
+    }
+}
+
 fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
     ViewNode {
         id,
         parent: node.parent,
-        kind: node
-            .glyph
-            .symbol()
-            .map_or(ElementKind::Rectangle, ElementKind::Symbol),
+        kind: node.glyph.symbol().map_or(
+            if node.glyph == Glyph::Component {
+                ElementKind::Component
+            } else {
+                ElementKind::Rectangle
+            },
+            ElementKind::Symbol,
+        ),
         side: None,
         labels: Vec::new(),
         label_bands: None,

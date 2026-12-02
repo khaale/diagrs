@@ -3,7 +3,7 @@
   "provenance": {
     "origin": "Locally authored for expand-plantuml-class-input",
     "source": "input.puml",
-    "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults. The quoted defaults continue to exercise diagrs recovery with and without a preceding Class family anchor."
+    "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults. Diagrs retains the quoted defaults as text rows with and without a preceding Class family anchor."
   },
   "java_version": "1.2026.2",
   "blocks": [
@@ -41,13 +41,12 @@
           {"owner": "Catalog", "kind": "operation", "name": "find", "type_name": "Item", "visibility": "public", "parameters": [
             {"name": "key", "type_name": "Map<String, Item>", "source": "key : Map<String, Item>"}
           ], "source": "+find(key : Map<String, Item>) : Item"},
+          {"owner": "Catalog", "kind": "text_row", "name": "+broken(c : Char = '{')", "type_name": null, "visibility": null, "parameters": [], "source": "+broken(c : Char = '{')"},
           {"owner": "Catalog", "kind": "operation", "name": "after", "type_name": "Result", "visibility": "public", "parameters": [
             {"name": "item", "type_name": "Item", "source": "Item item"}
           ], "source": "+after(Item item) : Result"}
         ],
-        "diagnostics": [
-          {"kind": "unsupported", "source": "+broken(c : Char = '{')"}
-        ]
+        "diagnostics": []
       }}
     },
     {
@@ -59,11 +58,10 @@
         ],
         "members": [
           {"owner": "First", "kind": "operation", "name": "before", "type_name": null, "visibility": "public", "parameters": [], "source": "+before()"},
+          {"owner": "First", "kind": "text_row", "name": "+broken(c : Char = '{')", "type_name": null, "visibility": null, "parameters": [], "source": "+broken(c : Char = '{')"},
           {"owner": "First", "kind": "operation", "name": "after", "type_name": null, "visibility": "public", "parameters": [], "source": "+after()"}
         ],
-        "diagnostics": [
-          {"kind": "unsupported", "source": "+broken(c : Char = '{')"}
-        ]
+        "diagnostics": []
       }}
     }
   ]

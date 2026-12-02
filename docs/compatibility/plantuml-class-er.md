@@ -26,10 +26,11 @@ author locations and source-linked scene paint.
 [Analysis checks](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs) ·
 [Scene checks](../../tests/pipeline-consumer/tests/uml_render.rs)
 
-Class declaration generics, inheritance clauses, parameter defaults, freely
-formatted member text, general scoped lookup, and compound endpoint
-decorations remain outside this inventory. Quoted labels denote authored
-multiplicity text and may contain words such as `many`. Crow’s-foot markers
-carry semantic cardinality. The Class details recovery fixture keeps the
-unsupported quoted default located while recovering the generic parameter and
-the members around it. [Class details](examples/class-details.md)
+Quoted labels denote authored multiplicity text and may contain words such as
+`many`. Crow’s-foot markers carry semantic cardinality. The structural input
+follow-up covers authored Class sections, text rows, scoped lookup and
+supported inline inheritance clauses. It preserves the quoted defaults in the
+Class details fixture as text alongside its typed operations. The linked Class
+details previews show the earlier recovery behavior. Class declaration
+generics, typed parameter defaults and compound endpoint decorations remain
+open. [Structural input follow-up](plantuml-structural-input.md)

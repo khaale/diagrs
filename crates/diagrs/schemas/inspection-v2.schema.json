@@ -419,13 +419,23 @@
         "color": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 0, "maximum": 255}}
       }
     },
+    "classParent": {
+      "type": "object",
+      "required": ["name", "implements", "origin"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "implements": {"type": "boolean"},
+        "origin": {"$ref": "#/$defs/origin"}
+      }
+    },
     "structuralUmlCommand": {
       "oneOf": [
         {
           "type": "object",
           "required": ["kind", "declaration_kind", "name", "alias", "opens_body"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "abstract_class", "interface", "enum", "entity", "package", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}, "stereotypes": {"type": "array", "items": {"type": "string"}}, "color": {"type": "string"}, "spot": {"$ref": "#/$defs/classSpot"}}
+          "properties": {"kind": {"const": "declaration"}, "declaration_kind": {"enum": ["class", "abstract_class", "interface", "enum", "entity", "component", "package", "object", "actor", "use_case", "boundary", "node", "artifact"]}, "name": {"type": "string"}, "alias": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "opens_body": {"type": "boolean"}, "stereotypes": {"type": "array", "items": {"type": "string"}}, "color": {"type": "string"}, "spot": {"$ref": "#/$defs/classSpot"}, "inheritance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/classParent"}}}
         },
         {
           "type": "object",
@@ -465,7 +475,23 @@
           "type": "object",
           "required": ["kind", "name", "value"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "field"}, "name": {"type": "string"}, "value": {"type": "string"}}
+          "properties": {"kind": {"const": "field"}, "name": {"type": "string"}, "value": {"type": "string"}, "text": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind", "text"],
+          "additionalProperties": false,
+          "properties": {"kind": {"const": "text_row"}, "text": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "separator"},
+            "rule": {"enum": ["solid", "dotted", "double", "thin"]},
+            "caption": {"type": "string"}
+          }
         },
         {
           "type": "object",
@@ -477,7 +503,7 @@
           "type": "object",
           "required": ["kind"],
           "additionalProperties": false,
-          "properties": {"kind": {"enum": ["close_body", "together", "end_together", "separator"]}}
+          "properties": {"kind": {"enum": ["close_body", "together", "end_together", "allow_mixing"]}}
         }
       ]
     },

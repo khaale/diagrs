@@ -27,6 +27,7 @@ pub enum ClassifierKind {
     Interface,
     Enum,
     Entity,
+    Component,
 }
 
 pub type ClassifierId = Id<ClassifierKind>;
@@ -50,9 +51,29 @@ pub enum MemberKind {
     Operation,
     EnumLiteral,
     Separator,
+    TextRow,
 }
 
 pub type MemberId = Id<MemberKind>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SectionRule {
+    Solid,
+    Dotted,
+    Double,
+    Thin,
+}
+
+impl SectionRule {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Dotted => "dotted",
+            Self::Double => "double",
+            Self::Thin => "thin",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Visibility {
@@ -86,6 +107,7 @@ pub struct MemberDetails {
     pub stereotypes: Vec<String>,
     pub is_static: bool,
     pub is_abstract: bool,
+    pub section_rule: Option<SectionRule>,
 }
 
 #[derive(Clone, Debug)]

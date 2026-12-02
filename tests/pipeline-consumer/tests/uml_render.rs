@@ -471,3 +471,174 @@ fn implicit_classifiers_use_the_class_cascade_and_authored_package() {
     let svg = std::str::from_utf8(&hidden.artifact.bytes).unwrap();
     assert!(!svg.contains("<title>Wrap</title>") && !svg.contains("<title>Tag</title>"));
 }
+
+#[test]
+fn class_sections_and_object_composition_render_in_semantic_order() {
+    use diagrs::{
+        structural::{
+            presentation::uml::ClassObject,
+            uml::{class, object},
+        },
+        UmlPresentation,
+    };
+
+    let mut bodies = include_str!("../../plantuml-baseline/cases/structural-input-gaps/input.puml")
+        .split_terminator("@enduml")
+        .filter_map(|block| block.trim().split_once('\n'))
+        .map(|(_, body)| body.trim_end());
+    let (block, class_render) = render(bodies.next().unwrap());
+    let class = block.model::<class::Class>().unwrap();
+    let view = class_render.view::<Diagram<ClassObject>>().unwrap();
+    let mut previous = f64::NEG_INFINITY;
+    let mut blank_rule_y = None;
+    for member in class.members() {
+        let items: Vec<_> = class_render
+            .scene
+            .items
+            .iter()
+            .filter(|item| {
+                item.occurrence.and_then(|id| view.object(id))
+                    == Some(&ClassObject::Member(member.id))
+            })
+            .collect();
+        if !member.name.is_empty() {
+            let text_y = items
+                .iter()
+                .find_map(|item| match &item.paint {
+                    Paint::Text { origin, .. } => Some(origin.y),
+                    _ => None,
+                })
+                .expect("visible row or section caption");
+            assert!(
+                text_y > previous,
+                "caption and member rows must follow authored order"
+            );
+            if let Some(rule_y) = blank_rule_y.take() {
+                assert!(
+                    rule_y < text_y,
+                    "the blank rule must precede the following row"
+                );
+            }
+            previous = text_y;
+        }
+        if member.name.is_empty() {
+            let rule_y = items
+                .iter()
+                .find_map(|item| match &item.paint {
+                    Paint::Path { commands, .. } | Paint::StyledPath { commands, .. } => {
+                        match commands.first() {
+                            Some(PathCommand::Move(point)) => Some(point.y),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .expect("visible blank divider");
+            assert!(
+                rule_y > previous,
+                "the blank rule must follow the preceding row"
+            );
+            blank_rule_y = Some(rule_y);
+        }
+        if let Some(rule) = member.details.section_rule {
+            let rule_segments = items
+                .iter()
+                .filter(|item| matches!(item.paint, Paint::Path { .. } | Paint::StyledPath { .. }))
+                .count();
+            let lines = if rule == class::SectionRule::Double {
+                2
+            } else {
+                1
+            };
+            assert_eq!(
+                rule_segments,
+                lines * if member.name.is_empty() { 1 } else { 2 }
+            );
+            if rule == class::SectionRule::Dotted {
+                assert!(items
+                    .iter()
+                    .any(|item| matches!(item.paint, Paint::StyledPath { dash: Some(_), .. })));
+            }
+        }
+    }
+
+    let (block, object_render) = render(bodies.next().unwrap());
+    let model = block.model::<object::Object>().unwrap();
+    let relation = &model.graph().relations()[0];
+    let view = object_render
+        .view::<Diagram<GraphObject<object::ElementKind, object::RelationKind>>>()
+        .unwrap();
+    let placed = object_render.placement::<PlacedGraph>().unwrap();
+    let (edge_id, diamond_tip) = object_render.scene.items.iter().find_map(|item| {
+        let id = item.occurrence?;
+        if view.object(id) != Some(&GraphObject::Relation(relation.id)) {
+            return None;
+        }
+        let Paint::Path { commands, fill: Some(_), .. } = &item.paint else { return None };
+        match commands.as_slice() {
+            [PathCommand::Move(tip), PathCommand::Line(_), PathCommand::Line(_), PathCommand::Line(_), PathCommand::Close] => Some((id, tip)),
+            _ => None,
+        }
+    }).expect("filled composition diamond");
+    assert_eq!(Some(diamond_tip), placed.edges[&edge_id].route.first());
+    assert!(placed.endpoint_labels[&edge_id].iter().all(Option::is_some));
+    let svg = std::str::from_utf8(&object_render.artifact.bytes).unwrap();
+    for label in [
+        "<title>1</title>",
+        "<title>loose parts</title>",
+        "<title>phase : calibration on Monday</title>",
+        "<title>reading missing</title>",
+    ] {
+        assert!(svg.contains(label), "{label}");
+    }
+
+    let (block, mixed_render) = render(bodies.next().unwrap());
+    let model = block.model::<class::Class>().unwrap();
+    let view = mixed_render.view::<Diagram<ClassObject>>().unwrap();
+    let component = ClassObject::Classifier(model.graph().elements()[0].id);
+    assert!(
+        mixed_render
+            .scene
+            .items
+            .iter()
+            .filter(|item| {
+                item.occurrence.and_then(|id| view.object(id)) == Some(&component)
+                    && matches!(item.paint, Paint::Box { .. })
+            })
+            .count()
+            >= 3,
+        "component icon has a body and two tabs"
+    );
+    let styles = block.presentation::<UmlPresentation>().unwrap();
+    let edge = &model.graph().relations()[0];
+    assert_eq!(
+        styles.relation_directions[&edge.id.index()],
+        diagrs::Direction::Right
+    );
+    assert_eq!(
+        styles.connector_styles[&edge.origin]
+            .stroke
+            .as_ref()
+            .unwrap()
+            .value,
+        [0, 0, 255]
+    );
+
+    let (_, entity_render) = render(bodies.nth(1).unwrap());
+    let svg = std::str::from_utf8(&entity_render.artifact.bytes).unwrap();
+    assert!(svg.contains("<title>Conditions</title>"));
+    assert!(svg.contains("stroke-dasharray="));
+}
+
+#[test]
+fn member_text_ending_in_a_brace_leaves_later_visibility_directives_active() {
+    for body in [
+        "class Draft {\ntext ending with {\n}\nhide Draft\nclass Published",
+        "object Draft {\nstatus = text ending with {\n}\nhide Draft\nobject Published",
+    ] {
+        let (_, rendered) = render(body);
+        let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+        assert!(svg.contains("<title>Published</title>"));
+        assert!(!svg.contains("<title>Draft</title>"));
+    }
+}

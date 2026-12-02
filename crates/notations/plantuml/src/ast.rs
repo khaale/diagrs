@@ -202,7 +202,9 @@ impl ExpandedBlock {
         let mut shared = shared::Parser::default();
         let mut opaque_depth = 0;
         let mut uml = None;
-        let mut class_body_depth = 0;
+        let mut member_body = false;
+        let mut class_relation = false;
+        let mut allow_mixing = false;
         let mut component_anchor = false;
         let mut nodes = Vec::new();
         let mut evidence = FamilyEvidence::default();
@@ -227,7 +229,7 @@ impl ExpandedBlock {
             let top_level_command = entry.diagnostic.is_none()
                 && style.is_none()
                 && opaque_depth == 0
-                && class_body_depth == 0
+                && !member_body
                 && !shared.unfinished();
             let sequence_reference = top_level_command && behavioral.sequence_reference(line);
             if top_level_command && !sequence_reference && (uml.is_none() || component_anchor) {
@@ -309,11 +311,11 @@ impl ExpandedBlock {
                 evidence.sequence_command = true;
                 family_commands.push(nodes.len());
                 Err((Unsupported, "Unsupported sequence reference"))
-            } else if class_body_depth > 0 {
+            } else if member_body {
                 // Member text belongs to the classifier, even when it resembles
                 // a shared directive or another family's command.
                 family_commands.push(nodes.len());
-                class_body_depth += structural_uml::class_body_delta(line);
+                member_body = line != "}";
                 Err((Unsupported, "Content of an unsupported command block"))
             } else if opaque_depth > 0 {
                 family_commands.push(nodes.len());
@@ -357,6 +359,10 @@ impl ExpandedBlock {
                         && (!line.ends_with(';') || matches!(item, Ok(NodeKind::Relation(_))));
                     behavioral.observe(line, !actor_shorthand);
                     uml = uml.or_else(|| structural_uml::evidence(line));
+                    if uml.is_none() {
+                        class_relation |= structural_uml::class_relation_evidence(line);
+                    }
+                    allow_mixing |= line == "allowmixing";
                     component_anchor |= matches!(
                         &item,
                         Ok(NodeKind::Declaration(Declaration {
@@ -368,12 +374,12 @@ impl ExpandedBlock {
                         }))
                     );
                     // An interface body can precede the first Class anchor.
-                    // Keep it opaque until family dispatch has enough evidence.
-                    if !component_anchor
-                        && matches!(uml, None | Some(DiagramKind::Class))
-                        && structural_uml::opens_class_body(line)
+                    // Keep member text out of family and shared-command detection.
+                    if (!component_anchor || allow_mixing)
+                        && matches!(uml, None | Some(DiagramKind::Class | DiagramKind::Object))
+                        && structural_uml::opens_member_body(line)
                     {
-                        class_body_depth = 1;
+                        member_body = true;
                     }
                 }
                 if (item.is_err() || line.starts_with('['))
@@ -386,8 +392,9 @@ impl ExpandedBlock {
                 if let Err((kind, _)) = item {
                     // Once structural UML is identified, an unsupported body
                     // can contain tokens that resemble another family's commands.
-                    if (kind != DiagnosticKind::Unrecognized || uml.is_some())
-                        && class_body_depth == 0
+                    if (kind != DiagnosticKind::Unrecognized || uml.is_some() || class_relation)
+                        && !member_body
+                        && !structural_uml::opens_package(line)
                         && line.ends_with('{')
                         && !matches!(
                             state::parse(line),
@@ -453,7 +460,9 @@ impl ExpandedBlock {
         }
         let family = behavioral
             .diagram_kind()
-            .or(uml.filter(|_| !component_anchor))
+            .or(uml
+                .or_else(|| class_relation.then_some(DiagramKind::Class))
+                .filter(|kind| !component_anchor || allow_mixing && *kind == DiagramKind::Class))
             .unwrap_or_else(|| evidence.diagram_kind());
         if matches!(
             family,
@@ -476,6 +485,7 @@ impl ExpandedBlock {
             }
         } else if structural_uml::recognizes(family) {
             let mut parser = structural_uml::Parser::default();
+            parser.allow_mixing = allow_mixing && family == DiagramKind::Class;
             family_commands.extend(uml_groups);
             family_commands.sort_unstable();
             for index in family_commands {
@@ -789,6 +799,13 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
     }
 }
 
+pub(crate) fn mixed_component(line: &str) -> Option<Declaration> {
+    match command(line).ok()? {
+        NodeKind::Declaration(item) if item.kind == DeclarationKind::Component => Some(item),
+        _ => None,
+    }
+}
+
 fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failure> {
     if input == "{" && matches!(kind, DeclarationKind::Package | DeclarationKind::Component) {
         return Err((
@@ -1050,6 +1067,13 @@ fn arrow_token(input: &str) -> Option<(&str, &str)> {
         let after_letters = tail.trim_start_matches(|ch: char| ch.is_ascii_alphabetic());
         if after_letters.starts_with(['-', '.', '~', '=']) {
             tail = after_letters.trim_start_matches(['-', '.', '~', '=']);
+        } else if after_letters != tail
+            && after_letters
+                .strip_prefix('[')
+                .and_then(|value| value.split_once(']'))
+                .is_some_and(|(_, shaft)| shaft.starts_with(['-', '.', '~', '=']))
+        {
+            tail = after_letters;
         } else {
             break;
         }

@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
 use diagrs_core::{
-    Block, Diagnostic, DiagnosticKind, Direction, Family, Origin, UmlNodeKey, VisualGroup,
+    Block, Diagnostic, DiagnosticKind, Direction, ExpansionSpan, Family, Origin, UmlNodeKey,
+    VisualGroup,
 };
 use diagrs_structural::uml::{class, deployment, object, use_case};
 
 use super::{Command, DeclarationKind};
+use crate::styles::connector::ConnectorStyle;
 use crate::{
     ast::{Ast, DiagramKind, NodeKind},
     uml_presentation,
@@ -29,7 +31,8 @@ where
 {
     let mut model = F::Model::default();
     let mut diagnostics = ast.expanded.diagnostics.clone();
-    let mut names = HashMap::new();
+    let scoped = matches!(ast.diagram_kind(), DiagramKind::Class | DiagramKind::Object);
+    let mut names = ScopedNames::default();
     let mut bodies = Vec::<(Option<_>, &Origin, String)>::new();
     let mut relations = Vec::new();
     let mut declarations = Vec::new();
@@ -115,10 +118,11 @@ where
                 color,
                 spot,
                 opens_body,
+                inheritance,
             } => {
                 let mut id = None;
                 let key = alias.as_deref().unwrap_or(name);
-                let qualified = if ast.diagram_kind() == DiagramKind::Class {
+                let qualified = if scoped {
                     bodies
                         .last()
                         .map_or_else(|| key.to_owned(), |(_, _, name)| format!("{name}.{key}"))
@@ -127,14 +131,15 @@ where
                 };
                 if !matches!(bodies.last(), Some((None, _, _))) {
                     let is_package = *declaration_kind == DeclarationKind::Package;
-                    if !is_package && names.contains_key(key) {
+                    let parent = bodies.last().and_then(|(id, _, _)| *id);
+                    let scope = parent.filter(|_| scoped);
+                    if !is_package && names.elements.contains_key(&(scope, key)) {
                         diagnostics.push(located(
                             origin,
                             DiagnosticKind::Resolution,
                             "Duplicate structural UML identifier",
                         ));
                     } else {
-                        let parent = bodies.last().and_then(|(id, _, _)| *id);
                         id = model.add_element(
                             *declaration_kind,
                             name,
@@ -147,8 +152,37 @@ where
                             if let Some(spot) = spot {
                                 model.set_spot(id, spot.clone());
                             }
-                            if !is_package {
-                                names.insert(key, id);
+                            if is_package {
+                                names.packages.insert((scope, key), id);
+                                names.package_paths.insert(id, (scope, qualified.clone()));
+                            } else {
+                                names.elements.insert((scope, key), id);
+                            }
+                            for target in inheritance {
+                                relations.push(PendingRelation {
+                                    left: key,
+                                    declared_source: Some(id),
+                                    right: &target.name,
+                                    arrow: if target.implements { "..|>" } else { "--|>" },
+                                    implicit_kind: Some(
+                                        if target.implements
+                                            || *declaration_kind == DeclarationKind::Interface
+                                        {
+                                            DeclarationKind::Interface
+                                        } else {
+                                            DeclarationKind::Class
+                                        },
+                                    ),
+                                    multiplicities: [None, None],
+                                    color: None,
+                                    label: None,
+                                    origin: target.origin.as_ref().unwrap_or(origin),
+                                    span: &node.span,
+                                    context: RelationContext {
+                                        parent,
+                                        group: groups.last().map(|group| group.origin.clone()),
+                                    },
+                                });
                             }
                             declarations.push(ViewDeclaration {
                                 id,
@@ -190,6 +224,7 @@ where
                     bodies.push((id, origin, qualified));
                 }
             }
+            Command::AllowMixing => {}
             Command::Together => groups.push(VisualGroup {
                 label: String::new(),
                 members: Vec::new(),
@@ -199,30 +234,57 @@ where
             Command::CloseBody => {
                 bodies.pop();
             }
-            Command::Relation { .. } if !matches!(bodies.last(), Some((None, _, _))) => {
-                relations.push((
-                    command,
+            Command::Relation {
+                left,
+                right,
+                arrow,
+                left_multiplicity,
+                right_multiplicity,
+                color,
+                label,
+            } if !matches!(bodies.last(), Some((None, _, _))) => {
+                relations.push(PendingRelation {
+                    left,
+                    declared_source: None,
+                    right,
+                    arrow,
+                    implicit_kind: None,
+                    multiplicities: [left_multiplicity.as_deref(), right_multiplicity.as_deref()],
+                    color: color.as_deref(),
+                    label: label.as_deref(),
                     origin,
-                    &node.span,
-                    RelationContext {
+                    span: &node.span,
+                    context: RelationContext {
                         parent: bodies.last().and_then(|(id, _, _)| *id),
-                        scope: bodies.last().map(|(_, _, name)| name.clone()),
                         group: groups.last().map(|group| group.origin.clone()),
                     },
-                ));
+                });
             }
             Command::Relation { .. } => {}
             Command::Attribute { .. }
             | Command::Operation { .. }
             | Command::EnumLiteral { .. }
             | Command::EntityField { .. }
-            | Command::Separator
+            | Command::Separator { .. }
+            | Command::TextRow { .. }
             | Command::Field { .. } => {
                 if let Some((Some(owner), _, _)) = bodies.last() {
                     model.add_member(*owner, command, origin);
-                    if let Command::Field { name, value } = command {
-                        let raw = ast.expanded.text().slice(&node.span).unwrap();
-                        presentation.label(&node.span, raw, &format!("{name} = {value}"), false);
+                    match command {
+                        Command::Field { name, value, text } => {
+                            let raw = ast.expanded.text().slice(&node.span).unwrap();
+                            let display = text
+                                .as_ref()
+                                .map_or_else(|| format!("{name} = {value}"), String::clone);
+                            presentation.label(&node.span, raw, &display, false);
+                        }
+                        Command::TextRow { text } => {
+                            presentation.label(&node.span, text, text, false);
+                        }
+                        Command::Separator { caption, .. } if !caption.is_empty() => {
+                            presentation.label(&node.span, caption, caption, false);
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -239,102 +301,134 @@ where
     for (_, origin, _) in bodies {
         diagnostics.push(located(origin, DiagnosticKind::Syntax, "Unclosed UML body"));
     }
-    // Resolve relations after declarations so an arrow can precede either endpoint.
-    for (command, origin, span, context) in relations {
-        let Command::Relation {
-            left,
-            right,
-            arrow,
-            left_multiplicity,
-            right_multiplicity,
-            color,
-            label,
-        } = command
-        else {
-            unreachable!("only relations are deferred");
-        };
-        use crate::styles::connector::ConnectorStyle;
-        let description = matches!(
-            ast.diagram_kind(),
-            DiagramKind::Deployment | DiagramKind::UseCase
-        );
-        let connector = if description {
-            ConnectorStyle::from_description_token(arrow)
-        } else {
-            ConnectorStyle::from_token(arrow, Some(diagrs_core::DashPattern::DASHED))
-        }
-        .and_then(|(bare, mut style)| {
+    let connectors: Vec<_> = relations
+        .iter()
+        .map(|relation| {
+            let description = matches!(
+                ast.diagram_kind(),
+                DiagramKind::Deployment | DiagramKind::UseCase
+            );
             if description {
-                style.punctuation(&bare);
-            } else if bare.contains('~') {
-                return None;
+                ConnectorStyle::from_description_token(relation.arrow)
+            } else {
+                ConnectorStyle::from_token(relation.arrow, Some(diagrs_core::DashPattern::DASHED))
             }
-            if let Some(color) = color {
-                style.trailing_color(color)?;
-            }
-            Some((
-                arrow_kind(&bare, ast.diagram_kind() == DiagramKind::Class)?,
-                style,
-            ))
+            .and_then(|(bare, mut style)| {
+                if description {
+                    style.punctuation(&bare);
+                } else if bare.contains('~') {
+                    return None;
+                }
+                if let Some(color) = relation.color {
+                    style.trailing_color(color)?;
+                }
+                Some((arrow_kind(&bare, scoped)?, style))
+            })
+        })
+        .collect();
+    // Bind available endpoints in authored order so a later implicit clause
+    // target cannot shadow an earlier binding. Then retry unresolved names
+    // against the final inventory and emit the edges in the same order.
+    let mut bindings = vec![[None, None]; relations.len()];
+    let needs_early_binding = relations
+        .iter()
+        .any(|relation| relation.declared_source.is_some());
+    let passes = [true, false]
+        .into_iter()
+        .filter(|&bind| !bind || needs_early_binding)
+        .flat_map(|bind| {
+            relations
+                .iter()
+                .zip(&connectors)
+                .enumerate()
+                .map(move |(index, entry)| (bind, index, entry))
         });
-        let Some(((kind, reverse, hint), style)) = connector else {
-            diagnostics.push(located(
-                origin,
-                DiagnosticKind::Unsupported,
-                "Unsupported UML arrow",
-            ));
+    for (bind, index, (relation, connector)) in passes {
+        let PendingRelation {
+            left,
+            declared_source,
+            right,
+            implicit_kind,
+            multiplicities,
+            label,
+            origin,
+            span,
+            ref context,
+            ..
+        } = *relation;
+        let Some(&((kind, reverse, hint), ref style)) = connector.as_ref() else {
+            if !bind {
+                diagnostics.push(located(
+                    origin,
+                    DiagnosticKind::Unsupported,
+                    "Unsupported UML arrow",
+                ));
+            }
             continue;
         };
-        let allow_implicit = ast.diagram_kind() == DiagramKind::Class
-            && (kind.has_class_ending()
-                || left_multiplicity.is_some()
-                || right_multiplicity.is_some());
+        let default_kind = implicit_kind.or_else(|| {
+            (ast.diagram_kind() == DiagramKind::Class
+                && (kind.has_class_ending() || multiplicities.iter().any(Option::is_some)))
+            .then_some(DeclarationKind::Class)
+        });
         let mut resolve = |name| {
-            if let Some(&id) = names.get(name) {
-                Some(id)
-            } else if allow_implicit {
-                let id = model.add_element(
-                    DeclarationKind::Class,
-                    name,
-                    None,
-                    context.parent,
-                    origin,
-                )?;
-                names.insert(name, id);
-                if let Err(diagnostic) = presentation.declaration(
-                    span,
-                    DeclarationKind::Class.style_role(),
-                    &[],
-                    None,
-                    false,
-                    false,
-                ) {
-                    diagnostics.push(diagnostic);
+            let scope = context.parent.filter(|_| scoped);
+            let (parent, name) = if declared_source.is_some() {
+                let (parent, local) = names.inline_target(scope, name)?;
+                if let Some(&id) = names.elements.get(&(parent, local)) {
+                    return Some(id);
                 }
-                if let Some(group) = presentation
-                    .data_mut()
-                    .groups
-                    .iter_mut()
-                    .find(|group| context.group.as_ref() == Some(&group.origin))
-                {
-                    group.members.push(id.into());
-                }
-                declarations.push(ViewDeclaration {
-                    id,
-                    name,
-                    qualified: context
-                        .scope
-                        .as_ref()
-                        .map_or_else(|| name.to_owned(), |scope| format!("{scope}.{name}")),
-                    roles: &[],
-                    parent: context.parent,
-                });
-                Some(id)
+                (parent, local)
             } else {
-                None
+                if let Some(id) = names.resolve(scope, name) {
+                    return Some(id);
+                }
+                if let Some((package, local)) = name.rsplit_once('.') {
+                    (Some(names.resolve_package(scope, package)?), local)
+                } else {
+                    (context.parent, name)
+                }
+            };
+            let declaration_kind = default_kind?;
+            let id = model.add_element(declaration_kind, name, None, parent, origin)?;
+            names.elements.insert((parent, name), id);
+            if let Err(diagnostic) = presentation.declaration_at(
+                origin,
+                declaration_kind.style_role(),
+                &[],
+                None,
+                false,
+                false,
+            ) {
+                diagnostics.push(diagnostic);
             }
+            if let Some(group) = presentation
+                .data_mut()
+                .groups
+                .iter_mut()
+                .find(|group| context.group.as_ref() == Some(&group.origin))
+            {
+                group.members.push(id.into());
+            }
+            declarations.push(ViewDeclaration {
+                id,
+                name,
+                qualified: names.qualify(parent, name),
+                roles: &[],
+                parent,
+            });
+            Some(id)
         };
-        let (Some(left), Some(right)) = (resolve(left.as_str()), resolve(right.as_str())) else {
+        let [bound_left, bound_right] = bindings[index];
+        let endpoints = [
+            bound_left.or(declared_source).or_else(|| resolve(left)),
+            bound_right.or_else(|| resolve(right)),
+        ];
+        if bind {
+            bindings[index] = endpoints;
+            continue;
+        }
+        let [Some(left), Some(right)] = endpoints else {
             diagnostics.push(located(
                 origin,
                 DiagnosticKind::Resolution,
@@ -343,20 +437,11 @@ where
             continue;
         };
         let (from, to, multiplicities) = if reverse {
-            (
-                right,
-                left,
-                [right_multiplicity.as_deref(), left_multiplicity.as_deref()],
-            )
+            (right, left, [multiplicities[1], multiplicities[0]])
         } else {
-            (
-                left,
-                right,
-                [left_multiplicity.as_deref(), right_multiplicity.as_deref()],
-            )
+            (left, right, multiplicities)
         };
-        let Some(relation_id) =
-            model.add_relation(kind, from, to, label.as_deref(), multiplicities, origin)
+        let Some(relation_id) = model.add_relation(kind, from, to, label, multiplicities, origin)
         else {
             diagnostics.push(located(
                 origin,
@@ -388,17 +473,14 @@ where
         let label = if ast.diagram_kind() == DiagramKind::UseCase
             && matches!(kind, ArrowKind::DottedDirected)
         {
-            label
-                .as_deref()
-                .map(|label| use_case_label(label).map_or(Some(label), |(_, detail)| detail))
-                .flatten()
+            label.and_then(|label| use_case_label(label).map_or(Some(label), |(_, detail)| detail))
         } else {
-            label.as_deref()
+            label
         };
         if let Some(label) = label {
             presentation.relation_label(span, label);
         }
-        presentation.connector(span, &style);
+        presentation.connector_at(origin, style);
     }
     apply_visibility(
         ast.diagram_kind(),
@@ -412,9 +494,100 @@ where
         .attach(Block::new::<F>(ast.expanded.source.clone(), model).with_diagnostics(diagnostics))
 }
 
+struct ScopedNames<'a, Id> {
+    elements: HashMap<(Option<Id>, &'a str), Id>,
+    packages: HashMap<(Option<Id>, &'a str), Id>,
+    package_paths: HashMap<Id, (Option<Id>, String)>,
+}
+
+impl<Id> Default for ScopedNames<'_, Id> {
+    fn default() -> Self {
+        Self {
+            elements: HashMap::new(),
+            packages: HashMap::new(),
+            package_paths: HashMap::new(),
+        }
+    }
+}
+
+impl<Id: Copy + Eq + std::hash::Hash> ScopedNames<'_, Id> {
+    fn scopes(&self, parent: Option<Id>) -> impl Iterator<Item = Option<Id>> + '_ {
+        std::iter::successors(Some(parent), |scope| {
+            self.package_paths
+                .get(&(*scope)?)
+                .map(|(parent, _)| *parent)
+        })
+    }
+
+    fn package_in(&self, scope: Option<Id>, name: &str) -> Option<Id> {
+        self.packages.get(&(scope, name)).copied().or_else(|| {
+            let (prefix, local) = name.rsplit_once('.')?;
+            let parent = self.package_in(scope, prefix)?;
+            self.packages.get(&(Some(parent), local)).copied()
+        })
+    }
+
+    fn resolve_package(&self, scope: Option<Id>, name: &str) -> Option<Id> {
+        self.scopes(scope)
+            .find_map(|scope| self.package_in(scope, name))
+    }
+
+    fn resolve(&self, parent: Option<Id>, name: &str) -> Option<Id> {
+        self.scopes(parent)
+            .find_map(|scope| {
+                self.elements.get(&(scope, name)).copied().or_else(|| {
+                    let (prefix, local) = name.rsplit_once('.')?;
+                    let package = self.package_in(scope, prefix)?;
+                    self.elements.get(&(Some(package), local)).copied()
+                })
+            })
+            .or_else(|| {
+                // Keep the existing unqualified spelling usable when it identifies
+                // exactly one declaration across packages.
+                let mut candidates = self.elements.iter().filter(|((_, key), _)| *key == name);
+                let (_, id) = candidates.next()?;
+                candidates.next().is_none().then_some(*id)
+            })
+    }
+
+    fn inline_target<'a>(&self, scope: Option<Id>, name: &'a str) -> Option<(Option<Id>, &'a str)> {
+        if self.elements.contains_key(&(scope, name)) {
+            return Some((scope, name));
+        }
+        let Some((prefix, local)) = name.rsplit_once('.') else {
+            // An unqualified clause introduces a local target even when an
+            // enclosing package contains a classifier with the same name.
+            return Some((scope, name));
+        };
+        let package = self
+            .package_in(None, prefix)
+            .or_else(|| self.package_in(scope, prefix))?;
+        Some((Some(package), local))
+    }
+
+    fn qualify(&self, parent: Option<Id>, name: &str) -> String {
+        parent
+            .and_then(|id| self.package_paths.get(&id))
+            .map_or_else(|| name.to_owned(), |(_, scope)| format!("{scope}.{name}"))
+    }
+}
+
+struct PendingRelation<'a, Id> {
+    left: &'a str,
+    declared_source: Option<Id>,
+    right: &'a str,
+    arrow: &'a str,
+    implicit_kind: Option<DeclarationKind>,
+    multiplicities: [Option<&'a str>; 2],
+    color: Option<&'a str>,
+    label: Option<&'a str>,
+    origin: &'a Origin,
+    span: &'a ExpansionSpan,
+    context: RelationContext<Id>,
+}
+
 struct RelationContext<Id> {
     parent: Option<Id>,
-    scope: Option<String>,
     group: Option<Origin>,
 }
 
@@ -702,6 +875,7 @@ impl UmlModel for class::Model {
                     .map(ClassItem::Package)
             }
             DeclarationKind::Class => class::ClassifierKind::Class,
+            DeclarationKind::Component => class::ClassifierKind::Component,
             DeclarationKind::AbstractClass => class::ClassifierKind::AbstractClass,
             DeclarationKind::Interface => class::ClassifierKind::Interface,
             DeclarationKind::Enum => class::ClassifierKind::Enum,
@@ -804,11 +978,24 @@ impl UmlModel for class::Model {
                 ),
                 Default::default(),
             ),
-            Command::Separator => (
+            Command::Separator { rule, caption } => (
                 self.add_member(
                     owner,
                     class::MemberKind::Separator,
-                    String::new(),
+                    caption.clone(),
+                    None,
+                    origin.clone(),
+                ),
+                class::MemberDetails {
+                    section_rule: *rule,
+                    ..Default::default()
+                },
+            ),
+            Command::TextRow { text } => (
+                self.add_member(
+                    owner,
+                    class::MemberKind::TextRow,
+                    text.clone(),
                     None,
                     origin.clone(),
                 ),
@@ -871,20 +1058,33 @@ impl UmlModel for object::Model {
 
     fn add_element(
         &mut self,
-        _kind: DeclarationKind,
+        kind: DeclarationKind,
         name: &str,
         alias: Option<&str>,
-        _parent: Option<Self::Id>,
+        parent: Option<Self::Id>,
         origin: &Origin,
     ) -> Option<Self::Id> {
-        Some(self.add_object(name.into(), alias.map(str::to_owned), origin.clone()))
+        let alias = alias.map(str::to_owned);
+        if kind == DeclarationKind::Package {
+            return self.add_package(name.into(), alias, parent, origin.clone());
+        }
+        match parent {
+            Some(parent) => self.add_object_in(name.into(), alias, parent, origin.clone()),
+            None => Some(self.add_object(name.into(), alias, origin.clone())),
+        }
     }
 
     fn add_member(&mut self, owner: Self::Id, command: &Command, origin: &Origin) {
-        let Command::Field { name, value } = command else {
+        let Command::Field { name, value, text } = command else {
             unreachable!("object field");
         };
-        self.add_field(owner, name.clone(), value.clone(), origin.clone());
+        self.add_field_with_text(
+            owner,
+            name.clone(),
+            value.clone(),
+            text.clone(),
+            origin.clone(),
+        );
     }
 
     fn add_relation(
@@ -893,17 +1093,19 @@ impl UmlModel for object::Model {
         from: Self::Id,
         to: Self::Id,
         label: Option<&str>,
-        _multiplicities: [Option<&str>; 2],
+        multiplicities: [Option<&str>; 2],
         origin: &Origin,
     ) -> Option<usize> {
         use object::RelationKind::*;
         let kind = match kind {
             ArrowKind::Solid => Link,
             ArrowKind::Directed | ArrowKind::DottedDirected => DirectedLink,
+            ArrowKind::Composition => Composition,
             _ => return None,
         };
-        self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())
-            .map(|id| id.index())
+        let id = self.add_relation(kind, from, to, label.map(str::to_owned), origin.clone())?;
+        self.set_multiplicities(id, multiplicities.map(|label| label.map(str::to_owned)));
+        Some(id.index())
     }
 }
 

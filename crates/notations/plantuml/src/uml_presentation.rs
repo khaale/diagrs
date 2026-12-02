@@ -100,6 +100,18 @@ impl<'a, 'text> Source<'a, 'text> {
         compound: bool,
     ) -> Result<(), diagrs_core::Diagnostic> {
         let origin = self.ast.expanded.origin(span).unwrap();
+        self.declaration_at(origin, role, stereotypes, color, aliased, compound)
+    }
+
+    pub fn declaration_at(
+        &mut self,
+        origin: &diagrs_core::Origin,
+        role: &str,
+        stereotypes: &[String],
+        color: Option<&str>,
+        aliased: bool,
+        compound: bool,
+    ) -> Result<(), diagrs_core::Diagnostic> {
         let mut style = if self.diagram == "componentdiagram" {
             styles::description_style(&self.rules, role, stereotypes, aliased, compound).0
         } else {
@@ -169,6 +181,14 @@ impl<'a, 'text> Source<'a, 'text> {
         connector: &styles::connector::ConnectorStyle,
     ) {
         let origin = self.ast.expanded.origin(span).unwrap();
+        self.connector_at(origin, connector);
+    }
+
+    pub fn connector_at(
+        &mut self,
+        origin: &diagrs_core::Origin,
+        connector: &styles::connector::ConnectorStyle,
+    ) {
         let mut style = styles::resolve(&self.rules, self.diagram, "arrow", &[]);
         // An inherited background is the canvas, not an opaque edge label.
         style.fill = styles::edge_background(&self.rules, self.diagram);

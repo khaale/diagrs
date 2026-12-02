@@ -1,0 +1,66 @@
+@startuml class-sections
+package observatory-core {
+  interface Optics
+  abstract class Instrument
+  class Spectrograph extends Instrument implements Optics {
+    + wavelength : Integer
+    -- Réglages --
+    + capture(frame: Integer): Reading
+    + stores calibrated frames
+    .. Metadata ..
+    - grid(Item item): List<Item>;
+    == Extra ==
+    rôle non typé
+    __ End __
+    + finalise()
+    ---
+    - power : Float
+  }
+}
+package "Field kit" as field-kit {
+  class Spectrograph
+  class Tripod
+  Spectrograph -- Tripod
+}
+"observatory-core.Spectrograph" --> "field-kit.Tripod" : moves to
+@enduml
+
+@startuml object-composition
+package "Instruments" as field-kit {
+  object Détail {
+    phase : calibration on Monday
+    angle = 45
+    reading missing
+  }
+  package Storage {
+    object Locker
+  }
+  Détail "loose parts" --* "1" Storage.Locker
+}
+@enduml
+
+@startuml mixed-structural
+allowmixing
+component Sensor
+class Sample {
+  + capture()
+}
+Sensor -right[#Blue]-> Sample : records
+@enduml
+
+@startuml colored-direction
+component Input
+component Output
+Input -right[#Blue]-> Output : forward
+Input <-left[#Red]- Output : back
+@enduml
+
+@startuml entity-sections
+entity Exposure {
+  * number : Integer
+  ---
+  wavelength : Float
+  .. Conditions ..
+  pressure : Pascal
+}
+@enduml

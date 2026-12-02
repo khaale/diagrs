@@ -346,7 +346,12 @@ fn connector_token(input: &str, directions: bool, class_ends: bool) -> (&str, &s
         .char_indices()
         .find_map(|(index, ch)| {
             match ch {
-                '[' if input[..index].ends_with(['-', '.', '~', '=']) && !bracket => bracket = true,
+                '[' if !bracket
+                    && (input[..index].ends_with(['-', '.', '~', '='])
+                        || (direction_end != 0 && index == direction_end)) =>
+                {
+                    bracket = true;
+                }
                 ']' if bracket => bracket = false,
                 '<' | '>' | '|' | '-' | '.' | '~' | '=' => {}
                 _ if bracket => {}

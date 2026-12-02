@@ -17,8 +17,8 @@
     {
       "properties": {
         "kind": {"const": "object"},
-        "elements": {"type": "array", "items": {"$ref": "#/$defs/element", "properties": {"kind": {"const": "instance"}, "parent": {"type": "null"}}}},
-        "relations": {"type": "array", "items": {"$ref": "#/$defs/relation", "properties": {"kind": {"enum": ["link", "directed_link"]}}}},
+        "elements": {"type": "array", "items": {"$ref": "#/$defs/element", "properties": {"kind": {"enum": ["instance", "package"]}}}},
+        "relations": {"type": "array", "items": {"$ref": "#/$defs/relation", "properties": {"kind": {"enum": ["link", "directed_link", "composition"]}}}},
         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}}
       },
       "required": ["fields"],
@@ -100,8 +100,16 @@
         "from": {"$ref": "#/$defs/id"},
         "to": {"$ref": "#/$defs/id"},
         "label": {"$ref": "#/$defs/text"},
+        "from_end": {"$ref": "#/$defs/endpoint"},
+        "to_end": {"$ref": "#/$defs/endpoint"},
         "origin": {"$ref": "#/$defs/origin"}
       },
+      "additionalProperties": false
+    },
+    "endpoint": {
+      "type": "object",
+      "required": ["multiplicity"],
+      "properties": {"multiplicity": {"type": "string"}},
       "additionalProperties": false
     },
     "member": {
@@ -138,6 +146,7 @@
         "owner": {"$ref": "#/$defs/id"},
         "name": {"type": "string"},
         "value": {"type": "string"},
+        "text": {"type": "string"},
         "origin": {"$ref": "#/$defs/origin"}
       },
       "additionalProperties": false

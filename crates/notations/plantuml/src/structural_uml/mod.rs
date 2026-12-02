@@ -1,7 +1,7 @@
 mod lower;
 
 use diagrs_core::{inspection, Diagnostic, DiagnosticKind, ExpansionSpan, Origin};
-use diagrs_structural::uml::class::{Spot, Visibility};
+use diagrs_structural::uml::class::{SectionRule, Spot, Visibility};
 use serde::{Serialize, Serializer};
 
 use crate::ast::{brace_delta, name_token, DiagramKind, NodeKind};
@@ -13,6 +13,7 @@ pub(crate) use lower::lower;
 #[serde(rename_all = "snake_case")]
 pub enum DeclarationKind {
     Class,
+    Component,
     AbstractClass,
     Interface,
     Enum,
@@ -32,6 +33,7 @@ impl DeclarationKind {
             Self::Class | Self::AbstractClass | Self::Interface | Self::Enum | Self::Entity => {
                 "class"
             }
+            Self::Component => "component",
             Self::Package => "package",
             Self::Object => "object",
             Self::Actor => "actor",
@@ -46,6 +48,7 @@ impl DeclarationKind {
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Command {
+    AllowMixing,
     Declaration {
         declaration_kind: DeclarationKind,
         name: String,
@@ -60,6 +63,8 @@ pub enum Command {
         )]
         spot: Option<Spot>,
         opens_body: bool,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        inheritance: Vec<Parent>,
     },
     Attribute {
         name: String,
@@ -94,13 +99,26 @@ pub enum Command {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         stereotypes: Vec<String>,
     },
-    Separator,
+    Separator {
+        #[serde(
+            skip_serializing_if = "Option::is_none",
+            serialize_with = "serialize_rule"
+        )]
+        rule: Option<SectionRule>,
+        #[serde(skip_serializing_if = "String::is_empty")]
+        caption: String,
+    },
+    TextRow {
+        text: String,
+    },
     EnumLiteral {
         name: String,
     },
     Field {
         name: String,
         value: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
     },
     Relation {
         left: String,
@@ -120,6 +138,17 @@ pub enum Command {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Parent {
+    pub name: String,
+    pub implements: bool,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_optional_origin"
+    )]
+    pub origin: Option<Origin>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Parameter {
     pub name: String,
     pub type_name: String,
@@ -131,9 +160,26 @@ fn is_false(value: &bool) -> bool {
     !value
 }
 
+fn serialize_rule<S: Serializer>(
+    rule: &Option<SectionRule>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    rule.map(SectionRule::as_str).serialize(serializer)
+}
+
 fn serialize_spot<S: Serializer>(spot: &Option<Spot>, serializer: S) -> Result<S::Ok, S::Error> {
     spot.as_ref()
         .map(|spot| serde_json::json!({"letter": spot.letter, "color": spot.color}))
+        .serialize(serializer)
+}
+
+fn serialize_optional_origin<S: Serializer>(
+    origin: &Option<Origin>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    origin
+        .as_ref()
+        .map(inspection::origin)
         .serialize(serializer)
 }
 
@@ -162,9 +208,9 @@ pub(crate) fn evidence(line: &str) -> Option<DiagramKind> {
     }
     if !matches!(
         word,
-        "class" | "enum" | "entity" | "object" | "usecase" | "node" | "artifact"
+        "class" | "interface" | "enum" | "entity" | "object" | "usecase" | "node" | "artifact"
     ) {
-        return class_relation_evidence(line).then_some(DiagramKind::Class);
+        return None;
     }
     let (_, tail) = name_token(rest).ok()?;
     // A keyword can also be the left endpoint of an ordinary arrow.
@@ -173,9 +219,17 @@ pub(crate) fn evidence(line: &str) -> Option<DiagramKind> {
     }
     match word {
         "class" | "enum" => Some(DiagramKind::Class),
+        "interface"
+            if matches!(
+                declaration(DiagramKind::Class, line, |_| None),
+                Some(Command::Declaration { inheritance, .. }) if !inheritance.is_empty()
+            ) =>
+        {
+            Some(DiagramKind::Class)
+        }
         "entity"
             if matches!(
-                declaration(DiagramKind::Class, line),
+                declaration(DiagramKind::Class, line, |_| None),
                 Some(Command::Declaration { .. })
             ) && (line.ends_with('{') || line.ends_with("{}")) =>
         {
@@ -188,22 +242,38 @@ pub(crate) fn evidence(line: &str) -> Option<DiagramKind> {
     }
 }
 
-pub(crate) fn opens_class_body(line: &str) -> bool {
-    matches!(
-        declaration(DiagramKind::Class, line),
-        Some(Command::Declaration {
-            declaration_kind: DeclarationKind::Class
-                | DeclarationKind::AbstractClass
-                | DeclarationKind::Interface
-                | DeclarationKind::Enum
-                | DeclarationKind::Entity,
-            opens_body: true,
-            ..
+pub(crate) fn opens_member_body(line: &str) -> bool {
+    [DiagramKind::Class, DiagramKind::Object]
+        .into_iter()
+        .any(|family| {
+            matches!(
+                declaration(family, line, |_| None),
+                Some(Command::Declaration {
+                    declaration_kind: DeclarationKind::Class
+                        | DeclarationKind::AbstractClass
+                        | DeclarationKind::Interface
+                        | DeclarationKind::Enum
+                        | DeclarationKind::Entity
+                        | DeclarationKind::Object,
+                    opens_body: true,
+                    ..
+                })
+            )
         })
-    )
 }
 
-pub(crate) fn class_body_delta(line: &str) -> i32 {
+pub(crate) fn opens_package(line: &str) -> bool {
+    words(line).0 == "package"
+        && matches!(
+            declaration(DiagramKind::Class, line, |_| None),
+            Some(Command::Declaration {
+                opens_body: true,
+                ..
+            })
+        )
+}
+
+fn class_body_delta(line: &str) -> i32 {
     if line == "}" {
         -1
     } else if line.ends_with('{') {
@@ -222,6 +292,7 @@ fn words(line: &str) -> (&str, &str) {
 pub(crate) struct Parser {
     bodies: Vec<Option<DeclarationKind>>,
     opaque_depth: i32,
+    pub(crate) allow_mixing: bool,
 }
 
 impl Parser {
@@ -237,7 +308,8 @@ impl Parser {
             diagnostic: Diagnostic::located(kind, message, origin.location().clone()),
         };
         let body_delta = || {
-            if family == DiagramKind::Class && !self.bodies.is_empty() {
+            if matches!(family, DiagramKind::Class | DiagramKind::Object) && !self.bodies.is_empty()
+            {
                 class_body_delta(line)
             } else {
                 brace_delta(line)
@@ -257,29 +329,45 @@ impl Parser {
                 None => diagnostic(DiagnosticKind::Syntax, "Unexpected UML closing brace"),
             };
         }
+        let origin_of = |text: &str| {
+            // Targets and parameters are subslices of the expanded command.
+            let start = text.as_ptr() as usize - line.as_ptr() as usize;
+            expanded.subcommand_origins(span)(start..start + text.len())
+        };
         let command = match self.bodies.last().copied().flatten() {
             Some(
                 DeclarationKind::Class
                 | DeclarationKind::AbstractClass
                 | DeclarationKind::Interface,
-            ) => {
-                let subcommand_origin = expanded.subcommand_origins(span);
-                member(line, |parameter| {
-                    // The parameter is a subslice of the expanded command.
-                    let start = parameter.as_ptr() as usize - line.as_ptr() as usize;
-                    subcommand_origin(start..start + parameter.len())
-                })
-            }
+            ) => Some(
+                section(line)
+                    .or_else(|| member(line, origin_of))
+                    .unwrap_or_else(|| Command::TextRow {
+                        text: line.to_owned(),
+                    }),
+            ),
             Some(DeclarationKind::Entity) => entity_field(line),
-            Some(DeclarationKind::Enum) => identifier(line).map(|name| Command::EnumLiteral {
-                name: name.to_owned(),
+            Some(DeclarationKind::Enum) => section(line).or_else(|| {
+                Some(match identifier(line) {
+                    Some(name) => Command::EnumLiteral {
+                        name: name.to_owned(),
+                    },
+                    None => Command::TextRow {
+                        text: line.to_owned(),
+                    },
+                })
             }),
-            Some(DeclarationKind::Object) => field(line),
+            Some(DeclarationKind::Object) => Some(field(line)),
+            _ if self.allow_mixing && line == "allowmixing" => Some(Command::AllowMixing),
+            _ if self.allow_mixing && words(line).0 == "component" => {
+                mixed_component(line).or_else(|| relation(family, line))
+            }
             _ if crate::ast::shared::together(line) => {
                 self.bodies.push(None);
                 return NodeKind::StructuralUml(Command::Together);
             }
-            _ => declaration(family, line).or_else(|| relation(family, line)),
+            _ => declaration(family, line, |name| Some(origin_of(name)))
+                .or_else(|| relation(family, line)),
         };
         if let Some(command) = command {
             if let Command::Declaration {
@@ -300,7 +388,11 @@ impl Parser {
     }
 }
 
-fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
+fn declaration(
+    family: DiagramKind,
+    line: &str,
+    parent_origin: impl Fn(&str) -> Option<Origin>,
+) -> Option<Command> {
     use DeclarationKind::*;
     let (word, mut rest) = words(line);
     let kind = match (family, word) {
@@ -312,7 +404,7 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         (DiagramKind::Class, "interface") => Interface,
         (DiagramKind::Class, "enum") => Enum,
         (DiagramKind::Class, "entity") => Entity,
-        (DiagramKind::Class, "package") => Package,
+        (DiagramKind::Class | DiagramKind::Object, "package") => Package,
         (DiagramKind::Object, "object") => Object,
         (DiagramKind::UseCase, "actor") => Actor,
         (DiagramKind::UseCase, "usecase") => UseCase,
@@ -321,7 +413,12 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         (DiagramKind::Deployment, "artifact") => Artifact,
         _ => return None,
     };
-    let (mut name, mut tail) = name_token(rest).ok()?;
+    let token = if kind == Package {
+        package_name_token
+    } else {
+        name_token
+    };
+    let (mut name, mut tail) = token(rest).ok()?;
     let mut alias = None;
     if let ("as", rhs) = words(tail) {
         let quoted_name = rest.starts_with('"');
@@ -333,7 +430,7 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         {
             return None;
         }
-        let (second, after_alias) = name_token(rhs).ok()?;
+        let (second, after_alias) = token(rhs).ok()?;
         if quoted_rhs {
             if quoted_name {
                 return None;
@@ -345,6 +442,7 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         }
         tail = after_alias;
     }
+    let (inheritance, tail) = inheritance(kind, tail, parent_origin)?;
     let (mut stereotypes, color, tail) = crate::styles::declaration_adornments(tail)?;
     let spot_spec = stereotypes.first().and_then(|role| {
         let (spot, role) = role.strip_prefix('(')?.split_once(')')?;
@@ -412,6 +510,96 @@ fn declaration(family: DiagramKind, line: &str) -> Option<Command> {
         color,
         spot,
         opens_body,
+        inheritance,
+    })
+}
+
+fn package_name_token(input: &str) -> Result<(&str, &str), ()> {
+    let (name, rest) = name_token(input)?;
+    if input.starts_with(['"', '[']) {
+        return Ok((name, rest));
+    }
+    let end = input[name.len()..]
+        .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '-' | '_' | '.')))
+        .map_or(input.len(), |offset| name.len() + offset);
+    Ok((&input[..end], input[end..].trim_start()))
+}
+
+fn inheritance(
+    kind: DeclarationKind,
+    mut tail: &str,
+    origin: impl Fn(&str) -> Option<Origin>,
+) -> Option<(Vec<Parent>, &str)> {
+    use DeclarationKind::*;
+    let mut parents = Vec::new();
+    for clause in ["extends", "implements"] {
+        let (word, rest) = words(tail);
+        if word != clause {
+            continue;
+        }
+        let implements = clause == "implements";
+        if !(matches!(kind, Class | AbstractClass) || kind == Interface && !implements) {
+            return None;
+        }
+        tail = rest;
+        loop {
+            let (name, rest) = name_token(tail).ok()?;
+            if tail.starts_with('[') {
+                return None;
+            }
+            parents.push(Parent {
+                name: name.to_owned(),
+                implements,
+                origin: origin(name),
+            });
+            if let Some(next) = rest.strip_prefix(',') {
+                tail = next.trim_start();
+            } else {
+                tail = rest;
+                break;
+            }
+        }
+    }
+    Some((parents, tail))
+}
+
+fn mixed_component(line: &str) -> Option<Command> {
+    let declaration = crate::ast::mixed_component(line)?;
+    if declaration.opens_container {
+        return None;
+    }
+    Some(Command::Declaration {
+        declaration_kind: DeclarationKind::Component,
+        name: declaration.name,
+        alias: declaration.alias,
+        stereotypes: declaration.stereotypes,
+        color: declaration.color,
+        spot: None,
+        opens_body: false,
+        inheritance: Vec::new(),
+    })
+}
+
+fn section(line: &str) -> Option<Command> {
+    let marker = line.chars().next()?;
+    let rule = match marker {
+        '-' => SectionRule::Solid,
+        '.' => SectionRule::Dotted,
+        '=' => SectionRule::Double,
+        '_' => SectionRule::Thin,
+        _ => return None,
+    };
+    let caption = line.trim_start_matches(marker);
+    if line.len() - caption.len() < 2 {
+        return None;
+    }
+    let text = caption.trim_end_matches(marker);
+    if !caption.is_empty() && caption.len() - text.len() < 2 {
+        return None;
+    }
+    Some(Command::Separator {
+        rule: Some(rule),
+        caption: text.trim().to_owned(),
     })
 }
 
@@ -516,7 +704,28 @@ fn typed_name(text: &str) -> Option<(&str, Option<&str>)> {
         }
     }
     let (ty, name) = text.rsplit_once(char::is_whitespace)?;
-    Some((identifier(name)?, Some(member_type(ty.trim_end())?)))
+    let ty = ty.trim_end();
+    let base = ty.split(['<', '[']).next()?.trim_end();
+    if let Some((specifier, _)) = base.split_once(char::is_whitespace) {
+        // Type-first members can use compound type specifiers. Free-form
+        // text without a recognizable type prefix keeps its authored order.
+        if !matches!(
+            specifier,
+            "signed"
+                | "unsigned"
+                | "short"
+                | "long"
+                | "const"
+                | "volatile"
+                | "struct"
+                | "union"
+                | "enum"
+                | "class"
+        ) {
+            return None;
+        }
+    }
+    Some((identifier(name)?, Some(member_type(ty)?)))
 }
 
 fn member_type(text: &str) -> Option<&str> {
@@ -554,7 +763,13 @@ fn top_level_comma(text: &str) -> Option<usize> {
 
 fn entity_field(line: &str) -> Option<Command> {
     if line == "--" {
-        return Some(Command::Separator);
+        return Some(Command::Separator {
+            rule: None,
+            caption: String::new(),
+        });
+    }
+    if let Some(rule) = section(line) {
+        return Some(rule);
     }
     let required = line.starts_with('*');
     let line = line.strip_prefix('*').unwrap_or(line).trim_start();
@@ -579,18 +794,37 @@ fn entity_field(line: &str) -> Option<Command> {
     })
 }
 
-fn field(line: &str) -> Option<Command> {
-    let (name, tail) = name_token(line).ok()?;
-    if line.starts_with(['"', '[']) {
-        return None;
+fn field(line: &str) -> Command {
+    if let Ok((name, tail)) = name_token(line) {
+        if let Some(value) = tail
+            .strip_prefix('=')
+            .filter(|_| !line.starts_with(['"', '[']))
+        {
+            return Command::Field {
+                name: name.to_owned(),
+                value: value.trim().to_owned(),
+                text: None,
+            };
+        }
+        if let Some(value) = tail
+            .strip_prefix(':')
+            .filter(|_| !line.starts_with(['"', '[']))
+        {
+            return Command::Field {
+                name: name.to_owned(),
+                value: value.trim().to_owned(),
+                text: Some(line.to_owned()),
+            };
+        }
     }
-    Some(Command::Field {
-        name: name.to_owned(),
-        value: tail.strip_prefix('=')?.trim().to_owned(),
-    })
+    Command::Field {
+        name: String::new(),
+        value: line.to_owned(),
+        text: Some(line.to_owned()),
+    }
 }
 
-fn class_relation_evidence(line: &str) -> bool {
+pub(crate) fn class_relation_evidence(line: &str) -> bool {
     let Some(Command::Relation {
         arrow,
         left_multiplicity,
@@ -610,17 +844,18 @@ fn class_relation_evidence(line: &str) -> bool {
 
 fn relation(family: DiagramKind, line: &str) -> Option<Command> {
     let (left, tail) = name_token(line).ok()?;
-    let (left_multiplicity, tail) = if family == DiagramKind::Class {
+    let member_relation = matches!(family, DiagramKind::Class | DiagramKind::Object);
+    let (left_multiplicity, tail) = if member_relation {
         multiplicity(tail)?
     } else {
         (None, tail)
     };
-    let (arrow, tail) = if family == DiagramKind::Class {
+    let (arrow, tail) = if member_relation {
         crate::styles::connector::class_token(tail)
     } else {
         crate::styles::connector::directional_token(tail)
     };
-    let (right_multiplicity, tail) = if family == DiagramKind::Class {
+    let (right_multiplicity, tail) = if member_relation {
         // A quoted right name and a quoted multiplicity share a delimiter.
         // Consume an adornment only if an endpoint token can follow it.
         let (label, rest) = multiplicity(tail)?;

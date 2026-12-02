@@ -1,5 +1,7 @@
 //! Object instances, field values and resolved instance links.
 
+use std::collections::HashMap;
+
 use diagrs_core::{inspection::Projection, Family, Origin};
 
 use super::{inspection, Graph, Id};
@@ -18,6 +20,7 @@ impl Family for Object {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ElementKind {
     Instance,
+    Package,
 }
 
 pub type ObjectId = Id<ElementKind>;
@@ -28,13 +31,25 @@ pub struct Field {
     pub name: String,
     /// Value text supplied by the frontend, including an explicit empty value.
     pub value: String,
+    /// Optional authored display when it differs from name = value.
+    pub text: Option<String>,
     pub origin: Origin,
+}
+
+impl Field {
+    pub fn display(&self) -> String {
+        self.text
+            .clone()
+            .unwrap_or_else(|| format!("{} = {}", self.name, self.value))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RelationKind {
     Link,
     DirectedLink,
+    /// From the whole instance to the part.
+    Composition,
 }
 
 pub type RelationId = Id<RelationKind>;
@@ -43,6 +58,7 @@ pub type RelationId = Id<RelationKind>;
 pub struct Model {
     graph: Graph<ElementKind, RelationKind>,
     fields: Vec<Field>,
+    multiplicities: HashMap<RelationId, [Option<String>; 2]>,
 }
 
 impl Model {
@@ -63,6 +79,45 @@ impl Model {
             .add_element(ElementKind::Instance, name, alias, None, origin)
     }
 
+    pub fn add_object_in(
+        &mut self,
+        name: String,
+        alias: Option<String>,
+        parent: ObjectId,
+        origin: Origin,
+    ) -> Option<ObjectId> {
+        (self.graph.element(parent)?.kind == ElementKind::Package).then(|| {
+            self.graph
+                .add_element(ElementKind::Instance, name, alias, Some(parent), origin)
+        })
+    }
+
+    pub fn add_package(
+        &mut self,
+        name: String,
+        alias: Option<String>,
+        parent: Option<ObjectId>,
+        origin: Origin,
+    ) -> Option<ObjectId> {
+        if let Some(parent) = parent {
+            if self.graph.element(parent)?.kind != ElementKind::Package {
+                return None;
+            }
+        }
+        let key = alias.as_ref().unwrap_or(&name);
+        if let Some(package) = self.graph.elements().iter().find(|element| {
+            element.kind == ElementKind::Package
+                && element.parent == parent
+                && element.alias.as_ref().unwrap_or(&element.name) == key
+        }) {
+            return Some(package.id);
+        }
+        Some(
+            self.graph
+                .add_element(ElementKind::Package, name, alias, parent, origin),
+        )
+    }
+
     pub fn add_field(
         &mut self,
         owner: ObjectId,
@@ -70,13 +125,29 @@ impl Model {
         value: String,
         origin: Origin,
     ) -> bool {
-        if self.graph.element(owner).is_none() {
+        self.add_field_with_text(owner, name, value, None, origin)
+    }
+
+    pub fn add_field_with_text(
+        &mut self,
+        owner: ObjectId,
+        name: String,
+        value: String,
+        text: Option<String>,
+        origin: Origin,
+    ) -> bool {
+        if !self
+            .graph
+            .element(owner)
+            .is_some_and(|element| element.kind == ElementKind::Instance)
+        {
             return false;
         }
         self.fields.push(Field {
             owner,
             name,
             value,
+            text,
             origin,
         });
         true
@@ -90,6 +161,27 @@ impl Model {
         label: Option<String>,
         origin: Origin,
     ) -> Option<RelationId> {
+        if self.graph.element(from)?.kind != ElementKind::Instance
+            || self.graph.element(to)?.kind != ElementKind::Instance
+        {
+            return None;
+        }
         self.graph.add_relation(kind, from, to, label, origin)
+    }
+
+    /// The two end labels in semantic (whole to part for composition) order.
+    pub fn multiplicities(&self, id: RelationId) -> Option<&[Option<String>; 2]> {
+        self.multiplicities.get(&id)
+    }
+
+    pub fn set_multiplicities(&mut self, id: RelationId, labels: [Option<String>; 2]) {
+        if self.graph.relation(id).is_none() {
+            return;
+        }
+        if labels.iter().any(Option::is_some) {
+            self.multiplicities.insert(id, labels);
+        } else {
+            self.multiplicities.remove(&id);
+        }
     }
 }

@@ -49,7 +49,7 @@ impl CompoundFamily for class::Class {
             let association = ClassObject::Classifier(classifier.id);
             let mut labels = vec![(heading(&classifier.name, &classifier.origin), association)];
             let title = &mut labels[0].0;
-            title.centered = true;
+            title.centered = classifier.kind != Component;
             title.italic = classifier.kind == AbstractClass;
             let spot = model.spot(classifier.id);
             let stereotype = match (classifier.kind, spot) {
@@ -65,10 +65,22 @@ impl CompoundFamily for class::Class {
             if classifier.kind == Entity {
                 for (index, member) in model.members_of(classifier.id).enumerate() {
                     let mut label = member_label(member);
-                    label.divider = index == 0 || member.kind == class::MemberKind::Separator;
+                    label.divider = label.section_rule.is_none()
+                        && (index == 0 || member.kind == class::MemberKind::Separator);
                     if member.kind != class::MemberKind::Separator {
                         label.entity_field_required = Some(member.details.required);
                     }
+                    labels.push((label, ClassObject::Member(member.id)));
+                }
+            } else if model.members_of(classifier.id).any(|member| {
+                matches!(
+                    member.kind,
+                    class::MemberKind::Separator | class::MemberKind::TextRow
+                )
+            }) {
+                for (index, member) in model.members_of(classifier.id).enumerate() {
+                    let mut label = member_label(member);
+                    label.divider = index == 0 && label.section_rule.is_none();
                     labels.push((label, ClassObject::Member(member.id)));
                 }
             } else {
@@ -90,7 +102,11 @@ impl CompoundFamily for class::Class {
             }
             let id = diagram.node(
                 model.package_of(classifier.id).map(|id| packages[id.0]),
-                Glyph::Classifier,
+                if classifier.kind == Component {
+                    Glyph::Component
+                } else {
+                    Glyph::Classifier
+                },
                 &classifier.origin,
                 association,
                 labels,
@@ -149,9 +165,9 @@ impl CompoundFamily for class::Class {
                 ]
             });
             if !matches!(start, Ending::None) || multiplicities.iter().any(Option::is_some) {
-                diagram.class_ends.insert(
+                diagram.edge_ends.insert(
                     *id,
-                    super::ClassEnds {
+                    super::EdgeEnds {
                         start,
                         multiplicities,
                     },
@@ -166,6 +182,8 @@ fn member_label(member: &class::Member) -> Label {
     let mut label = Label::new(signature(member), &member.origin);
     label.italic = member.details.is_abstract;
     label.underline = member.details.is_static;
+    label.section_rule = member.details.section_rule;
+    label.centered = label.section_rule.is_some();
     label
 }
 
@@ -202,21 +220,24 @@ fn signature(member: &class::Member) -> String {
 impl CompoundFamily for object::Object {
     type Object = GraphObject<object::ElementKind, object::RelationKind>;
     fn compound(model: &object::Model) -> Diagram<Self::Object> {
-        graph(
+        let mut diagram = graph(
             model.graph(),
             |element| {
                 let mut labels = vec![heading(&element.name, &element.origin)];
                 for (index, field) in model.fields_of(element.id).enumerate() {
-                    let mut label =
-                        Label::new(format!("{} = {}", field.name, field.value), &field.origin);
+                    let mut label = Label::new(field.display(), &field.origin);
                     label.divider = index == 0;
                     labels.push(label);
                 }
-                (Glyph::Instance, labels)
+                let glyph = match element.kind {
+                    object::ElementKind::Package => Glyph::Package,
+                    object::ElementKind::Instance => Glyph::Instance,
+                };
+                (glyph, labels)
             },
             |relation| {
                 let ending = match relation.kind {
-                    object::RelationKind::Link => Ending::None,
+                    object::RelationKind::Link | object::RelationKind::Composition => Ending::None,
                     object::RelationKind::DirectedLink => Ending::Arrow,
                 };
                 (
@@ -226,7 +247,25 @@ impl CompoundFamily for object::Object {
                     None,
                 )
             },
-        )
+        );
+        for ((id, _), relation) in diagram.edges.iter().zip(model.graph().relations()) {
+            let start = if relation.kind == object::RelationKind::Composition {
+                Ending::Diamond { filled: true }
+            } else {
+                Ending::None
+            };
+            let labels = model.multiplicities(relation.id);
+            if labels.is_some() || !matches!(start, Ending::None) {
+                diagram.edge_ends.insert(
+                    *id,
+                    super::EdgeEnds {
+                        start,
+                        multiplicities: labels.cloned().unwrap_or_default(),
+                    },
+                );
+            }
+        }
+        diagram
     }
 }
 

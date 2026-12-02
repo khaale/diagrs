@@ -47,6 +47,19 @@ array with `name`, `type_name` and `origin` for each parameter. An operation's
 command point to their authored text. Transformed commands retain the full
 authored command range and its include and invocation chain.
 
+Class and Entity section boundaries use `separator` members. For an explicit
+section rule, `name` contains the caption and `section_rule` selects the stroke.
+Free-form Class rows use `text_row` with the authored display text in `name`.
+Inline declaration clauses expose their referenced names and source ranges in
+the AST `inheritance` list and lower to ordinary typed relations. The mixed
+Class and Component subset uses the Class model with a `component` element kind.
+
+Object packages appear as `package` elements. The `parent` ID of a package
+or instance identifies its immediate containing package. Object fields
+with alternate authored displays expose `text` alongside `name` and `value`.
+Object composition points from the whole to the part. Optional
+`from_end.multiplicity` and `to_end.multiplicity` retain the quoted end labels.
+
 Standalone PlantUML Files and JSON bodies lower directly to typed models.
 Model inspection v2 projects them as `urn:diagrs:files:1` and
 `urn:diagrs:structured-data:1`. A Files entry has a model-local ID,

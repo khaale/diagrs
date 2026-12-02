@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Independently authored for close-plantuml-structural-input-gaps",
+    "source": "input.puml",
+    "review": "The pinned Java SVG shows the visible section captions and rows, scoped classes, Object end labels and the composition diamond, and the typed mixed glyphs and colored directional arrows."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {
+        "model": {
+          "package_names": ["observatory-core", "Field kit"],
+          "package_alias": "field-kit",
+          "inherits": ["Spectrograph", "Instrument"],
+          "implements": ["Spectrograph", "Optics"]
+        },
+        "scene": {"captions_in_vertical_order": ["Réglages", "Metadata", "Extra", "End"]}
+      }
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {
+        "model": {"whole": "Locker", "part": "Détail", "whole_end": "1", "part_end": "loose parts"},
+        "scene": {"field_rows": ["phase : calibration on Monday", "angle = 45", "reading missing"]}
+      }
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"component": "Sensor", "class": "Sample", "label": "records"}}
+    },
+    {
+      "java": {"status": "accepted", "type": "DESCRIPTION"},
+      "facts": {
+        "scene": {
+          "forward": {"from": "Input", "to": "Output", "color": "#0000FF"},
+          "back": {"from": "Output", "to": "Input", "color": "#FF0000"}
+        }
+      }
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {
+        "model": {"entity": "Exposure", "required": "number"},
+        "scene": {"divider_after": "number", "caption": "Conditions", "caption_after": "wavelength"}
+      }
+    }
+  ]
+}
