@@ -89,6 +89,8 @@ pub enum Command {
         label: Option<String>,
     },
     CloseBody,
+    Together,
+    EndTogether,
 }
 
 #[derive(Debug, Serialize)]
@@ -124,7 +126,7 @@ pub(crate) fn evidence(line: &str) -> Option<DiagramKind> {
     }
     let (_, tail) = name_token(rest).ok()?;
     // A keyword can also be the left endpoint of an ordinary arrow.
-    if tail.starts_with(['-', '.', '<', '>']) {
+    if tail.starts_with(['-', '.', '<', '>']) && !tail.starts_with("<<") {
         return None;
     }
     match word {
@@ -167,7 +169,7 @@ fn words(line: &str) -> (&str, &str) {
 
 #[derive(Default)]
 pub(crate) struct Parser {
-    bodies: Vec<DeclarationKind>,
+    bodies: Vec<Option<DeclarationKind>>,
     opaque_depth: i32,
 }
 
@@ -198,13 +200,13 @@ impl Parser {
             );
         }
         if line == "}" {
-            return if self.bodies.pop().is_some() {
-                NodeKind::StructuralUml(Command::CloseBody)
-            } else {
-                diagnostic(DiagnosticKind::Syntax, "Unexpected UML closing brace")
+            return match self.bodies.pop() {
+                Some(Some(_)) => NodeKind::StructuralUml(Command::CloseBody),
+                Some(None) => NodeKind::StructuralUml(Command::EndTogether),
+                None => diagnostic(DiagnosticKind::Syntax, "Unexpected UML closing brace"),
             };
         }
-        let command = match self.bodies.last() {
+        let command = match self.bodies.last().copied().flatten() {
             Some(
                 DeclarationKind::Class
                 | DeclarationKind::AbstractClass
@@ -221,6 +223,10 @@ impl Parser {
                 name: name.to_owned(),
             }),
             Some(DeclarationKind::Object) => field(line),
+            _ if crate::ast::shared::together(line) => {
+                self.bodies.push(None);
+                return NodeKind::StructuralUml(Command::Together);
+            }
             _ => declaration(family, line).or_else(|| relation(line)),
         };
         if let Some(command) = command {
@@ -230,7 +236,7 @@ impl Parser {
                 ..
             } = command
             {
-                self.bodies.push(declaration_kind);
+                self.bodies.push(Some(declaration_kind));
             }
             return NodeKind::StructuralUml(command);
         }
@@ -401,7 +407,7 @@ fn field(line: &str) -> Option<Command> {
 
 fn relation(line: &str) -> Option<Command> {
     let (left, tail) = name_token(line).ok()?;
-    let (arrow, tail) = crate::styles::connector::token(tail);
+    let (arrow, tail) = crate::styles::connector::directional_token(tail);
     let (right, suffix) = name_token(tail).ok()?;
     let (color, suffix) = crate::styles::connector::split_suffix(suffix);
     let label = if suffix.is_empty() {

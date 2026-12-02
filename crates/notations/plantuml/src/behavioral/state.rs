@@ -153,6 +153,8 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut declaration_fills = HashMap::new();
     let mut endpoint_fills = HashMap::new();
     let mut opaque = 0;
+    let mut visibility = Vec::new();
+    let mut state_roles = HashMap::new();
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
         if opaque > 0 {
@@ -174,6 +176,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 let fresh =
                     if let std::collections::hash_map::Entry::Vacant(slot) = names.entry(key) {
                         slot.insert(id);
+                        state_roles.insert(id, stereotypes.as_slice());
                         presentation.label(&node.span, name, name, false);
                         if let Err(diagnostic) = presentation.declaration(
                             &node.span,
@@ -211,6 +214,17 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                         opaque = 1;
                     }
                 }
+            }
+            NodeKind::Shared(crate::ast::shared::Command::Visibility {
+                show,
+                selector,
+                entity_only,
+            }) => {
+                visibility.push((
+                    *show,
+                    crate::visibility::Selector::parse(selector, *entity_only),
+                    origin,
+                ));
             }
             NodeKind::State(Command::Close) => {
                 if scopes.pop().is_none() {
@@ -351,6 +365,61 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             model.transitions.push(transition);
         }
     }
+    let mut hidden_states = HashSet::new();
+    if !visibility.is_empty() {
+        use crate::visibility::{self, Selector};
+        let mut linked = HashSet::new();
+        for edge in &model.transitions {
+            for endpoint in [edge.from, edge.to] {
+                if let Endpoint::State(id) = endpoint {
+                    linked.insert(id);
+                }
+            }
+        }
+        for (index, state) in model.states.iter().enumerate().rev() {
+            if linked.contains(&StateId(index)) {
+                linked.extend(state.parent);
+            }
+        }
+        let view = presentation.data_mut();
+        let mut stereotype_portion = false;
+        for (show, selector, origin) in visibility {
+            match selector {
+                Selector::Portion { target, portion }
+                    if target.is_empty()
+                        || visibility::role(target).is_some()
+                        || visibility::portion_name(target).is_some() =>
+                {
+                    stereotype_portion |= visibility::stereotype_portion(portion);
+                }
+                Selector::Portion { .. } | Selector::Unsupported => diagnostics.push(located(
+                    origin,
+                    DiagnosticKind::Unsupported,
+                    "Unsupported State visibility selector",
+                )),
+                Selector::Tag => {}
+                selector => {
+                    for (index, state) in model.states.iter().enumerate() {
+                        let name = state.alias.as_deref().unwrap_or(&state.name);
+                        let roles = state_roles
+                            .get(&StateId(index))
+                            .copied()
+                            .unwrap_or_default();
+                        if selector.entity_matches(name, roles, linked.contains(&StateId(index))) {
+                            if show {
+                                hidden_states.remove(&StateId(index));
+                            } else {
+                                hidden_states.insert(StateId(index));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if stereotype_portion {
+            view.stereotypes.clear();
+        }
+    }
     let terminal_style = |role| {
         let style = presentation.effective_style(role);
         (style.fill.is_some()
@@ -376,11 +445,16 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         .then(|| terminal_style("circle end"))
         .flatten();
     let block = Block::new::<StateMachine>(ast.expanded.source().clone(), model);
-    if endpoint_fills.is_empty() && initial_style.is_none() && final_style.is_none() {
+    if endpoint_fills.is_empty()
+        && initial_style.is_none()
+        && final_style.is_none()
+        && hidden_states.is_empty()
+    {
         presentation.attach(block)
     } else {
         presentation.attach_as(block, |uml| diagrs_behavioral::state::Presentation {
             uml,
+            hidden_states,
             endpoint_fills,
             initial_style,
             final_style,

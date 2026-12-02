@@ -1,0 +1,20 @@
+@startuml
+!$i = 0
+!while $i < 2
+class "Card $i" as C$i <<generated>>
+!$i = $i + 1
+!endwhile
+class Anchor
+hide C0
+@enduml
+
+@startuml
+!$i = 0
+!while $i < 2
+state S$i <<r$i>>
+!$i = $i + 1
+!endwhile
+state Anchor
+hide <<r0>>
+hide stereotype
+@enduml

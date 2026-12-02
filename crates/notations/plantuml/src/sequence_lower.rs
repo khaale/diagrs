@@ -356,25 +356,46 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             presentation.branch_labels.insert(BranchId(index), label);
         }
     }
+    let mut hide_unlinked = false;
     for node in ast.nodes() {
-        if let NodeKind::Shared(Command::Visibility { show, selector }) = &node.kind {
+        if let NodeKind::Shared(Command::Visibility {
+            show,
+            selector,
+            entity_only,
+        }) = &node.kind
+        {
+            use crate::visibility::{self, Selector};
             let origin = ast.expanded.origin(&node.span).unwrap();
-            if selector.eq_ignore_ascii_case("footbox") {
-                lowerer.presentation.show_footboxes = *show;
-            } else if selector.eq_ignore_ascii_case("stereotype") {
-                lowerer.presentation.hide_stereotypes = !show;
-            } else if let Some(&id) = lowerer.names.get(selector.trim_matches('"')) {
-                if *show {
-                    lowerer.presentation.hidden.remove(&id);
-                } else {
-                    lowerer.presentation.hidden.insert(id);
-                }
-            } else {
+            if *entity_only {
                 lowerer.problem(
                     DiagnosticKind::Unsupported,
                     "Unsupported sequence visibility selector",
                     origin,
                 );
+                continue;
+            }
+            match Selector::parse(selector, false) {
+                Selector::Name(name) if name.eq_ignore_ascii_case("footbox") => {
+                    lowerer.presentation.show_footboxes = *show;
+                }
+                Selector::Unlinked => hide_unlinked = !show,
+                Selector::Name(name) if name.eq_ignore_ascii_case("unlinked") => {
+                    hide_unlinked = !show
+                }
+                Selector::Portion { target, portion }
+                    if target.is_empty()
+                        || visibility::role(target).is_some()
+                        || visibility::portion_name(target).is_some() =>
+                {
+                    if visibility::stereotype_portion(portion) {
+                        lowerer.presentation.hide_stereotypes = !show;
+                    }
+                }
+                _ => lowerer.problem(
+                    DiagnosticKind::Unsupported,
+                    "Unsupported sequence visibility selector",
+                    origin,
+                ),
             }
         }
     }
@@ -386,6 +407,37 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         &lowerer.presentation.styles,
         "sequencediagram",
     );
+    if hide_unlinked {
+        let mut linked: HashSet<_> = lowerer
+            .presentation
+            .document
+            .annotations
+            .iter()
+            .filter(|note| note.kind == AnnotationKind::Note)
+            .flat_map(|note| note.targets.iter().copied())
+            .collect();
+        for event in &lowerer.model.events {
+            match &event.kind {
+                EventKind::Message(message) => {
+                    linked.extend(
+                        [message.source, message.target]
+                            .into_iter()
+                            .filter_map(Endpoint::participant),
+                    );
+                    linked.extend(message.changes.iter().map(|change| change.participant));
+                }
+                EventKind::Activation(change) => {
+                    linked.insert(change.participant);
+                }
+                _ => {}
+            }
+        }
+        lowerer.presentation.hidden.extend(
+            (0..lowerer.model.participants.len())
+                .map(ParticipantId)
+                .filter(|id| !linked.contains(id)),
+        );
+    }
     Block::new::<Sequence>(ast.expanded.source().clone(), lowerer.model)
         .with_presentation(lowerer.presentation)
         .with_diagnostics(lowerer.diagnostics)

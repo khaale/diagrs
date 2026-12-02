@@ -126,12 +126,40 @@ pub enum Visibility {
     Hidden,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DirectionHint {
-    Left,
-    Right,
-    Up,
-    Down,
+pub use diagrs_core::Direction as DirectionHint;
+
+pub(crate) fn direction_hint(text: &str) -> Option<DirectionHint> {
+    use DirectionHint::*;
+    Some(match text.to_ascii_lowercase().as_str() {
+        "left" | "l" => Left,
+        "right" | "r" => Right,
+        "up" | "u" => Up,
+        "down" | "d" => Down,
+        _ => return None,
+    })
+}
+
+pub(crate) fn placement_direction(
+    hint: DirectionHint,
+    sideways: bool,
+    reverse: bool,
+) -> DirectionHint {
+    use DirectionHint::*;
+    let direction = if sideways {
+        match hint {
+            Up => Left,
+            Down => Right,
+            Left => Up,
+            Right => Down,
+        }
+    } else {
+        hint
+    };
+    if reverse {
+        direction.reversed()
+    } else {
+        direction
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1042,13 +1070,7 @@ fn arrow_modifiers(token: &str) -> Option<(ArrowHeads, Option<DirectionHint>)> {
             let end = body
                 .find(|ch: char| !ch.is_ascii_alphabetic())
                 .unwrap_or(body.len());
-            direction = Some(match &body[..end] {
-                "left" | "l" => DirectionHint::Left,
-                "right" | "r" => DirectionHint::Right,
-                "up" | "u" => DirectionHint::Up,
-                "down" | "d" => DirectionHint::Down,
-                _ => return None,
-            });
+            direction = Some(direction_hint(&body[..end])?);
             body = &body[end..];
         } else {
             return None;

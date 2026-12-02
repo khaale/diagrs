@@ -166,13 +166,7 @@ impl Element {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Direction {
-    Left,
-    Right,
-    Up,
-    Down,
-}
+pub use diagrs_core::Direction;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RelationKind {
@@ -386,6 +380,7 @@ pub struct Presentation {
     pub sockets: std::collections::HashMap<RelationId, Sockets>,
     pub label_alignments: std::collections::HashMap<ElementId, LabelAlignment>,
     pub show_stereotypes: Option<bool>,
+    pub visible_roles: std::collections::HashMap<ElementId, Vec<String>>,
     pub relation_labels: std::collections::HashMap<RelationId, String>,
     pub hidden: std::collections::HashSet<ElementId>,
     pub sideways: Option<Styled<bool>>,

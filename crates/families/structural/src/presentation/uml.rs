@@ -2,19 +2,20 @@
 
 mod families;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use diagrs_core::{
     rich_text::{Inline, Located, RichBlock, TextStyle},
-    Block, ElementStyle, Family, Origin, Styled, UmlPresentation,
+    Block, ElementStyle, Family, Origin, Styled, UmlNodeKey, UmlPresentation,
 };
 use diagrs_graphics::{
     Color, Font, Item, LightTheme as Theme, MeasuredText, OccurrenceId as Id, Paint,
-    PathCommand as Path, Point, Presenter, Rect, Scene, Size,
+    PathCommand as Path, Point, Presenter, Rect, Scene, Size, Strength,
 };
 
 use super::{
-    symbols, MeasuredEdge, MeasuredGraph, MeasuredNode, PlacedGraph, Style, ViewNode, LABEL_INSET,
+    group_nodes, symbols, Constraint, MeasuredEdge, MeasuredGraph, MeasuredNode, PlacedGraph,
+    Style, ViewNode, LABEL_INSET,
 };
 use crate::{Direction, ElementKind, LabelAlignment, Symbol};
 
@@ -105,6 +106,9 @@ pub struct Diagram<O> {
     node_fills: HashMap<Id, Styled<[u8; 3]>>,
     node_styles: HashMap<Id, ElementStyle>,
     pub direction: Option<Direction>,
+    groups: Vec<Vec<Id>>,
+    node_keys: HashMap<Id, UmlNodeKey>,
+    relation_keys: HashMap<Id, usize>,
 }
 
 impl<O> Default for Diagram<O> {
@@ -118,6 +122,9 @@ impl<O> Default for Diagram<O> {
             node_fills: HashMap::new(),
             node_styles: HashMap::new(),
             direction: None,
+            groups: Vec::new(),
+            node_keys: HashMap::new(),
+            relation_keys: HashMap::new(),
         }
     }
 }
@@ -177,6 +184,10 @@ pub trait CompoundFamily: Family {
 
     fn authored_presentation(block: &Block) -> Option<&UmlPresentation> {
         block.presentation()
+    }
+
+    fn node_hidden(_block: &Block, _object: &Self::Object) -> bool {
+        false
     }
 
     fn node_style<'a>(_block: &'a Block, _object: &Self::Object) -> Option<&'a ElementStyle> {
@@ -287,7 +298,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             }
             let style_node = symbol_node(*id, node, &style);
             let ink = style_node.style.text;
-            let name_index = usize::from(view.source.stereotypes.contains_key(&view.origins[id.0]));
+            let name_index = usize::from(node.bands.first().is_some_and(|(band, _)| band == id));
             let header = view.source.class_headers.get(&view.origins[id.0]);
             let stroke_color = style_node.style.stroke;
             let surface_start = scene.items.len();
@@ -644,9 +655,44 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             .collect();
         if let Some(source) = F::authored_presentation(block) {
             view.source = source.clone();
+            let mut hidden = HashSet::new();
+            let mut ids = HashMap::new();
+            view.nodes.retain(|(id, node)| {
+                let key = view.node_keys.get(id);
+                if key.is_some_and(|key| source.hidden.contains(key))
+                    || F::node_hidden(block, &view.objects[id.0])
+                    || node.parent.is_some_and(|parent| hidden.contains(&parent))
+                {
+                    hidden.insert(*id);
+                    false
+                } else {
+                    if let Some(&key) = key {
+                        ids.insert(key, *id);
+                    }
+                    true
+                }
+            });
+            view.edges
+                .retain(|(_, edge)| !hidden.contains(&edge.from) && !hidden.contains(&edge.to));
+            view.groups = source
+                .groups
+                .iter()
+                .map(|group| {
+                    group
+                        .members
+                        .iter()
+                        .filter_map(|key| ids.get(key).copied())
+                        .collect()
+                })
+                .collect();
             for (id, node) in &mut view.nodes {
                 let origin = &view.origins[id.0];
-                if let Some(roles) = source.stereotypes.get(origin) {
+                let roles = view
+                    .node_keys
+                    .get(id)
+                    .and_then(|key| source.node_stereotypes.get(key))
+                    .or_else(|| source.stereotypes.get(origin));
+                if let Some(roles) = roles.filter(|roles| !roles.is_empty()) {
                     let text = roles
                         .iter()
                         .map(|role| format!("«{role}»"))
@@ -668,7 +714,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
         view: &Diagram<F::Object>,
         widths: &BTreeMap<Id, f64>,
     ) -> MeasuredGraph {
-        let nodes = view
+        let mut nodes: Vec<_> = view
             .nodes
             .iter()
             .map(|(id, node)| {
@@ -676,7 +722,8 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 let style = view.source.styles.get(origin);
                 let width = widths.get(id).copied();
                 let header = view.source.class_headers.get(origin);
-                let name_index = usize::from(view.source.stereotypes.contains_key(origin));
+                let name_index =
+                    usize::from(node.bands.first().is_some_and(|(band, _)| band == id));
                 let labels: Vec<_> = node
                     .bands
                     .iter()
@@ -753,6 +800,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 }
             })
             .collect();
+        group_nodes(&mut nodes, view.origins.len(), &view.groups);
         let edges = view
             .edges
             .iter()
@@ -770,7 +818,16 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     no_rank: style
                         .and_then(|style| style.no_rank.as_ref())
                         .is_some_and(|v| v.value),
-                    direction: None,
+                    direction: view
+                        .relation_keys
+                        .get(id)
+                        .and_then(|key| view.source.relation_directions.get(key))
+                        .map(|&value| Constraint {
+                            value,
+                            strength: Strength::Preference,
+                            scope: None,
+                            origin: origin.clone(),
+                        }),
                     label: (!hidden && (!edge.label.is_empty() || edge.stereotype.is_some())).then(
                         || {
                             let origin = &view.origins[id.0];
@@ -832,20 +889,25 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 }
             })
             .collect();
+        let axis = view.source.sideways.map(|sideways| {
+            if sideways {
+                Direction::Right
+            } else {
+                Direction::Down
+            }
+        });
         MeasuredGraph {
             nodes,
             edges,
-            default_direction: view
-                .source
-                .sideways
-                .map(|sideways| {
-                    if sideways {
-                        Direction::Right
-                    } else {
-                        Direction::Down
-                    }
-                })
-                .or(view.direction),
+            orientation: axis.zip(view.source.orientation_origin.as_ref()).map(
+                |(value, origin)| Constraint {
+                    value,
+                    strength: Strength::Preference,
+                    scope: None,
+                    origin: origin.clone(),
+                },
+            ),
+            default_direction: axis.or(view.source.default_direction).or(view.direction),
             ..MeasuredGraph::default()
         }
     }

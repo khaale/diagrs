@@ -1,0 +1,59 @@
+@startuml
+component "Visible Service" as S <<local>><<stable>>
+component "Hidden Service" as H <<local>>
+component "Visible Store" as T <<stable>>
+component "Unused Service" as U
+S --> T
+H --> T
+hide *
+show <<local>>
+show T
+hide-class H
+hide stereotype
+show <<stable>> stereotypes
+hide <<sta*>> stereotype
+@enduml
+
+@startuml
+class "Public Card" as Card <<api>><<internal>>
+class "Draft Card" as Draft <<internal>>
+class "Golden Card" as Golden <<recorded>>
+Card --> Golden
+Draft --> Golden
+hide <<internal>>
+show-class Card
+hide stereotype
+show <<api>> stereotype
+show class stereotype
+@enduml
+
+@startuml
+object First <<reviewed>><<linked>>
+object Second <<reviewed>><<spare>>
+object Other <<pending>><<scheduled>>
+hide stereotype
+show object stereotype
+hide <<reviewed>> stereotype
+show First stereotype
+hide Other stereotype
+show <<pending>> stereotype
+@enduml
+
+@startuml
+node "Compute Box" as Compute <<runtime>>
+artifact "Active File" as File <<binary>>
+artifact "Unused File" as Unused <<binary>>
+Compute -[hidden]-> File
+hide @unlinked
+hide <<binary>> stereotype
+@enduml
+
+@startuml
+state Ready <<signal>>
+Waiting --> Ignored
+Ready --> Waiting
+hide *
+show R*
+show Waiting
+hide stereotype
+@enduml

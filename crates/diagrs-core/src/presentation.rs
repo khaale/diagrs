@@ -378,6 +378,33 @@ impl<Id: PartialEq> DocumentPresentation<Id> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl Direction {
+    pub fn reversed(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+            Self::Up => Self::Down,
+            Self::Down => Self::Up,
+        }
+    }
+}
+
+/// A model-local key for applying view directives. Class packages have a
+/// separate model inventory from classifiers.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum UmlNodeKey {
+    Element(usize),
+    Package(usize),
+}
+
 /// Source-prepared labels shared by typed UML presenters. The frontend keeps
 /// authored markup and resource snapshots separate from the semantic model.
 #[derive(Clone, Debug, Default)]
@@ -385,6 +412,12 @@ pub struct UmlPresentation {
     pub canvas: Option<Styled<[u8; 3]>>,
     pub canvas_decoration: CanvasDecoration,
     pub sideways: Option<bool>,
+    pub orientation_origin: Option<Origin>,
+    pub default_direction: Option<Direction>,
+    pub relation_directions: std::collections::HashMap<usize, Direction>,
+    pub groups: Vec<VisualGroup<UmlNodeKey>>,
+    pub hidden: std::collections::HashSet<UmlNodeKey>,
+    pub node_stereotypes: std::collections::HashMap<UmlNodeKey, Vec<String>>,
     pub styles: std::collections::HashMap<Origin, ElementStyle>,
     pub class_headers: std::collections::HashMap<Origin, ElementStyle>,
     pub stereotypes: std::collections::HashMap<Origin, Vec<String>>,

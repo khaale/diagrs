@@ -11,7 +11,7 @@ use diagrs_core::{Styled, VisualGroup};
 use crate::{
     ast::{
         shared::Command, Arrow, ArrowHeads, Ast, Declaration, DeclarationKind, DiagramKind,
-        DirectionHint, Endpoint, Node, NodeKind, Visibility,
+        Endpoint, Node, NodeKind, Visibility,
     },
     ExpandedBlock,
 };
@@ -152,7 +152,19 @@ impl<'a> Lowerer<'a> {
         self.presentation.relation_style.fill =
             crate::styles::edge_background(&self.presentation.styles, "componentdiagram");
         self.presentation.relation_style.fill_end = None;
+        use crate::visibility::{self, Selector};
         let mut engine_request = None;
+        let mut visibility_rules = Vec::new();
+        self.presentation.sideways = ast.nodes().iter().rev().find_map(|node| {
+            if let NodeKind::Shared(Command::Orientation { sideways }) = node.kind {
+                Some(Styled {
+                    value: sideways,
+                    origin: ast.expanded.origin(&node.span).unwrap().clone(),
+                })
+            } else {
+                None
+            }
+        });
         for node in &ast.nodes {
             let Node { span, kind, .. } = node;
             let origin = node.origin(self.expanded).unwrap();
@@ -243,12 +255,31 @@ impl<'a> Lowerer<'a> {
                         origin,
                     );
                 }
-                NodeKind::Shared(Command::Orientation { sideways }) => {
-                    self.presentation.sideways = Some(Styled {
-                        value: *sideways,
-                        origin: origin.clone(),
-                    });
+                NodeKind::Shared(Command::Visibility {
+                    show,
+                    selector,
+                    entity_only,
+                }) => {
+                    let selector = Selector::parse(selector, *entity_only);
+                    if let Selector::Portion { target, portion } = selector {
+                        if visibility::stereotype_portion(portion)
+                            && !target.is_empty()
+                            && visibility::role(target).is_none()
+                            && !visibility::is_classifier_kind(target, false)
+                            && !visibility::portion_name(target)
+                                .is_some_and(|name| self.names.contains_key(name))
+                        {
+                            self.problem(
+                                DiagnosticKind::Resolution,
+                                "Unknown stereotype portion selector",
+                                origin,
+                            );
+                            continue;
+                        }
+                    }
+                    visibility_rules.push((*show, selector, origin));
                 }
+                NodeKind::Shared(Command::Orientation { .. }) => {}
                 NodeKind::Shared(Command::GroupStart {
                     label,
                     sequence: false,
@@ -369,27 +400,6 @@ impl<'a> Lowerer<'a> {
                     .insert(RelationId(index), label);
             }
         }
-        for node in ast.nodes() {
-            if let NodeKind::Shared(Command::Visibility { show, selector }) = &node.kind {
-                let origin = ast.expanded.origin(&node.span).unwrap();
-                let selector = selector.trim_matches('"');
-                if selector.eq_ignore_ascii_case("stereotype") {
-                    self.presentation.show_stereotypes = Some(*show);
-                } else if let Some(named) = self.names.get(selector) {
-                    if *show {
-                        self.presentation.hidden.remove(&named.id);
-                    } else {
-                        self.presentation.hidden.insert(named.id);
-                    }
-                } else {
-                    self.problem(
-                        DiagnosticKind::Unsupported,
-                        "Unsupported structural visibility selector",
-                        origin,
-                    );
-                }
-            }
-        }
         crate::shared::collect(
             ast,
             &mut self.presentation.document,
@@ -398,6 +408,72 @@ impl<'a> Lowerer<'a> {
             &self.presentation.styles,
             "componentdiagram",
         );
+        let note_targets = self
+            .presentation
+            .document
+            .annotations
+            .iter()
+            .filter(|note| note.kind == diagrs_core::AnnotationKind::Note)
+            .flat_map(|note| note.targets.iter().copied());
+        let edge_targets = self
+            .model
+            .relations()
+            .iter()
+            .flat_map(|edge| [edge.from, edge.to]);
+        let mut linked = HashSet::new();
+        for id in note_targets.chain(edge_targets) {
+            linked.insert(id);
+            linked.extend(self.model.ancestors(id).map(|element| element.id));
+        }
+        for (show, selector, origin) in visibility_rules {
+            match selector {
+                Selector::Portion { target, portion }
+                    if visibility::stereotype_portion(portion) =>
+                {
+                    let role = visibility::role(target);
+                    if target.is_empty() || role.is_some() {
+                        for element in self
+                            .model
+                            .elements()
+                            .iter()
+                            .filter(|element| !element.roles.is_empty())
+                        {
+                            visibility::apply_label_rule(
+                                self.presentation
+                                    .visible_roles
+                                    .entry(element.id)
+                                    .or_insert_with(|| element.roles.clone()),
+                                &element.roles,
+                                role,
+                                show,
+                            );
+                        }
+                    }
+                }
+                Selector::Portion { .. } | Selector::Unsupported => self.problem(
+                    DiagnosticKind::Unsupported,
+                    "Unsupported structural visibility selector",
+                    origin,
+                ),
+                Selector::Tag => {}
+                selector => {
+                    for element in self.model.elements() {
+                        let name = element.alias.as_deref().unwrap_or(&element.name);
+                        if selector.entity_matches(
+                            name,
+                            &element.roles,
+                            linked.contains(&element.id),
+                        ) {
+                            if show {
+                                self.presentation.hidden.remove(&element.id);
+                            } else {
+                                self.presentation.hidden.insert(element.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Block::new::<Structural>(self.expanded.source.clone(), self.model)
             .with_presentation(self.presentation)
             .with_engine_request(engine_request)
@@ -500,15 +576,16 @@ impl<'a> Lowerer<'a> {
             ArrowHeads::Right => (left, right, RelationKind::Dependency),
             ArrowHeads::Both => (left, right, RelationKind::Bidirectional),
         };
-        let direction =
-            arrow.direction.map(
-                |direction| match (direction, arrow.heads == ArrowHeads::Left) {
-                    (DirectionHint::Left, false) | (DirectionHint::Right, true) => Direction::Left,
-                    (DirectionHint::Right, false) | (DirectionHint::Left, true) => Direction::Right,
-                    (DirectionHint::Up, false) | (DirectionHint::Down, true) => Direction::Up,
-                    (DirectionHint::Down, false) | (DirectionHint::Up, true) => Direction::Down,
-                },
-            );
+        let direction = arrow.direction.map(|direction| {
+            crate::ast::placement_direction(
+                direction,
+                self.presentation
+                    .sideways
+                    .as_ref()
+                    .is_some_and(|hint| hint.value),
+                arrow.heads == ArrowHeads::Left,
+            )
+        });
         let id = RelationId(self.model.relations().len());
         let bold = arrow.label.as_deref().and_then(whole_bold);
         if self.model.add_relation(Relation {

@@ -1,3 +1,4 @@
+use diagrs_core::UmlNodeKey;
 use diagrs_graphics::OccurrenceId as Id;
 
 use super::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
@@ -27,7 +28,7 @@ impl CompoundFamily for class::Class {
         let mut packages = Vec::new();
         for package in model.packages() {
             let parent = package.parent.map(|id| packages[id.0]);
-            packages.push(diagram.node(
+            let id = diagram.node(
                 parent,
                 Glyph::Package,
                 &package.origin,
@@ -36,7 +37,11 @@ impl CompoundFamily for class::Class {
                     heading(&package.name, &package.origin),
                     ClassObject::Package(package.id),
                 )],
-            ));
+            );
+            diagram
+                .node_keys
+                .insert(id, UmlNodeKey::Package(package.id.index()));
+            packages.push(id);
         }
         let mut elements = Vec::new();
         for classifier in model.graph().elements() {
@@ -71,13 +76,15 @@ impl CompoundFamily for class::Class {
                     labels.push((label, ClassObject::Member(member.id)));
                 }
             }
-            elements.push(diagram.node(
+            let id = diagram.node(
                 model.package_of(classifier.id).map(|id| packages[id.0]),
                 Glyph::Classifier,
                 &classifier.origin,
                 association,
                 labels,
-            ));
+            );
+            diagram.node_keys.insert(id, classifier.id.into());
+            elements.push(id);
         }
         relations(
             &mut diagram,
@@ -260,13 +267,15 @@ fn graph<K, R>(
             .into_iter()
             .map(|label| (label, GraphObject::Element(element.id)))
             .collect();
-        elements.push(diagram.node(
+        let id = diagram.node(
             parent,
             glyph,
             &element.origin,
             GraphObject::Element(element.id),
             labels,
-        ));
+        );
+        diagram.node_keys.insert(id, element.id.into());
+        elements.push(id);
     }
     relations(&mut diagram, &elements, graph, GraphObject::Relation, edge);
     diagram
@@ -281,6 +290,9 @@ fn relations<K, R, O>(
 ) {
     for relation in graph.relations() {
         let (ending, dashed, label, stereotype) = edge(relation);
+        diagram
+            .relation_keys
+            .insert(Id(diagram.origins.len()), relation.id.index());
         diagram.edge(
             Edge {
                 from: elements[relation.from.0],

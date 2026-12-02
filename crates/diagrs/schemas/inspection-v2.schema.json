@@ -376,7 +376,7 @@
           "type": "object",
           "required": ["kind", "show", "selector"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "visibility"}, "show": {"type": "boolean"}, "selector": {"type": "string"}}
+          "properties": {"kind": {"const": "visibility"}, "show": {"type": "boolean"}, "selector": {"type": "string"}, "entity_only": {"const": true}}
         },
         {
           "type": "object",
@@ -454,7 +454,7 @@
           "type": "object",
           "required": ["kind"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "close_body"}}
+          "properties": {"kind": {"enum": ["close_body", "together", "end_together"]}}
         }
       ]
     },

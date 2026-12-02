@@ -23,6 +23,15 @@ impl CompoundFamily for StateMachine {
             .or_else(|| block.presentation())
     }
 
+    fn node_hidden(block: &Block, object: &Self::Object) -> bool {
+        let StateObject::Endpoint(Endpoint::State(id)) = object else {
+            return false;
+        };
+        block
+            .presentation::<Presentation>()
+            .is_some_and(|view| view.hidden_states.contains(id))
+    }
+
     fn node_fill<'a>(block: &'a Block, object: &Self::Object) -> Option<&'a Styled<[u8; 3]>> {
         let StateObject::Endpoint(endpoint) = object else {
             return None;

@@ -339,6 +339,35 @@ pub struct MeasuredGraph {
     pub default_direction: Option<Direction>,
 }
 
+fn group_nodes(nodes: &mut Vec<MeasuredNode>, base: usize, groups: &[Vec<OccurrenceId>]) {
+    for (index, group) in groups.iter().enumerate() {
+        let id = OccurrenceId(base + index);
+        let mut members = nodes.iter_mut().filter(|node| group.contains(&node.id));
+        let Some(first) = members.next() else {
+            continue;
+        };
+        let parent = first.parent;
+        let mut grouped = vec![first];
+        grouped.extend(members.filter(|node| node.parent == parent));
+        if grouped.len() < 2 {
+            continue;
+        }
+        for node in grouped {
+            node.parent = Some(id);
+        }
+        nodes.push(MeasuredNode {
+            id,
+            parent,
+            size: Size::default(),
+            labels: Vec::new(),
+            label_alignment: LabelAlignment::Left,
+            component_symbol: None,
+            interface_diameter: None,
+            external_glyph: None,
+        });
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PlacedNode {
     /// Shape bounds. Interface labels are placed separately outside these bounds.
@@ -517,8 +546,11 @@ impl StructuralPresenter {
                 let show_stereotype = presentation
                     .and_then(|data| data.show_stereotypes)
                     .unwrap_or(true);
+                let roles = presentation
+                    .and_then(|data| data.visible_roles.get(&element.id))
+                    .unwrap_or(&element.roles);
                 let stereotype = (show_stereotype
-                    && !element.roles.is_empty()
+                    && !roles.is_empty()
                     && matches!(
                         element.kind,
                         ElementKind::Rectangle
@@ -529,8 +561,7 @@ impl StructuralPresenter {
                     ))
                 .then(|| {
                     (
-                        element
-                            .roles
+                        roles
                             .iter()
                             .map(|role| format!("«{role}»"))
                             .collect::<Vec<_>>()
@@ -1497,35 +1528,7 @@ impl Presenter for StructuralPresenter {
                 result.nodes.push(measured);
             }
         }
-        for (index, group) in view.groups.iter().enumerate() {
-            let id = OccurrenceId(view.group_base + index);
-            let mut members = result
-                .nodes
-                .iter_mut()
-                .filter(|node| group.contains(&node.id));
-            let Some(first) = members.next() else {
-                continue;
-            };
-            let parent = first.parent;
-            let mut grouped = vec![first];
-            grouped.extend(members.filter(|node| node.parent == parent));
-            if grouped.len() < 2 {
-                continue;
-            }
-            for node in grouped {
-                node.parent = Some(id);
-            }
-            result.nodes.push(MeasuredNode {
-                id,
-                parent,
-                size: Size::default(),
-                labels: Vec::new(),
-                label_alignment: LabelAlignment::Left,
-                component_symbol: None,
-                interface_diameter: None,
-                external_glyph: None,
-            });
-        }
+        group_nodes(&mut result.nodes, view.group_base, &view.groups);
         result.edges = view
             .edges
             .iter()

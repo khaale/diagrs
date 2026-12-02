@@ -328,7 +328,16 @@ pub(crate) fn split_suffix(tail: &str) -> (Option<&str>, &str) {
 }
 
 pub(crate) fn token(input: &str) -> (&str, &str) {
+    connector_token(input, false)
+}
+
+pub(crate) fn directional_token(input: &str) -> (&str, &str) {
+    connector_token(input, true)
+}
+
+fn connector_token(input: &str, directions: bool) -> (&str, &str) {
     let mut bracket = false;
+    let mut direction_end = 0;
     let end = input
         .char_indices()
         .find_map(|(index, ch)| {
@@ -337,6 +346,18 @@ pub(crate) fn token(input: &str) -> (&str, &str) {
                 ']' if bracket => bracket = false,
                 '<' | '>' | '|' | '-' | '.' | '~' | '=' => {}
                 _ if bracket => {}
+                _ if index < direction_end => {}
+                _ if directions
+                    && ch.is_ascii_alphabetic()
+                    && input[..index].ends_with(['-', '.', '~', '=', ']']) =>
+                {
+                    let suffix =
+                        input[index..].trim_start_matches(|c: char| c.is_ascii_alphabetic());
+                    if !suffix.starts_with(['-', '.', '~', '=', '[']) {
+                        return Some(index);
+                    }
+                    direction_end = input.len() - suffix.len();
+                }
                 _ => return Some(index),
             }
             None

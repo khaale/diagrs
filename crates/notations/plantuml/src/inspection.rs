@@ -200,8 +200,16 @@ fn shared_command(command: &Command) -> Value {
         }
         Command::SkinStart(scope) => json!({"kind": "skin_start", "scope": scope}),
         Command::SkinEnd => json!({"kind": "skin_end"}),
-        Command::Visibility { show, selector } => {
-            json!({"kind": "visibility", "show": show, "selector": selector})
+        Command::Visibility {
+            show,
+            selector,
+            entity_only,
+        } => {
+            let mut command = json!({"kind": "visibility", "show": show, "selector": selector});
+            if *entity_only {
+                command["entity_only"] = json!(true);
+            }
+            command
         }
         Command::Orientation { sideways } => json!({"kind": "orientation", "sideways": sideways}),
         Command::GroupStart {

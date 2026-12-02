@@ -29,6 +29,7 @@ pub enum Command {
     Visibility {
         show: bool,
         selector: String,
+        entity_only: bool,
     },
     Orientation {
         sideways: bool,
@@ -100,6 +101,13 @@ impl Parser {
             } else {
                 skin_property(scope, line)
             });
+        }
+        if together(line) {
+            return Some(Ok(GroupStart {
+                label: String::new(),
+                sequence: false,
+                color: None,
+            }));
         }
         let (keyword, tail) = split_keyword(line);
         let (keyword, tail, alignment) = if ["left", "center", "right"]
@@ -180,9 +188,10 @@ impl Parser {
                     skin_property("", tail)
                 }
             }
-            "hide" | "show" if !tail.is_empty() => Ok(Visibility {
-                show: lower == "show",
+            "hide" | "show" | "hide-class" | "show-class" if !tail.is_empty() => Ok(Visibility {
+                show: lower.starts_with("show"),
                 selector: tail.to_owned(),
+                entity_only: lower.ends_with("-class"),
             }),
             "left" if tail.eq_ignore_ascii_case("to right direction") => {
                 Ok(Orientation { sideways: true })
@@ -190,11 +199,6 @@ impl Parser {
             "top" if tail.eq_ignore_ascii_case("to bottom direction") => {
                 Ok(Orientation { sideways: false })
             }
-            "together" if tail == "{" => Ok(GroupStart {
-                label: String::new(),
-                sequence: false,
-                color: None,
-            }),
             "box" => sequence_box(tail),
             "end" if tail.eq_ignore_ascii_case("box") => Ok(GroupEnd),
             "sprite" => self.sprite(tail),
@@ -359,4 +363,9 @@ fn note(tail: &str) -> Result<Note, Failure> {
 fn split_keyword(line: &str) -> (&str, &str) {
     let (keyword, tail) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     (keyword, tail.trim_start())
+}
+
+pub(crate) fn together(line: &str) -> bool {
+    line.strip_suffix('{')
+        .is_some_and(|word| word.trim_end().eq_ignore_ascii_case("together"))
 }

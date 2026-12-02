@@ -67,6 +67,25 @@ pub(crate) fn lower(ast: &Ast<'_>) -> Block {
     for Node { span, kind, .. } in &ast.nodes {
         match kind {
             NodeKind::Recovery { diagnostic } => diagnostics.push(diagnostic.clone()),
+            NodeKind::Shared(crate::ast::shared::Command::Visibility { .. })
+                if ast.diagram_kind() == DiagramKind::State => {}
+            NodeKind::Shared(crate::ast::shared::Command::Visibility {
+                selector,
+                entity_only: false,
+                ..
+            }) if matches!(crate::visibility::Selector::parse(selector, false),
+                    crate::visibility::Selector::Portion { target, .. }
+                    if target.is_empty() || crate::visibility::role(target).is_some()
+                        || crate::visibility::portion_name(target).is_some()) => {}
+            NodeKind::Shared(crate::ast::shared::Command::Orientation { .. })
+                if ast.diagram_kind() == DiagramKind::Timing =>
+            {
+                diagnostics.push(located(
+                    ast.expanded.origin(span).unwrap(),
+                    DiagnosticKind::Unsupported,
+                    "Unsupported Timing orientation",
+                ))
+            }
             kind if ast.diagram_kind() != DiagramKind::Activity
                 && crate::uml_presentation::handles(kind) => {}
             NodeKind::Shared(

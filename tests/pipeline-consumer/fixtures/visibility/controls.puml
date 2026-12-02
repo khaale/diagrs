@@ -1,0 +1,40 @@
+@startuml
+component Attached
+component Unlinked
+note right of Attached : Memo
+hide @unlinked
+@enduml
+
+@startuml
+component Anchor
+hide Later stereotype
+component Later <<visible>>
+@enduml
+
+@startuml
+class Anchor
+hide Later stereotype
+class Later <<visible>>
+@enduml
+
+@startuml
+package P {
+  class Scoped <<visible>>
+}
+hide P.Scoped stereotype
+hide Scoped stereotype
+@enduml
+
+@startuml
+package P {
+  class Scoped <<visible>>
+  hide Scoped stereotype
+}
+class Outside <<outer>>
+@enduml
+
+@startuml
+participant A <<visible>>
+A -> A
+hide [A] stereotype
+@enduml

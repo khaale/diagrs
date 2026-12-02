@@ -27,6 +27,7 @@ impl<'a, 'text> Source<'a, 'text> {
             match &node.kind {
                 NodeKind::Shared(Command::Orientation { sideways }) => {
                     data.sideways = Some(*sideways);
+                    data.orientation_origin = ast.expanded.origin(&node.span).cloned();
                 }
                 NodeKind::LayoutRequest(name) => {
                     engine = Some(EngineRequest {
@@ -45,6 +46,14 @@ impl<'a, 'text> Source<'a, 'text> {
             data,
             engine,
         }
+    }
+
+    pub fn data_mut(&mut self) -> &mut UmlPresentation {
+        &mut self.data
+    }
+
+    pub fn sideways(&self) -> bool {
+        self.data.sideways.unwrap_or(false)
     }
 
     pub fn label(&mut self, span: &ExpansionSpan, raw: &str, key: &str, from_end: bool) {

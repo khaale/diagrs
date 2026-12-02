@@ -19,6 +19,17 @@ impl<K> Id<K> {
     fn new(index: usize) -> Self {
         Self(index, PhantomData)
     }
+
+    /// The index within this ID's model inventory.
+    pub fn index(self) -> usize {
+        self.0
+    }
+}
+
+impl<K> From<Id<K>> for diagrs_core::UmlNodeKey {
+    fn from(id: Id<K>) -> Self {
+        Self::Element(id.index())
+    }
 }
 
 impl<K> Copy for Id<K> {}

@@ -1,0 +1,17 @@
+@startuml
+left to right direction
+package "Outer Group" {
+  together {
+    class "Entry Card" as Entry
+    package "Inner Group" {
+      class "Work Card" as Work
+      class "Rest Card" as Rest
+      hide Rest
+    }
+    class "Exit Card" as Exit
+  }
+}
+Entry <-up- Work
+top to bottom direction
+Work -down-> Exit
+@enduml

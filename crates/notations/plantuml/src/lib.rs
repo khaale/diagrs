@@ -19,6 +19,7 @@ pub mod structural_uml;
 mod styles;
 mod tim_expression;
 mod uml_presentation;
+mod visibility;
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};
 

@@ -12,9 +12,9 @@ pub use analysis::{Block, Completeness, EngineRequest, Frontend};
 pub use diagnostic::{Diagnostic, DiagnosticKind};
 pub use family::Family;
 pub use presentation::{
-    Annotation, AnnotationKind, CanvasDecoration, ConnectorTrack, DashPattern,
+    Annotation, AnnotationKind, CanvasDecoration, ConnectorTrack, DashPattern, Direction,
     DocumentPresentation, ElementStyle, GradientDirection, GradientStop, Hyperlink, InlineLink,
     Insets, PackageShape, Sprite, SpritePixels, StrokeColor, StyleProperty, Styled, TextReference,
-    TextReferenceKind, UmlPresentation, VisualGroup,
+    TextReferenceKind, UmlNodeKey, UmlPresentation, VisualGroup,
 };
 pub use source::{ExpandedText, ExpansionSpan, Invocation, Origin, SourceFile, SourceSpan};

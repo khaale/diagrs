@@ -48,7 +48,7 @@ impl Model {
         &self.graph
     }
 
-    /// A use case may belong to a previously declared system boundary.
+    /// Use cases and nested boundaries may belong to a declared system boundary.
     pub fn add_element(
         &mut self,
         kind: ElementKind,
@@ -58,7 +58,7 @@ impl Model {
         origin: Origin,
     ) -> Option<ElementId> {
         if let Some(parent) = parent {
-            if kind != ElementKind::UseCase
+            if !matches!(kind, ElementKind::UseCase | ElementKind::Boundary)
                 || self.graph.element(parent)?.kind != ElementKind::Boundary
             {
                 return None;

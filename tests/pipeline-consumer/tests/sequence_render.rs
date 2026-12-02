@@ -928,16 +928,23 @@ fn visible_stereotypes_are_measured_inside_participant_headers() {
 }
 
 #[test]
-fn quoted_stereotype_selector_preserves_named_participant_visibility() {
+fn rejected_quoted_participant_selector_keeps_the_recoverable_view() {
     let app = app(None);
-    let (_, block) = block(&app, "@startuml\nparticipant stereotype\nparticipant Billing <<critical>>\nBilling -> stereotype\nhide \"stereotype\"\n@enduml\n");
-    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let source = SourceFile::new("visibility.puml", "@startuml\nparticipant stereotype\nparticipant Billing <<critical>>\nBilling -> stereotype\nhide \"stereotype\"\n@enduml\n");
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    let block = &blocks[0];
+    let diagnostics = block.validate_strict().unwrap_err();
+    assert_eq!(
+        source.slice(diagnostics[0].source.as_ref().unwrap()),
+        Some("hide \"stereotype\"")
+    );
+    let prepared = app.prepare(block, RenderOptions::default()).unwrap();
     let svg = app
         .export(&prepared.scene, "svg", &ExportOptions::default())
         .unwrap();
     let svg = std::str::from_utf8(&svg.bytes).unwrap();
     assert!(svg.contains("<title>«critical»</title>"));
-    assert!(!svg.contains("<title>stereotype</title>"));
+    assert!(svg.contains("<title>stereotype</title>"));
 }
 
 fn check_self_label(
