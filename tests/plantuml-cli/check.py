@@ -42,11 +42,15 @@ STRUCTURE = fixture("nested-packages")
 MULTI = fixture("multi-block")
 LOCAL = fixture("local-include")
 ACTIVITY = fixture("activity-style")
-FOREIGN_BLOCK = b"@startyaml\nname: yaml\n@endyaml\n"
+FOREIGN_BLOCK = b"@startgantt\n[Task] lasts 1 day\n@endgantt\n"
 DATA = BASELINE.parents[1] / "plantuml-files-json"
 FILES_BLOCK = (DATA / "interleaved.puml").read_bytes()
 JSON_BLOCK = (DATA / "nested.puml").read_bytes()
 DATA_RECOVERY = (DATA / "recovery.puml").read_bytes()
+YAML_FIXTURES = DATA.with_name("plantuml-yaml")
+YAML_BLOCK = (YAML_FIXTURES / "nested.puml").read_bytes()
+YAML_MIXED = (YAML_FIXTURES / "mixed.puml").read_bytes()
+YAML_RECOVERY = (YAML_FIXTURES / "recovery.puml").read_bytes()
 EMPTY_COMMENT = b"@startuml\n/' hello '/\n@enduml\n"
 
 
@@ -197,6 +201,12 @@ def oracle_cases():
              stdout=("svg", *data_labels)),
         Case("data-pipe-png", ("-tpng", "-pipe"), stdin=FILES_BLOCK + JSON_BLOCK,
              stdout=("png", 2)),
+        Case("yaml-mixed-pipe-svg", ("-tsvg", "-pipe"), stdin=YAML_MIXED,
+             stdout=("svg", ("first frame",), ("second", "beta", "alpha"), ("third",))),
+        Case("yaml-mixed-pipe-png", ("-tpng", "-pipe"), stdin=YAML_MIXED,
+             stdout=("png", 3)),
+        Case("yaml-syntax", ("-syntax",), stdin=YAML_BLOCK,
+             stdout=b"OTHER\n(Yaml)\n"),
         Case("data-syntax", ("-syntax",), stdin=FILES_BLOCK + JSON_BLOCK,
              stdout=b"FILES\n(Files)\nOTHER\n(Json)\n"),
     ]
@@ -422,7 +432,7 @@ def rust_cases():
                stdout=("png", 1), rust_only=True)
     for name, text, line in (("foreign-first", FOREIGN_BLOCK + GOOD, 1),
                              ("foreign-last", GOOD + FOREIGN_BLOCK, 4)):
-        marker = b"unsupported diagram delimiter @startyaml"
+        marker = b"unsupported diagram delimiter @startgantt"
         yield Case(name + "-file", ("--svg", "flow.puml"), 1,
                    inputs={"flow.puml": text}, outputs={"flow.svg": SEQUENCE},
                    rust_only=True, stderr_contains=(f"flow.puml:{line}".encode(), marker))
@@ -432,6 +442,15 @@ def rust_cases():
         yield Case(name + "-syntax", ("-syntax",), 1, stdin=text,
                    stdout=SYNTAX, rust_only=True,
                    stderr_contains=(f"<stdin>:{line}".encode(), marker))
+    yield Case("malformed-yaml-valid-uml-pipe", ("-tsvg", "-pipe"), 200, stdin=YAML_RECOVERY,
+               stdout=("svg", ("Invalid YAML",), ("recovered sibling",)), rust_only=True,
+               stderr_contains=(b"ERROR\n3\nInvalid YAML",))
+    yield Case("yaml-indented-close-pipe", ("-tsvg", "-pipe"),
+               stdin=YAML_MIXED.replace(b"@endyaml\n", b"  @endyaml\n"),
+               stdout=("svg", ("first frame",), ("second", "beta", "alpha"), ("third",)), rust_only=True)
+    yield Case("yaml-quoted-frame-marker-pipe", ("-tsvg", "-pipe"),
+               stdin=b'@startyaml\nvalue: "before\n  @endyaml\n  @startuml\n  after"\n@endyaml\n' + GOOD,
+               stdout=("svg", ("before @endyaml @startuml after",), SEQUENCE), rust_only=True)
     yield Case("malformed-json-valid-files-pipe", ("-tsvg", "-pipe"), 200, stdin=DATA_RECOVERY,
                stdout=("svg", ("Expected a JSON value",), ("recovered", "next.txt")), rust_only=True,
                stderr=b"ERROR\n1\nExpected a JSON value\n")
@@ -445,7 +464,7 @@ def rust_cases():
                stderr_contains=(b"must stay inside the output directory",))
 
     yield Case("commented-foreign-marker", ("-syntax",), rust_only=True,
-               stdin=b"@startuml\n/'\n@startyaml\n'/\n@enduml\n", stdout=b"OTHER\n(Empty)\n")
+               stdin=b"/'\n@startgantt\n'/\n@startuml\n@enduml\n", stdout=b"OTHER\n(Empty)\n")
     only_pragma = b"@startuml\n!pragma layout smetana\n@enduml\n"
     yield Case("unclassified-nonempty-stdin", ("-syntax",), 200, stdin=only_pragma,
                rust_only=True, stderr_contains=(b"Could not identify the diagram family",))

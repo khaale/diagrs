@@ -1,0 +1,16 @@
+{
+  "java_version": "1.2026.2",
+  "provenance": {
+    "origin": "Hand-authored diagrs fixture",
+    "source": "tests/plantuml-yaml/nested.puml",
+    "review": "A UTF-8 mapping contains decoded quoted text, ordered arrays, nested tables and exact large numbers."
+  },
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "YAML"
+      }
+    }
+  ]
+}

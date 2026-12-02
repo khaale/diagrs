@@ -9,6 +9,8 @@ use diagrs_core::{inspection::Projection, Family, Origin};
 /// Source-authored appearance for file and structured data outlines.
 #[derive(Clone, Debug, Default)]
 pub struct Presentation {
+    /// YAML booleans and nulls use plain text in PlantUML.
+    pub yaml_scalars: bool,
     pub canvas: Option<diagrs_core::Styled<[u8; 3]>>,
     pub canvas_decoration: diagrs_core::CanvasDecoration,
     pub node: diagrs_core::ElementStyle,

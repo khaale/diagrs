@@ -1,0 +1,22 @@
+{
+  "java_version": "1.2026.2",
+  "provenance": {
+    "origin": "Hand-authored diagrs fixture",
+    "source": "tests/plantuml-yaml/recovery.puml",
+    "review": "The malformed mapping yields a located diagnostic. The following sequence remains inspectable and renders on its own."
+  },
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "YAML"
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+@startuml
+Alice -> Bob : first frame
+@enduml
+@startyaml
+second: yaml
+rows:
+  - beta
+  - alpha
+@endyaml
+@startjson
+{"third": "json"}
+@endjson

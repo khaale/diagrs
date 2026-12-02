@@ -117,21 +117,23 @@ impl std::ops::Deref for Rendered {
 }
 
 impl Application {
-    /// Registers data presenters with the shared outline placement engine.
+    /// Registers the Files outline and structured-data table pipelines.
     #[cfg(feature = "data-render")]
     pub fn register_data_pipelines(
         &mut self,
         font: diagrs_graphics::Font,
     ) -> Result<(), &'static str> {
-        use diagrs_data::presentation::{OutlineLayout, OutlinePresenter};
+        use diagrs_data::presentation::{
+            OutlineLayout, OutlinePresenter, TableLayout, TablePresenter,
+        };
 
         let mut files = RenderPipeline::new(OutlinePresenter::files(font.clone()));
         files.register_engine("outline", OutlineLayout);
         files.set_library_engine("outline");
         self.register_pipeline(files)?;
 
-        let mut data = RenderPipeline::new(OutlinePresenter::structured_data(font));
-        data.register_engine("outline", OutlineLayout);
+        let mut data = RenderPipeline::new(TablePresenter::new(font));
+        data.register_engine("outline", TableLayout);
         data.set_library_engine("outline");
         self.register_pipeline(data)
     }

@@ -283,12 +283,13 @@ def main(binary):
     call("check", *INPUT, "-", source=bad_marker, expect=1)
 
     render = ["render", *INPUT]
-    data_dir = FIXTURES.parent / "plantuml-files-json"
+    data_dir = FIXTURES.parent
     for filename, block, family, label in [
-        ("interleaved.puml", 1, "diagrs.files", "same.txt"),
-        ("nested.puml", 1, "diagrs.structured-data", "clé"),
-        ("array.puml", 1, "diagrs.structured-data", "[2]"),
-        ("recovery.puml", 2, "diagrs.files", "next.txt"),
+        ("plantuml-files-json/interleaved.puml", 1, "diagrs.files", "same.txt"),
+        ("plantuml-files-json/nested.puml", 1, "diagrs.structured-data", "clé"),
+        ("plantuml-files-json/array.puml", 1, "diagrs.structured-data", "second"),
+        ("plantuml-files-json/recovery.puml", 2, "diagrs.files", "next.txt"),
+        ("plantuml-yaml/nested.puml", 1, "diagrs.structured-data", 'été "quoted" # data'),
     ]:
         source = (data_dir / filename).read_bytes()
         v1 = inspect("model", "-", source=source)

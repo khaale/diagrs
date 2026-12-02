@@ -43,6 +43,8 @@ Each example pairs the public diagrs API with a pinned upstream renderer. See th
 - [Interleaved Files paths](data-interleaved.md)
 - [Typed nested JSON](data-nested.md)
 - [Malformed JSON followed by Files](data-recovery.md)
+- [Typed nested YAML](data-yaml-nested.md)
+- [Malformed YAML followed by a sequence](data-yaml-recovery.md)
 - [Hidden and directed component edge](hidden-edge.md)
 - [Named and indexed local include blocks](include-block-selectors.md)
 - [Named subpart with a nested include](include-subpart.md)

@@ -1,0 +1,15 @@
+@startyaml
+# Comment before the first key
+café:
+  clé: 'été "quoted" # data'
+items:
+  - true
+  - false
+  - null
+  - -1.2300e+42
+  - "null"
+  - nested: value
+  - []
+empty: {}
+count: 9007199254740993123456789
+@endyaml

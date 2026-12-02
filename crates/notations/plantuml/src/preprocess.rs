@@ -230,7 +230,7 @@ impl Document {
         let mut budget = Budget::new(options.limits);
         self.blocks.iter().map(move |block| {
             if block.dialect.is_data() {
-                return crate::data::analyze(&self.source, block);
+                return crate::data::analyze(&self.source, block, options.limits);
             }
             let expanded = Expander::new(
                 &self.source,

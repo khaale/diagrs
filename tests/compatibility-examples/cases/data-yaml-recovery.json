@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "data-yaml-recovery",
+  "title": "Malformed YAML followed by a sequence",
+  "description": "The malformed mapping yields a located diagnostic. The following sequence remains inspectable and renders on its own.",
+  "input": {
+    "name": "recovery.puml",
+    "file": "tests/plantuml-yaml/recovery.puml"
+  },
+  "upstream": "tests/plantuml-yaml/recovery.java.json",
+  "previews": [
+    {
+      "unavailable": "no-family-model"
+    },
+    {
+      "engine": "sequence"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 2
+    },
+    {
+      "label": "Resource requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Located YAML syntax error",
+      "at": "/blocks/1",
+      "matches": {
+        "family": "diagrs.structured-data",
+        "completeness": "Partial",
+        "model": null,
+        "diagnostics": [
+          {
+            "kind": "Syntax",
+            "command": "b",
+            "source_span": {
+              "file": "recovery.puml",
+              "start_byte": 29,
+              "end_byte": 30
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "Recovered sequence model",
+      "at": "/blocks/2",
+      "matches": {
+        "family": "diagrs.sequence",
+        "completeness": "Complete",
+        "diagnostics": []
+      }
+    }
+  ]
+}

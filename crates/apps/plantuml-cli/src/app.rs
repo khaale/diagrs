@@ -5,7 +5,9 @@ use diagrs::{
     activity_pipeline,
     data::{Files, StructuredData},
     graphics::{Color, ExportOptions, Font, Item, Paint, Point, Scene, Size},
-    plantuml::{InputOptions, InputPermissions, LocalIncludeSelection, PlantUml, NOTATION},
+    plantuml::{
+        Dialect, InputOptions, InputPermissions, LocalIncludeSelection, PlantUml, NOTATION,
+    },
     png::Png,
     sequence::Sequence,
     sequence_pipeline,
@@ -64,12 +66,17 @@ pub fn application(font: &Font, permissions: InputPermissions, resolver: Resolve
     app
 }
 
-pub fn syntax_summary(block: &Block) -> Option<String> {
+pub fn syntax_summary(block: &Block, dialect: Option<Dialect>) -> Option<String> {
     if block.model::<Files>().is_some() {
         return Some("FILES\n(Files)\n".to_owned());
     }
     if block.model::<StructuredData>().is_some() {
-        return Some("OTHER\n(Json)\n".to_owned());
+        let name = if dialect == Some(Dialect::Yaml) {
+            "Yaml"
+        } else {
+            "Json"
+        };
+        return Some(format!("OTHER\n({name})\n"));
     }
     if let Some(model) = block.model::<Sequence>() {
         return Some(format!(

@@ -1,0 +1,8 @@
+@startyaml
+café:
+  - valid
+ broken: true
+@endyaml
+@startuml
+Alice -> Bob : recovered sibling
+@enduml

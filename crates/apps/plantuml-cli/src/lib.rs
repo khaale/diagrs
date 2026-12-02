@@ -87,7 +87,7 @@ fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
             break;
         }
         let line = &buffer[start..];
-        let possible_end = ["@enduml", "@endfiles", "@endjson"]
+        let possible_end = ["@enduml", "@endfiles", "@endjson", "@endyaml"]
             .into_iter()
             .any(|tag| line.contains(tag));
         if !seen && start == 0 {
@@ -97,7 +97,7 @@ fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
             continue;
         }
         let source = SourceFile::new(&path, buffer.as_str());
-        let doc = Document::scan(&source);
+        let doc = Document::scan_prefix(&source);
         if doc.blocks().last().is_some_and(|last| last.is_closed()) {
             unavailable |= report_unsupported(&source, line_offset);
             failed |= process_stdin(
@@ -178,8 +178,11 @@ fn process_stdin(
                 let summary = if empty {
                     "OTHER\n(Empty)\n".into()
                 } else {
-                    app::syntax_summary(&block)
-                        .ok_or_else(|| io::Error::other("missing syntax summary"))?
+                    app::syntax_summary(
+                        &block,
+                        document.blocks().get(index).map(|block| block.dialect),
+                    )
+                    .ok_or_else(|| io::Error::other("missing syntax summary"))?
                 };
                 stdout.write_all(summary.as_bytes())?;
             } else {

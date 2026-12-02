@@ -35,6 +35,10 @@ try {
     fixtures.push(file);
     copyFileSync(join(root, "tests/plantuml-files-json", file.slice(5)), join(temp, "fixtures", file));
   }
+  const yamlFixture = "data-yaml-nested.puml";
+  fixtures.push(yamlFixture);
+  dataFixtures.push(yamlFixture);
+  copyFileSync(join(root, "tests/plantuml-yaml/nested.puml"), join(temp, "fixtures", yamlFixture));
   fixtures.push("class-packages.puml");
   copyFileSync(join(root, "tests/pipeline-consumer/fixtures/uml/class-packages.puml"),
     join(temp, "fixtures/class-packages.puml"));

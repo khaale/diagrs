@@ -125,7 +125,7 @@ async function exercise() {
   ]);
   const input = { files: { [definitions.id]: definitions.text } };
   const enabled = { ...input, permissions: { localFiles: true } };
-  const data = await Promise.all(["interleaved", "nested", "array", "recovery"]
+  const data = await Promise.all(["interleaved", "nested", "array", "recovery", "yaml-nested"]
     .map((name) => source(`data-${name}.puml`)));
   const snapshots = {
     mixed: { ast: app.inspect(mixed, undefined, "ast"), model: app.inspect(mixed) },
@@ -148,9 +148,10 @@ async function exercise() {
     [`${input.id}V1`, { ast: app.inspect(input, undefined, "ast", 1), model: app.inspect(input) }],
     [`${input.id}V2`, { ast: app.inspect(input, undefined, "ast", 2), model: app.inspect(input, undefined, undefined, 2) }],
   ]));
-  const [files, nestedJson, arrayJson, recovery] = data;
+  const [files, nestedJson, arrayJson, recovery, nestedYaml] = data;
   for (const [input, block, label] of [
-    [files, 1, "same.txt"], [nestedJson, 1, "clé"], [arrayJson, 1, "[2]"], [recovery, 2, "next.txt"],
+    [files, 1, "same.txt"], [nestedJson, 1, "clé"], [arrayJson, 1, "second"],
+    [recovery, 2, "next.txt"], [nestedYaml, 1, 'été "quoted" # data'],
   ] as const) {
     const svg = await displaySvg(app.render(input, block, undefined, { engine: "outline" }), label);
     const png = await decodePng(app.render(input, block, undefined, { format: "png" }));

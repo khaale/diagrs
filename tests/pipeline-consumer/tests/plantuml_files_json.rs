@@ -12,6 +12,8 @@ use serde_json::json;
 const FILES: &str = include_str!("../../plantuml-files-json/interleaved.puml");
 const JSON: &str = include_str!("../../plantuml-files-json/nested.puml");
 const ARRAY: &str = include_str!("../../plantuml-files-json/array.puml");
+const YAML: &str = include_str!("../../plantuml-yaml/nested.puml");
+const YAML_RECOVERY: &str = include_str!("../../plantuml-yaml/recovery.puml");
 const RECOVERY: &str = include_str!("../../plantuml-files-json/recovery.puml");
 
 struct NoResources;
@@ -23,6 +25,10 @@ impl IncludeResolver for NoResources {
 }
 
 fn app() -> Application {
+    app_with_limits(Default::default())
+}
+
+fn app_with_limits(limits: diagrs::plantuml::ExpansionLimits) -> Application {
     let mut app = Application::new();
     app.register_frontend(
         NOTATION,
@@ -34,11 +40,12 @@ fn app() -> Application {
                     urls: true,
                     ..InputPermissions::default()
                 },
-                ..InputOptions::default()
+                limits,
             },
         ),
     );
     app.register_data_families().unwrap();
+    app.register_family::<diagrs::sequence::Sequence>().unwrap();
     app.register_family::<diagrs::structural::Structural>()
         .unwrap();
     app
@@ -239,13 +246,211 @@ fn malformed_json_recovers_siblings_and_old_inspection_stays_valid() {
     }
 }
 
+#[test]
+fn yaml_projects_ordered_typed_values_with_utf8_byte_spans() {
+    let source = SourceFile::new("nested-yaml.puml", YAML.replace('\n', "\r\n"));
+    let app = app();
+    let blocks = app.analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let data = blocks[0].model::<StructuredData>().unwrap();
+    let ValueKind::Object(members) = &data.values[data.root.0].kind else {
+        panic!("expected a mapping")
+    };
+    assert_eq!(
+        members
+            .iter()
+            .map(|member| member.key.as_str())
+            .collect::<Vec<_>>(),
+        ["café", "items", "empty", "count"]
+    );
+    for member in members {
+        assert_eq!(
+            source.slice(&member.key_origin.authored),
+            Some(member.key.as_str())
+        );
+    }
+    assert_eq!(
+        source.slice(&data.values[members[2].value.0].origin.authored),
+        Some("{}")
+    );
+    assert_eq!(
+        source.slice(&data.values[members[3].value.0].origin.authored),
+        Some("9007199254740993123456789")
+    );
+    let wire = serde_json::to_value(
+        app.inspect_versioned(
+            NOTATION,
+            &source,
+            InspectionView::Model,
+            InspectionVersion::V2,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let schema = serde_json::from_str(diagrs::inspection::SCHEMA_V2).unwrap();
+    jsonschema::draft202012::new(&schema)
+        .unwrap()
+        .validate(&wire)
+        .unwrap();
+    let values = wire["blocks"][0]["data"]["values"].as_array().unwrap();
+    let kinds = values
+        .iter()
+        .map(|v| (&v["kind"], &v["value"]))
+        .collect::<Vec<_>>();
+    for (index, kind, value) in [
+        (0, "string", json!("été \"quoted\" # data")),
+        (2, "boolean", json!(true)),
+        (3, "boolean", json!(false)),
+        (4, "null", json!(null)),
+        (5, "number", json!("-1.2300e+42")),
+        (6, "string", json!("null")),
+        (9, "array", json!([])),
+        (11, "object", json!([])),
+        (12, "number", json!("9007199254740993123456789")),
+    ] {
+        assert_eq!(kinds[index], (&json!(kind), &value));
+    }
+}
+
+#[test]
+fn yaml_frames_follow_literal_indentation_and_keep_indentless_dashes() {
+    let source = SourceFile::new(
+        "indented.puml",
+        concat!(
+            "  @startyaml\n",
+            "note: |-\n",
+            "  @endyaml\n",
+            "  @startuml\n",
+            "  raw text\n",
+            "quoted: \"before\n",
+            "  @endyaml\n",
+            "  @startuml\n",
+            "  after\"\n",
+            "items:\n",
+            "- # first item on the next line\n",
+            "  name: 1\n",
+            "- 2\n",
+            "count: 2\n",
+            "  @endyaml\n",
+            "  @startuml\n",
+            "Alice -> Bob : sibling\n",
+            "  @enduml\n",
+        ),
+    );
+    let doc = Document::scan(&source);
+    assert!(source
+        .slice(&doc.blocks()[0].body)
+        .unwrap()
+        .ends_with("count: 2\n"));
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 2);
+    for block in &blocks {
+        block.validate_strict().unwrap();
+    }
+    let data = blocks[0].model::<StructuredData>().unwrap();
+    assert!(
+        matches!(&data.values[0].kind, ValueKind::String(text) if text == "@endyaml\n@startuml\nraw text")
+    );
+    assert!(
+        matches!(&data.values[1].kind, ValueKind::String(text) if text == "before @endyaml @startuml after")
+    );
+    let sequence = data
+        .values
+        .iter()
+        .find(|value| matches!(value.kind, ValueKind::Array(_)))
+        .unwrap();
+    assert!(matches!(&sequence.kind, ValueKind::Array(items) if items.len() == 2));
+    assert_eq!(
+        source.slice(&sequence.origin.authored),
+        Some("- # first item on the next line\n  name: 1\n- 2\n")
+    );
+    assert!(blocks[1].model::<diagrs::sequence::Sequence>().is_some());
+
+    let source = SourceFile::new(
+        "unclosed.puml",
+        "@startyaml\nkey: [invalid\n  @startuml\nAlice -> Bob\n  @enduml\n",
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 2);
+    assert!(blocks[0].validate_strict().is_err());
+    blocks[1].validate_strict().unwrap();
+}
+
+#[test]
+fn yaml_raw_body_is_literal_and_located_failures_preserve_siblings() {
+    let text = concat!(
+        "@startyaml\n",
+        "# préface 🚀\n",
+        "literal: |-\n",
+        "  /' raw \x5c\n",
+        "  @endyaml\n",
+        "  !include raw.puml\n",
+        "escaped: \"\\u00e9\\nline\"\n",
+        "@endyaml\n",
+    );
+    let source = SourceFile::new("raw.puml", text);
+    let doc = Document::scan(&source);
+    assert_eq!(doc.blocks().len(), 1);
+    assert_eq!(doc.blocks()[0].dialect, Dialect::Yaml);
+    assert!(doc.comments().is_empty());
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    blocks[0].validate_strict().unwrap();
+    let data = blocks[0].model::<StructuredData>().unwrap();
+    assert!(
+        matches!(&data.values[0].kind, ValueKind::String(text) if text == "/' raw \x5c\n@endyaml\n!include raw.puml")
+    );
+    assert!(matches!(&data.values[1].kind, ValueKind::String(text) if text == "é\nline"));
+    assert_eq!(
+        source.slice(&data.values[1].origin.authored),
+        Some(r#""\u00e9\nline""#)
+    );
+
+    let source = SourceFile::new("malformed.puml", YAML_RECOVERY);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 2);
+    assert!(!blocks[0].has_model());
+    let error = &blocks[0].diagnostics()[0];
+    assert_eq!(error.kind, DiagnosticKind::Syntax);
+    assert_eq!(source.slice(error.source.as_ref().unwrap()), Some("b"));
+    blocks[1].validate_strict().unwrap();
+    assert!(blocks[1].model::<diagrs::sequence::Sequence>().is_some());
+
+    for content in [
+        "a: &anchor [*anchor]".to_owned(),
+        "a: !tag value".to_owned(),
+        "? [key]\n: value".to_owned(),
+        "a: first\n---\nb: second".to_owned(),
+        format!("a: {}0{}", "[".repeat(130), "]".repeat(130)),
+    ] {
+        let source = SourceFile::new(
+            "unsupported.puml",
+            format!("@startyaml\n{content}\n@endyaml\n{FILES}"),
+        );
+        let blocks = app().analyze(NOTATION, &source).unwrap();
+        assert!(!blocks[0].has_model(), "accepted {content}");
+        assert!(blocks[0].diagnostics()[0].source.is_some());
+        assert!(blocks[1].model::<Files>().is_some());
+    }
+    let limited = app_with_limits(diagrs::plantuml::ExpansionLimits {
+        max_output_bytes: 4,
+        ..Default::default()
+    });
+    let blocks = limited
+        .analyze(NOTATION, &SourceFile::new("limit.puml", YAML))
+        .unwrap();
+    assert_eq!(
+        blocks[0].diagnostics()[0].kind,
+        DiagnosticKind::ExpansionLimit
+    );
+}
+
 #[cfg(feature = "data-render")]
 #[test]
 fn both_presenters_link_scene_occurrences_to_authored_tokens() {
     use diagrs::{
         data::presentation::{
             MeasuredOutline, Outline, OutlineElement, OutlineLayout, OutlinePresenter,
-            PlacedOutline,
+            PlacedOutline, Tables,
         },
         graphics::{Font, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, Paint},
         RenderOptions, RenderPipeline,
@@ -281,10 +486,10 @@ fn both_presenters_link_scene_occurrences_to_authored_tokens() {
 
     let source = SourceFile::new("data.puml", format!("{FILES}{JSON}"));
     let blocks = app.analyze(NOTATION, &source).unwrap();
-    let locations = |block| {
+    let locations = |block, data| {
         let prepared = app.prepare(block, RenderOptions::default()).unwrap();
         assert_eq!(prepared.engine, "outline");
-        let view = prepared.view::<Outline>().unwrap();
+
         prepared
             .scene
             .items
@@ -293,14 +498,20 @@ fn both_presenters_link_scene_occurrences_to_authored_tokens() {
                 let Paint::Text { .. } = item.paint else {
                     return None;
                 };
-                let occurrence = view.occurrence(item.occurrence.unwrap()).unwrap();
+                let id = item.occurrence.unwrap();
+                let occurrence = if data {
+                    prepared.view::<Tables>().unwrap().occurrence(id)
+                } else {
+                    prepared.view::<Outline>().unwrap().occurrence(id)
+                }
+                .unwrap();
                 source
                     .slice(&occurrence.origin.authored)
                     .map(|text| (text, occurrence.element))
             })
             .collect::<Vec<_>>()
     };
-    let files = locations(&blocks[0]);
+    let files = locations(&blocks[0], false);
     assert_eq!(
         files.iter().map(|(text, _)| *text).collect::<Vec<_>>(),
         [
@@ -316,7 +527,7 @@ fn both_presenters_link_scene_occurrences_to_authored_tokens() {
     );
     assert_eq!(files[1].1, OutlineElement::FileEntry(EntryId(1)));
     assert_eq!(files[6].1, OutlineElement::FileEntry(EntryId(3)));
-    let json = locations(&blocks[1]);
+    let json = locations(&blocks[1], true);
     let key = json
         .iter()
         .position(|(text, _)| *text == r#""clé""#)

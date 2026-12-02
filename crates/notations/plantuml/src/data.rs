@@ -1,3 +1,6 @@
+mod yaml;
+pub(crate) use yaml::LiteralFrames;
+
 use std::{borrow::Cow, collections::HashMap};
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, Family, Origin, SourceFile, StyleProperty};
@@ -8,10 +11,27 @@ use diagrs_data::{
 
 use crate::{
     ast::{self, shared, NodeKind},
-    styles, AuthoredBlock, Dialect,
+    styles, AuthoredBlock, Dialect, ExpansionLimits,
 };
 
-pub(crate) fn analyze(source: &SourceFile, block: &AuthoredBlock) -> Block {
+pub(crate) fn analyze(
+    source: &SourceFile,
+    block: &AuthoredBlock,
+    limits: ExpansionLimits,
+) -> Block {
+    if block.dialect == Dialect::Yaml {
+        let body = source.slice(&block.body).unwrap();
+        let data = yaml::parse(
+            source,
+            block.body.bytes().start,
+            body,
+            limits.max_output_bytes,
+        );
+        return data_block(block, data).with_presentation(Presentation {
+            yaml_scalars: true,
+            ..Presentation::default()
+        });
+    }
     let body = source.slice(&block.body).unwrap();
     let start = block.body.bytes().start;
     let (body, rules, diagnostics) = style_lines(source, body, start);
@@ -25,13 +45,7 @@ pub(crate) fn analyze(source: &SourceFile, block: &AuthoredBlock) -> Block {
                 cursor: 0,
                 values: Vec::new(),
             };
-            match parser.parse() {
-                Ok(data) => Block::new::<StructuredData>(block.span.clone(), data),
-                Err(diagnostic) => {
-                    Block::unavailable(Some(StructuredData::KEY), block.span.clone(), diagnostic)
-                }
-            }
-            .with_diagnostics(block.diagnostics().iter().cloned())
+            data_block(block, parser.parse())
         }
         _ => unreachable!("only standalone data reaches this parser"),
     }
@@ -59,6 +73,7 @@ pub(crate) fn analyze(source: &SourceFile, block: &AuthoredBlock) -> Block {
     let (canvas, canvas_decoration) = styles::canvas(&canvas_rules, kind);
     let resolve = |role| styles::resolve(&rules, kind, role, &[]);
     analyzed.with_presentation(Presentation {
+        yaml_scalars: false,
         canvas,
         canvas_decoration,
         node: resolve(if json { "node" } else { "" }),
@@ -70,6 +85,16 @@ pub(crate) fn analyze(source: &SourceFile, block: &AuthoredBlock) -> Block {
             Default::default()
         },
     })
+}
+
+fn data_block(block: &AuthoredBlock, data: Result<Data, Diagnostic>) -> Block {
+    match data {
+        Ok(data) => Block::new::<StructuredData>(block.span.clone(), data),
+        Err(diagnostic) => {
+            Block::unavailable(Some(StructuredData::KEY), block.span.clone(), diagnostic)
+        }
+    }
+    .with_diagnostics(block.diagnostics().iter().cloned())
 }
 
 /// Blank style commands before parsing data without changing authored byte offsets.
@@ -223,6 +248,8 @@ fn files(source: &SourceFile, block: &AuthoredBlock, body: &str, start: usize) -
 
 // The parser walks authored bytes so repeated keys and number lexemes survive.
 // serde_json decodes individual quoted tokens, including Unicode escapes.
+const MAX_DATA_DEPTH: usize = 128;
+
 struct Json<'a> {
     source: &'a SourceFile,
     body: &'a str,
@@ -249,9 +276,8 @@ impl Json<'_> {
     }
 
     fn value(&mut self, depth: usize) -> Result<ValueId, Diagnostic> {
-        const MAX_DEPTH: usize = 128;
         self.space();
-        if depth >= MAX_DEPTH {
+        if depth >= MAX_DATA_DEPTH {
             return Err(self.error("JSON nesting limit exceeded"));
         }
         let start = self.cursor;

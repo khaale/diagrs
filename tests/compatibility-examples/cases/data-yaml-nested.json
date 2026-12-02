@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "data-yaml-nested",
+  "title": "Typed nested YAML",
+  "description": "A UTF-8 mapping contains decoded quoted text, ordered arrays, nested tables and exact large numbers.",
+  "input": {
+    "name": "nested.puml",
+    "file": "tests/plantuml-yaml/nested.puml"
+  },
+  "upstream": "tests/plantuml-yaml/nested.java.json",
+  "previews": [
+    {
+      "engine": "outline",
+      "png": true,
+      "svg_facts": {
+        "labels": [
+          {
+            "text": "café",
+            "fill": "#000000"
+          },
+          {
+            "text": "items",
+            "fill": "#000000"
+          },
+          {
+            "text": "empty",
+            "fill": "#000000"
+          },
+          {
+            "text": "count",
+            "fill": "#000000"
+          },
+          {
+            "text": "9007199254740993123456789",
+            "fill": "#000000"
+          },
+          {
+            "text": "clé",
+            "fill": "#000000"
+          },
+          {
+            "text": "été \"quoted\" # data",
+            "fill": "#000000"
+          },
+          {
+            "text": "true",
+            "fill": "#000000"
+          },
+          {
+            "text": "false",
+            "fill": "#000000"
+          },
+          {
+            "text": "null",
+            "fill": "#000000"
+          },
+          {
+            "text": "-1.2300e+42",
+            "fill": "#000000"
+          },
+          {
+            "text": "null",
+            "fill": "#000000"
+          },
+          {
+            "text": "nested",
+            "fill": "#000000"
+          },
+          {
+            "text": "value",
+            "fill": "#000000"
+          }
+        ]
+      }
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Block count",
+      "at": "/block_count",
+      "equals": 1
+    },
+    {
+      "label": "Resource requests",
+      "at": "/resource_requests",
+      "equals": []
+    },
+    {
+      "label": "Portable projection",
+      "at": "/blocks/1/projection",
+      "matches": {
+        "status": "available",
+        "schema_id": "urn:diagrs:structured-data:1"
+      }
+    },
+    {
+      "label": "Authored order, scalar types and mapping key byte ranges",
+      "at": "/blocks/1/model/values",
+      "matches": [
+        {
+          "id": 0,
+          "kind": "string",
+          "value": "été \"quoted\" # data"
+        },
+        {
+          "id": 1,
+          "kind": "object",
+          "value": [
+            {
+              "key": "clé",
+              "key_origin": {
+                "authored": {
+                  "end": 55,
+                  "source_id": "nested.puml",
+                  "start": 51
+                }
+              },
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "kind": "boolean",
+          "value": true
+        },
+        {
+          "id": 3,
+          "kind": "boolean",
+          "value": false
+        },
+        {
+          "id": 4,
+          "kind": "null",
+          "value": null
+        },
+        {
+          "id": 5,
+          "kind": "number",
+          "value": "-1.2300e+42"
+        },
+        {
+          "id": 6,
+          "kind": "string",
+          "value": "null"
+        },
+        {
+          "id": 7,
+          "kind": "string",
+          "value": "value"
+        },
+        {
+          "id": 8,
+          "kind": "object",
+          "value": [
+            {
+              "key": "nested",
+              "key_origin": {
+                "authored": {
+                  "end": 153,
+                  "source_id": "nested.puml",
+                  "start": 147
+                }
+              },
+              "value": 7
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "kind": "array",
+          "value": []
+        },
+        {
+          "id": 10,
+          "kind": "array",
+          "value": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ]
+        },
+        {
+          "id": 11,
+          "kind": "object",
+          "value": []
+        },
+        {
+          "id": 12,
+          "kind": "number",
+          "value": "9007199254740993123456789"
+        },
+        {
+          "id": 13,
+          "kind": "object",
+          "value": [
+            {
+              "key": "café",
+              "key_origin": {
+                "authored": {
+                  "end": 47,
+                  "source_id": "nested.puml",
+                  "start": 42
+                }
+              },
+              "value": 1
+            },
+            {
+              "key": "items",
+              "key_origin": {
+                "authored": {
+                  "end": 86,
+                  "source_id": "nested.puml",
+                  "start": 81
+                }
+              },
+              "value": 10
+            },
+            {
+              "key": "empty",
+              "key_origin": {
+                "authored": {
+                  "end": 173,
+                  "source_id": "nested.puml",
+                  "start": 168
+                }
+              },
+              "value": 11
+            },
+            {
+              "key": "count",
+              "key_origin": {
+                "authored": {
+                  "end": 183,
+                  "source_id": "nested.puml",
+                  "start": 178
+                }
+              },
+              "value": 12
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

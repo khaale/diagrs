@@ -92,10 +92,10 @@ dependency boundary without rendering features.
 
 Each entry point calls the public facade directly. The native CLI and JS wrapper share a versioned, serializable projection of block diagnostics, syntax and family facts. The facade owns the [portable inspection schemas](../crates/diagrs/schemas/README.md) and uses source IDs and half-open UTF-8 byte ranges. Rust callers retain their typed models. Each host owns its I/O, explicit permissions and resource resolver. Each shim has its own upstream oracle, invocation matrix and installation path. Installing the native CLI or JS package leaves the choice of installing a shim to the consumer.
 
-The PlantUML frontend parses standalone Files and JSON bodies directly from
+The PlantUML frontend parses standalone Files, JSON and YAML bodies directly from
 authored text. The data family crate owns the source-linked file tree and
 notation-independent structured-data model, their portable projections and
-the optional outline presenter and layout. The existing exporters consume the
+the optional Files outline and structured-data table presenters and layouts. The existing exporters consume the
 resulting scene.
 
 ### Extension points

@@ -1071,6 +1071,69 @@
         "sha256": "18da60af9beaabd9cf33cac741e465c8e3899765b08fe4c89fe766c1b2e7b79a"
       }
     },
+    "data-yaml-nested": {
+      "block_sha256": [
+        "aa7b87f0a767c5905b2e50bca3ddcaa1dd8af5521a43e8b490d942f7ee19fc47"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "status": "accepted",
+          "svg_sha256": "e30789d8049bcc102f40b788b0322fb2ee8d60d48d5e5d528f3ed22d317dd054",
+          "type": "YAML"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-yaml/nested.puml",
+        "name": "nested.puml",
+        "sha256": "aa7b87f0a767c5905b2e50bca3ddcaa1dd8af5521a43e8b490d942f7ee19fc47"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-yaml/nested.java.json",
+        "origin": {
+          "origin": "Hand-authored diagrs fixture",
+          "review": "A UTF-8 mapping contains decoded quoted text, ordered arrays, nested tables and exact large numbers.",
+          "source": "tests/plantuml-yaml/nested.puml"
+        },
+        "sha256": "72a44aea64f61164d383334dbe3c62f03c5bee9bfd87bae437756a8be3241efc"
+      }
+    },
+    "data-yaml-recovery": {
+      "block_sha256": [
+        "3dfb82569eb0fdd5618703a6cf852bae142a910523eeeb1c2ca5e100bdb13995",
+        "508bbb8eba10b0f816d640caf993611f52de306f0d65ab411cf560ebab3d34bb"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "render_diagnostic": "Your data does not sound like YAML data",
+          "status": "accepted",
+          "svg_sha256": "c795cc36d1290dfe8dbd7ece3c285877cef63e19bd7cf0042b078883c709bf24",
+          "type": "YAML"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "e22b4609d1aff84d11cb1e467fc1a2f741279f9391919a59f4c9dce1c615f94e",
+          "type": "SEQUENCE"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-yaml/recovery.puml",
+        "name": "recovery.puml",
+        "sha256": "41616993ff3204dadfc1df1f557bb590ff11602c407a202b1f499d79f7b1160b"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-yaml/recovery.java.json",
+        "origin": {
+          "origin": "Hand-authored diagrs fixture",
+          "review": "The malformed mapping yields a located diagnostic. The following sequence remains inspectable and renders on its own.",
+          "source": "tests/plantuml-yaml/recovery.puml"
+        },
+        "sha256": "e0a6fc12d65f5ffaf37183dfbf092a49c78642aa726af4f04ff93631d17b547c"
+      }
+    },
     "hidden-edge": {
       "block_sha256": [
         "34bcbb812cbeed1a9e64525b8a109ea51dccb0b0e4d819d1ddc259da5a5efbae"

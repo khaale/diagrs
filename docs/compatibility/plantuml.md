@@ -28,7 +28,7 @@ while documented input gaps remain.
 | Shared language | Inline comments, include selectors/subparts, additional bundled resources, style and skin parameters, pragmas, themes, notes and visibility selectors | Shared input coverage varies by feature. The [style cascade inventory](plantuml-style-cascade.md) records verified package shapes, measured and painted styles, and connector strokes. |
 | C4 library usage | Additional library calls, tags and legends through ordinary includes and bounded expansion | Extend the C4 fixture corpus and verify authored call origins. |
 
-The [Files and JSON subset](#files-and-json-scope) also has analysis and rendering pipelines.
+The [Files and structured data subset](#files-and-json-scope) also has analysis and rendering pipelines.
 Bounded preprocessing needed by supported libraries remains in scope.
 General TIM execution and the non-UML types marked Unsupported remain outside
 the agreed target.
@@ -163,7 +163,7 @@ are skipped until a new explicit timestamp establishes the time.
 |---|---|---|
 | [C4 container](#c4-container-scope) | Partial | Partial |
 | [JSON](#files-and-json-scope) | Partial | Partial |
-| YAML | Unsupported | Unsupported |
+| [YAML](#files-and-json-scope) | Partial | Partial |
 | EBNF | Unsupported | Unsupported |
 | Regex | Unsupported | Unsupported |
 | Network (nwdiag) | Unsupported | Unsupported |
@@ -187,19 +187,33 @@ are skipped until a new explicit timestamp establishes the time.
 |---|---|---|
 | Files | A slash-prefixed path per line. A trailing slash declares a directory. Directories merge by parent and name in first appearance order. Each file declaration has its own identity and authored segment location. Paths are literal diagram data. | Files notes and label markup. |
 | JSON | Strict JSON objects and arrays at the root, ordered members and items, typed scalars and empty containers. Repeated keys keep distinct occurrences. Number values retain their authored token and key/value locations use UTF-8 bytes. Nesting is limited to 128 value levels. | Highlights, styles and preprocessing. |
-| YAML | Future PlantUML adapter to the structured-data model. | YAML parsing and compatibility evaluation. |
+| YAML | Standalone `@startyaml` / `@endyaml` with a single mapping or sequence, block and flow collections, scalar keys, YAML 1.2 Core Schema scalars and UTF-8 byte ranges. Keys and items retain authored order, including repeated keys. Quoted and block scalars retain decoded text. Values are limited to 128 levels and the configured input byte budget. | Anchors, aliases, tags, complex keys, multiple documents, preprocessing, highlights and PlantUML style commands. |
 
 The facade's typed models are available in graphics-free builds. Portable v2
 adds model payloads for both families. V1 retains the block envelope and
-diagnostics with null data. The native CLI, PlantUML shim and packaged browser
-share an outline layout and export SVG and PNG. The paired examples verify
-[interleaved paths](examples/data-interleaved.md), [nested JSON](examples/data-nested.md),
-[a root array](examples/data-array.md) and [mixed recovery](examples/data-recovery.md).
-The pinned Java JAR classifies the malformed JSON and returns an error SVG.
-Diagrs returns a located diagnostic and renders the independently selected
-Files sibling. Run the [gallery checks](../../tests/compatibility-examples/README.md)
-and [packed browser consumer](../../tests/browser-consumer/README.md) to replay
-the comparisons.
+diagnostics with null data. Files uses its original outline presentation.
+JSON and YAML share measured tables with one row per key or array item and a
+connector from each collection-valued row to its own table. The native CLI,
+PlantUML shim and browser pipeline export the scene as SVG or PNG.
+
+JSON displays decoded string content, checkbox markers for booleans and a
+null marker. YAML displays booleans and null as text, as in Java PlantUML.
+Inspection distinguishes null from the string `"null"` in both dialects.
+Empty mappings and sequences retain their distinct model kinds and receive
+compact tables. Java's YAML renderer can display inline empty collections as
+text in some positions. The adapter parses them as collections and renders
+their table links consistently. Layout and text wrapping can differ from the
+pinned renderer.
+
+The paired examples cover [interleaved paths](examples/data-interleaved.md),
+[nested JSON](examples/data-nested.md), [a root array](examples/data-array.md),
+[JSON recovery](examples/data-recovery.md), [nested YAML](examples/data-yaml-nested.md)
+and [YAML recovery](examples/data-yaml-recovery.md). The shim accepts mixed
+sequence, YAML, JSON and Files pipe input in source order. The YAML body
+retains comments, quoting, backslashes and indented block scalar content for
+the parser. Invalid data produces a located diagnostic and valid siblings
+can still render. The pinned Java syntax mode can classify an invalid data
+body by dialect while rendering an error card.
 
 ## Sequence scope
 

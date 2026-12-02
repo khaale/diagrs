@@ -41,64 +41,32 @@ Preview (`outline` layout)
 {
   "labels": [
     {
-      "text": "array",
-      "fill": "#223141"
-    },
-    {
-      "text": "[0]",
-      "fill": "#223141"
-    },
-    {
-      "text": "null",
-      "fill": "#6e3f87"
-    },
-    {
-      "text": "[1]",
-      "fill": "#223141"
-    },
-    {
-      "text": "object",
-      "fill": "#223141"
+      "text": "␀",
+      "fill": "#000000"
     },
     {
       "text": "same",
-      "fill": "#223141"
+      "fill": "#000000"
     },
     {
       "text": "1",
-      "fill": "#2353a3"
+      "fill": "#000000"
     },
     {
       "text": "same",
-      "fill": "#223141"
+      "fill": "#000000"
     },
     {
       "text": "2",
-      "fill": "#2353a3"
+      "fill": "#000000"
     },
     {
-      "text": "[2]",
-      "fill": "#223141"
+      "text": "first",
+      "fill": "#000000"
     },
     {
-      "text": "array",
-      "fill": "#223141"
-    },
-    {
-      "text": "[0]",
-      "fill": "#223141"
-    },
-    {
-      "text": "\"first\"",
-      "fill": "#1a644f"
-    },
-    {
-      "text": "[1]",
-      "fill": "#223141"
-    },
-    {
-      "text": "\"second\"",
-      "fill": "#1a644f"
+      "text": "second",
+      "fill": "#000000"
     }
   ]
 }

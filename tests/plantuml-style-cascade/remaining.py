@@ -1504,22 +1504,24 @@ separator {{
 }}
 </style>"""
 
-    def orientation(element):
+    def orientations(element):
         if element.tag == SVG + "line":
-            return "horizontal" if element.get("y1") == element.get("y2") else "vertical"
+            return ["horizontal" if element.get("y1") == element.get("y2") else "vertical"]
         points = re.findall(r"[ML](-?[\d.]+)[, ]+(-?[\d.]+)", element.get("d", ""))
-        assert len(points) == 2, points
-        return "horizontal" if points[0][1] == points[1][1] else "vertical"
+        assert points and len(points) % 2 == 0, points
+        return ["horizontal" if start[1] == end[1] else "vertical"
+                for start, end in zip(points[::2], points[1::2])]
 
-    for content, links, seams in (
-        ('{"Key":1,"Other":2}', 0, ["horizontal", "vertical", "vertical"]),
-        ("[1,2,3]", 0, ["horizontal", "horizontal"]),
-        ('{"Key":{"Nested":1},"Other":2}', 1, ["horizontal", "vertical", "vertical", "vertical"]),
+    for content, links, java_seams, native_seams in (
+        ('{"Key":1,"Other":2}', 0, ["horizontal", "vertical", "vertical"], ["horizontal", "vertical"]),
+        ("[1,2,3]", 0, ["horizontal", "horizontal"], ["horizontal", "horizontal"]),
+        ('{"Key":{"Nested":1},"Other":2}', 1, ["horizontal", "vertical", "vertical", "vertical"],
+         ["horizontal", "vertical", "vertical"]),
     ):
-        for svg in check.svgs(data("json", routing, content)):
+        for svg, seams in zip(check.svgs(data("json", routing, content)), (java_seams, native_seams)):
             assert sum(e.tag == SVG + "path" and e.get("fill") == "none"
                        for e, _ in stroke_shapes(svg, arrow)) == links
-            assert sorted(orientation(e) for e, _ in stroke_shapes(svg, separator)) == seams
+            assert sorted(part for e, _ in stroke_shapes(svg, separator) for part in orientations(e)) == seams
 
     key, scalar = "Very long member name", "a very long scalar value title"
     content = f'{{"{key}": "{scalar}"}}'

@@ -26,6 +26,7 @@ pub enum Dialect {
     Creole,
     Files,
     Json,
+    Yaml,
 }
 
 impl Dialect {
@@ -35,6 +36,7 @@ impl Dialect {
             "@startcreole" => Some(Self::Creole),
             "@startfiles" => Some(Self::Files),
             "@startjson" => Some(Self::Json),
+            "@startyaml" => Some(Self::Yaml),
             _ => None,
         }
     }
@@ -45,11 +47,12 @@ impl Dialect {
             Self::Creole => "@endcreole",
             Self::Files => "@endfiles",
             Self::Json => "@endjson",
+            Self::Yaml => "@endyaml",
         }
     }
 
     pub(crate) fn is_data(self) -> bool {
-        matches!(self, Self::Files | Self::Json)
+        matches!(self, Self::Files | Self::Json | Self::Yaml)
     }
 }
 
@@ -89,6 +92,16 @@ impl Document {
     }
 
     pub fn scan(source: &SourceFile) -> Self {
+        Self::scan_input(source, false)
+    }
+
+    /// Scan a partial input stream before EOF. An indented frame marker may
+    /// still belong to a YAML quoted scalar that continues in the next chunk.
+    pub fn scan_prefix(source: &SourceFile) -> Self {
+        Self::scan_input(source, true)
+    }
+
+    fn scan_input(source: &SourceFile, incomplete_input: bool) -> Self {
         let mut document = Self {
             source: source.clone(),
             blocks: Vec::new(),
@@ -101,6 +114,7 @@ impl Document {
         let mut input = source.text().split_inclusive('\n').peekable();
         let mut comment_open = None;
         let mut commented_end = None;
+        let mut yaml_frames: Option<crate::data::LiteralFrames<'_>> = None;
         while let Some(raw) = input.next() {
             let start_offset = next;
             let raw_opening = physical_opening(raw);
@@ -115,6 +129,15 @@ impl Document {
                                 .scan(raw, |_| {})
                                 .is_some_and(|line| frame_tags(&line).1 == closing)
                 });
+            let frame_column =
+                at_frame.then(|| raw.len() - raw.trim_start_matches([' ', '\t']).len());
+            if yaml_frames
+                .as_mut()
+                .is_some_and(|frames| frames.advance(frame_column, incomplete_input))
+            {
+                next += raw.len();
+                continue;
+            }
             // Physical frame markers recover an interrupted diagram. An opaque
             // preamble still owns its comments until their closing delimiter.
             let interrupted = start.is_some() && at_frame && scanner.in_comment;
@@ -125,7 +148,7 @@ impl Document {
 
             let in_data = start.is_some_and(|(_, _, dialect)| dialect.is_data());
             let command = if in_data {
-                // Files and JSON own their bytes, including comment markers
+                // Standalone data owns its bytes, including comment markers
                 // and backslashes. Their parsers receive the raw body.
                 next += raw.len();
                 borrowed_line(raw, 0..raw.len(), true)
@@ -164,10 +187,15 @@ impl Document {
             let span = source
                 .span(start_offset + range.start..start_offset + range.end)
                 .unwrap();
+            let body_end = if yaml_frames.is_some() {
+                start_offset
+            } else {
+                span.bytes().start
+            };
             if let Some(dialect) = opening_dialect {
                 commented_end = None;
                 if let Some((opening, body, previous)) = start {
-                    document.push_unclosed(opening, body, span.bytes().start, previous);
+                    document.push_unclosed(opening, body, body_end, previous);
                     document
                         .blocks
                         .last_mut()
@@ -179,22 +207,29 @@ impl Document {
                     scanner = CommentScanner::default();
                     comment_open = None;
                 }
+                yaml_frames = (dialect == Dialect::Yaml)
+                    .then(|| crate::data::LiteralFrames::new(&source.text()[next..]));
                 start = Some((span.bytes().start, next, dialect));
             } else if let Some((opening, body, dialect)) =
                 start.filter(|(_, _, dialect)| dialect.closing() == tag)
             {
                 start = None;
+                yaml_frames = None;
                 commented_end = (raw_tag != tag).then_some(dialect.closing());
                 document.blocks.push(AuthoredBlock {
                     span: source.span(opening..span.bytes().end).unwrap(),
-                    body: source.span(body..span.bytes().start).unwrap(),
+                    body: source.span(body..body_end).unwrap(),
                     diagnostics: comment_diagnostic.into_iter().collect(),
                     dialect,
                 });
             } else if commented_end == Some(tag) {
                 // Java ignores a redundant explicit close after a comment-affected close.
                 commented_end = None;
-            } else if !in_data && matches!(tag, "@enduml" | "@endcreole" | "@endfiles" | "@endjson")
+            } else if !in_data
+                && matches!(
+                    tag,
+                    "@enduml" | "@endcreole" | "@endfiles" | "@endjson" | "@endyaml"
+                )
             {
                 document.diagnostics.push(Diagnostic::located(
                     DiagnosticKind::Syntax,
@@ -248,7 +283,10 @@ fn frame_tags(raw: &str) -> (&str, &str) {
 fn is_frame(raw: &str) -> bool {
     let (_, tag) = frame_tags(raw);
     physical_opening(raw).is_some()
-        || matches!(tag, "@enduml" | "@endcreole" | "@endfiles" | "@endjson")
+        || matches!(
+            tag,
+            "@enduml" | "@endcreole" | "@endfiles" | "@endjson" | "@endyaml"
+        )
 }
 
 fn physical_opening(raw: &str) -> Option<Dialect> {

@@ -150,7 +150,8 @@ def render_case(java, case, facts, blocks, fixture_path):
             syntax = invoke(block, "-syntax")
             lines = syntax.stdout.decode("utf-8").splitlines()
             if syntax.returncode == 0 and lines and lines[0] != "ERROR":
-                standalone_type = {("OTHER", "(Creole)"): "CREOLE", ("OTHER", "(Json)"): "JSON"}
+                standalone_type = {("OTHER", "(Creole)"): "CREOLE", ("OTHER", "(Json)"): "JSON",
+                                   ("OTHER", "(Yaml)"): "YAML"}
                 diagram_type = standalone_type.get(tuple(lines[:2]), lines[0])
                 verdict = {"status": "accepted", "type": diagram_type}
             elif syntax.returncode == 200 and len(lines) == 3 and lines[0] == "ERROR":
@@ -172,8 +173,9 @@ def render_case(java, case, facts, blocks, fixture_path):
             validate_svg(image.stdout, verdict["type"])
             assets[asset_name(case, index)] = image.stdout
             result = {**verdict, "svg_sha256": digest(image.stdout)}
-            if verdict["type"] == "JSON" and json_error_card(image.stdout):
-                result["render_diagnostic"] = JSON_ERROR_CARD
+            if verdict["type"] in ("JSON", "YAML"):
+                if diagnostic := data_error_card(image.stdout, verdict["type"]):
+                    result["render_diagnostic"] = diagnostic
             if verdict["type"] in ("DESCRIPTION", "CLASS"):
                 elk = invoke(block, "-Playout=elk", "-nometadata", "-tsvg", "-pipe")
                 svg = ElementTree.fromstring(elk.stdout)
@@ -195,18 +197,18 @@ def render_case(java, case, facts, blocks, fixture_path):
     return results, assets
 
 
-JSON_ERROR_CARD = "Your data does not sound like JSON data"
-
-
-def json_error_card(svg):
+def data_error_card(svg, diagram_type):
     root = ElementTree.fromstring(svg)
     namespace = "{http://www.w3.org/2000/svg}"
     group = root.find(namespace + "g")
     if group is None or len(group) != 1:
-        return False
+        return None
     label = group[0]
-    return (label.tag == namespace + "text" and label.get("font-family") == "Courier"
-            and " ".join((label.text or "").split()) == JSON_ERROR_CARD)
+    diagnostic = f"Your data does not sound like {diagram_type} data"
+    if (label.tag == namespace + "text" and label.get("font-family") == "Courier"
+            and " ".join((label.text or "").split()) == diagnostic):
+        return diagnostic
+    return None
 
 
 def validate_svg(data, diagram_type):
@@ -239,10 +241,10 @@ def recorded_assets(output, case, facts, record):
                 raise ValueError(f"block {index}: missing or stale upstream SVG {name}")
             validate_svg(data, result["type"])
             assets[name] = data
-            if result["type"] == "JSON":
-                expected = JSON_ERROR_CARD if json_error_card(data) else None
+            if result["type"] in ("JSON", "YAML"):
+                expected = data_error_card(data, result["type"])
                 if result.get("render_diagnostic") != expected:
-                    raise ValueError(f"block {index}: stale Java JSON error-card verdict")
+                    raise ValueError(f"block {index}: stale Java {result['type']} error-card verdict")
             if result["type"] in ("DESCRIPTION", "CLASS"):
                 elk = result["elk"]
                 if elk["status"] == "accepted":

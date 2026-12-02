@@ -45,11 +45,14 @@ Timing. The [paired UML fixtures](plantuml.md#uml-diagrams) exercise the
 supported subsets in SVG and PNG. The M7p standalone fixtures also verify
 stdin syntax types and entity counts for Class, Object, Use Case and
 Deployment. Deployment counts exclude nodes that contain other declarations.
-Files and JSON use their own closing markers in file and stdin modes and
-render in both formats. Valid blocks report `FILES (Files)` and `OTHER (Json)`
-in syntax mode. The diagrs shim reports malformed JSON with the ordinary
-located syntax-error record and exit 200. Java's syntax mode classifies that
-input as JSON and its renderer returns an error card.
+Files, JSON and YAML use their own closing markers in file and stdin modes
+and render in both formats. Valid blocks report `FILES (Files)`,
+`OTHER (Json)` or `OTHER (Yaml)` in syntax mode. The shim reports malformed
+data with a located syntax-error record and exit 200 while valid siblings
+retain their output. Java's syntax mode can classify malformed data by
+dialect while its renderer returns an error card. The [mixed pipe fixture](../../tests/plantuml-yaml/mixed.puml)
+and [shim comparison](../../tests/plantuml-cli/check.py) verify sequence,
+YAML and JSON in source order.
 An empty node group counts as an entity in the shim and as a group in Java.
 
 ## Aggregate batch replay
