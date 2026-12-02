@@ -713,11 +713,15 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             if style.hidden.as_ref().is_some_and(|hidden| hidden.value) {
                 continue;
             }
+            let curves = placement.edge_curves.get(id).map_or(&[][..], Vec::as_slice);
             let mut route = placed.route.clone();
             route.dedup();
             if route.len() >= 2 {
                 let last = route.len() - 1;
-                for (endpoint, tip, next) in [(edge.from, 0, 1), (edge.to, last, last - 1)] {
+                for (end, endpoint, tip, next) in
+                    [(0, edge.from, 0, 1), (1, edge.to, last, last - 1)]
+                {
+                    let adjacent = super::curve_neighbor(curves, end).unwrap_or(route[next]);
                     let (Some(glyph), Some(geometry)) =
                         (nodes.get(&endpoint), placement.nodes.get(&endpoint))
                     else {
@@ -730,10 +734,10 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                                 geometry.bounds,
                                 outline,
                                 route[tip],
-                                route[next],
+                                adjacent,
                             )
                         } else {
-                            symbols::outline_intersection(outline, route[tip], route[next])
+                            symbols::outline_intersection(outline, route[tip], adjacent)
                                 .unwrap_or(route[tip])
                         };
                     } else if glyph.is_terminal() {
@@ -766,7 +770,9 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             edge.ending
                         };
                         let origin = positions.and_then(|positions| positions[end]).or_else(|| {
-                            fallback_endpoint_label(text.size, [route[tip], route[next]], ending)
+                            let adjacent =
+                                super::curve_neighbor(curves, end).unwrap_or(route[next]);
+                            fallback_endpoint_label(text.size, [route[tip], adjacent], ending)
                         });
                         let Some(origin) = origin else { continue };
                         let bounds = Rect {
@@ -806,7 +812,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     }
                 }
                 let start = details.map_or(Ending::None, |details| details.start);
-                paint_edge(&mut scene, *id, route, edge, start, &style, canvas);
+                paint_edge(&mut scene, *id, route, curves, edge, start, &style, canvas);
             }
             if let (Some(origin), Some(text)) = (placed.label, &measured.label) {
                 if !measured_graph.annotations.is_empty() {
@@ -879,9 +885,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             if key != id {
                                 return None;
                             }
-                            let mut anchor = NoteTarget::relationship(
+                            let mut anchor = placement.relationship_note(
                                 occurrence,
-                                &placement.edges.get(&occurrence)?.route,
                                 relation_labels.get(&occurrence).copied(),
                             )?;
                             anchor.bounds = shift(anchor.bounds);
@@ -1491,6 +1496,7 @@ fn paint_edge(
     scene: &mut Scene,
     id: Id,
     mut route: Vec<Point>,
+    curves: &[super::CubicPath],
     edge: &Edge,
     start: Ending,
     style: &ElementStyle,
@@ -1512,14 +1518,14 @@ fn paint_edge(
         && (!style.has_transparent_stroke() || style.head_color.is_some());
     if paint_head {
         let last = route.len() - 1;
-        for (ending, tip, adjacent) in [(start, 0, 1), (edge.ending, last, last - 1)] {
+        for (end, ending, tip, adjacent) in [(0, start, 0, 1), (1, edge.ending, last, last - 1)] {
             if !matches!(ending, Ending::None) {
                 route[tip] = paint_ending(
                     scene,
                     id,
                     ending,
                     route[tip],
-                    route[adjacent],
+                    super::curve_neighbor(curves, end).unwrap_or(route[adjacent]),
                     head_color,
                     canvas,
                     width,
@@ -1535,9 +1541,13 @@ fn paint_edge(
         },
         |dash| dash.value,
     );
-    let commands: Vec<_> = std::iter::once(Path::Move(route[0]))
-        .chain(route[1..].iter().copied().map(Path::Line))
-        .collect();
+    let commands = if curves.is_empty() {
+        std::iter::once(Path::Move(route[0]))
+            .chain(route[1..].iter().copied().map(Path::Line))
+            .collect()
+    } else {
+        super::curve_commands(curves, route[0], route[route.len() - 1])
+    };
     let parallel = style
         .parallel_colors
         .as_ref()

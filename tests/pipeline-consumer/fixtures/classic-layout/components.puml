@@ -1,0 +1,17 @@
+@startuml
+left to right direction
+package Delivery {
+  component Gateway {
+    portin Request
+    portout Reply
+    component Worker
+  }
+  component Archive
+}
+component Client
+Client --> Request : submit
+Request --> Worker
+Worker --> Reply
+Reply --> Archive : store
+Gateway -[hidden]down-> Archive
+@enduml

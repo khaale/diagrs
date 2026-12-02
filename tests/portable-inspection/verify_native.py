@@ -62,8 +62,15 @@ def main(binary):
         "diagrs.structural.use-case", "diagrs.structural.deployment",
         "diagrs.files", "diagrs.structured-data",
     ]
+    structural_engines = ["elk", "graphviz"] if sys.platform in ("darwin", "linux") else ["elk"]
     assert info["layouts"] == {
-        "diagrs.structural": ["elk"], "diagrs.sequence": ["sequence"], "diagrs.activity": ["activity"],
+        "diagrs.structural": structural_engines,
+        "diagrs.structural.class": structural_engines,
+        "diagrs.structural.object": structural_engines,
+        "diagrs.structural.use-case": structural_engines,
+        "diagrs.structural.deployment": structural_engines,
+        "diagrs.sequence": ["sequence"], "diagrs.activity": ["activity"],
+        "diagrs.state": ["elk"], "diagrs.timing": ["timing"],
         "diagrs.files": ["outline"], "diagrs.structured-data": ["outline"],
     }
     assert info["exporters"] == ["svg", "png"]

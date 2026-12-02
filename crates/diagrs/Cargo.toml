@@ -9,6 +9,7 @@ plantuml = ["dep:diagrs-plantuml"]
 render = ["dep:diagrs-graphics"]
 data-render = ["render", "diagrs-data/presentation"]
 structural-render = ["render", "diagrs-structural/presentation", "dep:diagrs-elk"]
+graphviz = ["structural-render", "dep:diagrs-graphviz"]
 uml-render = ["structural-render", "diagrs-behavioral/state-presentation", "diagrs-behavioral/timing-presentation"]
 activity-render = ["render", "diagrs-behavioral/presentation", "dep:diagrs-activity-layout"]
 sequence-render = ["render", "diagrs-sequence/presentation", "dep:diagrs-sequence-layout"]
@@ -33,3 +34,6 @@ diagrs-sequence-layout = { path = "../layouts/sequence", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 jsonschema = { version = "0.33", default-features = false }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+diagrs-graphviz = { path = "../layouts/graphviz", optional = true }

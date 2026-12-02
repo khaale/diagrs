@@ -321,6 +321,7 @@ dependencies = [
  "diagrs-data",
  "diagrs-elk",
  "diagrs-graphics",
+ "diagrs-graphviz",
  "diagrs-plantuml",
  "diagrs-png",
  "diagrs-process",
@@ -414,6 +415,16 @@ dependencies = [
  "diagrs-core",
  "rustybuzz",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "diagrs-graphviz"
+version = "0.1.0"
+dependencies = [
+ "diagrs-graphics",
+ "diagrs-structural",
+ "libc",
+ "serde_json",
 ]
 
 [[package]]

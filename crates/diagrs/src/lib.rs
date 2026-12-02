@@ -16,6 +16,8 @@ pub use diagrs_data as data;
 pub use diagrs_elk as elk;
 #[cfg(feature = "render")]
 pub use diagrs_graphics as graphics;
+#[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
+pub use diagrs_graphviz as graphviz;
 #[cfg(feature = "plantuml")]
 pub use diagrs_plantuml as plantuml;
 #[cfg(feature = "png")]

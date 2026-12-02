@@ -1,0 +1,16 @@
+@startuml
+left to right direction
+package Fulfillment {
+  package Planning {
+    class Request
+    class Schedule
+  }
+  class Dispatch
+}
+class Carrier
+Request --> Schedule : plan
+Schedule --> Dispatch : release
+Dispatch --> Carrier : assign
+Carrier --> Request : revise
+Request -[hidden]down-> Dispatch
+@enduml

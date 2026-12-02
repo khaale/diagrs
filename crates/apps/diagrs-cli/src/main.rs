@@ -177,13 +177,22 @@ fn run(command: Command) -> Result<(), Failure> {
                 Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY, Files::KEY, StructuredData::KEY,
             ],
             "layouts": {
-                Structural::KEY: ["elk"], Sequence::KEY: ["sequence"], Activity::KEY: ["activity"],
+                Structural::KEY: structural_engines(), Sequence::KEY: ["sequence"], Activity::KEY: ["activity"],
                 Files::KEY: ["outline"], StructuredData::KEY: ["outline"],
-                Class::KEY: ["elk"], Object::KEY: ["elk"], UseCase::KEY: ["elk"],
-                Deployment::KEY: ["elk"], StateMachine::KEY: ["elk"], Timing::KEY: ["timing"],
+                Class::KEY: structural_engines(), Object::KEY: structural_engines(),
+                UseCase::KEY: structural_engines(), Deployment::KEY: structural_engines(),
+                StateMachine::KEY: ["elk"], Timing::KEY: ["timing"],
             },
             "exporters": [Format::Svg.key(), Format::Png.key()],
         })),
+    }
+}
+
+fn structural_engines() -> &'static [&'static str] {
+    if cfg!(any(target_os = "macos", target_os = "linux")) {
+        &["elk", "graphviz"]
+    } else {
+        &["elk"]
     }
 }
 

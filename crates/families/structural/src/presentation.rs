@@ -387,9 +387,107 @@ pub struct PlacedPort {
 
 #[derive(Clone, Debug)]
 pub struct PlacedEdge {
-    /// Ordered from semantic source to target.
+    /// Polyline from semantic source to target. For a cubic route this is a
+    /// sampled projection. Consumers that need subpath boundaries read
+    /// `PlacedGraph::edge_curves`.
     pub route: Vec<Point>,
     pub label: Option<Point>,
+}
+
+#[derive(Clone, Debug)]
+pub struct CubicPath {
+    pub start: Point,
+    pub segments: Vec<CubicSegment>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CubicSegment {
+    pub control1: Point,
+    pub control2: Point,
+    pub end: Point,
+}
+
+impl CubicPath {
+    pub fn end(&self) -> Point {
+        self.segments
+            .last()
+            .map_or(self.start, |segment| segment.end)
+    }
+
+    /// Approximate this individual subpath for geometry queries.
+    pub fn sample(&self) -> Vec<Point> {
+        let mut points = vec![self.start];
+        let mut start = self.start;
+        for segment in &self.segments {
+            for step in 1..=8 {
+                let t = f64::from(step) / 8.0;
+                let u = 1.0 - t;
+                let at = |a, b, c, d| {
+                    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+                };
+                points.push(Point {
+                    x: at(
+                        start.x,
+                        segment.control1.x,
+                        segment.control2.x,
+                        segment.end.x,
+                    ),
+                    y: at(
+                        start.y,
+                        segment.control1.y,
+                        segment.control2.y,
+                        segment.end.y,
+                    ),
+                });
+            }
+            start = segment.end;
+        }
+        points
+    }
+}
+
+fn curve_neighbor(paths: &[CubicPath], end: usize) -> Option<Point> {
+    let (tip, candidates) = if end == 0 {
+        let path = paths.first()?;
+        let segment = path.segments.first()?;
+        (
+            path.start,
+            [segment.control1, segment.control2, segment.end],
+        )
+    } else {
+        let path = paths.last()?;
+        let mut segments = path.segments.iter().rev();
+        let segment = segments.next()?;
+        (
+            segment.end,
+            [
+                segment.control2,
+                segment.control1,
+                segments.next().map_or(path.start, |previous| previous.end),
+            ],
+        )
+    };
+    candidates.into_iter().find(|point| *point != tip)
+}
+
+fn curve_commands(paths: &[CubicPath], start: Point, end: Point) -> Vec<PathCommand> {
+    let mut commands = Vec::new();
+    for (index, path) in paths.iter().enumerate() {
+        commands.push(PathCommand::Move(if index == 0 {
+            start
+        } else {
+            path.start
+        }));
+        for (segment_index, segment) in path.segments.iter().enumerate() {
+            let tip = if index + 1 == paths.len() && segment_index + 1 == path.segments.len() {
+                end
+            } else {
+                segment.end
+            };
+            commands.push(PathCommand::Cubic(segment.control1, segment.control2, tip));
+        }
+    }
+    commands
 }
 
 #[derive(Clone, Debug, Default)]
@@ -398,9 +496,24 @@ pub struct PlacedGraph {
     pub nodes: BTreeMap<OccurrenceId, PlacedNode>,
     pub ports: BTreeMap<OccurrenceId, PlacedPort>,
     pub edges: BTreeMap<OccurrenceId, PlacedEdge>,
+    /// Cubic subpaths in semantic source-to-target order, in the same
+    /// root coordinate frame as the nodes and ports. Presenters paint these
+    /// in place of the corresponding sampled polyline.
+    pub edge_curves: BTreeMap<OccurrenceId, Vec<CubicPath>>,
     /// Top-left label origins in semantic source/target order.
     pub endpoint_labels: BTreeMap<OccurrenceId, [Option<Point>; 2]>,
     pub notes: BTreeMap<usize, PlacedNote>,
+}
+
+impl PlacedGraph {
+    fn relationship_note(&self, id: OccurrenceId, label: Option<Rect>) -> Option<NoteTarget> {
+        let edge = self.edges.get(&id)?;
+        if let Some(paths) = self.edge_curves.get(&id).filter(|paths| paths.len() > 1) {
+            let samples: Vec<_> = paths.iter().map(CubicPath::sample).collect();
+            return NoteTarget::relationship_paths(id, samples.iter().map(Vec::as_slice), label);
+        }
+        NoteTarget::relationship(id, &edge.route, label)
+    }
 }
 
 pub const LABEL_INSET: f64 = 10.0;
@@ -912,16 +1025,22 @@ impl StructuralPresenter {
         let mut note_shafts = Vec::new();
         for edge in view.edges.iter().filter(|edge| !edge.hidden) {
             if let Some(geometry) = placed.edges.get(&edge.id) {
+                let curves = placed
+                    .edge_curves
+                    .get(&edge.id)
+                    .map_or(&[][..], Vec::as_slice);
                 let mut route = Cow::Borrowed(geometry.route.as_slice());
                 let last = route.len().saturating_sub(1);
-                for (id, index, neighbor) in
-                    [(edge.from, 0, 1), (edge.to, last, last.saturating_sub(1))]
-                {
-                    if let (Some(outline), Some(node), Some(&tip), Some(&adjacent)) = (
+                for (end, id, index, neighbor) in [
+                    (0, edge.from, 0, 1),
+                    (1, edge.to, last, last.saturating_sub(1)),
+                ] {
+                    if let (Some(outline), Some(node), Some(&tip), Some(adjacent)) = (
                         symbol_outlines.get(&id),
                         placed.nodes.get(&id),
                         geometry.route.get(index),
-                        geometry.route.get(neighbor),
+                        curve_neighbor(curves, end)
+                            .or_else(|| geometry.route.get(neighbor).copied()),
                     ) {
                         route.to_mut()[index] = if let Some(&symbol) = symbols.get(&id) {
                             symbols::attachment(symbol, node.bounds, outline, tip, adjacent)
@@ -930,38 +1049,49 @@ impl StructuralPresenter {
                         };
                     }
                 }
-                if let Some(detour) = external_labels
-                    .get(&edge.from)
-                    .and_then(|label| label_detour(route.iter().copied(), *label))
-                {
-                    route.to_mut().dedup();
-                    route.to_mut().splice(1..1, detour);
-                }
-                if let Some(detour) = external_labels
-                    .get(&edge.to)
-                    .and_then(|label| label_detour(route.iter().rev().copied(), *label))
-                {
-                    route.to_mut().dedup();
-                    let end = route.len() - 1;
-                    route.to_mut().splice(end..end, detour.into_iter().rev());
+                if curves.is_empty() {
+                    if let Some(detour) = external_labels
+                        .get(&edge.from)
+                        .and_then(|label| label_detour(route.iter().copied(), *label))
+                    {
+                        route.to_mut().dedup();
+                        route.to_mut().splice(1..1, detour);
+                    }
+                    if let Some(detour) = external_labels
+                        .get(&edge.to)
+                        .and_then(|label| label_detour(route.iter().rev().copied(), *label))
+                    {
+                        route.to_mut().dedup();
+                        let end = route.len() - 1;
+                        route.to_mut().splice(end..end, detour.into_iter().rev());
+                    }
                 }
                 if avoid_note_shafts {
                     let padding = edge.stroke_width / 2.0 + 1.0;
-                    note_shafts.extend(route.windows(2).filter_map(|pair| {
-                        let [a, b] = [pair[0], pair[1]];
-                        (a.x == b.x || a.y == b.y).then_some(Rect {
-                            origin: Point {
-                                x: a.x.min(b.x) - padding,
-                                y: a.y.min(b.y) - padding,
-                            },
-                            size: Size {
-                                width: (a.x - b.x).abs() + 2.0 * padding,
-                                height: (a.y - b.y).abs() + 2.0 * padding,
-                            },
-                        })
-                    }));
+                    let mut add_shafts = |points: &[Point]| {
+                        note_shafts.extend(points.windows(2).filter_map(|pair| {
+                            let [a, b] = [pair[0], pair[1]];
+                            (a.x == b.x || a.y == b.y).then_some(Rect {
+                                origin: Point {
+                                    x: a.x.min(b.x) - padding,
+                                    y: a.y.min(b.y) - padding,
+                                },
+                                size: Size {
+                                    width: (a.x - b.x).abs() + 2.0 * padding,
+                                    height: (a.y - b.y).abs() + 2.0 * padding,
+                                },
+                            })
+                        }))
+                    };
+                    if curves.len() > 1 {
+                        for path in curves {
+                            add_shafts(&path.sample());
+                        }
+                    } else {
+                        add_shafts(&route);
+                    }
                 }
-                draw_edge(&mut scene, edge, &route);
+                draw_edge(&mut scene, edge, &route, curves);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
                     if let Some(fill) = edge.label_background {
                         LightTheme::label_backing(&mut scene, edge.id, origin, text, fill);
@@ -1096,7 +1226,7 @@ impl StructuralPresenter {
                                     size: text.size,
                                 },
                             );
-                            NoteTarget::relationship(occurrence, &edge.route, label).map(Into::into)
+                            placed.relationship_note(occurrence, label).map(Into::into)
                         }));
                     }
                     NoteTarget::from_targets(annotation, |id| {
@@ -1868,31 +1998,38 @@ fn draw_sprite(
     });
 }
 
-fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
+fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point], curves: &[CubicPath]) {
     let Some((&start, rest)) = route.split_first() else {
         return;
     };
-    let from = edge
-        .sockets
-        .from
-        .then(|| socket(route.iter().copied()))
-        .flatten();
-    let to = edge
-        .sockets
-        .to
-        .then(|| socket(route.iter().rev().copied()))
-        .flatten();
-    let mut commands = vec![PathCommand::Move(
-        from.as_ref().map_or(start, |(stem, _)| *stem),
-    )];
-    for (index, point) in rest.iter().copied().enumerate() {
-        let point = if index + 1 == rest.len() {
-            to.as_ref().map_or(point, |(stem, _)| *stem)
-        } else {
-            point
-        };
-        commands.push(PathCommand::Line(point));
-    }
+    let start_points = || {
+        std::iter::once(start)
+            .chain(curve_neighbor(curves, 0))
+            .chain(rest.iter().copied())
+    };
+    let end = route.last().copied().unwrap_or(start);
+    let end_points = || {
+        std::iter::once(end)
+            .chain(curve_neighbor(curves, 1))
+            .chain(route.iter().rev().skip(1).copied())
+    };
+    let from = edge.sockets.from.then(|| socket(start_points())).flatten();
+    let to = edge.sockets.to.then(|| socket(end_points())).flatten();
+    let shaft_start = from.as_ref().map_or(start, |(stem, _)| *stem);
+    let shaft_end = to.as_ref().map_or(end, |(stem, _)| *stem);
+    let mut commands = if curves.is_empty() {
+        std::iter::once(PathCommand::Move(shaft_start))
+            .chain(rest.iter().enumerate().map(|(index, &point)| {
+                PathCommand::Line(if index + 1 == rest.len() {
+                    shaft_end
+                } else {
+                    point
+                })
+            }))
+            .collect()
+    } else {
+        curve_commands(curves, shaft_start, shaft_end)
+    };
     let parallel_route = (!edge.parallel_colors.is_empty()).then(|| commands.clone());
     let mut heads = Vec::new();
     let paint_head =
@@ -1903,10 +2040,10 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
             RelationKind::Dependency | RelationKind::Bidirectional
         )
     {
-        arrow(&mut heads, route.iter().rev().copied());
+        arrow(&mut heads, end_points());
     }
     if paint_head && edge.kind == RelationKind::Bidirectional {
-        arrow(&mut heads, route.iter().copied());
+        arrow(&mut heads, start_points());
     }
     let head_color = edge.head_color.unwrap_or(edge.stroke);
     if !edge.transparent_stroke
@@ -2071,6 +2208,9 @@ fn draw_port_junctions(scene: &mut Scene, view: &View, placed: &PlacedGraph) {
         .iter()
         .filter(|edge| !edge.hidden && !edge.transparent_stroke)
     {
+        if placed.edge_curves.contains_key(&edge.id) {
+            continue;
+        }
         let Some(geometry) = placed.edges.get(&edge.id) else {
             continue;
         };

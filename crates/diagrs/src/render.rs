@@ -246,6 +246,8 @@ pub fn structural_pipeline(
         diagrs_structural::presentation::StructuralPresenter::new(font),
     );
     pipeline.register_engine("elk", diagrs_elk::Elk::default());
+    #[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
+    pipeline.register_engine("graphviz", diagrs_graphviz::Graphviz);
     pipeline.set_library_engine("elk");
     pipeline
 }
@@ -288,7 +290,7 @@ pub fn activity_pipeline(
     pipeline
 }
 
-/// Configures a typed compound UML presenter with the shared ELK adapter.
+/// Configures a typed compound UML presenter with the eligible graph engines.
 #[cfg(feature = "uml-render")]
 pub fn compound_uml_pipeline<F>(
     font: diagrs_graphics::Font,
@@ -299,6 +301,17 @@ where
     let mut pipeline =
         RenderPipeline::new(diagrs_structural::presentation::uml::CompoundPresenter::new(font));
     pipeline.register_engine("elk", diagrs_elk::Elk::default());
+    #[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
+    {
+        use diagrs_core::Family;
+        use diagrs_structural::uml::{
+            class::Class, deployment::Deployment, object::Object, use_case::UseCase,
+        };
+
+        if [Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY].contains(&F::KEY) {
+            pipeline.register_engine("graphviz", diagrs_graphviz::Graphviz);
+        }
+    }
     pipeline.set_library_engine("elk");
     pipeline
 }

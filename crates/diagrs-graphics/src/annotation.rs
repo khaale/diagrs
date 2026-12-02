@@ -67,19 +67,31 @@ impl NoteTarget {
         route: &[Point],
         label: Option<Rect>,
     ) -> Option<Self> {
+        Self::relationship_paths(occurrence, std::iter::once(route), label)
+    }
+
+    /// Find a relationship note's anchor across disjoint route subpaths.
+    pub fn relationship_paths<'a>(
+        occurrence: OccurrenceId,
+        paths: impl Iterator<Item = &'a [Point]> + Clone,
+        label: Option<Rect>,
+    ) -> Option<Self> {
         if let Some(bounds) = label {
             return Some(Self { occurrence, bounds });
         }
         let segments = || {
-            route.windows(2).map(|pair| {
-                let start = pair[0];
-                let end = pair[1];
-                let length = (end.x - start.x).hypot(end.y - start.y);
-                (start, end, length)
-            })
+            paths
+                .clone()
+                .flat_map(|route| route.windows(2))
+                .map(|pair| {
+                    let start = pair[0];
+                    let end = pair[1];
+                    let length = (end.x - start.x).hypot(end.y - start.y);
+                    (start, end, length)
+                })
         };
         let mut remaining = segments().map(|(_, _, length)| length).sum::<f64>() / 2.0;
-        let mut origin = *route.first()?;
+        let mut origin = *paths.clone().find_map(|route| route.first())?;
         for (start, end, length) in segments().filter(|(_, _, length)| *length > 0.0) {
             if remaining <= length {
                 let t = remaining / length;
@@ -1418,6 +1430,19 @@ fn paint_note_body(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relationship_note_midpoint_skips_unpainted_gaps() {
+        let left = [Point { x: 0.0, y: 0.0 }, Point { x: 10.0, y: 0.0 }];
+        let right = [Point { x: 90.0, y: 0.0 }, Point { x: 110.0, y: 0.0 }];
+        let target = NoteTarget::relationship_paths(
+            OccurrenceId(7),
+            [left.as_slice(), right.as_slice()].into_iter(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(target.bounds.origin, Point { x: 95.0, y: 0.0 });
+    }
 
     #[test]
     fn attached_note_uses_nearest_clear_position_on_its_authored_side() {
