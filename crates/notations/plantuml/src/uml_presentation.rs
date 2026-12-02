@@ -112,16 +112,24 @@ impl<'a, 'text> Source<'a, 'text> {
         Ok(())
     }
 
-    pub fn timing_connector(&mut self, span: &ExpansionSpan, color: Option<[u8; 3]>) {
+    pub fn timing_connector(
+        &mut self,
+        span: &ExpansionSpan,
+        color: Option<diagrs_core::StrokeColor>,
+    ) {
         self.style(span, "arrow");
-        if let Some(value) = color {
+        if let Some(color) = color {
             let origin = self.ast.expanded.origin(span).unwrap();
             let style = self.data.styles.entry(origin.clone()).or_default();
             style.stroke = Some(diagrs_core::Styled {
-                value,
+                value: color.rgb,
                 origin: origin.clone(),
             });
             style.transparent_stroke = None;
+            style.stroke_opacity = color.opacity.map(|value| diagrs_core::Styled {
+                value,
+                origin: origin.clone(),
+            });
         }
     }
 

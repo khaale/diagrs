@@ -1,10 +1,10 @@
-use diagrs_core::{ConnectorTrack, DashPattern, ElementStyle, Origin, Styled};
+use diagrs_core::{ConnectorTrack, DashPattern, ElementStyle, Origin, StrokeColor, Styled};
 
 #[derive(Debug, Default)]
 pub struct ConnectorStyle {
-    pub color: Option<[u8; 3]>,
-    parallel_colors: Vec<[u8; 3]>,
-    activity_tracks: Vec<ConnectorTrack>,
+    pub color: Option<StrokeColor>,
+    parallel_colors: Vec<StrokeColor>,
+    activity_tracks: Vec<(ConnectorTrack, Option<u8>)>,
     nonvisual_modifier: bool,
     no_rank: bool,
     dash: Option<Option<DashPattern>>,
@@ -60,7 +60,7 @@ impl ConnectorStyle {
                     "hidden" => style.hidden = true,
                     "norank" if !sequence => style.no_rank = true,
                     "single" | "node" if !sequence => style.nonvisual_modifier = true,
-                    value if value.starts_with('#') => color = Some(super::rgb(value)?),
+                    value if value.starts_with('#') => color = Some(super::stroke_color(value)?),
                     width if !sequence && width.starts_with("thickness=") => {
                         style.authored_width = true;
                         style.has_width_modifier = true;
@@ -101,15 +101,18 @@ impl ConnectorStyle {
             for group in value.split(';') {
                 let mut style = Self::parse(group, false)?;
                 style.current_activity()?;
-                tracks.push(ConnectorTrack {
-                    color: style.color,
-                    dash: style.dash,
-                    width: style.width.filter(|_| style.dash.flatten().is_none()),
-                    hidden: style.hidden,
-                });
+                tracks.push((
+                    ConnectorTrack {
+                        color: style.color.map(|color| color.rgb),
+                        dash: style.dash,
+                        width: style.width.filter(|_| style.dash.flatten().is_none()),
+                        hidden: style.hidden,
+                    },
+                    style.color.and_then(|color| color.opacity),
+                ));
             }
             Some(Self {
-                hidden: tracks.iter().all(|track| track.hidden),
+                hidden: tracks.iter().all(|(track, _)| track.hidden),
                 activity_tracks: tracks,
                 ..Self::default()
             })
@@ -175,17 +178,17 @@ impl ConnectorStyle {
         for field in tail.split(';') {
             let (role, value) = field.split_once(':').unwrap_or((field, ""));
             match role.to_ascii_lowercase().as_str() {
-                "line" => self.color = Some(super::rgb(value)?),
+                "line" => self.color = Some(super::stroke_color(value)?),
                 "line.dashed" | "line.dotted" | "line.bold" => {
                     if !value.is_empty() {
-                        self.color = Some(super::rgb(value)?);
+                        self.color = Some(super::stroke_color(value)?);
                     }
                     let local = Self::parse(role.split_once('.')?.1, false)?;
                     self.dash = local.dash;
                     self.width = local.width;
                     self.specific_stroke = true;
                 }
-                _ if value.is_empty() => self.color = Some(super::rgb(role)?),
+                _ if value.is_empty() => self.color = Some(super::stroke_color(role)?),
                 _ => return None,
             }
         }
@@ -236,23 +239,42 @@ impl ConnectorStyle {
     pub fn apply(&self, style: &mut ElementStyle, origin: &Origin) {
         if let Some(value) = self.color {
             let color = Styled {
-                value,
+                value: value.rgb,
                 origin: origin.clone(),
             };
+            let opacity = value.opacity.map(|value| Styled {
+                value,
+                origin: origin.clone(),
+            });
             style.stroke = Some(color.clone());
             style.transparent_stroke = None;
+            style.stroke_opacity = opacity.clone();
             style.head_color = Some(color);
             style.transparent_head = None;
+            style.head_opacity = opacity;
         }
         if !self.parallel_colors.is_empty() {
             style.parallel_colors = Some(Styled {
-                value: self.parallel_colors.clone(),
+                value: self.parallel_colors.iter().map(|color| color.rgb).collect(),
+                origin: origin.clone(),
+            });
+            style.parallel_opacities = Some(Styled {
+                value: self
+                    .parallel_colors
+                    .iter()
+                    .map(|color| color.opacity)
+                    .collect(),
                 origin: origin.clone(),
             });
         }
         if !self.activity_tracks.is_empty() {
+            let (tracks, opacities) = self.activity_tracks.iter().copied().unzip();
             style.activity_tracks = Some(Styled {
-                value: self.activity_tracks.clone(),
+                value: tracks,
+                origin: origin.clone(),
+            });
+            style.activity_track_opacities = Some(Styled {
+                value: opacities,
                 origin: origin.clone(),
             });
         }

@@ -16,6 +16,8 @@ activation bars, participant boxes, fragment paint and directional message
 label placement. Timing probes cover grid and ruler strokes, state labels,
 robust traces and concise ribbons. The contour and connector probes check
 transparent strokes, independent head ink, inline restoration and note dash.
+RGBA fixtures compare partial stroke opacity in SVG and PNG and test bracketed
+color in six UML families.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.

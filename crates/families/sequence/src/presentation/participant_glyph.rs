@@ -162,6 +162,7 @@ pub(super) fn paint(
                 occurrence: Some(id),
                 paint: paint
                     .with_transparent_stroke(style.is_some_and(|s| s.has_transparent_stroke()))
+                    .with_stroke_opacity(style.and_then(diagrs_core::ElementStyle::stroke_alpha))
                     .with_fill_opacity(opacity),
             }
             .with_shadow(if matches!(kind, Participant | Collections) {

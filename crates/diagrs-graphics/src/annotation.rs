@@ -451,6 +451,7 @@ struct NotePaint {
     fill_opacity: Option<u8>,
     border: Option<Color>,
     stroke_width: f64,
+    stroke_opacity: Option<u8>,
     dash: Option<diagrs_core::DashPattern>,
     folded: bool,
     shadow: f64,
@@ -478,6 +479,7 @@ impl NotePaint {
                     .map_or(LightTheme::LINE, |value| value.value.into())
             }),
             stroke_width: style.stroke_width.as_ref().map_or(1.0, |value| value.value),
+            stroke_opacity: style.stroke_alpha(),
             dash: style.dash.as_ref().and_then(|v| v.value),
             shadow: style.shadow.as_ref().map_or(0.0, |v| v.value),
             folded: style.fill.is_some()
@@ -487,7 +489,8 @@ impl NotePaint {
                 || style.text.is_some()
                 || style.font_size.is_some()
                 || style.stroke_width.is_some()
-                || style.dash.is_some(),
+                || style.dash.is_some()
+                || style.stroke_opacity.is_some(),
         }
     }
 
@@ -527,6 +530,7 @@ impl NotePaint {
                     self.stroke_width,
                     self.dash,
                 )
+                .with_stroke_opacity(self.stroke_opacity)
                 .with_fill_opacity(self.fill_opacity),
             }
             .with_shadow(self.shadow),
@@ -547,7 +551,8 @@ impl NotePaint {
                 self.border,
                 self.stroke_width,
                 self.dash,
-            ),
+            )
+            .with_stroke_opacity(self.stroke_opacity),
         });
     }
 }
@@ -1062,6 +1067,7 @@ fn band_frame<Id>(annotation: &Annotation<Id>, bounds: Rect) -> Option<Item> {
             style.stroke_width.as_ref().map_or(1.0, |v| v.value),
             style.dash.as_ref().and_then(|v| v.value),
         )
+        .with_stroke_opacity(style.stroke_alpha())
         .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value)),
     })
 }
@@ -1190,9 +1196,10 @@ fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], style: Not
             Some(border),
             style.stroke_width,
             style.dash,
-        ),
+        )
+        .with_stroke_opacity(style.stroke_opacity),
     });
-    scene.items.push(box_item(
+    let marker = box_item(
         Some(id),
         Rect {
             origin: start.offset(Point { x: -1.5, y: -1.5 }),
@@ -1203,7 +1210,14 @@ fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], style: Not
         },
         border,
         border,
-    ));
+    );
+    scene.items.push(Item {
+        paint: marker
+            .paint
+            .with_stroke_opacity(style.stroke_opacity)
+            .with_fill_opacity(style.stroke_opacity),
+        ..marker
+    });
 }
 
 fn paint_note_body(

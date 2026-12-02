@@ -76,7 +76,7 @@ pub(crate) fn resolve(
                     {
                         Some(None)
                     } else {
-                        rgb(value).map(Some)
+                        paint_color(value).map(Some)
                     }
                 })
             }
@@ -88,7 +88,7 @@ pub(crate) fn resolve(
                     {
                         Some(None)
                     } else {
-                        rgb(value).map(Some)
+                        paint_color(value).map(Some)
                     }
                 })
             }
@@ -356,35 +356,31 @@ pub(crate) fn resolve(
         set_fill(&mut result, value, &origin);
     }
     if let Some(Styled { value, origin }) = stroke {
-        match value {
-            Some(color) => {
-                result.stroke = Some(Styled {
-                    value: color,
-                    origin,
-                })
-            }
-            None => {
-                result.transparent_stroke = Some(Styled {
-                    value: true,
-                    origin,
-                })
-            }
+        if let Some((color, opacity)) = value {
+            result.stroke = Some(Styled {
+                value: color,
+                origin: origin.clone(),
+            });
+            result.stroke_opacity = opacity.map(|value| Styled { value, origin });
+        } else {
+            result.transparent_stroke = Some(Styled {
+                value: true,
+                origin,
+            });
         }
     }
     if let Some(Styled { value, origin }) = head {
-        match value {
-            Some(color) => {
-                result.head_color = Some(Styled {
-                    value: color,
-                    origin,
-                })
-            }
-            None => {
-                result.transparent_head = Some(Styled {
-                    value: true,
-                    origin,
-                })
-            }
+        if let Some((color, opacity)) = value {
+            result.head_color = Some(Styled {
+                value: color,
+                origin: origin.clone(),
+            });
+            result.head_opacity = opacity.map(|value| Styled { value, origin });
+        } else {
+            result.transparent_head = Some(Styled {
+                value: true,
+                origin,
+            });
         }
     }
     result
@@ -526,13 +522,19 @@ pub(crate) fn inline_colors(
                     .eq_ignore_ascii_case("transparent")
                 {
                     style.stroke = None;
+                    style.stroke_opacity = None;
                     style.transparent_stroke = Some(Styled {
                         value: true,
                         origin: origin.clone(),
                     });
                 } else {
+                    let (value, opacity) = paint_color(value).ok_or_else(invalid)?;
                     style.stroke = Some(Styled {
-                        value: rgb(value).ok_or_else(invalid)?,
+                        value,
+                        origin: origin.clone(),
+                    });
+                    style.stroke_opacity = opacity.map(|value| Styled {
+                        value,
                         origin: origin.clone(),
                     });
                     style.transparent_stroke = None;
@@ -578,6 +580,18 @@ enum Background {
         bottom: Option<GradientStop>,
         opacity: Option<u8>,
     },
+}
+
+pub(crate) fn stroke_color(value: &str) -> Option<diagrs_core::StrokeColor> {
+    let (rgb, opacity) = if value
+        .trim_start_matches('#')
+        .eq_ignore_ascii_case("transparent")
+    {
+        ([0, 0, 0], Some(0))
+    } else {
+        paint_color(value)?
+    };
+    Some(diagrs_core::StrokeColor { rgb, opacity })
 }
 
 fn paint_color(value: &str) -> Option<([u8; 3], Option<u8>)> {

@@ -93,6 +93,7 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 commands,
                 fill,
                 stroke,
+                stroke_opacity,
                 dash,
             } => {
                 let (fill, opacity) = match fill {
@@ -137,6 +138,10 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                         color(*stroke)
                     )
                     .unwrap();
+                    if let Some(opacity) = stroke_opacity {
+                        let opacity = f64::from(*opacity) / 255.0;
+                        write!(svg, r#" stroke-opacity="{opacity}""#).unwrap();
+                    }
                 }
                 if let Some(dash) = dash {
                     write!(svg, r#" stroke-dasharray="{} {}""#, dash.ink, dash.gap).unwrap();

@@ -1293,6 +1293,100 @@ stop"""
                 assert bool(stroke_shapes(svg, color)) == (color in tracks)
 
 
+def stroke_opacity(check):
+    line = "#815529"
+    head = "#96385c"
+    java_png = [*check.java[:-1], "-tpng"]
+    background = "skinparam BackgroundColor transparent\n"
+
+    def alpha_ink(svg, color):
+        result = []
+        for element in svg.iter():
+            css = styles(element)
+            stroke = css.get("stroke", "").lower()
+            if stroke.startswith(color):
+                opacity = int(stroke[7:], 16) if len(stroke) == 9 else round(
+                    255 * float(css.get("stroke-opacity", 1)))
+                result.append((css, opacity))
+        return result
+
+    def pixels_are_translucent(source, color, opacity):
+        rgb = tuple(bytes.fromhex(color[1:]))
+        for data in (run(java_png, source), check.png(source)):
+            image = Image.open(BytesIO(data)).convert("RGBA")
+            assert any(n > 3 and abs(pixel[3] - opacity) <= 1
+                       and max(abs(a - b) for a, b in zip(pixel, rgb)) < 4
+                       for n, pixel in image.getcolors(image.width * image.height)), color
+
+    for role, command in (
+        ("rectangle", "rectangle Relay"),
+        ("class", "class Relay {\n+ field\n}"),
+        ("participant", "participant Relay"),
+        ("activity", "start\n:Relay;\nstop"),
+        ("note", "component Relay\nnote right of Relay : Remark"),
+    ):
+        source = styled(role, background + command, f"BackGroundColor transparent\nLineColor {line}80\nLineThickness 6")
+        for svg in check.svgs(source):
+            colored = alpha_ink(svg, line)
+            assert colored and any(alpha == 128 and float(css["stroke-width"]) == 6
+                                   for css, alpha in colored), role
+        pixels_are_translucent(source, line, 128)
+
+    source = styled("arrow", background + "component A\ncomponent B\nA --> B",
+                    f"LineColor {line}80\nHeadColor {head}60\nLineThickness 6")
+    for svg in check.svgs(source):
+        assert {alpha for _, alpha in alpha_ink(svg, line)} == {128}
+        assert {alpha for _, alpha in alpha_ink(svg, head)} == {96}
+    pixels_are_translucent(source, line, 128)
+
+    restored = styled("arrow", "A -[#815529]-> B", f"LineColor {line}80")
+    for svg in check.svgs(restored):
+        assert {alpha for _, alpha in alpha_ink(svg, line)} == {255}
+
+    for command in (
+        f"component A\ncomponent B\nA -[{line}80]-> B",
+        f"class A\nclass B\nA -[{line}80]-> B",
+        f"state A\nstate B\nA -[{line}80]-> B",
+        f"participant A\nparticipant B\nA -[{line}80]-> B",
+        f"start\n-[{line}80]->;\n:Relay;\nstop",
+        f'robust "A" as A\nconcise "B" as B\n@0\nA is low\nB is off\nA -[{line}80]> B',
+    ):
+        source = block(command)
+        for svg in check.svgs(source):
+            assert {alpha for _, alpha in alpha_ink(svg, line)} == {128}, command
+        opaque = block(command.replace(f"{line}80", f"{line}ff"))
+        assert check.inspect(source, "model") == check.inspect(opaque, "model"), command
+
+
+    replay = "A -> B : Open\nactivate B #Gold{border}\nB -> A -- : Done"
+    for suffix, color, opacity in (("", head, 96), (f" {line}80", line, 128), (f" {line}", line, 255)):
+        source = styled("activationBox", replay.format(border=suffix), f"LineColor {head}60")
+        for svg in check.svgs(source):
+            assert {alpha for _, alpha in alpha_ink(svg, color)} == {opacity}
+
+    ports = """package Plaza {
+  package Stage {
+    component Sorter {
+      portin Assign
+      portout "Signal" as OUT
+      port Health
+      Assign --> OUT
+    }
+  }
+}
+package Remote {
+  component Monitor as M
+  M --> OUT
+  M --> [Sink]
+  [Sink] --> M
+}
+Sorter --> M"""
+    _, native = check.svgs(styled("arrow", ports, f"LineColor {line}80"))
+    junctions = [e for e in native.iter(SVG + "path") if e.get("fill") == line]
+    assert junctions and all(round(float(e.get("fill-opacity", 1)) * 255) == 128
+                             for e in junctions), junctions
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -1340,6 +1434,7 @@ def main():
     timing_host_styles(check)
     transparent_outlines(check)
     transparent_connectors(check)
+    stroke_opacity(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

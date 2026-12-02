@@ -399,7 +399,7 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                 } else {
                     &view.styles.end
                 };
-                let line = (!style.transparent_stroke.as_ref().is_some_and(|v| v.value))
+                let line = (!style.has_transparent_stroke())
                     .then(|| style.stroke.as_ref().map_or(ink, |v| v.value.into()));
                 let Paint::Path { commands, .. } = circle(center, radius, None, line) else {
                     unreachable!("terminal circle")
@@ -414,7 +414,8 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                             line,
                             style.stroke_width.as_ref().map_or(1.0, |v| v.value),
                             style.dash.as_ref().and_then(|v| v.value),
-                        ),
+                        )
+                        .with_stroke_opacity(style.stroke_alpha()),
                     }
                     .with_shadow(style.shadow.as_ref().map_or(0.0, |v| v.value)),
                 );
@@ -435,7 +436,8 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                             None,
                             line,
                             2.5,
-                        ),
+                        )
+                        .with_stroke_opacity(style.stroke_alpha()),
                     );
                 } else {
                     let fill = (!style.transparent_fill.as_ref().is_some_and(|v| v.value))
@@ -448,9 +450,11 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                     item(
                         scene,
                         node.id,
-                        circle(center, radius * 0.55, fill, stroke).with_fill_opacity(
-                            style.fill_opacity.as_ref().map(|opacity| opacity.value),
-                        ),
+                        circle(center, radius * 0.55, fill, stroke)
+                            .with_stroke_opacity(style.stroke_alpha())
+                            .with_fill_opacity(
+                                style.fill_opacity.as_ref().map(|opacity| opacity.value),
+                            ),
                     );
                 }
             } else {
@@ -462,9 +466,8 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                     || style.stroke.is_some()
                     || style.stroke_width.is_some()
                     || style.dash.is_some();
-                let stroke = (styled
-                    && !style.transparent_stroke.as_ref().is_some_and(|v| v.value))
-                .then(|| style.stroke.as_ref().map_or(ink, |v| v.value.into()));
+                let stroke = (styled && !style.has_transparent_stroke())
+                    .then(|| style.stroke.as_ref().map_or(ink, |v| v.value.into()));
                 let Paint::Path { commands, .. } = circle(center, radius, fill, stroke) else {
                     unreachable!("terminal circle")
                 };
@@ -476,6 +479,7 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                     style.stroke_width.as_ref().map_or(1.0, |v| v.value),
                     style.dash.as_ref().and_then(|v| v.value),
                 )
+                .with_stroke_opacity(style.stroke_alpha())
                 .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value));
                 scene.items.push(
                     Item {
@@ -555,6 +559,7 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                 style.stroke_width.as_ref().map_or(1.0, |value| value.value),
                 style.dash.as_ref().and_then(|value| value.value),
             )
+            .with_stroke_opacity(style.stroke_alpha())
             .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value)),
         }
         .with_shadow(style.shadow.as_ref().map_or(0.0, |v| v.value)),
@@ -589,14 +594,14 @@ fn paint_flow(
         .map_or(LightTheme::LINE, |value| value.value.into());
     let width = style.stroke_width.as_ref().map_or(1.0, |value| value.value);
     let dash = style.dash.as_ref().and_then(|value| value.value);
-    let shaft = (!style.has_transparent_stroke()).then_some(color);
-    let head_color = if style.transparent_head.as_ref().is_some_and(|v| v.value) {
+    let shaft = (!style.has_transparent_stroke()).then_some((color, style.stroke_alpha()));
+    let head_color = if style.has_transparent_head() {
         None
     } else {
         style
             .head_color
             .as_ref()
-            .map(|value| value.value.into())
+            .map(|value| (value.value.into(), style.head_alpha()))
             .or(shaft)
     };
     if let Some(tracks) = style
@@ -635,8 +640,15 @@ fn paint_flow(
                     })
                 })
                 .collect();
-            let inline = track.color.map(Into::into);
-            let ink = inline.or(shaft);
+            let opacity = style
+                .activity_track_opacities
+                .as_ref()
+                .and_then(|values| values.value.get(color_index))
+                .copied()
+                .flatten();
+            let ink = track.color.map_or(shaft, |color| {
+                (opacity != Some(0)).then_some((color.into(), opacity))
+            });
             let head = ink;
             let width = track.width.unwrap_or_else(|| {
                 if track.dash.flatten().is_none() {
@@ -821,10 +833,10 @@ fn paint_flow_track(
     scene: &mut Scene,
     id: OccurrenceId,
     route: &[Point],
-    color: Option<Color>,
+    color: Option<(Color, Option<u8>)>,
     width: f64,
     dash: Option<diagrs_core::DashPattern>,
-    head_color: Option<Color>,
+    head_color: Option<(Color, Option<u8>)>,
 ) {
     let [start, rest @ ..] = route else { return };
     let [.., previous, tip] = route else { return };
@@ -843,7 +855,7 @@ fn paint_flow_track(
         x: -dy / length * 3.5,
         y: dx / length * 3.5,
     };
-    if let Some(color) = color {
+    if let Some((color, opacity)) = color {
         item(
             scene,
             id,
@@ -856,10 +868,11 @@ fn paint_flow_track(
                 Some(color),
                 width,
                 dash,
-            ),
+            )
+            .with_stroke_opacity(opacity),
         );
     }
-    if let Some(head_color) = head_color {
+    if let Some((head_color, opacity)) = head_color {
         item(
             scene,
             id,
@@ -874,7 +887,8 @@ fn paint_flow_track(
                 ],
                 Some(head_color),
                 None,
-            ),
+            )
+            .with_fill_opacity(opacity),
         );
     }
 }

@@ -84,6 +84,8 @@ pub struct Presentation {
     pub message_wrap: Option<f64>,
     pub activation_colors:
         std::collections::BTreeMap<ActivationId, [Option<diagrs_core::Styled<[u8; 3]>>; 2]>,
+    pub activation_color_opacities:
+        std::collections::BTreeMap<ActivationId, [Option<diagrs_core::Styled<u8>>; 2]>,
     pub rich_participants:
         std::collections::BTreeMap<ParticipantId, diagrs_core::rich_text::RichDocument>,
     pub rich_events: std::collections::BTreeMap<EventId, diagrs_core::rich_text::RichDocument>,
@@ -108,6 +110,7 @@ pub struct Presentation {
     pub message_overrides: std::collections::BTreeMap<EventId, diagrs_core::ElementStyle>,
     pub message_background: Option<diagrs_core::Styled<[u8; 3]>>,
     pub message_strokes: std::collections::BTreeMap<EventId, diagrs_core::Styled<[u8; 3]>>,
+    pub message_stroke_opacity: std::collections::BTreeMap<EventId, diagrs_core::Styled<u8>>,
     pub event_labels: std::collections::HashMap<EventId, String>,
     pub branch_labels: std::collections::HashMap<BranchId, String>,
     pub hidden: std::collections::HashSet<ParticipantId>,

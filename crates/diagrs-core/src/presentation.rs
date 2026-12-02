@@ -28,6 +28,13 @@ impl DashPattern {
     pub const SEQUENCE: Self = Self { ink: 2.0, gap: 2.0 };
 }
 
+/// Color of an authored connector stroke, including its optional alpha channel.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StrokeColor {
+    pub rgb: [u8; 3],
+    pub opacity: Option<u8>,
+}
+
 /// One independently styled stroke and head on a parallel Activity arrow.
 #[derive(Clone, Copy, Debug)]
 pub struct ConnectorTrack {
@@ -98,11 +105,15 @@ pub struct ElementStyle {
     /// End color and direction of a gradient whose initial color and origin are in `fill`.
     pub fill_end: Option<GradientStop>,
     pub stroke: Option<Styled<[u8; 3]>>,
+    pub stroke_opacity: Option<Styled<u8>>,
     pub transparent_stroke: Option<Styled<bool>>,
     pub head_color: Option<Styled<[u8; 3]>>,
+    pub head_opacity: Option<Styled<u8>>,
     pub transparent_head: Option<Styled<bool>>,
     pub parallel_colors: Option<Styled<Vec<[u8; 3]>>>,
+    pub parallel_opacities: Option<Styled<Vec<Option<u8>>>>,
     pub activity_tracks: Option<Styled<Vec<ConnectorTrack>>>,
+    pub activity_track_opacities: Option<Styled<Vec<Option<u8>>>>,
     pub activity_track_gap: Option<Styled<u16>>,
     pub stroke_width: Option<Styled<f64>>,
     pub dash: Option<Styled<Option<DashPattern>>>,
@@ -133,6 +144,24 @@ pub struct ElementStyle {
 impl ElementStyle {
     pub fn has_transparent_stroke(&self) -> bool {
         self.transparent_stroke.as_ref().is_some_and(|v| v.value)
+            || self.stroke_opacity.as_ref().is_some_and(|v| v.value == 0)
+    }
+
+    pub fn has_transparent_head(&self) -> bool {
+        self.transparent_head.as_ref().is_some_and(|v| v.value)
+            || self.head_opacity.as_ref().is_some_and(|v| v.value == 0)
+    }
+
+    pub fn stroke_alpha(&self) -> Option<u8> {
+        self.stroke_opacity.as_ref().map(|v| v.value)
+    }
+
+    pub fn head_alpha(&self) -> Option<u8> {
+        if self.head_color.is_some() {
+            self.head_opacity.as_ref().map(|v| v.value)
+        } else {
+            self.stroke_alpha()
+        }
     }
 
     pub fn line_alignment(&self) -> Option<crate::rich_text::TextAlign> {

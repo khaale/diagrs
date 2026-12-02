@@ -1172,6 +1172,7 @@ impl Presenter for SequencePresenter {
             }
             let top = branch.bounds.origin;
             if !fragment_style.has_transparent_stroke() {
+                let first = scene.items.len();
                 path(
                     &mut scene,
                     id,
@@ -1186,6 +1187,11 @@ impl Presenter for SequencePresenter {
                     false,
                     fragment_border,
                 );
+                if let Some(opacity) = fragment_style.stroke_alpha() {
+                    for item in &mut scene.items[first..] {
+                        item.paint.set_stroke_opacity(opacity);
+                    }
+                }
             }
         }
         let mut delay_gaps: Vec<_> = placement.delays.values().copied().collect();
@@ -1306,6 +1312,10 @@ impl Presenter for SequencePresenter {
                 .contains(&view.model.activations[activation.0].participant)
             {
                 let colors = view.presentation.activation_colors.get(&activation);
+                let opacities = view
+                    .presentation
+                    .activation_color_opacities
+                    .get(&activation);
                 let color = |index: usize, fallback| {
                     colors
                         .and_then(|colors| colors[index].as_ref())
@@ -1323,6 +1333,7 @@ impl Presenter for SequencePresenter {
                 let mut style = activation_style.clone();
                 if colors.is_some_and(|colors| colors[1].is_some()) {
                     style.transparent_stroke = None;
+                    style.stroke_opacity = opacities.and_then(|values| values[1].clone());
                 }
                 let inline = colors
                     .and_then(|colors| colors[0].as_ref())
@@ -1330,7 +1341,12 @@ impl Presenter for SequencePresenter {
                 let paint = |bounds| {
                     Item {
                         occurrence: Some(id),
-                        paint: decorated_box(bounds, fill, stroke, inline, &style),
+                        paint: decorated_box(bounds, fill, stroke, inline, &style)
+                            .with_fill_opacity(
+                                opacities
+                                    .and_then(|values| values[0].as_ref())
+                                    .map(|v| v.value),
+                            ),
                     }
                     .with_shadow(activation_style.shadow.as_ref().map_or(0.0, |v| v.value))
                 };
@@ -1402,8 +1418,18 @@ impl Presenter for SequencePresenter {
             let inline = view.presentation.message_strokes.get(&event);
             let stroke = inline
                 .or(style.stroke.as_ref())
-                .map_or(LightTheme::LINE, |color| color.value.into());
-            if inline.is_some() || !style.has_transparent_stroke() {
+                .map_or(LightTheme::LINE, |value| value.value.into());
+            let opacity = if inline.is_some() {
+                view.presentation
+                    .message_stroke_opacity
+                    .get(&event)
+                    .map(|v| v.value)
+            } else {
+                style.stroke_alpha()
+            };
+            let transparent =
+                opacity == Some(0) || inline.is_none() && style.has_transparent_stroke();
+            if !transparent {
                 let dash = style
                     .dash
                     .as_ref()
@@ -1432,9 +1458,11 @@ impl Presenter for SequencePresenter {
                             Some(stroke),
                             width,
                             dash,
-                        ),
+                        )
+                        .with_stroke_opacity(opacity),
                     });
                 }
+                let heads_start = scene.items.len();
                 let details = message.arrow_details;
                 if let [.., previous, tip] = placed.route.as_slice() {
                     let head = details.target.unwrap_or(match message.head {
@@ -1463,6 +1491,24 @@ impl Presenter for SequencePresenter {
                         details.source_circle,
                         stroke,
                     );
+                }
+                if let Some(alpha) = opacity {
+                    for item in &mut scene.items[heads_start..] {
+                        if let Paint::Path {
+                            commands,
+                            stroke,
+                            fill,
+                        } = &mut item.paint
+                        {
+                            item.paint = Paint::Path {
+                                commands: std::mem::take(commands),
+                                stroke: *stroke,
+                                fill: *fill,
+                            }
+                            .with_stroke_opacity(Some(alpha))
+                            .with_fill_opacity(Some(alpha));
+                        }
+                    }
                 }
             }
             let Some(MeasuredEvent::Message(measured_message)) = measured.events.get(&id) else {
@@ -1543,6 +1589,7 @@ fn paint_operator_tab(
             style.stroke_width.as_ref().map_or(1.0, |v| v.value),
             style.dash.as_ref().and_then(|v| v.value),
         )
+        .with_stroke_opacity(style.stroke_alpha())
         .with_fill_opacity(
             style
                 .fill_opacity
@@ -1653,6 +1700,7 @@ fn decorated_box(
             stroke: border,
         }
         .with_transparent_stroke(style.has_transparent_stroke())
+        .with_stroke_opacity(style.stroke_alpha())
         .with_fill_opacity(opacity);
     }
     let Paint::Path { commands, .. } = Paint::frame(bounds, radius, fill, border) else {
@@ -1666,6 +1714,7 @@ fn decorated_box(
         width,
         dash,
     )
+    .with_stroke_opacity(style.stroke_alpha())
     .with_fill_opacity(opacity)
 }
 
@@ -1685,7 +1734,13 @@ fn lifeline(
         .map_or(LightTheme::MUTED_LINE, |v| v.value.into());
     if style.stroke_width.is_none() && style.dash.is_none() {
         let pattern = if delay { (5.0, 0.2) } else { (9.0, 5.0 / 9.0) };
+        let first = scene.items.len();
         path_with_pattern(scene, id, &points, Some(pattern), false, color);
+        if let Some(opacity) = style.stroke_alpha() {
+            for item in &mut scene.items[first..] {
+                item.paint.set_stroke_opacity(opacity);
+            }
+        }
         return;
     }
     let dash = style.dash.as_ref().map_or_else(
@@ -1704,7 +1759,8 @@ fn lifeline(
             Some(color),
             style.stroke_width.as_ref().map_or(1.0, |v| v.value),
             dash,
-        ),
+        )
+        .with_stroke_opacity(style.stroke_alpha()),
     });
 }
 

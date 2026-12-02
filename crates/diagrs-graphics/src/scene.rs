@@ -97,6 +97,7 @@ pub enum Paint {
         commands: Vec<PathCommand>,
         fill: Option<PathFill>,
         stroke: Option<(Color, f64)>,
+        stroke_opacity: Option<u8>,
         dash: Option<diagrs_core::DashPattern>,
     },
     /// A translucent shadow behind a surface, expressed as a logical pixel offset.
@@ -164,6 +165,7 @@ impl Paint {
             commands,
             fill,
             stroke: stroke.map(|color| (color, stroke_width)),
+            stroke_opacity: None,
             dash,
         }
     }
@@ -194,6 +196,47 @@ impl Paint {
             self.clear_stroke();
         }
         self
+    }
+
+    /// Change the opacity of a stroke independently of its fill.
+    pub fn with_stroke_opacity(mut self, opacity: Option<u8>) -> Self {
+        if let Some(opacity) = opacity {
+            self.set_stroke_opacity(opacity);
+        }
+        self
+    }
+
+    pub fn set_stroke_opacity(&mut self, opacity: u8) {
+        let alpha = (opacity < u8::MAX).then_some(opacity);
+        match self {
+            Self::Box {
+                bounds,
+                fill,
+                stroke,
+            } if alpha.is_some() => {
+                *self = Self::frame(*bounds, 0.0, Some(*fill), *stroke).with_stroke_opacity(alpha);
+            }
+            Self::Path {
+                commands,
+                fill,
+                stroke: Some(stroke),
+            } if alpha.is_some() => {
+                *self = Self::StyledPath {
+                    commands: std::mem::take(commands),
+                    fill: fill.map(PathFill::Solid),
+                    stroke: Some((*stroke, 1.0)),
+                    stroke_opacity: alpha,
+                    dash: None,
+                };
+            }
+            Self::StyledPath { stroke_opacity, .. } => *stroke_opacity = alpha,
+            Self::Shadowed { items, .. } | Self::Group { items, .. } | Self::Link { items, .. } => {
+                for item in items {
+                    item.paint.set_stroke_opacity(opacity);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Change the opacity of a fill independently of its outline.
@@ -244,17 +287,20 @@ impl Paint {
                 commands,
                 fill: Some(update(PathFill::Solid(color))),
                 stroke: stroke.map(|color| (color, 1.0)),
+                stroke_opacity: None,
                 dash: None,
             },
             Self::StyledPath {
                 commands,
                 fill,
                 stroke,
+                stroke_opacity,
                 dash,
             } => Self::StyledPath {
                 commands,
                 fill: fill.map(update),
                 stroke,
+                stroke_opacity,
                 dash,
             },
             paint => paint,

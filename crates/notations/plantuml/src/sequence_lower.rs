@@ -438,6 +438,8 @@ fn prepend_message_number(document: &mut RichDocument, mut number: RichDocument)
     document.blocks.splice(..0, number.blocks);
 }
 
+type ActivationColors = [Option<Styled<diagrs_core::StrokeColor>>; 2];
+
 #[derive(Default)]
 struct Lowerer {
     model: Model,
@@ -653,8 +655,23 @@ impl Lowerer {
         &mut self,
         colors: [Option<&str>; 2],
         origin: &Origin,
-    ) -> [Option<Styled<[u8; 3]>>; 2] {
-        colors.map(|color| color.and_then(|color| self.fill(color, origin)))
+    ) -> ActivationColors {
+        colors.map(|color| {
+            let color = color?;
+            if let Some(value) = crate::styles::stroke_color(color) {
+                Some(Styled {
+                    value,
+                    origin: origin.clone(),
+                })
+            } else {
+                self.problem(
+                    DiagnosticKind::Unsupported,
+                    &format!("Unsupported inline fill color '{color}'"),
+                    origin,
+                );
+                None
+            }
+        })
     }
 
     fn problem(&mut self, kind: DiagnosticKind, message: &str, origin: &Origin) {
@@ -740,9 +757,7 @@ impl Lowerer {
             let Some(stroke) = self.message_stroke(color, origin) else {
                 return;
             };
-            self.presentation
-                .message_strokes
-                .insert(EventId(self.model.events.len()), stroke);
+            self.store_message_stroke(EventId(self.model.events.len()), stroke);
         }
         let left = self.endpoint(&message.left, origin);
         let right = self.endpoint(&message.right, origin);
@@ -864,7 +879,21 @@ impl Lowerer {
                 };
                 Some(stroke)
             }
-            None => self.presentation.message_strokes.get(&call).cloned(),
+            None => self
+                .presentation
+                .message_strokes
+                .get(&call)
+                .map(|color| Styled {
+                    value: diagrs_core::StrokeColor {
+                        rgb: color.value,
+                        opacity: self
+                            .presentation
+                            .message_stroke_opacity
+                            .get(&call)
+                            .map(|v| v.value),
+                    },
+                    origin: color.origin.clone(),
+                }),
         };
         let event = EventId(self.model.events.len());
         if let Some(&direction) = self.presentation.message_label_directions.get(&call) {
@@ -873,7 +902,7 @@ impl Lowerer {
                 .insert(event, direction);
         }
         if let Some(color) = color {
-            self.presentation.message_strokes.insert(event, color);
+            self.store_message_stroke(event, color);
         }
         let changes = activated
             .and_then(|_| source.participant())
@@ -905,8 +934,31 @@ impl Lowerer {
         );
     }
 
-    fn message_stroke(&mut self, color: &str, origin: &Origin) -> Option<Styled<[u8; 3]>> {
-        if let Some(value) = crate::styles::rgb(color) {
+    fn store_message_stroke(&mut self, event: EventId, color: Styled<diagrs_core::StrokeColor>) {
+        self.presentation.message_strokes.insert(
+            event,
+            Styled {
+                value: color.value.rgb,
+                origin: color.origin.clone(),
+            },
+        );
+        if let Some(value) = color.value.opacity {
+            self.presentation.message_stroke_opacity.insert(
+                event,
+                Styled {
+                    value,
+                    origin: color.origin,
+                },
+            );
+        }
+    }
+
+    fn message_stroke(
+        &mut self,
+        color: &str,
+        origin: &Origin,
+    ) -> Option<Styled<diagrs_core::StrokeColor>> {
+        if let Some(value) = crate::styles::stroke_color(color) {
             return Some(Styled {
                 value,
                 origin: origin.clone(),
@@ -924,7 +976,7 @@ impl Lowerer {
         &mut self,
         message: Message,
         parallel: bool,
-        colors: [Option<Styled<[u8; 3]>>; 2],
+        colors: ActivationColors,
         origin: &Origin,
     ) {
         let endpoints = [message.source, message.target];
@@ -1114,7 +1166,7 @@ impl Lowerer {
         &mut self,
         change: ActivationChange,
         event: EventId,
-        colors: [Option<Styled<[u8; 3]>>; 2],
+        colors: ActivationColors,
     ) {
         if let Some(LifetimeAnchor::Message { event, endpoints }) = self.lifetime_anchor {
             if endpoints.contains(&Endpoint::Participant(change.participant)) {
@@ -1139,7 +1191,27 @@ impl Lowerer {
                 });
                 stack.push(id);
                 if colors.iter().any(Option::is_some) {
-                    self.presentation.activation_colors.insert(id, colors);
+                    let opacities = colors.each_ref().map(|color| {
+                        let color = color.as_ref()?;
+                        color.value.opacity.map(|value| Styled {
+                            value,
+                            origin: color.origin.clone(),
+                        })
+                    });
+                    if opacities.iter().any(Option::is_some) {
+                        self.presentation
+                            .activation_color_opacities
+                            .insert(id, opacities);
+                    }
+                    self.presentation.activation_colors.insert(
+                        id,
+                        colors.map(|color| {
+                            color.map(|color| Styled {
+                                value: color.value.rgb,
+                                origin: color.origin,
+                            })
+                        }),
+                    );
                 }
                 if let Some(call) = self.return_message {
                     if matches!(&self.model.events[call.0].kind, EventKind::Message(message)

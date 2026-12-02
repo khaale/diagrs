@@ -522,7 +522,8 @@ impl Presenter for TimingPresenter {
             let (color, width, dash) = outline(Some(frame), Theme::LINE);
             scene.items.push(Item {
                 occurrence: None,
-                paint: Paint::patterned_path(contour, None, None, color, width, dash),
+                paint: Paint::patterned_path(contour, None, None, color, width, dash)
+                    .with_stroke_opacity(frame.stroke_alpha()),
             });
         }
         let split_grid = has_stroke(&view.styles.timeline)
@@ -545,7 +546,8 @@ impl Presenter for TimingPresenter {
                         (!grid.has_transparent_stroke()).then_some(grid_color),
                         0.5,
                         Some(DashPattern { ink: 3.0, gap: 5.0 }),
-                    ),
+                    )
+                    .with_stroke_opacity(grid.stroke_alpha()),
                 });
                 styled_line(
                     &mut scene,
@@ -665,6 +667,7 @@ impl Presenter for TimingPresenter {
             };
             let style = view.event_style(event.id);
             if !style.is_some_and(ElementStyle::has_transparent_stroke) {
+                let first = scene.items.len();
                 let color = style
                     .and_then(|style| style.stroke.as_ref())
                     .map_or(diagrs_graphics::Color(0, 0, 139), |stroke| {
@@ -722,6 +725,11 @@ impl Presenter for TimingPresenter {
                         color,
                         width,
                     );
+                }
+                if let Some(opacity) = style.and_then(ElementStyle::stroke_alpha) {
+                    for item in &mut scene.items[first..] {
+                        item.paint.set_stroke_opacity(opacity);
+                    }
                 }
             }
             if let (Some(origin), Some(label)) = (geometry.label, &event.label) {
@@ -793,7 +801,8 @@ fn styled_line(
     let (color, width, dash) = outline(style, color);
     scene.items.push(Item {
         occurrence: Some(id),
-        paint: Paint::patterned_path(path(points), None, None, color, width, dash),
+        paint: Paint::patterned_path(path(points), None, None, color, width, dash)
+            .with_stroke_opacity(style.and_then(ElementStyle::stroke_alpha)),
     });
 }
 
@@ -825,6 +834,7 @@ fn polygon(
             width,
             dash,
         )
+        .with_stroke_opacity(style.and_then(ElementStyle::stroke_alpha))
         .with_fill_opacity(style.and_then(|v| v.fill_opacity.as_ref()).map(|v| v.value)),
     });
 }

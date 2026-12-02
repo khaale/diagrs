@@ -431,11 +431,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 }
             }
 
-            if style_node.style.transparent_stroke {
-                for item in &mut scene.items[surface_start..] {
-                    item.paint.clear_stroke();
-                }
-            }
+            super::style_outline(&mut scene.items[surface_start..], &style_node.style);
 
             // The common adapter stacks measured bands at the header origin.
             // Center headings independently from left-aligned member rows.
@@ -491,7 +487,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             (!style_node.style.transparent_stroke).then_some(stroke_color),
                             style_node.style.stroke_width,
                             style_node.style.dash,
-                        ),
+                        )
+                        .with_stroke_opacity(style_node.style.stroke_opacity),
                     );
                 }
                 if heading && node.glyph == Glyph::Instance {
@@ -866,6 +863,7 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 .is_some_and(|fill| fill.value)
                 || (authored.fill.is_none() && authored.package_shape.is_some()),
             transparent_stroke: authored.has_transparent_stroke(),
+            stroke_opacity: authored.stroke_alpha(),
             stroke: authored
                 .stroke
                 .as_ref()
@@ -958,12 +956,8 @@ fn paint_edge(
     let dx = adjacent.x - tip.x;
     let dy = adjacent.y - tip.y;
     let length = dx.hypot(dy);
-    let transparent_head = style
-        .transparent_head
-        .as_ref()
-        .is_some_and(|fill| fill.value);
-    let paint_head =
-        !transparent_head && (!style.has_transparent_stroke() || style.head_color.is_some());
+    let paint_head = !style.has_transparent_head()
+        && (!style.has_transparent_stroke() || style.head_color.is_some());
     if length > 0.0 && paint_head && !matches!(ending, Ending::None) {
         let depth = match ending {
             Ending::Triangle => 12.0_f64,
@@ -992,13 +986,15 @@ fn paint_edge(
             push(
                 scene,
                 id,
-                Paint::styled_path(head, Some(canvas), None, Some(head_color), width),
+                Paint::styled_path(head, Some(canvas), None, Some(head_color), width)
+                    .with_stroke_opacity(style.head_alpha()),
             );
         } else {
             push(
                 scene,
                 id,
-                Paint::styled_path(head, None, None, Some(head_color), width),
+                Paint::styled_path(head, None, None, Some(head_color), width)
+                    .with_stroke_opacity(style.head_alpha()),
             );
         }
     }
@@ -1020,10 +1016,15 @@ fn paint_edge(
         push(
             scene,
             id,
-            Paint::patterned_path(commands, None, None, Some(color), width, dash),
+            Paint::patterned_path(commands, None, None, Some(color), width, dash)
+                .with_stroke_opacity(style.stroke_alpha()),
         );
     }
     if let Some((commands, colors)) = parallel {
-        super::paint_parallel_shafts(scene, id, &commands, colors, width, dash);
+        let opacities = style
+            .parallel_opacities
+            .as_ref()
+            .map_or(&[][..], |v| v.value.as_slice());
+        super::paint_parallel_shafts(scene, id, &commands, colors, opacities, width, dash);
     }
 }
