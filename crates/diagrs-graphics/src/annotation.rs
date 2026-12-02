@@ -446,8 +446,9 @@ fn annotation_size<Id>(annotation: &Annotation<Id>) -> f64 {
 
 #[derive(Clone, Copy)]
 struct NotePaint {
-    fill: Color,
+    fill: Option<Color>,
     fill_end: Option<diagrs_core::GradientStop>,
+    fill_opacity: Option<u8>,
     border: Color,
     stroke_width: f64,
     folded: bool,
@@ -457,11 +458,18 @@ struct NotePaint {
 impl NotePaint {
     fn new(style: &ElementStyle, default_fill: Color) -> Self {
         Self {
-            fill: style
-                .fill
+            fill: (!style
+                .transparent_fill
                 .as_ref()
-                .map_or(default_fill, |value| value.value.into()),
+                .is_some_and(|fill| fill.value))
+            .then(|| {
+                style
+                    .fill
+                    .as_ref()
+                    .map_or(default_fill, |value| value.value.into())
+            }),
             fill_end: style.fill_end,
+            fill_opacity: style.fill_opacity.as_ref().map(|opacity| opacity.value),
             border: style
                 .stroke
                 .as_ref()
@@ -469,6 +477,7 @@ impl NotePaint {
             stroke_width: style.stroke_width.as_ref().map_or(1.0, |value| value.value),
             shadow: style.shadow.as_ref().map_or(0.0, |v| v.value),
             folded: style.fill.is_some()
+                || style.transparent_fill.is_some()
                 || style.stroke.is_some()
                 || style.text.is_some()
                 || style.font_size.is_some()
@@ -477,8 +486,8 @@ impl NotePaint {
     }
 
     fn draw(self, items: &mut Vec<Item>, id: Option<OccurrenceId>, bounds: Rect) {
-        if !self.folded && self.shadow <= 0.0 {
-            items.push(box_item(id, bounds, self.fill, self.border));
+        if let Some(fill) = self.fill.filter(|_| !self.folded && self.shadow <= 0.0) {
+            items.push(box_item(id, bounds, fill, self.border));
             return;
         }
         let Point { x, y } = bounds.origin;
@@ -503,11 +512,12 @@ impl NotePaint {
                         PathCommand::Line(Point { x, y: lower }),
                         PathCommand::Close,
                     ],
-                    Some(self.fill),
+                    self.fill,
                     self.fill_end,
                     Some(self.border),
                     self.stroke_width,
-                ),
+                )
+                .with_fill_opacity(self.fill_opacity),
             }
             .with_shadow(self.shadow),
         );
@@ -977,7 +987,8 @@ fn styled_band<Id>(annotation: &Annotation<Id>) -> bool {
         || style.corner_radius.is_some()
         || style.stroke.is_some()
         || style.stroke_width.is_some()
-        || style.dash.is_some())
+        || style.dash.is_some()
+        || style.fill_opacity.is_some())
 }
 
 fn band_insets<Id>(annotation: &Annotation<Id>) -> (Insets, Insets) {
@@ -1034,7 +1045,8 @@ fn band_frame<Id>(annotation: &Annotation<Id>, bounds: Rect) -> Option<Item> {
             stroke,
             style.stroke_width.as_ref().map_or(1.0, |v| v.value),
             style.dash.as_ref().and_then(|v| v.value),
-        ),
+        )
+        .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value)),
     })
 }
 

@@ -60,23 +60,17 @@ pub(crate) fn resolve(
     let mut fill = None;
     let mut head = None;
     let mut stroke = None;
-    let mut priorities = [None; 25];
+    let mut priorities = [None; 26];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
             continue;
         };
         let priority = specificity;
         match name.as_str() {
-            "backgroundcolor" => apply(&mut fill, &mut priorities[0], priority, rule, |value| {
-                if kind == "canvas" {
-                    alpha_background(value).or_else(|| background(value))
-                } else {
-                    background(value)
-                }
-            }),
+            "backgroundcolor" => apply(&mut fill, &mut priorities[0], priority, rule, background),
             "linecolor" | "bordercolor" | "color" if kind == "arrow" || name != "color" => {
                 apply(&mut stroke, &mut priorities[1], priority, rule, |value| {
-                    if kind == "circle start"
+                    if matches!(kind, "circle start" | "circle stop" | "circle end")
                         && value
                             .trim_start_matches('#')
                             .eq_ignore_ascii_case("transparent")
@@ -226,6 +220,13 @@ pub(crate) fn resolve(
                     }
                     _ => Some(PackageShape::Folder),
                 },
+            ),
+            "colorarrowseparationspace" => apply(
+                &mut result.activity_track_gap,
+                &mut priorities[25],
+                priority,
+                rule,
+                |value| value.parse::<u16>().ok(),
             ),
             "horizontalalignment" => apply(
                 &mut result.horizontal_alignment,
@@ -419,12 +420,12 @@ fn insets(value: &str) -> Option<Insets> {
 }
 
 fn wrap_width(value: &str) -> Option<f64> {
-    let width = value.parse::<f64>().ok()?;
-    width.is_finite().then_some(if width == 0.0 {
-        f64::INFINITY
-    } else {
-        width.abs()
-    })
+    let digits = value.strip_prefix('-').unwrap_or(value);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Some(f64::INFINITY);
+    }
+    let width = digits.parse::<f64>().ok()?;
+    Some(if width == 0.0 { f64::INFINITY } else { width })
 }
 
 fn dash(text: &str) -> Option<Option<DashPattern>> {
@@ -478,6 +479,22 @@ fn set_fill(style: &mut ElementStyle, fill: Background, origin: &Origin) {
             });
         }
     }
+}
+
+pub(crate) fn inline_background(
+    style: &mut ElementStyle,
+    color: &str,
+    origin: &Origin,
+) -> Result<(), Diagnostic> {
+    let fill = background(color).ok_or_else(|| {
+        Diagnostic::located(
+            DiagnosticKind::Unsupported,
+            format!("Unsupported inline color '{color}'"),
+            origin.location().clone(),
+        )
+    })?;
+    set_fill(style, fill, origin);
+    Ok(())
 }
 
 pub(crate) fn inline_colors(
@@ -553,16 +570,16 @@ enum Background {
     },
 }
 
-fn alpha_background(value: &str) -> Option<Background> {
-    let rgba = value.trim().strip_prefix('#')?;
-    if rgba.len() != 8 || !rgba.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
+fn paint_color(value: &str) -> Option<([u8; 3], Option<u8>)> {
+    let value = value.trim();
+    let rgba = value.strip_prefix('#').unwrap_or(value);
+    if rgba.len() == 8 && rgba.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Some((
+            rgb(&rgba[..6])?,
+            Some(u8::from_str_radix(&rgba[6..], 16).ok()?),
+        ));
     }
-    Some(Background::Colored {
-        top: rgb(&rgba[..6])?,
-        bottom: None,
-        opacity: u8::from_str_radix(&rgba[6..], 16).ok(),
-    })
+    rgb(value).map(|color| (color, None))
 }
 
 fn background(value: &str) -> Option<Background> {
@@ -579,20 +596,23 @@ fn background(value: &str) -> Option<Background> {
         ('\\', GradientDirection::UpRight),
     ] {
         if let Some((top, bottom)) = value.split_once(separator) {
+            let (top, opacity) = paint_color(top)?;
+            let (color, end_opacity) = paint_color(bottom)?;
             return Some(Background::Colored {
-                top: rgb(top.trim())?,
+                top,
                 bottom: Some(GradientStop {
-                    color: rgb(bottom.trim())?,
+                    color,
                     direction,
+                    opacity: end_opacity,
                 }),
-                opacity: None,
+                opacity,
             });
         }
     }
-    rgb(value).map(|top| Background::Colored {
+    paint_color(value).map(|(top, opacity)| Background::Colored {
         top,
         bottom: None,
-        opacity: None,
+        opacity,
     })
 }
 
@@ -731,7 +751,10 @@ fn matches(
             return skin(scope, &name, diagram, kind, roles);
         }
     }
-    if name == "defaulttextalignment" {
+    if matches!(
+        name.as_str(),
+        "defaulttextalignment" | "colorarrowseparationspace"
+    ) {
         return None;
     }
     let (parent, leaf) = kind.split_once(' ').unwrap_or(("", kind));
@@ -805,7 +828,21 @@ fn skin(
     {
         return Some((0, "backgroundcolor".to_owned()));
     }
+    if diagram == "activitydiagram"
+        && matches!(
+            (kind, scope, name),
+            ("circle stop", "", "activitystopcolor")
+                | ("circle stop", "activity", "stopcolor")
+                | ("circle end", "", "activityendcolor")
+                | ("circle end", "activity", "endcolor")
+        )
+    {
+        return Some((0, "linecolor".to_owned()));
+    }
     let (specificity, property) = if scope.is_empty() {
+        if name == "colorarrowseparationspace" && diagram == "activitydiagram" && kind == "arrow" {
+            return Some((0, name.to_owned()));
+        }
         if name == "defaulttextalignment" {
             return (!matches!(kind, "class" | "class header")).then(|| (0, name.to_owned()));
         }

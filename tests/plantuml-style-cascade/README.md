@@ -10,7 +10,8 @@ package shapes, distinct head ink, styled hyperlinks, shadows and chamfers,
 scoped Sequence stereotypes, annotation and Activity measurements, and canvas
 transparency, partial opacity and gradients. The driver also probes Class
 compartments, multiline alignment, parallel structural and Activity strokes,
-rank opt-out, transparent heads, and fixed port and marker geometry.
+rank opt-out, transparent heads, fixed port and marker geometry, and RGBA
+shape fills and gradient stops.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.

@@ -57,6 +57,7 @@ pub enum Side {
 pub struct Style {
     pub fill: Color,
     pub fill_end: Option<diagrs_core::GradientStop>,
+    pub fill_opacity: Option<u8>,
     pub transparent_fill: bool,
     pub stroke: Color,
     pub text: Color,
@@ -67,7 +68,7 @@ pub struct Style {
     pub minimum_width: f64,
     pub stroke_width: f64,
     pub dash: Option<diagrs_core::DashPattern>,
-    pub corner_radius: f64,
+    pub corner_radius: Option<f64>,
     pub diagonal_corner: f64,
     pub shadow: f64,
     pub font_emphasis: (bool, bool),
@@ -400,6 +401,7 @@ impl StructuralPresenter {
                         _ => LightTheme::ELEMENT,
                     },
                     fill_end: None,
+                    fill_opacity: None,
                     transparent_fill: false,
                     stroke: LightTheme::LINE,
                     text: LightTheme::INK,
@@ -414,7 +416,7 @@ impl StructuralPresenter {
                     minimum_width: 0.0,
                     stroke_width: 1.0,
                     dash: None,
-                    corner_radius: 0.0,
+                    corner_radius: None,
                     diagonal_corner: 0.0,
                     shadow: 0.0,
                     font_emphasis: (false, false),
@@ -435,8 +437,7 @@ impl StructuralPresenter {
                     style.diagonal_corner =
                         properties.diagonal_corner.as_ref().map_or(0.0, |v| v.value);
                     style.shadow = properties.shadow.as_ref().map_or(0.0, |v| v.value);
-                    style.corner_radius =
-                        properties.corner_radius.as_ref().map_or(0.0, |v| v.value);
+                    style.corner_radius = properties.corner_radius.as_ref().map(|v| v.value);
                     style.font_emphasis = properties
                         .font_emphasis
                         .as_ref()
@@ -451,6 +452,10 @@ impl StructuralPresenter {
                         let [r, g, b] = value.value;
                         style.fill = Color(r, g, b);
                         style.fill_end = properties.fill_end;
+                        style.fill_opacity = properties
+                            .fill_opacity
+                            .as_ref()
+                            .map(|opacity| opacity.value);
                     }
                     if let Some(value) = &properties.stroke {
                         let [r, g, b] = value.value;
@@ -468,7 +473,7 @@ impl StructuralPresenter {
                     style.stroke_width = 1.5;
                     style.dash = None;
                     style.shadow = 0.0;
-                    style.corner_radius = 0.0;
+                    style.corner_radius = None;
                     style.diagonal_corner = 0.0;
                 }
                 let stereotype_size = properties.and_then(|style| style.stereotype_size.as_ref());
@@ -1610,7 +1615,8 @@ fn draw_interface(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
             ],
             fill: node.style.surface_fill(),
             stroke: Some(node.style.stroke),
-        },
+        }
+        .with_fill_opacity(node.style.fill_opacity),
     });
 }
 
@@ -1619,7 +1625,7 @@ fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
         Item {
             occurrence: Some(node.id),
             paint: if node.style.transparent_fill
-                || node.style.corner_radius > 0.0
+                || node.style.corner_radius.is_some_and(|radius| radius > 0.0)
                 || node.style.diagonal_corner > 0.0
                 || node.style.stroke_width != 1.0
                 || node.style.dash.is_some()
@@ -1632,7 +1638,12 @@ fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
                         node.style.stroke,
                     )
                 } else {
-                    Paint::frame(bounds, node.style.corner_radius, None, node.style.stroke)
+                    Paint::frame(
+                        bounds,
+                        node.style.corner_radius.unwrap_or(0.0),
+                        None,
+                        node.style.stroke,
+                    )
                 };
                 let Paint::Path { commands, .. } = frame else {
                     unreachable!("frame path")
@@ -1653,7 +1664,8 @@ fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
                     fill: node.style.fill,
                     stroke: node.style.stroke,
                 }
-            },
+            }
+            .with_fill_opacity(node.style.fill_opacity),
         }
         .with_shadow(node.style.shadow),
     );

@@ -95,13 +95,19 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 stroke,
                 dash,
             } => {
-                let fill = match fill {
-                    None => "none".into(),
-                    Some(PathFill::Solid(fill)) => color(*fill),
+                let (fill, opacity) = match fill {
+                    None => ("none".into(), None),
+                    Some(PathFill::Solid(fill)) => (color(*fill), None),
+                    Some(PathFill::SolidAlpha {
+                        color: fill,
+                        opacity,
+                    }) => (color(*fill), Some(*opacity)),
                     Some(PathFill::Gradient {
                         start,
                         end,
                         direction,
+                        start_opacity,
+                        end_opacity,
                     }) => {
                         use diagrs_core::GradientDirection::*;
                         let (x1, y1, x2, y2) = match direction {
@@ -112,11 +118,18 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                         };
                         let id = *clips;
                         *clips += 1;
-                        write!(svg, r#"<defs><linearGradient id="gradient{id}" x1="{x1}%" y1="{y1}%" x2="{x2}%" y2="{y2}%"><stop offset="0%" stop-color="{}"/><stop offset="100%" stop-color="{}"/></linearGradient></defs>"#, color(*start), color(*end)).unwrap();
-                        format!("url(#gradient{id})")
+                        write!(svg, r#"<defs><linearGradient id="gradient{id}" x1="{x1}%" y1="{y1}%" x2="{x2}%" y2="{y2}%">"#).unwrap();
+                        stop(svg, 0, *start, *start_opacity);
+                        stop(svg, 100, *end, *end_opacity);
+                        svg.push_str("</linearGradient></defs>");
+                        (format!("url(#gradient{id})"), None)
                     }
                 };
                 write!(svg, r#"<path fill="{fill}""#).unwrap();
+                if let Some(opacity) = opacity {
+                    let opacity = f64::from(opacity) / 255.0;
+                    write!(svg, r#" fill-opacity="{opacity}""#).unwrap();
+                }
                 if let Some((stroke, width)) = stroke {
                     write!(
                         svg,
@@ -257,6 +270,20 @@ fn contain_inline_link(item: &Item) -> bool {
         }
         _ => false,
     }
+}
+
+fn stop(svg: &mut String, offset: u8, fill: Color, opacity: Option<u8>) {
+    write!(
+        svg,
+        r#"<stop offset="{offset}%" stop-color="{}""#,
+        color(fill)
+    )
+    .unwrap();
+    if let Some(opacity) = opacity {
+        let opacity = f64::from(opacity) / 255.0;
+        write!(svg, r#" stop-opacity="{opacity}""#).unwrap();
+    }
+    svg.push_str("/>");
 }
 
 fn allowed_target(destination: &str) -> bool {

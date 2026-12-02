@@ -201,7 +201,14 @@ impl Presenter for ActivityPresenter {
                         (Glyph::Decision, Some(text), (32.0, 24.0), (28.0, 8.0))
                     }
                     NodeKind::Merge => (Glyph::Merge, None, (24.0, 24.0), (0.0, 0.0)),
-                    NodeKind::End => (Glyph::Final, None, (22.0, 22.0), (0.0, 0.0)),
+                    NodeKind::End => {
+                        let diameter = if view.styles.crossed_markers.contains(&id) {
+                            20.0
+                        } else {
+                            22.0
+                        };
+                        (Glyph::Final, None, (diameter, diameter), (0.0, 0.0))
+                    }
                 };
                 let label = text.map(|text| {
                     let style = match glyph {
@@ -305,6 +312,13 @@ impl Presenter for ActivityPresenter {
             .as_ref()
             .map_or(LightTheme::CANVAS, |v| v.value.into());
 
+        let mut viewport = [
+            Point::default(),
+            Point {
+                x: placed.size.width,
+                y: placed.size.height,
+            },
+        ];
         let arrow = &view.styles.arrow;
         for (index, flow) in measured.flows.iter().enumerate() {
             let Some(geometry) = placed.flows.get(&flow.id) else {
@@ -312,7 +326,7 @@ impl Presenter for ActivityPresenter {
             };
             let style = view.styles.flows.get(&index).unwrap_or(arrow);
             if !style.hidden.as_ref().is_some_and(|value| value.value) {
-                paint_flow(&mut scene, flow.id, &geometry.route, style);
+                paint_flow(&mut scene, flow.id, &geometry.route, style, &mut viewport);
             }
         }
 
@@ -342,6 +356,14 @@ impl Presenter for ActivityPresenter {
                 );
             }
         }
+        let [min, max] = viewport;
+        scene.include_bounds(Rect {
+            origin: min,
+            size: Size {
+                width: max.x - min.x,
+                height: max.y - min.y,
+            },
+        });
         LightTheme::styled_canvas(&mut scene, canvas, &view.styles.canvas_decoration);
         scene
     }
@@ -356,12 +378,66 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
             let radius = size.width.min(size.height) / 2.0;
             let ink = LightTheme::INK;
             if node.glyph == Glyph::Final {
-                item(scene, node.id, circle(center, radius, None, Some(ink)));
-                item(
-                    scene,
-                    node.id,
-                    circle(center, radius * 0.55, Some(ink), None),
+                let terminal = NodeId(node.id.0);
+                let style = if view.styles.stop_markers.contains(&terminal) {
+                    &view.styles.stop
+                } else {
+                    &view.styles.end
+                };
+                let line = (!style.transparent_stroke.as_ref().is_some_and(|v| v.value))
+                    .then(|| style.stroke.as_ref().map_or(ink, |v| v.value.into()));
+                let Paint::Path { commands, .. } = circle(center, radius, None, line) else {
+                    unreachable!("terminal circle")
+                };
+                scene.items.push(
+                    Item {
+                        occurrence: Some(node.id),
+                        paint: Paint::patterned_path(
+                            commands,
+                            None,
+                            None,
+                            line,
+                            style.stroke_width.as_ref().map_or(1.0, |v| v.value),
+                            style.dash.as_ref().and_then(|v| v.value),
+                        ),
+                    }
+                    .with_shadow(style.shadow.as_ref().map_or(0.0, |v| v.value)),
                 );
+                if view.styles.crossed_markers.contains(&terminal) {
+                    let inset = radius * 0.62;
+                    let at = |x, y| center.offset(Point { x, y });
+                    item(
+                        scene,
+                        node.id,
+                        Paint::styled_path(
+                            vec![
+                                PathCommand::Move(at(-inset, -inset)),
+                                PathCommand::Line(at(inset, inset)),
+                                PathCommand::Move(at(-inset, inset)),
+                                PathCommand::Line(at(inset, -inset)),
+                            ],
+                            None,
+                            None,
+                            line,
+                            2.5,
+                        ),
+                    );
+                } else {
+                    let fill = (!style.transparent_fill.as_ref().is_some_and(|v| v.value))
+                        .then(|| style.fill.as_ref().map_or(ink, |v| v.value.into()));
+                    let stroke = line.filter(|_| {
+                        style.stroke.is_some()
+                            || style.fill.is_some()
+                            || style.transparent_fill.is_some()
+                    });
+                    item(
+                        scene,
+                        node.id,
+                        circle(center, radius * 0.55, fill, stroke).with_fill_opacity(
+                            style.fill_opacity.as_ref().map(|opacity| opacity.value),
+                        ),
+                    );
+                }
             } else {
                 let style = &view.styles.initial;
                 let fill = (!style.transparent_fill.as_ref().is_some_and(|v| v.value))
@@ -384,7 +460,8 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                     stroke,
                     style.stroke_width.as_ref().map_or(1.0, |v| v.value),
                     style.dash.as_ref().and_then(|v| v.value),
-                );
+                )
+                .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value));
                 scene.items.push(
                     Item {
                         occurrence: Some(node.id),
@@ -462,7 +539,8 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                 stroke,
                 style.stroke_width.as_ref().map_or(1.0, |value| value.value),
                 style.dash.as_ref().and_then(|value| value.value),
-            ),
+            )
+            .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value)),
         }
         .with_shadow(style.shadow.as_ref().map_or(0.0, |v| v.value)),
     );
@@ -487,6 +565,7 @@ fn paint_flow(
     id: OccurrenceId,
     route: &[Point],
     style: &diagrs_core::ElementStyle,
+    viewport: &mut [Point; 2],
 ) {
     let color = style
         .stroke
@@ -510,19 +589,36 @@ fn paint_flow(
         .filter(|v| !v.value.is_empty())
     {
         let midpoint = ((tracks.value.len() - 1) as f64) / 2.0;
+        let gap = style
+            .activity_track_gap
+            .as_ref()
+            .map_or(0.0, |v| f64::from(v.value));
         for (index, track) in tracks.value.iter().enumerate() {
             if track.hidden {
                 continue;
             }
-            let displacement = (index as f64 - midpoint) * 2.0;
+            let displacement = (index as f64 - midpoint) * (2.0 + gap);
             let points = parallel_flow(route, displacement);
             let ink = track.color.map_or(color, Into::into);
+            let width = if gap > 0.0 && track.dash.flatten().is_some() {
+                1.5
+            } else {
+                track.width.unwrap_or(width)
+            };
+            let padding = 4.0 + width / 2.0;
+            let [min, max] = &mut *viewport;
+            for point in &points {
+                min.x = min.x.min(point.x - padding);
+                min.y = min.y.min(point.y - padding);
+                max.x = max.x.max(point.x + padding);
+                max.y = max.y.max(point.y + padding);
+            }
             paint_flow_track(
                 scene,
                 id,
                 &points,
                 ink,
-                track.width.unwrap_or(width),
+                width,
                 track.dash.unwrap_or(dash),
                 Some(ink),
             );

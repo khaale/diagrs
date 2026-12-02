@@ -38,6 +38,26 @@ impl LightTheme {
         if style.transparent.as_ref().is_some_and(|value| value.value) {
             return;
         }
+        if let Some(end) = style.gradient {
+            let paint = Paint::gradient_box(
+                Rect {
+                    origin: Point::default(),
+                    size: scene.size,
+                },
+                color,
+                end,
+                None,
+            )
+            .with_fill_opacity(style.opacity.as_ref().map(|opacity| opacity.value));
+            scene.items.insert(
+                0,
+                Item {
+                    occurrence: None,
+                    paint,
+                },
+            );
+            return;
+        }
         if let Some(opacity) = style
             .opacity
             .as_ref()
@@ -59,26 +79,7 @@ impl LightTheme {
             );
             return;
         }
-        if let Some(end) = style.gradient {
-            let paint = Paint::gradient_box(
-                Rect {
-                    origin: Point::default(),
-                    size: scene.size,
-                },
-                color,
-                end,
-                None,
-            );
-            scene.items.insert(
-                0,
-                Item {
-                    occurrence: None,
-                    paint,
-                },
-            );
-        } else {
-            Self::canvas(scene, color);
-        }
+        Self::canvas(scene, color);
     }
 
     pub fn label_backing(

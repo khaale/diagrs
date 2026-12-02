@@ -69,6 +69,7 @@ pub enum GradientDirection {
 pub struct GradientStop {
     pub color: [u8; 3],
     pub direction: GradientDirection,
+    pub opacity: Option<u8>,
 }
 
 /// Additional source-authored paint of the complete diagram surface.
@@ -102,6 +103,7 @@ pub struct ElementStyle {
     pub transparent_head: Option<Styled<bool>>,
     pub parallel_colors: Option<Styled<Vec<[u8; 3]>>>,
     pub activity_tracks: Option<Styled<Vec<ConnectorTrack>>>,
+    pub activity_track_gap: Option<Styled<u16>>,
     pub stroke_width: Option<Styled<f64>>,
     pub dash: Option<Styled<Option<DashPattern>>>,
     pub hidden: Option<Styled<bool>>,

@@ -63,10 +63,16 @@ pub enum PathCommand {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PathFill {
     Solid(Color),
+    SolidAlpha {
+        color: Color,
+        opacity: u8,
+    },
     Gradient {
         start: Color,
         end: Color,
         direction: GradientDirection,
+        start_opacity: Option<u8>,
+        end_opacity: Option<u8>,
     },
 }
 
@@ -150,6 +156,8 @@ impl Paint {
                 start: top,
                 end: end.color.into(),
                 direction: end.direction,
+                start_opacity: None,
+                end_opacity: end.opacity,
             })
         });
         Self::StyledPath {
@@ -157,6 +165,71 @@ impl Paint {
             fill,
             stroke: stroke.map(|color| (color, stroke_width)),
             dash,
+        }
+    }
+
+    /// Change the opacity of a fill independently of its outline.
+    pub fn with_fill_opacity(self, opacity: Option<u8>) -> Self {
+        let Some(opacity) = opacity else {
+            return self;
+        };
+        let partial = opacity < u8::MAX;
+        let update = |fill| match fill {
+            PathFill::Solid(color) | PathFill::SolidAlpha { color, .. } if !partial => {
+                PathFill::Solid(color)
+            }
+            PathFill::Solid(color) | PathFill::SolidAlpha { color, .. } => {
+                PathFill::SolidAlpha { color, opacity }
+            }
+            PathFill::Gradient {
+                start,
+                end,
+                direction,
+                end_opacity,
+                ..
+            } => PathFill::Gradient {
+                start,
+                end,
+                direction,
+                start_opacity: partial.then_some(opacity),
+                end_opacity,
+            },
+        };
+        match self {
+            Self::TranslucentBox { bounds, fill, .. } => Self::TranslucentBox {
+                bounds,
+                fill,
+                opacity,
+            },
+            Self::Box {
+                bounds,
+                fill,
+                stroke,
+            } if partial => {
+                Self::frame(bounds, 0.0, Some(fill), stroke).with_fill_opacity(Some(opacity))
+            }
+            Self::Path {
+                commands,
+                fill: Some(color),
+                stroke,
+            } if partial => Self::StyledPath {
+                commands,
+                fill: Some(update(PathFill::Solid(color))),
+                stroke: stroke.map(|color| (color, 1.0)),
+                dash: None,
+            },
+            Self::StyledPath {
+                commands,
+                fill,
+                stroke,
+                dash,
+            } => Self::StyledPath {
+                commands,
+                fill: fill.map(update),
+                stroke,
+                dash,
+            },
+            paint => paint,
         }
     }
 
@@ -335,6 +408,34 @@ pub struct Scene {
 }
 
 impl Scene {
+    /// Expand the canvas to contain additional paint without changing relative positions.
+    pub fn include_bounds(&mut self, bounds: Rect) {
+        let offset = Point {
+            x: (-bounds.origin.x).max(0.0),
+            y: (-bounds.origin.y).max(0.0),
+        };
+        self.size = Size {
+            width: self.size.width.max(bounds.origin.x + bounds.size.width) + offset.x,
+            height: self.size.height.max(bounds.origin.y + bounds.size.height) + offset.y,
+        };
+        if offset == Point::default() {
+            return;
+        }
+        let items = std::mem::take(&mut self.items);
+        self.items.push(Item {
+            occurrence: None,
+            paint: Paint::Group {
+                offset,
+                clip: None,
+                items,
+            },
+        });
+        for line in &mut self.lines {
+            line.start = line.start.offset(offset);
+            line.end = line.end.offset(offset);
+        }
+    }
+
     /// Include the painted region of each authored shadow in the viewport.
     pub(crate) fn fit_shadows(&mut self) {
         fn include(items: &[Item], offset: Point, view: &mut Size) {
@@ -361,5 +462,23 @@ impl Scene {
             }
         }
         include(&self.items, Point::default(), &mut self.size);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_opacity_can_restore_an_opaque_box() {
+        let paint = Paint::TranslucentBox {
+            bounds: Rect::default(),
+            fill: Color::WHITE,
+            opacity: 128,
+        };
+        assert!(matches!(
+            paint.with_fill_opacity(Some(255)),
+            Paint::TranslucentBox { opacity: 255, .. }
+        ));
     }
 }

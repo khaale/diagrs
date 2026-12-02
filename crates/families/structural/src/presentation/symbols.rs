@@ -71,7 +71,8 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
                     2.5,
                     node.style.surface_fill(),
                     node.style.stroke,
-                ),
+                )
+                .with_fill_opacity(node.style.fill_opacity),
             });
         }
         // The contour is the union of the two sheets rather than the
@@ -102,7 +103,8 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
                     (symbol != Symbol::Stack).then_some(node.style.stroke),
                     node.style.stroke_width,
                     node.style.dash,
-                ),
+                )
+                .with_fill_opacity(node.style.fill_opacity),
             }
             .with_shadow(node.style.shadow),
         );
@@ -162,11 +164,7 @@ pub(super) fn paint_package(
         shape,
         PackageShape::Frame | PackageShape::Rectangle | PackageShape::Card
     ) {
-        let radius = if node.style.corner_radius > 0.0 {
-            node.style.corner_radius
-        } else {
-            2.5
-        };
+        let radius = node.style.corner_radius.unwrap_or(2.5);
         let frame = if node.style.diagonal_corner > 0.0 {
             Paint::chamfered_frame(bounds, node.style.diagonal_corner, None, node.style.stroke)
         } else {
@@ -185,7 +183,8 @@ pub(super) fn paint_package(
                     Some(node.style.stroke),
                     node.style.stroke_width,
                     node.style.dash,
-                ),
+                )
+                .with_fill_opacity(node.style.fill_opacity),
             }
             .with_shadow(node.style.shadow),
         );
@@ -238,7 +237,8 @@ pub(super) fn paint_package(
                 Some(node.style.stroke),
                 node.style.stroke_width,
                 node.style.dash,
-            ),
+            )
+            .with_fill_opacity(node.style.fill_opacity),
         }
         .with_shadow(node.style.shadow),
     );

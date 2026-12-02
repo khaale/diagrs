@@ -64,12 +64,10 @@ pub(crate) fn collect<Id>(
                         &[],
                     );
                     if let Some(color) = color {
-                        match crate::styles::inline_fill(color, origin) {
-                            Ok(fill) => {
-                                style.fill = Some(fill);
-                                style.fill_end = None;
-                            }
-                            Err(diagnostic) => diagnostics.push(diagnostic),
+                        if let Err(diagnostic) =
+                            crate::styles::inline_background(&mut style, color, origin)
+                        {
+                            diagnostics.push(diagnostic);
                         }
                     }
                     presentation.annotations.push(Annotation {

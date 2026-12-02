@@ -273,6 +273,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             if let Some(fill) = view.node_fills.get(id) {
                 style.fill = Some(fill.clone());
                 style.fill_end = None;
+                style.fill_opacity = None;
                 style.transparent_fill = None;
             }
             let style_node = symbol_node(*id, node, &style);
@@ -353,6 +354,11 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                                         .as_ref()
                                         .is_none_or(|body| body.value != fill.value)
                                         || style.fill_end != header.fill_end
+                                        || style.fill_opacity.as_ref().map(|opacity| opacity.value)
+                                            != header
+                                                .fill_opacity
+                                                .as_ref()
+                                                .map(|opacity| opacity.value)
                                 })
                         });
                         scene.items.push(
@@ -365,7 +371,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                                     Some(stroke_color),
                                     style_node.style.stroke_width,
                                     style_node.style.dash,
-                                ),
+                                )
+                                .with_fill_opacity(style_node.style.fill_opacity),
                             }
                             .with_shadow(style_node.style.shadow),
                         );
@@ -384,6 +391,9 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                                 None,
                                 1.0,
                                 None,
+                            )
+                            .with_fill_opacity(
+                                header.fill_opacity.as_ref().map(|opacity| opacity.value),
                             );
                             push(
                                 &mut scene,
@@ -842,6 +852,7 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 |fill| fill.value.into(),
             ),
             fill_end: authored.fill_end,
+            fill_opacity: authored.fill_opacity.as_ref().map(|opacity| opacity.value),
             transparent_fill: authored
                 .transparent_fill
                 .as_ref()
@@ -865,7 +876,7 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
             minimum_width: 0.0,
             stroke_width: authored.stroke_width.as_ref().map_or(1.0, |v| v.value),
             dash: authored.dash.as_ref().and_then(|v| v.value),
-            corner_radius: authored.corner_radius.as_ref().map_or(0.0, |v| v.value),
+            corner_radius: authored.corner_radius.as_ref().map(|v| v.value),
             diagonal_corner: authored.diagonal_corner.as_ref().map_or(0.0, |v| v.value),
             shadow: authored.shadow.as_ref().map_or(0.0, |v| v.value),
             font_emphasis: (false, false),

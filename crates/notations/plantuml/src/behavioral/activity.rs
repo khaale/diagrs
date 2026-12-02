@@ -14,7 +14,10 @@ use crate::{ExpandedBlock, OriginEntry};
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Command {
     Start,
-    End,
+    End {
+        #[serde(skip)]
+        stop: bool,
+    },
     Action {
         label: String,
     },
@@ -59,7 +62,11 @@ pub(super) fn recognizes(line: &str) -> bool {
 pub(super) fn parse(line: &str) -> Option<Command> {
     match line {
         "start" => return Some(Command::Start),
-        "stop" | "end" => return Some(Command::End),
+        "stop" | "end" => {
+            return Some(Command::End {
+                stop: line == "stop",
+            })
+        }
         "endif" => return Some(Command::EndIf),
         "else" => return Some(Command::Else { label: None }),
         _ => {}
@@ -206,7 +213,7 @@ impl Command {
         match self {
             Self::LegacyFlow { .. } | Self::If { legacy: true, .. } => Some(Syntax::Legacy),
             Self::Start
-            | Self::End
+            | Self::End { .. }
             | Self::Action { .. }
             | Self::Arrow { .. }
             | Self::If { legacy: false, .. } => Some(Syntax::Current),
@@ -346,8 +353,13 @@ impl Lowerer {
         }
         match command {
             Command::Start => self.start(origin),
-            Command::End => {
-                self.node(Fact::End, origin);
+            Command::End { stop } => {
+                let id = self.node(Fact::End, origin);
+                if *stop {
+                    self.presentation.stop_markers.insert(id);
+                } else {
+                    self.presentation.crossed_markers.insert(id);
+                }
             }
             Command::Action { label } => self.action(label, origin, rich(label, false, true)),
             Command::Arrow { token, label } => {
@@ -536,6 +548,8 @@ fn presentation(rules: &mut [diagrs_core::StyleProperty]) -> Presentation {
         canvas,
         canvas_decoration,
         initial: resolve("circle start"),
+        stop: resolve("circle stop"),
+        end: resolve("circle end"),
         action,
         diamond,
         arrow: resolve("arrow"),

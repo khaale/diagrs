@@ -562,6 +562,123 @@ def host_geometry(check):
                    for e in svg.iter(SVG + "path"))
 
 
+def terminal_and_corner_styles(check):
+    line, fill = "#815529", "#bc88d1"
+    for role in ("stop", "end"):
+        activity = "start\n:Relay;\n" + role
+        source = styled(role, activity, f"BackGroundColor {fill}\nLineColor {line}\nLineThickness 3\nShadowing 6")
+        oracle, native = check.svgs(source)
+        for svg in (oracle, native):
+            shapes = stroke_shapes(svg, line)
+            assert any(float(attrs["stroke-width"]) == 3 for _, attrs in shapes)
+            assert list(svg.iter(SVG + "filter"))
+        if role == "stop":
+            assert all(any(e.get("fill", "").lower() == fill for e in svg.iter()) for svg in (oracle, native))
+        else:
+            assert sum(e.tag == SVG + "line" for e, _ in stroke_shapes(oracle, line)) == 2
+            assert any(e.get("d", "").count("M") == 2 for e, _ in stroke_shapes(native, line))
+        legacy = block(f"skinparam Activity{role.title()}Color {line}\n{activity}")
+        assert all(stroke_shapes(svg, line) for svg in check.svgs(legacy))
+
+    transparent = styled("stop", "start\n:Relay;\nstop", "BackGroundColor transparent")
+    for svg in check.svgs(transparent):
+        outlines = [e for e in svg.iter() if e.get("fill") in {"none", "transparent"}
+                    and (e.tag == SVG + "ellipse" or e.get("d", "").count(" C") == 4)
+                    and (e.get("stroke", "none") != "none" or "stroke:#" in e.get("style", ""))]
+        assert len(outlines) == 2
+
+    content = "skinparam packageStyle rectangle\npackage Enclosure {\nclass Child\n}"
+    oracle, native = check.svgs(styled("package", content, "RoundCorner 0"))
+    cluster, = (e for e in oracle.iter() if e.get("class") == "cluster")
+    outline, = cluster.iter(SVG + "rect")
+    assert float(outline.get("rx", "0")) == 0
+    outline = next(e for e in native.iter(SVG + "path") if e.get("fill") == "none")
+    corners = re.findall(r"Q\s*(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", outline.get("d"))
+    assert len(corners) == 4 and all((x1, y1) == (x2, y2) for x1, y1, x2, y2 in corners)
+
+
+def spaced_activity_tracks(check):
+    colors = ("#e13612", "#a71ad1", "#15a427")
+    source = block("skinparam ColorArrowSeparationSpace 4\nstart\n"
+                   f"-[{colors[0]};{colors[1]},dotted;{colors[2]}]->\n:Relay;\nstop")
+    for svg in check.svgs(source):
+        positions = []
+        for color in colors:
+            shaft = next((e, attrs) for e, attrs in stroke_shapes(svg, color)
+                         if e.get("fill", "none") == "none")
+            e, attrs = shaft
+            positions.append(float(e.get("x1")) if e.tag == SVG + "line"
+                             else float(e.get("d").split()[0].removeprefix("M")))
+            if color == colors[1]:
+                assert float(attrs["stroke-width"]) == 1.5
+        assert abs(positions[1] - positions[0] - 6) < 0.02
+        assert abs(positions[2] - positions[1] - 6) < 0.02
+
+    large = source.replace(b"SeparationSpace 4", b"SeparationSpace 64")
+    assert_png(check.png(large), colors, ())
+    assert_png(run([*check.java[:-1], "-tpng"], large), colors, ())
+
+
+def surface_opacity(check):
+    color = "#bc88d1"
+    opaque = bytes.fromhex(color[1:])
+    java_png = [*check.java[:-1], "-tpng"]
+    for role, contents in (
+        ("component", "component Relay"),
+        ("rectangle", "rectangle Relay"),
+        ("participant", "participant Relay"),
+        ("class", "class Relay"),
+        ("object", "object Relay"),
+        ("state", "state Relay"),
+        ("activity", "start\n:Relay;\nstop"),
+        ("note", "component Relay\nnote right of Relay : Remark"),
+    ):
+        source = styled(role, "skinparam BackgroundColor transparent\n" + contents,
+                        f"BackGroundColor {color}80")
+        for svg in check.svgs(source):
+            matches = [e for e in svg.iter() if e.get("fill", "").lower() == color]
+            assert matches and all(round(float(e.get("fill-opacity")) * 255) == 128
+                                   for e in matches), role
+        for data in (run(java_png, source), check.png(source)):
+            image = Image.open(BytesIO(data)).convert("RGBA")
+            assert any(n > 5 and abs(pixel[3] - 128) <= 1
+                       and max(abs(a - b) for a, b in zip(pixel, opaque)) < 4
+                       for n, pixel in image.getcolors(image.width * image.height)), role
+
+    override = styled("note", "component Relay\nnote right of Relay #008811 : Remark",
+                      f"BackGroundColor {color}80")
+    for svg in check.svgs(override):
+        opaque_notes = [e for e in svg.iter() if e.get("fill", "").lower() == "#008811"]
+        assert opaque_notes and all(float(e.get("fill-opacity", "1")) == 1 for e in opaque_notes)
+
+    gradient = styled("rectangle", "skinparam BackgroundColor transparent\nrectangle Relay",
+                      f"BackGroundColor {color}80|#81552980")
+    reference, native = check.svgs(gradient)
+    for svg in (reference, native):
+        stops, = svg.iter(SVG + "linearGradient")
+        assert [e.get("stop-color").lower() for e in stops] == [color, "#815529"]
+    assert all(e.get("stop-opacity") is None for e in reference.iter(SVG + "stop"))
+    assert all(round(float(e.get("stop-opacity")) * 255) == 128 for e in native.iter(SVG + "stop"))
+    for data in (run(java_png, gradient), check.png(gradient)):
+        image = Image.open(BytesIO(data)).convert("RGBA")
+        assert sum(count for count, (_, _, _, alpha) in image.getcolors(image.width * image.height)
+                   if abs(alpha - 128) <= 1) > 40
+
+
+def wrap_strategies(check):
+    label = "Red Blue Gold Lime Cyan"
+    content = f'component "{label}" as A'
+    def lines(svg):
+        return [e.text for e in svg.iter() if e.tag in {SVG + "text", SVG + "title"}
+                and e.text and set(e.text.split()) <= set(label.split())]
+    unsigned = styled("component", content, "MaximumWidth 45")
+    signed = styled("component", content, "MaximumWidth -45")
+    fractional = styled("component", content, "MaximumWidth 45.5")
+    for first, second, whole in zip(check.svgs(unsigned), check.svgs(signed), check.svgs(fractional)):
+        assert len(lines(first)) > 1 and lines(first) == lines(second)
+        assert lines(whole) == [label]
+
+
 def legacy_hyperlink_controls(check):
     content = "participant A\nparticipant B\nA -> B : [[https://example.test linked text]]"
     def source(setting):
@@ -614,6 +731,10 @@ def main():
     transparent_heads(check)
     port_decoration(check)
     host_geometry(check)
+    surface_opacity(check)
+    terminal_and_corner_styles(check)
+    spaced_activity_tracks(check)
+    wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 
 

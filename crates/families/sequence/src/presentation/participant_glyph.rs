@@ -110,6 +110,7 @@ pub(super) fn paint(
         .map_or(1.0, |v| v.value);
     let dash = style.and_then(|s| s.dash.as_ref()?.value);
     let fill_end = style.and_then(|s| s.fill_end);
+    let opacity = style.and_then(|s| s.fill_opacity.as_ref()).map(|v| v.value);
     let transparent =
         style.is_some_and(|s| s.transparent_fill.as_ref().is_some_and(|fill| fill.value));
     let mut push = |paint| {
@@ -159,7 +160,7 @@ pub(super) fn paint(
         scene.items.push(
             Item {
                 occurrence: Some(id),
-                paint,
+                paint: paint.with_fill_opacity(opacity),
             }
             .with_shadow(if matches!(kind, Participant | Collections) {
                 shadow
