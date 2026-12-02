@@ -408,3 +408,74 @@ fn pipeline_optional_fragment_has_ordered_identity_in_both_inspection_versions()
         );
     }
 }
+
+#[test]
+fn batch_sequence_projects_typed_commands_and_authored_labels_in_both_versions() {
+    use diagrs::{inspection::InspectionVersion::V1, sequence::Sequence};
+
+    let mut app = Application::new();
+    app.register_frontend(PLANTUML, PlantUml::default());
+    app.register_family::<Sequence>().unwrap();
+    let source = SourceFile::new(
+        "batch.puml",
+        include_str!("../fixtures/compatibility/sequence-batch.puml"),
+    );
+    for (version, schema) in [(V1, SCHEMA), (V2, SCHEMA_V2)] {
+        let schema = jsonschema::draft202012::new(&serde_json::from_str(schema).unwrap()).unwrap();
+        let data = |view| {
+            let inspection = app
+                .inspect_versioned(PLANTUML, &source, view, version)
+                .unwrap();
+            let value = serde_json::to_value(inspection).unwrap();
+            schema.validate(&value).unwrap();
+            let block = &value["blocks"][0];
+            assert_eq!(block["completeness"], "complete");
+            block["data"].clone()
+        };
+        let ast = data(InspectionView::Ast);
+        let nodes = ast["nodes"].as_array().unwrap();
+        let syntax_at = |command: &str| {
+            let node = nodes.iter().find(|node| node["text"] == command).unwrap();
+            assert_eq!(text(&source, &node["origin"]["authored"]), command);
+            &node["syntax"]
+        };
+        assert_eq!(syntax_at("autonumber 17")["kind"], "autonumber");
+        assert_eq!(syntax_at("autonumber 17")["start"], 17);
+        assert_eq!(syntax_at("Pine ---> Finch ++ : Départ")["arrow"], "--->");
+        assert_eq!(syntax_at("Finch--")["activation_kind"], "end");
+        assert_eq!(
+            syntax_at("also #LightPink compare readings")["kind"],
+            "also"
+        );
+        assert!(syntax_at("group Weather archive")["label"].is_null());
+        if version == V2 {
+            assert_eq!(
+                syntax_at("par#Gold #LightGreen collect readings")["tab_color"],
+                "#Gold"
+            );
+            assert_eq!(
+                syntax_at("also #LightPink compare readings")["color"],
+                "#LightPink"
+            );
+            assert_eq!(
+                syntax_at("note right #Cornsilk: Read the gauge here")["command"]["color"],
+                "#Cornsilk"
+            );
+            assert_eq!(syntax_at("group Review [manual check]")["title"], "Review");
+            assert_eq!(
+                syntax_at("group Weather archive")["title"],
+                "Weather archive"
+            );
+        }
+        let model = data(InspectionView::Model);
+        let events = model["events"].as_array().unwrap();
+        for kind in ["parallel", "loop", "group"] {
+            assert!(events.iter().any(|event| event["fact"]["kind"] == kind));
+        }
+        let activation = &model["activations"][0];
+        let start = activation["start"].as_u64().unwrap() as usize;
+        let end = activation["end"].as_u64().unwrap() as usize;
+        assert_eq!(events[start]["fact"]["label"], "Départ");
+        assert_eq!(text(&source, &events[end]["origin"]["authored"]), "Finch--");
+    }
+}

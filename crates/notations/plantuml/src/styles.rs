@@ -348,15 +348,27 @@ fn apply<T>(
 
 pub(crate) fn rgb(text: &str) -> Option<[u8; 3]> {
     let unprefixed = text.strip_prefix('#').unwrap_or(text);
-    let color = if matches!(unprefixed.len(), 3 | 6)
-        && unprefixed.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
-        let hex = format!("#{unprefixed}");
-        hex.parse::<svgtypes::Color>().ok()?
-    } else {
-        unprefixed.to_ascii_lowercase().parse().ok()?
+    let name = unprefixed.to_ascii_lowercase();
+    let archimate = match name.as_str() {
+        "application" => [0xc2, 0xf0, 0xff],
+        "business" => [0xff, 0xff, 0xcc],
+        "implementation" => [0xff, 0xe0, 0xe0],
+        "motivation" => [0xcc, 0xcc, 0xff],
+        "physical" => [0x97, 0xff, 0x97],
+        "strategy" => [0xf8, 0xe7, 0xc0],
+        "technology" => [0xc9, 0xff, 0xc9],
+        _ => {
+            let color = if matches!(name.len(), 3 | 6)
+                && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                format!("#{name}").parse::<svgtypes::Color>().ok()?
+            } else {
+                name.parse::<svgtypes::Color>().ok()?
+            };
+            return (color.alpha == 255).then_some([color.red, color.green, color.blue]);
+        }
     };
-    (color.alpha == 255).then_some([color.red, color.green, color.blue])
+    Some(archimate)
 }
 
 fn font_size(text: &str) -> Option<f64> {

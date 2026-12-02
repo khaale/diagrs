@@ -18,6 +18,7 @@ Usage: plantuml [options] [file|directory|glob]...
   -p, -pipe, --pipe                 Render stdin to stdout
   -syntax                          Print syntax records for stdin
   -checkonly, --check-syntax        Check files without rendering
+  -nometadata                      Suppress embedded source metadata (default)
   -noerror, --no-error-image        Suppress syntax error images in file mode
   --ignore-startuml-filename       Derive all output names from input filenames
   --diagrs-allow PERMISSION         Enable one input permission (repeatable)
@@ -100,6 +101,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Argume
             "-p" | "-pipe" | "--pipe" => options.pipe = true,
             "-syntax" => options.syntax = true,
             "-checkonly" | "--check-syntax" | "--syntax-check" => options.check_only = true,
+            // Our exporters already omit embedded source metadata.
+            "-nometadata" => {}
             "-noerror" | "--no-error-image" => options.no_error_image = true,
             "--ignore-startuml-filename" => options.ignore_names = true,
             "-tpng" | "-png" | "--png" => options.format = Format::Png,

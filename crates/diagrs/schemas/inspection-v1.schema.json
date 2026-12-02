@@ -292,13 +292,16 @@
           "type": "object",
           "required": ["kind", "label"],
           "additionalProperties": false,
-          "properties": {"kind": {"enum": ["alt", "opt"]}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {
+            "kind": {"enum": ["alt", "opt", "loop", "group", "par", "else", "also"]},
+            "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}
+          }
         },
         {
           "type": "object",
-          "required": ["kind", "label"],
+          "required": ["kind", "start"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "else"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {"kind": {"const": "autonumber"}, "start": {"type": "integer", "minimum": 0}}
         },
         {
           "type": "object",
@@ -467,7 +470,7 @@
                     "required": ["kind", "branches", "end"],
                     "additionalProperties": false,
                     "properties": {
-                      "kind": {"enum": ["alternative", "optional"]},
+                      "kind": {"enum": ["alternative", "optional", "loop", "group", "parallel"]},
                       "branches": {"type": "array", "items": {"type": "integer", "minimum": 0}},
                       "end": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]}
                     }

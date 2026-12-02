@@ -170,6 +170,7 @@ fn shared_command(command: &Command) -> Value {
             kind,
             placement,
             targets,
+            color,
             text,
         } => {
             let annotation_kind = match kind {
@@ -180,10 +181,14 @@ fn shared_command(command: &Command) -> Value {
                 AnnotationKind::Legend => "legend",
                 AnnotationKind::Note => "note",
             };
-            json!({
+            let mut value = json!({
                 "kind": "annotation", "annotation_kind": annotation_kind,
                 "placement": placement, "targets": targets, "text": text,
-            })
+            });
+            if let Some(color) = color {
+                value["color"] = json!(color);
+            }
+            value
         }
         Command::Sprite { name, format, .. } => {
             json!({"kind": "sprite", "name": name, "format": format})
@@ -199,8 +204,16 @@ fn shared_command(command: &Command) -> Value {
             json!({"kind": "visibility", "show": show, "selector": selector})
         }
         Command::Orientation { sideways } => json!({"kind": "orientation", "sideways": sideways}),
-        Command::GroupStart { label, sequence } => {
-            json!({"kind": "group_start", "label": label, "sequence": sequence})
+        Command::GroupStart {
+            label,
+            sequence,
+            color,
+        } => {
+            let mut value = json!({"kind": "group_start", "label": label, "sequence": sequence});
+            if let Some(color) = color {
+                value["color"] = json!(color);
+            }
+            value
         }
         Command::GroupEnd => json!({"kind": "group_end"}),
         Command::Link { target } => json!({"kind": "link", "target": target}),
@@ -259,12 +272,48 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
         seq::Command::Activation { participant, kind } => json!({
             "kind": "activation", "participant": participant, "activation_kind": model::activation_kind(*kind),
         }),
+        seq::Command::Autonumber(start) => json!({"kind": "autonumber", "start": start}),
         seq::Command::Alt(label) => json!({"kind": "alt", "label": label}),
         seq::Command::Opt(label) => json!({"kind": "opt", "label": label}),
         seq::Command::Else(label) => json!({"kind": "else", "label": label}),
+        seq::Command::Fragment {
+            kind,
+            title,
+            branch,
+            tab_color,
+        } => {
+            let keyword = match kind {
+                diagrs_sequence::FragmentKind::Alternative => "alt",
+                diagrs_sequence::FragmentKind::Optional => "opt",
+                diagrs_sequence::FragmentKind::Loop => "loop",
+                diagrs_sequence::FragmentKind::Group => "group",
+                diagrs_sequence::FragmentKind::Parallel => "par",
+            };
+            let mut value = branch_header(keyword, branch, version);
+            if version == InspectionVersion::V2 {
+                if let Some(title) = title {
+                    value["title"] = json!(title);
+                }
+                if let Some(color) = tab_color {
+                    value["tab_color"] = json!(color);
+                }
+            }
+            value
+        }
+        seq::Command::Branch { also, header } => {
+            branch_header(if *also { "also" } else { "else" }, header, version)
+        }
         seq::Command::End => json!({"kind": "end"}),
         seq::Command::Teoz(enabled) => json!({"kind": "teoz", "enabled": enabled}),
     }
+}
+
+fn branch_header(kind: &str, branch: &seq::BranchHeader, version: InspectionVersion) -> Value {
+    let mut value = json!({"kind": kind, "label": branch.label});
+    if let (InspectionVersion::V2, Some(color)) = (version, &branch.color) {
+        value["color"] = json!(color);
+    }
+    value
 }
 
 fn sequence_endpoint(endpoint: &seq::Endpoint) -> Value {

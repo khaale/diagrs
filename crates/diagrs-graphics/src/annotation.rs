@@ -692,6 +692,40 @@ pub fn annotate_with_placed_notes<'a, Id: Copy>(
     placed: impl Fn(usize) -> Option<&'a PlacedNote>,
     target: impl Fn(usize, &Annotation<Id>, Id) -> Option<NoteTarget>,
 ) {
+    annotate_with_note_anchors(
+        scene,
+        annotations,
+        measured,
+        obstacles,
+        shafts,
+        placed,
+        |index, annotation| {
+            let mut targets = annotation
+                .targets
+                .iter()
+                .filter_map(|&id| target(index, annotation, id));
+            let first = targets.next();
+            (!annotation.targets.is_empty()).then(|| {
+                first.map(|first| NoteTarget {
+                    occurrence: first.occurrence,
+                    bounds: first.anchor(&annotation.placement, targets),
+                })
+            })
+        },
+    );
+}
+
+/// Resolve a note to its placed anchor. Outer None denotes a free note.
+/// Inner None denotes an attached note whose target is unavailable.
+pub fn annotate_with_note_anchors<'a, Id>(
+    scene: &mut Scene,
+    annotations: &[Annotation<Id>],
+    measured: &[AnnotationLabel],
+    obstacles: &[Rect],
+    shafts: &[Rect],
+    placed: impl Fn(usize) -> Option<&'a PlacedNote>,
+    anchor: impl Fn(usize, &Annotation<Id>) -> Option<Option<NoteTarget>>,
+) {
     if annotations.is_empty() {
         return;
     }
@@ -705,12 +739,11 @@ pub fn annotate_with_placed_notes<'a, Id: Copy>(
         size: scene.size,
     };
     for (index, (annotation, label)) in annotations.iter().zip(measured).enumerate() {
-        if annotation.kind == AnnotationKind::Note && !annotation.targets.is_empty() {
-            let mut targets = annotation
-                .targets
-                .iter()
-                .filter_map(|&id| target(index, annotation, id));
-            let Some(first) = targets.next() else {
+        let note_target = (annotation.kind == AnnotationKind::Note)
+            .then(|| anchor(index, annotation))
+            .flatten();
+        if let Some(target) = note_target {
+            let Some(first) = target else {
                 continue;
             };
             let style = NotePaint::new(&annotation.style, NOTE_FILL);
@@ -725,7 +758,7 @@ pub fn annotate_with_placed_notes<'a, Id: Copy>(
                 );
                 continue;
             }
-            let anchor = first.anchor(&annotation.placement, targets);
+            let anchor = first.bounds;
             let bounds = note_bounds_avoiding(
                 label,
                 anchor,

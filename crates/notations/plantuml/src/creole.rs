@@ -24,6 +24,7 @@ pub(crate) fn standalone(expanded: &ExpandedBlock) -> crate::ast::Ast<'_> {
                 kind: diagrs_core::AnnotationKind::Caption,
                 placement: String::new(),
                 targets: Vec::new(),
+                color: None,
                 text: String::new(),
             }),
         });

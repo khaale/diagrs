@@ -1455,3 +1455,148 @@ fn compact_plantuml_footprint_stays_near_java_and_allows_spacing_overrides() {
     assert!(spacious.scene.size.width > baseline.scene.size.width);
     assert!(spacious.scene.size.height > baseline.scene.size.height);
 }
+
+#[test]
+fn batch_sequence_retains_fragment_lifetimes_and_paints_authored_colors() {
+    use diagrs::sequence::{EventId, FragmentKind, LineStyle, Presentation};
+
+    let app = app(None);
+    let (source, block) = block(
+        &app,
+        include_str!("../fixtures/compatibility/sequence-batch.puml"),
+    );
+    let model = block.model::<Sequence>().unwrap();
+    let data = block.presentation::<Presentation>().unwrap();
+    let implicit_group = &data.document.groups[2];
+    let [member] = implicit_group.members.as_slice() else {
+        panic!("the box should contain the participant introduced inside it");
+    };
+    assert_eq!(model.participants[member.0].name, "Lark");
+    assert!(model.participants[member.0].implicit);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let placement = placement(&prepared);
+
+    let (parallel_id, parallel_event) = model.events_in(Model::ROOT).next().unwrap();
+    let (kind, parallel) = parallel_event.kind.fragment().unwrap();
+    assert_eq!(kind, FragmentKind::Parallel);
+    assert_eq!(parallel.branches.len(), 3);
+    let green = [0x90, 0xee, 0x90];
+    assert_eq!(data.branch_fills[&parallel.branches[2]].value, green);
+    let (loop_id, loop_event) = model.events_in(parallel.branches[0]).next().unwrap();
+    let (kind, nested_loop) = loop_event.kind.fragment().unwrap();
+    assert_eq!(kind, FragmentKind::Loop);
+    assert_eq!(data.branch_fills[&nested_loop.branches[0]].value, green);
+    let (_, review) = model.events_in(parallel.branches[1]).next().unwrap();
+    let (kind, review) = review.kind.fragment().unwrap();
+    assert_eq!(kind, FragmentKind::Group);
+    assert_eq!(
+        model.branches[review.branches[0].0].label.as_deref(),
+        Some("manual check")
+    );
+
+    let messages: Vec<_> = model.messages_in(nested_loop.branches[0]).collect();
+    let (first, message, origin) = messages[0];
+    assert_eq!(message.label.as_deref(), Some("Départ"));
+    assert_eq!(message.line, LineStyle::Dashed);
+    let participant = |endpoint: diagrs::sequence::Endpoint| {
+        &model.participants[endpoint.participant().unwrap().0].name
+    };
+    assert_eq!(participant(message.source), "Pine");
+    assert_eq!(participant(message.target), "Finch");
+    assert_eq!(
+        source.slice(origin.location()),
+        Some("Pine ---> Finch ++ : Départ")
+    );
+    assert_eq!(data.message_notes[&0], first);
+
+    let end = model.activations[0].end.unwrap();
+    assert_eq!(
+        source.slice(model.events[end.0].origin.location()),
+        Some("Finch--")
+    );
+    assert_eq!(
+        placement.event_rows[&view.event_id(first)],
+        placement.event_rows[&view.event_id(end)]
+    );
+    let outer = placement.fragments[&view.event_id(parallel_id)];
+    let inner = placement.fragments[&view.event_id(loop_id)];
+    assert!(contains(outer, inner.origin));
+    assert!(contains(
+        outer,
+        inner.origin.offset(Point {
+            x: inner.size.width,
+            y: inner.size.height
+        })
+    ));
+    for (id, _, _) in &messages {
+        let arrow = &placement.messages[&view.event_id(*id)];
+        assert!(arrow.route.iter().all(|&point| contains(inner, point)));
+    }
+    let long = messages[1].0;
+    let label = prepared
+        .scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Text { text, .. } if item.occurrence == Some(view.event_id(long)) => Some(text),
+            _ => None,
+        })
+        .unwrap();
+    assert!(label.lines[0].text.starts_with("18 Compare"));
+
+    let svg = app
+        .export(&prepared.scene, "svg", &ExportOptions::default())
+        .unwrap();
+    let svg = roxmltree::Document::parse(std::str::from_utf8(&svg.bytes).unwrap()).unwrap();
+    assert!(svg
+        .descendants()
+        .any(|node| node.has_tag_name("title") && node.text() == Some("Weather archive")));
+    assert!(!svg
+        .descendants()
+        .any(|node| node.has_tag_name("title") && node.text() == Some("[Weather archive]")));
+    let png = app
+        .export(&prepared.scene, "png", &ExportOptions::default())
+        .unwrap();
+    let (_, _, pixels) = png_pixels(&png.bytes);
+    for (hex, rgba) in [
+        ("#90ee90", [0x90, 0xee, 0x90, 255]),
+        ("#ffb6c1", [0xff, 0xb6, 0xc1, 255]),
+        ("#ffd700", [0xff, 0xd7, 0x00, 255]),
+        ("#fff8dc", [0xff, 0xf8, 0xdc, 255]),
+        ("#add8e6", [0xad, 0xd8, 0xe6, 255]),
+        ("#c9ffc9", [0xc9, 0xff, 0xc9, 255]),
+        ("#f5deb3", [0xf5, 0xde, 0xb3, 255]),
+    ] {
+        assert!(
+            svg.descendants()
+                .any(|node| node.attribute("fill") == Some(hex)),
+            "SVG missing {hex}"
+        );
+        assert!(
+            pixels.chunks_exact(4).any(|pixel| pixel == rgba),
+            "PNG missing {hex}"
+        );
+    }
+    let first_occurrence = view.event_id(first);
+    let route = &placement.messages[&first_occurrence].route;
+    let right = route.iter().map(|point| point.x).reduce(f64::max).unwrap();
+    let note_on_right = prepared.scene.items.iter().any(|item| {
+        item.occurrence == Some(first_occurrence)
+            && matches!(&item.paint, Paint::Path { commands, fill: Some(diagrs::graphics::Color(0xff, 0xf8, 0xdc)), .. }
+                if matches!(commands.first(), Some(PathCommand::Move(point)) if point.x > right))
+    });
+    assert!(note_on_right);
+    let ready = model
+        .events
+        .iter()
+        .position(|event| {
+            matches!(&event.kind,
+        EventKind::Message(message) if message.label.as_deref() == Some("Ready"))
+        })
+        .unwrap();
+    assert!(prepared.scene.items.iter().any(|item| {
+        item.occurrence == Some(view.event_id(EventId(ready)))
+            && matches!(&item.paint, Paint::Text { text, .. } if text.lines[0].text == "19 Ready")
+    }));
+}

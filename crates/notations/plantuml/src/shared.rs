@@ -28,6 +28,7 @@ pub(crate) fn collect<Id>(
                     kind,
                     placement,
                     targets,
+                    color,
                     text,
                 } => {
                     let targets = targets
@@ -49,24 +50,34 @@ pub(crate) fn collect<Id>(
                     }
                     sources.push(source);
                     payload = Some(Payload::Annotation(presentation.annotations.len()));
+                    let mut style = crate::styles::resolve(
+                        styles,
+                        diagram,
+                        match kind {
+                            AnnotationKind::Title => "title",
+                            AnnotationKind::Caption => "caption",
+                            AnnotationKind::Header => "header",
+                            AnnotationKind::Footer => "footer",
+                            AnnotationKind::Legend => "legend",
+                            AnnotationKind::Note => "note",
+                        },
+                        &[],
+                    );
+                    if let Some(color) = color {
+                        match crate::styles::inline_fill(color, origin) {
+                            Ok(fill) => {
+                                style.fill = Some(fill);
+                                style.fill_end = None;
+                            }
+                            Err(diagnostic) => diagnostics.push(diagnostic),
+                        }
+                    }
                     presentation.annotations.push(Annotation {
                         kind: *kind,
                         placement: placement.clone(),
                         text: text.clone(),
                         display: String::new(),
-                        style: crate::styles::resolve(
-                            styles,
-                            diagram,
-                            match kind {
-                                AnnotationKind::Title => "title",
-                                AnnotationKind::Caption => "caption",
-                                AnnotationKind::Header => "header",
-                                AnnotationKind::Footer => "footer",
-                                AnnotationKind::Legend => "legend",
-                                AnnotationKind::Note => "note",
-                            },
-                            &[],
-                        ),
+                        style,
                         links: Vec::new(),
                         rich: None,
                         targets,

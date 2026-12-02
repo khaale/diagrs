@@ -348,6 +348,9 @@ fn observe_sequence(model: &SequenceModel) -> Value {
             let kind = match kind {
                 FragmentKind::Alternative => "alt",
                 FragmentKind::Optional => "opt",
+                FragmentKind::Loop => "loop",
+                FragmentKind::Group => "group",
+                FragmentKind::Parallel => "par",
             };
             Some(json!({"kind": kind, "condition": branch.label, "messages": branch_messages}))
         })

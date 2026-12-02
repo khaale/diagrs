@@ -9,7 +9,13 @@ pub(crate) fn project(model: &seq::Model, _: diagrs_core::inspection::Inspection
         "implicit": item.implicit, "origin": origin(&item.origin),
     })).collect();
     let events: Vec<_> = model.events.iter().enumerate().map(|(id, item)| {
-        let fact = match &item.kind {
+        let fact = if let Some((kind, fragment)) = item.kind.fragment() {
+            json!({
+                "kind": fragment_kind(kind),
+                "branches": fragment.branches.iter().map(|id| id.0).collect::<Vec<_>>(),
+                "end": fragment.end.as_ref().map(origin),
+            })
+        } else { match &item.kind {
             seq::EventKind::Message(message) => json!({
                 "kind": "message", "source": endpoint(message.source), "target": endpoint(message.target),
                 "label": message.label, "line": line(message.line), "head": head(message.head),
@@ -19,12 +25,8 @@ pub(crate) fn project(model: &seq::Model, _: diagrs_core::inspection::Inspection
             seq::EventKind::Activation(activation) => json!({
                 "kind": "activation", "change": change(activation),
             }),
-            seq::EventKind::Alternative(fragment) | seq::EventKind::Optional(fragment) => json!({
-                "kind": if matches!(item.kind, seq::EventKind::Alternative(_)) { "alternative" } else { "optional" },
-                "branches": fragment.branches.iter().map(|id| id.0).collect::<Vec<_>>(),
-                "end": fragment.end.as_ref().map(origin),
-            }),
-        };
+            _ => unreachable!("fragment events were projected above"),
+        }};
         json!({"id": id, "branch": item.branch.0, "origin": origin(&item.origin), "fact": fact})
     }).collect();
     let branches: Vec<_> = model
@@ -67,6 +69,16 @@ fn endpoint(endpoint: seq::Endpoint) -> Value {
 
 fn change(change: &seq::ActivationChange) -> Value {
     json!({"participant": change.participant.0, "kind": activation_kind(change.kind)})
+}
+
+fn fragment_kind(kind: seq::FragmentKind) -> &'static str {
+    match kind {
+        seq::FragmentKind::Alternative => "alternative",
+        seq::FragmentKind::Optional => "optional",
+        seq::FragmentKind::Loop => "loop",
+        seq::FragmentKind::Group => "group",
+        seq::FragmentKind::Parallel => "parallel",
+    }
 }
 
 pub fn participant_kind(value: seq::ParticipantKind) -> &'static str {

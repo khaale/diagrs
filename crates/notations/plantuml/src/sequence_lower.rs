@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use diagrs_core::rich_text::{Inline, Located, RichBlock, RichDocument, TextStyle};
 use diagrs_core::{
     AnnotationKind, Block, Diagnostic, DiagnosticKind, EngineRequest, Origin, Styled, VisualGroup,
 };
 use diagrs_sequence::{
     Activation, ActivationChange, ActivationId, ActivationKind, Branch, BranchId, Delay, Endpoint,
-    Event, EventId, EventKind, Fragment, LineStyle, Message, Model, NotePosition, ParallelGroup,
-    ParallelId, Participant, ParticipantId, ParticipantKind, Presentation, Sequence,
+    Event, EventId, EventKind, Fragment, FragmentKind, LineStyle, Message, Model, NotePosition,
+    ParallelGroup, ParallelId, Participant, ParticipantId, ParticipantKind, Presentation, Sequence,
     SequenceDensity,
 };
 
@@ -52,19 +53,24 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                                 .insert(participant, rich);
                         }
                     }
-                    syntax::Command::Message(message) if lowerer.model.events.len() > event.0 => {
-                        if let Some(text) = &message.label {
-                            let rich = label(text, true, false);
-                            if crate::creole::styled(&rich, text) {
-                                lowerer.presentation.rich_events.insert(event, rich);
-                            }
-                        }
-                    }
-                    syntax::Command::Return {
-                        label: Some(text), ..
-                    } if lowerer.model.events.len() > event.0 => {
-                        let rich = label(text, true, false);
-                        if crate::creole::styled(&rich, text) {
+                    syntax::Command::Message(_) | syntax::Command::Return { .. }
+                        if lowerer.model.events.len() > event.0 =>
+                    {
+                        let EventKind::Message(message) = &lowerer.model.events[event.0].kind
+                        else {
+                            unreachable!("sequence messages lower to message events");
+                        };
+                        let text = message.label.as_deref().unwrap_or_default();
+                        let mut rich = if text.is_empty() {
+                            RichDocument::default()
+                        } else {
+                            label(text, true, false)
+                        };
+                        if let Some(number) = &mut lowerer.next_message_number {
+                            prepend_message_number(&mut rich, *number);
+                            *number += 1;
+                            lowerer.presentation.rich_events.insert(event, rich);
+                        } else if !text.is_empty() && crate::creole::styled(&rich, text) {
                             lowerer.presentation.rich_events.insert(event, rich);
                         }
                     }
@@ -79,29 +85,23 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                             origin: origin.clone(),
                         });
                     }
-                    syntax::Command::Alt(Some(text))
-                    | syntax::Command::Opt(Some(text))
-                    | syntax::Command::Else(Some(text))
-                        if lowerer.model.branches.len() > branch.0 =>
-                    {
-                        let rich = label(text, true, false);
-                        if crate::creole::styled(&rich, text) {
-                            lowerer.presentation.rich_branches.insert(branch, rich);
-                        }
-                    }
                     _ => {}
                 }
-                if let (syntax::Command::Participant(declaration), Some(group)) =
-                    (command, &mut group)
+                if let Some(text) = lowerer
+                    .model
+                    .branches
+                    .get(branch.0)
+                    .and_then(|branch| branch.label.as_ref())
                 {
-                    if let Some(&id) = lowerer
-                        .names
-                        .get(declaration.alias.as_ref().unwrap_or(&declaration.name))
-                    {
-                        if !group.members.contains(&id) {
-                            group.members.push(id);
-                        }
+                    let rich = label(text, true, false);
+                    if crate::creole::styled(&rich, text) {
+                        lowerer.presentation.rich_branches.insert(branch, rich);
                     }
+                }
+                if let Some(group) = &mut group {
+                    group.members.extend(
+                        (participant.0..lowerer.model.participants.len()).map(ParticipantId),
+                    );
                 }
             }
             NodeKind::Shared(Command::Annotation {
@@ -110,9 +110,21 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                 placement,
                 ..
             }) => {
+                let message = (*kind == AnnotationKind::Note
+                    && targets.is_empty()
+                    && matches!(placement.as_str(), "left" | "right"))
+                .then_some(lowerer.last_message)
+                .flatten();
+                if let Some(message) = message {
+                    lowerer
+                        .presentation
+                        .message_notes
+                        .insert(annotation_index, message);
+                }
                 if *kind == AnnotationKind::Note
-                    && !targets.is_empty()
-                    && matches!(placement.as_str(), "left" | "right" | "over")
+                    && (message.is_some()
+                        || !targets.is_empty()
+                            && matches!(placement.as_str(), "left" | "right" | "over"))
                 {
                     let position = lowerer.presentation_position(order);
                     lowerer
@@ -126,7 +138,15 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             NodeKind::Shared(Command::GroupStart {
                 label,
                 sequence: true,
+                color,
             }) if group.is_none() => {
+                if let Some(fill) = color
+                    .as_deref()
+                    .and_then(|color| lowerer.fill(color, origin))
+                {
+                    let index = lowerer.presentation.document.groups.len();
+                    lowerer.presentation.box_fills.insert(index, fill);
+                }
                 group = Some(VisualGroup {
                     label: crate::shared::display_text(label),
                     members: Vec::new(),
@@ -288,6 +308,27 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         .with_engine_request(lowerer.engine)
 }
 
+fn prepend_message_number(document: &mut RichDocument, number: u64) {
+    let prefix = Located::generated(Inline::Styled {
+        style: TextStyle {
+            bold: Some(true),
+            ..TextStyle::default()
+        },
+        content: vec![Located::generated(Inline::Text(number.to_string()))],
+    });
+    if let Some(Located {
+        value: RichBlock::Paragraph(content),
+        ..
+    }) = document.blocks.first_mut()
+    {
+        content.splice(..0, [prefix, Located::generated(Inline::Text(" ".into()))]);
+    } else {
+        document
+            .blocks
+            .insert(0, Located::generated(RichBlock::Paragraph(vec![prefix])));
+    }
+}
+
 #[derive(Default)]
 struct Lowerer {
     model: Model,
@@ -301,6 +342,7 @@ struct Lowerer {
     note_since_message: bool,
     return_message: Option<EventId>,
     return_activations: BTreeMap<ActivationId, EventId>,
+    next_message_number: Option<u64>,
     delayed: bool,
     lifetime_anchor: Option<LifetimeAnchor>,
     deactivated_on_anchor: HashSet<ParticipantId>,
@@ -334,35 +376,37 @@ impl Lowerer {
             Command::Activation { participant, kind } => {
                 self.standalone_activation(participant, *kind, origin);
             }
-            Command::Alt(label) | Command::Opt(label) => {
-                let branch = self.new_branch(label, origin);
-                let fragment = Fragment {
-                    branches: vec![branch],
-                    end: None,
-                };
-                let kind = if matches!(command, Command::Alt(_)) {
-                    EventKind::Alternative(fragment)
-                } else {
-                    EventKind::Optional(fragment)
-                };
-                let event = self.event(kind, origin);
-                self.fragments.push((event, branch));
-                self.last_message = None;
+            Command::Alt(label) => {
+                self.start_fragment(FragmentKind::Alternative, label.as_deref(), None, origin);
             }
-            Command::Else(label) => {
-                if let Some((event, _)) = self.fragments.last().copied() {
-                    let branch = self.new_branch(label, origin);
-                    self.fragment(event).branches.push(branch);
-                    self.fragments.last_mut().unwrap().1 = branch;
-                    self.last_message = None;
-                    self.return_message = None;
-                } else {
-                    self.problem(
-                        DiagnosticKind::Syntax,
-                        "Unexpected else in sequence",
-                        origin,
-                    );
+            Command::Opt(label) => {
+                self.start_fragment(FragmentKind::Optional, label.as_deref(), None, origin);
+            }
+            Command::Fragment {
+                kind,
+                title,
+                branch,
+                tab_color,
+            } => {
+                let id = self.start_fragment(
+                    *kind,
+                    branch.label.as_deref(),
+                    branch.color.as_deref(),
+                    origin,
+                );
+                if let Some(title) = title {
+                    self.presentation.fragment_titles.insert(id, title.clone());
                 }
+                if let Some(fill) = tab_color
+                    .as_deref()
+                    .and_then(|color| self.fill(color, origin))
+                {
+                    self.presentation.fragment_tab_fills.insert(id, fill);
+                }
+            }
+            Command::Else(label) => self.next_branch(label.as_deref(), None, origin),
+            Command::Branch { header, .. } => {
+                self.next_branch(header.label.as_deref(), header.color.as_deref(), origin)
             }
             Command::End => {
                 if let Some((event, _)) = self.fragments.pop() {
@@ -375,6 +419,7 @@ impl Lowerer {
                     self.problem(DiagnosticKind::Syntax, "Unexpected end in sequence", origin);
                 }
             }
+            Command::Autonumber(start) => self.next_message_number = Some(u64::from(*start)),
             Command::Teoz(_) => {}
         }
     }
@@ -668,10 +713,80 @@ impl Lowerer {
         id
     }
 
-    fn new_branch(&mut self, label: &Option<String>, origin: &Origin) -> BranchId {
+    fn fill(&mut self, color: &str, origin: &Origin) -> Option<Styled<[u8; 3]>> {
+        match crate::styles::inline_fill(color, origin) {
+            Ok(fill) => Some(fill),
+            Err(diagnostic) => {
+                self.diagnostics.push(diagnostic);
+                None
+            }
+        }
+    }
+
+    fn start_fragment(
+        &mut self,
+        kind: FragmentKind,
+        label: Option<&str>,
+        color: Option<&str>,
+        origin: &Origin,
+    ) -> BranchId {
+        let branch = self.new_branch(label, color, origin);
+        self.inherit_branch_fill(branch, self.branch());
+        let fragment = Fragment {
+            branches: vec![branch],
+            end: None,
+        };
+        let kind = match kind {
+            FragmentKind::Alternative => EventKind::Alternative(fragment),
+            FragmentKind::Optional => EventKind::Optional(fragment),
+            FragmentKind::Loop => EventKind::Loop(fragment),
+            FragmentKind::Group => EventKind::Group(fragment),
+            FragmentKind::Parallel => EventKind::Parallel(fragment),
+        };
+        let event = self.event(kind, origin);
+        self.fragments.push((event, branch));
+        self.last_message = None;
+        branch
+    }
+
+    fn next_branch(&mut self, label: Option<&str>, color: Option<&str>, origin: &Origin) {
+        if let Some((event, _)) = self.fragments.last().copied() {
+            let branch = self.new_branch(label, color, origin);
+            let fragment = self.fragment(event);
+            let first = fragment.branches[0];
+            fragment.branches.push(branch);
+            self.inherit_branch_fill(branch, first);
+            self.fragments.last_mut().unwrap().1 = branch;
+            self.last_message = None;
+            self.return_message = None;
+        } else {
+            self.problem(
+                DiagnosticKind::Syntax,
+                "Unexpected branch separator in sequence",
+                origin,
+            );
+        }
+    }
+
+    fn inherit_branch_fill(&mut self, branch: BranchId, from: BranchId) {
+        let fills = &mut self.presentation.branch_fills;
+        if let Some(fill) = fills.get(&from).cloned() {
+            fills.entry(branch).or_insert(fill);
+        }
+    }
+
+    fn new_branch(
+        &mut self,
+        label: Option<&str>,
+        color: Option<&str>,
+        origin: &Origin,
+    ) -> BranchId {
         let id = BranchId(self.model.branches.len());
+        if let Some(fill) = color.and_then(|color| self.fill(color, origin)) {
+            self.presentation.branch_fills.insert(id, fill);
+        }
         self.model.branches.push(Branch {
-            label: label.clone(),
+            label: label.map(str::to_owned),
             origin: Some(origin.clone()),
             events: Vec::new(),
         });
@@ -680,7 +795,11 @@ impl Lowerer {
 
     fn fragment(&mut self, id: EventId) -> &mut Fragment {
         match &mut self.model.events[id.0].kind {
-            EventKind::Alternative(fragment) | EventKind::Optional(fragment) => fragment,
+            EventKind::Alternative(fragment)
+            | EventKind::Optional(fragment)
+            | EventKind::Loop(fragment)
+            | EventKind::Group(fragment)
+            | EventKind::Parallel(fragment) => fragment,
             _ => unreachable!("fragment stack contains only fragments"),
         }
     }

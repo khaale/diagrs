@@ -513,10 +513,13 @@ impl FamilyEvidence {
                     }
                     "participant" | "actor" | "boundary" | "control" | "entity" | "queue"
                     | "collections" | "database" | "activate" | "deactivate" | "alt" | "opt"
-                    | "loop" => {
+                    | "loop" | "par" | "group" | "autonumber" => {
                         self.sequence_command = true;
                     }
-                    _ => self.sequence |= sequence::is_message(line),
+                    _ => {
+                        self.sequence |= sequence::is_message(line)
+                            || sequence::deactivation_shorthand(line).is_some()
+                    }
                 }
                 self.other_structural |= line.starts_with('(') && !line.starts_with("()");
             }

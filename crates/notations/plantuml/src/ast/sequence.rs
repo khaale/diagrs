@@ -1,7 +1,7 @@
 //! Typed syntax for the sequence commands supported by the PlantUML frontend.
 
 use diagrs_core::{Diagnostic, DiagnosticKind, ExpansionSpan};
-use diagrs_sequence::{ActivationKind, ArrowHead, LineStyle, ParticipantKind, Side};
+use diagrs_sequence::{ActivationKind, ArrowHead, FragmentKind, LineStyle, ParticipantKind, Side};
 
 use super::{after_link, name_token, Failure, Node, NodeKind, Syntax, Unsupported};
 use crate::ExpandedBlock;
@@ -23,11 +23,28 @@ pub enum Command {
         participant: String,
         kind: ActivationKind,
     },
+    Autonumber(u32),
     Alt(Option<String>),
     Opt(Option<String>),
     Else(Option<String>),
+    Fragment {
+        kind: FragmentKind,
+        title: Option<String>,
+        branch: BranchHeader,
+        tab_color: Option<String>,
+    },
+    Branch {
+        also: bool,
+        header: BranchHeader,
+    },
     End,
     Teoz(bool),
+}
+
+#[derive(Debug)]
+pub struct BranchHeader {
+    pub label: Option<String>,
+    pub color: Option<String>,
 }
 
 #[derive(Debug)]
@@ -118,7 +135,7 @@ pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
                 unsupported_groups += 1;
                 Err((Unsupported, "Unsupported sequence fragment"))
             } else if unsupported_groups > 0 {
-                if matches!(keyword.as_str(), "alt" | "opt") && !message_like {
+                if fragment_kind(&keyword).is_some() && !message_like {
                     unsupported_groups += 1;
                 } else if keyword == "end" && !message_like {
                     unsupported_groups -= 1;
@@ -145,14 +162,38 @@ pub(super) fn parse(expanded: &ExpandedBlock, nodes: Vec<Node>) -> Vec<Node> {
 }
 
 fn keyword(line: &str) -> String {
-    line.split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
+    let word = line.split_whitespace().next().unwrap_or_default();
+    if let Some((head, _)) = word.split_once('#') {
+        let head = head.to_ascii_lowercase();
+        if fragment_kind(&head).is_some() {
+            return head;
+        }
+    }
+    word.to_ascii_lowercase()
 }
 
 fn unsupported_group(keyword: &str) -> bool {
-    matches!(keyword, "loop" | "par" | "break" | "critical" | "group")
+    matches!(keyword, "break" | "critical" | "par2" | "partition")
+}
+
+fn fragment_kind(keyword: &str) -> Option<FragmentKind> {
+    Some(match keyword {
+        "alt" => FragmentKind::Alternative,
+        "opt" => FragmentKind::Optional,
+        "loop" => FragmentKind::Loop,
+        "group" => FragmentKind::Group,
+        "par" => FragmentKind::Parallel,
+        _ => return None,
+    })
+}
+
+fn color_prefix(input: &str) -> (Option<String>, &str) {
+    let (token, rest) = input.split_once(char::is_whitespace).unwrap_or((input, ""));
+    if token.strip_prefix('#').is_some_and(color_word) {
+        (Some(token.to_owned()), rest.trim_start())
+    } else {
+        (None, input)
+    }
 }
 
 fn command(
@@ -182,6 +223,12 @@ fn command(
     if let Some(Ok(message)) = candidate {
         return Ok(Command::Message(message));
     }
+    if let Some(participant) = deactivation_shorthand(line) {
+        return Ok(Command::Activation {
+            participant,
+            kind: ActivationKind::End,
+        });
+    }
     let (parallel, return_line) = line
         .strip_prefix('&')
         .map_or((false, line), |tail| (true, tail.trim_start()));
@@ -207,6 +254,41 @@ fn command(
     if let Some(kind) = participant_kind(keyword) {
         return declaration(kind, rest).map(Command::Participant);
     }
+    if let Some(kind) = fragment_kind(keyword) {
+        let (tab_color, rest) = if line[keyword.len()..].starts_with('#') {
+            color_prefix(rest)
+        } else {
+            (None, rest)
+        };
+        let (color, mut rest) = color_prefix(rest);
+        let title = if kind == FragmentKind::Group && !rest.is_empty() {
+            let (title, guard) = rest
+                .strip_suffix(']')
+                .and_then(|text| text.rsplit_once('['))
+                .filter(|(title, _)| !title.ends_with('['))
+                .unwrap_or((rest, ""));
+            rest = guard;
+            Some(title.trim_end().to_owned())
+        } else {
+            None
+        };
+        if color.is_none() && tab_color.is_none() {
+            match kind {
+                FragmentKind::Alternative => return Ok(Command::Alt(nonempty(rest))),
+                FragmentKind::Optional => return Ok(Command::Opt(nonempty(rest))),
+                _ => {}
+            }
+        }
+        return Ok(Command::Fragment {
+            kind,
+            title,
+            branch: BranchHeader {
+                label: nonempty(rest),
+                color,
+            },
+            tab_color,
+        });
+    }
     match keyword {
         "activate" | "deactivate" => {
             let (participant, tail) = named(rest)?;
@@ -220,9 +302,28 @@ fn command(
             };
             Ok(Command::Activation { participant, kind })
         }
-        "alt" => Ok(Command::Alt(nonempty(rest))),
-        "opt" => Ok(Command::Opt(nonempty(rest))),
-        "else" => Ok(Command::Else(nonempty(rest))),
+        "autonumber" => {
+            let start = if rest.is_empty() {
+                1
+            } else {
+                rest.parse()
+                    .map_err(|_| (Unsupported, "Unsupported autonumber syntax"))?
+            };
+            Ok(Command::Autonumber(start))
+        }
+        "else" | "also" => {
+            let (color, label) = color_prefix(rest);
+            let also = keyword == "also";
+            let label = nonempty(label);
+            if !also && color.is_none() {
+                Ok(Command::Else(label))
+            } else {
+                Ok(Command::Branch {
+                    also,
+                    header: BranchHeader { label, color },
+                })
+            }
+        }
         "end" if rest.is_empty() => Ok(Command::End),
         "!pragma" if is_teoz(line) => {
             let value = rest.split_whitespace().nth(1).unwrap_or_default();
@@ -243,7 +344,6 @@ fn command(
                     "note"
                         | "skinparam"
                         | "title"
-                        | "autonumber"
                         | "create"
                         | "destroy"
                         | "box"
@@ -303,6 +403,11 @@ fn participant_kind(keyword: &str) -> Option<ParticipantKind> {
         "queue" => Queue,
         _ => return None,
     })
+}
+
+pub(super) fn deactivation_shorthand(line: &str) -> Option<String> {
+    let (participant, tail) = named(line).ok()?;
+    (tail == "--").then_some(participant)
 }
 
 fn named(input: &str) -> Result<(String, &str), Failure> {
@@ -419,11 +524,7 @@ fn message(
     let head = &head[trailing_dashes..];
     let right_heads = head.len() - head.trim_start_matches('>').len();
     let dashes = leading_dashes + trailing_dashes;
-    if !matches!((left_heads, right_heads), (1 | 2, 0) | (0, 1 | 2))
-        || dashes == 0
-        || leading_dashes > 2
-        || trailing_dashes > 2
-    {
+    if !matches!((left_heads, right_heads), (1 | 2, 0) | (0, 1 | 2)) || dashes == 0 {
         return Err((Unsupported, "Unsupported sequence arrow"));
     }
     let arrow_bytes = arrow_input.len() - head.len() + right_heads;

@@ -353,7 +353,7 @@ fn invalid_command_is_recovered_without_contaminating_sibling_blocks() {
 
 #[test]
 fn unsupported_groups_and_orphan_parallel_markers_keep_recovery_visible() {
-    let (_, blocks) = analyze("@startuml\n!pragma teoz true\nalt one\n& A -> B : orphan\nloop repeated\nalt internal\nInvented -> Ghost\nend\nend\nelse two\nB -> A\nend\n@enduml\n");
+    let (_, blocks) = analyze("@startuml\n!pragma teoz true\nalt one\n& A -> B : orphan\ncritical section\nalt internal\nInvented -> Ghost\nend\nend\nelse two\nB -> A\nend\n@enduml\n");
     let block = &blocks[0];
     assert_eq!(block.completeness(), Completeness::Partial);
     let model = block.model::<Sequence>().unwrap();

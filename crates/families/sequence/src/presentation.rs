@@ -9,8 +9,9 @@ use diagrs_core::{
     AnnotationKind, Block, Origin,
 };
 use diagrs_graphics::{
-    annotate_measured, link_object, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
-    NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
+    annotate_with_note_anchors, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
+    MeasuredText, NoteTarget, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene,
+    Size,
 };
 
 use crate::{
@@ -133,6 +134,7 @@ pub enum MeasuredEvent {
     /// A presentation annotation occupying a row between semantic events.
     Annotation {
         height: f64,
+        message: Option<OccurrenceId>,
     },
     Delay {
         label: Option<MeasuredText>,
@@ -189,6 +191,7 @@ pub struct MeasuredSequence {
 pub struct MeasuredNote {
     pub occurrence: OccurrenceId,
     pub placement: String,
+    pub message: Option<OccurrenceId>,
     pub targets: Vec<OccurrenceId>,
 }
 
@@ -205,14 +208,10 @@ impl MeasuredSequence {
         let mut previous = Vec::new();
         let mut bounds = BTreeMap::new();
         for (&index, note) in &self.notes {
-            let mut targets = note
-                .targets
-                .iter()
-                .filter_map(|&id| self.note_target(index, placement, id));
-            let Some(first) = targets.next() else {
+            let Some(target) = self.note_anchor(index, placement) else {
                 continue;
             };
-            let anchor = first.anchor(&note.placement, targets);
+            let anchor = target.bounds;
             let rect =
                 self.annotations[index].note_bounds(anchor, &note.placement, &obstacles, &previous);
             previous.push(rect);
@@ -222,6 +221,37 @@ impl MeasuredSequence {
             bounds.insert(note.occurrence, (left, right));
         }
         bounds
+    }
+
+    fn note_anchor(&self, index: usize, placement: &PlacedSequence) -> Option<NoteTarget> {
+        let note = self.notes.get(&index)?;
+        if let Some(message) = note.message {
+            let route = &placement.messages.get(&message)?.route;
+            let left = route.iter().map(|point| point.x).reduce(f64::min)?;
+            let right = route.iter().map(|point| point.x).reduce(f64::max)?;
+            return Some(NoteTarget {
+                occurrence: message,
+                bounds: Rect {
+                    origin: Point {
+                        x: left,
+                        y: route.first()?.y,
+                    },
+                    size: Size {
+                        width: right - left,
+                        height: 0.0,
+                    },
+                },
+            });
+        }
+        let mut targets = note
+            .targets
+            .iter()
+            .filter_map(|&id| self.note_target(index, placement, id));
+        let first = targets.next()?;
+        Some(NoteTarget {
+            occurrence: first.occurrence,
+            bounds: first.anchor(&note.placement, targets),
+        })
     }
 
     fn note_target(
@@ -297,6 +327,7 @@ pub struct MeasuredBox {
     pub first: OccurrenceId,
     pub last: OccurrenceId,
     pub title: Option<MeasuredText>,
+    pub fill: Option<Color>,
 }
 
 impl MeasuredBox {
@@ -498,13 +529,17 @@ impl Presenter for SequencePresenter {
                     EventKind::Activation(change) => MeasuredEvent::Activation {
                         participant: view.participant_id(change.participant),
                     },
-                    EventKind::Alternative(fragment) | EventKind::Optional(fragment) => {
+                    EventKind::Alternative(fragment)
+                    | EventKind::Optional(fragment)
+                    | EventKind::Loop(fragment)
+                    | EventKind::Group(fragment)
+                    | EventKind::Parallel(fragment) => {
                         let branches = fragment
                             .branches
                             .iter()
                             .map(|&id| view.branch_id(id))
                             .collect();
-                        if matches!(event.kind, EventKind::Alternative(_)) {
+                        if !matches!(event.kind, EventKind::Optional(_)) {
                             MeasuredEvent::Alternative { branches }
                         } else {
                             MeasuredEvent::Optional { branches }
@@ -523,6 +558,9 @@ impl Presenter for SequencePresenter {
                 let keyword = match kind {
                     FragmentKind::Alternative => "alt",
                     FragmentKind::Optional => "opt",
+                    FragmentKind::Loop => "loop",
+                    FragmentKind::Group => "group",
+                    FragmentKind::Parallel => "par",
                 };
                 Some((*fragment.branches.first()?, keyword))
             })
@@ -539,7 +577,12 @@ impl Presenter for SequencePresenter {
                     .get(&id)
                     .or(branch.label.as_ref())
                     .map(String::as_str);
-                let keyword = first_branches.get(&id);
+                let keyword = first_branches.get(&id).map(|&keyword| {
+                    view.presentation
+                        .fragment_titles
+                        .get(&id)
+                        .map_or(keyword, String::as_str)
+                });
                 (
                     view.branch_id(id),
                     MeasuredBranch {
@@ -547,7 +590,7 @@ impl Presenter for SequencePresenter {
                             self.font.measure_styled(
                                 keyword,
                                 LightTheme::EDGE_SIZE,
-                                224.0,
+                                f64::INFINITY,
                                 true,
                                 false,
                             )
@@ -609,22 +652,26 @@ impl Presenter for SequencePresenter {
             .annotations
             .iter()
             .enumerate()
-            .filter(|(_, annotation)| {
-                annotation.kind == AnnotationKind::Note && !annotation.targets.is_empty()
-            })
+            .filter(|(_, annotation)| annotation.kind == AnnotationKind::Note)
             .filter_map(|(index, annotation)| {
+                let message = view
+                    .presentation
+                    .message_notes
+                    .get(&index)
+                    .map(|&id| view.event_id(id));
                 let targets: Vec<_> = annotation
                     .targets
                     .iter()
                     .filter(|id| !view.presentation.hidden.contains(id))
                     .map(|&id| view.participant_id(id))
                     .collect();
-                (!targets.is_empty()).then(|| {
+                (message.is_some() || !targets.is_empty()).then(|| {
                     (
                         index,
                         MeasuredNote {
                             occurrence: view.note_id(index),
                             placement: annotation.placement.clone(),
+                            message,
                             targets,
                         },
                     )
@@ -643,6 +690,7 @@ impl Presenter for SequencePresenter {
                     note.occurrence,
                     MeasuredEvent::Annotation {
                         height: annotations[index].note_height(),
+                        message: note.message,
                     },
                 ))
             });
@@ -712,7 +760,8 @@ impl Presenter for SequencePresenter {
             .document
             .groups
             .iter()
-            .filter_map(|group| {
+            .enumerate()
+            .filter_map(|(index, group)| {
                 let mut members = group
                     .members
                     .iter()
@@ -729,7 +778,17 @@ impl Presenter for SequencePresenter {
                         false,
                     )
                 });
-                Some(MeasuredBox { first, last, title })
+                let fill = view
+                    .presentation
+                    .box_fills
+                    .get(&index)
+                    .map(|fill| fill.value.into());
+                Some(MeasuredBox {
+                    first,
+                    last,
+                    title,
+                    fill,
+                })
             })
             .collect();
         MeasuredSequence {
@@ -819,13 +878,16 @@ impl Presenter for SequencePresenter {
                 };
                 scene.items.push(Item {
                     occurrence: None,
-                    paint: if let Some(radius) = &box_style.corner_radius {
-                        Paint::frame(bounds, radius.value, Some(box_fill), box_border)
-                    } else {
-                        Paint::Box {
-                            bounds,
-                            fill: box_fill,
-                            stroke: box_border,
+                    paint: {
+                        let box_fill = group.fill.unwrap_or(box_fill);
+                        if let Some(radius) = &box_style.corner_radius {
+                            Paint::frame(bounds, radius.value, Some(box_fill), box_border)
+                        } else {
+                            Paint::Box {
+                                bounds,
+                                fill: box_fill,
+                                stroke: box_border,
+                            }
                         }
                     },
                 });
@@ -845,6 +907,48 @@ impl Presenter for SequencePresenter {
         }
         for (&id, &bounds) in &placement.fragments {
             rectangle(&mut scene, id, bounds, LightTheme::GROUP, LightTheme::LINE);
+            let ModelObject::Event(event) = view.objects[id.0] else {
+                continue;
+            };
+            let Some((_, fragment)) = view.model.events[event.0].kind.fragment() else {
+                continue;
+            };
+            for &branch in &fragment.branches {
+                let occurrence = view.branch_id(branch);
+                if let (Some(placed), Some(fill)) = (
+                    placement.branches.get(&occurrence),
+                    view.presentation.branch_fills.get(&branch),
+                ) {
+                    let mut area = placed.bounds;
+                    area.origin.x += 0.5;
+                    area.size.width -= 1.0;
+                    area.origin.y += 0.5;
+                    area.size.height -= 1.0;
+                    scene.items.push(Item {
+                        occurrence: Some(occurrence),
+                        paint: Paint::Path {
+                            commands: vec![
+                                PathCommand::Move(area.origin),
+                                PathCommand::Line(area.origin.offset(Point {
+                                    x: area.size.width,
+                                    y: 0.0,
+                                })),
+                                PathCommand::Line(area.origin.offset(Point {
+                                    x: area.size.width,
+                                    y: area.size.height,
+                                })),
+                                PathCommand::Line(area.origin.offset(Point {
+                                    x: 0.0,
+                                    y: area.size.height,
+                                })),
+                                PathCommand::Close,
+                            ],
+                            fill: Some(fill.value.into()),
+                            stroke: None,
+                        },
+                    });
+                }
+            }
         }
         for (&id, branch) in &placement.branches {
             if branch.operator_tab.is_some() {
@@ -938,10 +1042,27 @@ impl Presenter for SequencePresenter {
                 continue;
             };
             if let (Some(tab), Some(operator)) = (branch.operator_tab, &measured_branch.operator) {
-                paint_operator_tab(&mut scene, id, tab, operator);
+                let fill = match view.objects[id.0] {
+                    ModelObject::Branch(branch) => {
+                        view.presentation.fragment_tab_fills.get(&branch)
+                    }
+                    _ => None,
+                };
+                paint_operator_tab(
+                    &mut scene,
+                    id,
+                    tab,
+                    operator,
+                    fill.map_or(LightTheme::ELEMENT, |fill| fill.value.into()),
+                );
             }
             if let (Some(at), Some(label)) = (branch.label, &measured_branch.label) {
-                LightTheme::label_backing(&mut scene, id, at, label, LightTheme::GROUP);
+                let fill = match view.objects[id.0] {
+                    ModelObject::Branch(branch) => view.presentation.branch_fills.get(&branch),
+                    _ => None,
+                };
+                let backing = fill.map_or(LightTheme::GROUP, |fill| fill.value.into());
+                LightTheme::label_backing(&mut scene, id, at, label, backing);
                 text(&mut scene, Some(id), at, label, LightTheme::INK);
             }
         }
@@ -1037,16 +1158,17 @@ impl Presenter for SequencePresenter {
         }
         if !view.presentation.document.annotations.is_empty() {
             let obstacles = measured.note_obstacles(placement);
-            annotate_measured(
+            annotate_with_note_anchors(
                 &mut scene,
                 &view.presentation.document.annotations,
                 &measured.annotations,
                 &obstacles,
-                |index, _, id| {
-                    if view.presentation.hidden.contains(&id) {
-                        return None;
-                    }
-                    measured.note_target(index, placement, view.participant_id(id))
+                &[],
+                |_| None,
+                |index, annotation| {
+                    (view.presentation.message_notes.contains_key(&index)
+                        || !annotation.targets.is_empty())
+                    .then(|| measured.note_anchor(index, placement))
                 },
             );
         }
@@ -1061,7 +1183,13 @@ fn paragraph(text: String) -> Located<RichBlock> {
     )]))
 }
 
-fn paint_operator_tab(scene: &mut Scene, id: OccurrenceId, bounds: Rect, operator: &MeasuredText) {
+fn paint_operator_tab(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    bounds: Rect,
+    operator: &MeasuredText,
+    fill: Color,
+) {
     let point = |x, y| bounds.origin.offset(Point { x, y });
     let width = bounds.size.width;
     let height = bounds.size.height;
@@ -1076,7 +1204,7 @@ fn paint_operator_tab(scene: &mut Scene, id: OccurrenceId, bounds: Rect, operato
                 PathCommand::Line(point(0.0, height)),
                 PathCommand::Close,
             ],
-            fill: Some(LightTheme::ELEMENT),
+            fill: Some(fill),
             stroke: Some(LightTheme::LINE),
         },
     });

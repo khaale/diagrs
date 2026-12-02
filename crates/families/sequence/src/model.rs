@@ -116,6 +116,9 @@ pub type Alternative = Fragment;
 pub enum FragmentKind {
     Alternative,
     Optional,
+    Loop,
+    Group,
+    Parallel,
 }
 
 #[derive(Clone, Debug)]
@@ -124,6 +127,9 @@ pub enum EventKind {
     Activation(ActivationChange),
     Alternative(Alternative),
     Optional(Fragment),
+    Loop(Fragment),
+    Group(Fragment),
+    Parallel(Fragment),
 }
 
 impl EventKind {
@@ -131,6 +137,9 @@ impl EventKind {
         match self {
             Self::Alternative(fragment) => Some((FragmentKind::Alternative, fragment)),
             Self::Optional(fragment) => Some((FragmentKind::Optional, fragment)),
+            Self::Loop(fragment) => Some((FragmentKind::Loop, fragment)),
+            Self::Group(fragment) => Some((FragmentKind::Group, fragment)),
+            Self::Parallel(fragment) => Some((FragmentKind::Parallel, fragment)),
             _ => None,
         }
     }

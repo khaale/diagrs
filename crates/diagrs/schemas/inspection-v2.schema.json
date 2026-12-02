@@ -318,7 +318,7 @@
           "type": "object",
           "required": ["kind", "annotation_kind", "placement", "targets", "text"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "annotation"}, "annotation_kind": {"enum": ["title", "caption", "header", "footer", "legend", "note"]}, "placement": {"type": "string"}, "targets": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"}}
+          "properties": {"kind": {"const": "annotation"}, "annotation_kind": {"enum": ["title", "caption", "header", "footer", "legend", "note"]}, "placement": {"type": "string"}, "targets": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"}, "color": {"type": "string"}}
         },
         {
           "type": "object",
@@ -372,7 +372,7 @@
           "type": "object",
           "required": ["kind", "label", "sequence"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "group_start"}, "label": {"type": "string"}, "sequence": {"type": "boolean"}}
+          "properties": {"kind": {"const": "group_start"}, "label": {"type": "string"}, "sequence": {"type": "boolean"}, "color": {"type": "string"}}
         },
         {
           "type": "object",
@@ -621,13 +621,19 @@
           "type": "object",
           "required": ["kind", "label"],
           "additionalProperties": false,
-          "properties": {"kind": {"enum": ["alt", "opt"]}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {
+            "kind": {"enum": ["alt", "opt", "loop", "group", "par", "else", "also"]},
+            "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+            "color": {"type": "string"},
+            "title": {"type": "string"},
+            "tab_color": {"type": "string"}
+          }
         },
         {
           "type": "object",
-          "required": ["kind", "label"],
+          "required": ["kind", "start"],
           "additionalProperties": false,
-          "properties": {"kind": {"const": "else"}, "label": {"oneOf": [{"type": "string"}, {"type": "null"}]}}
+          "properties": {"kind": {"const": "autonumber"}, "start": {"type": "integer", "minimum": 0}}
         },
         {
           "type": "object",
@@ -813,7 +819,7 @@
                     "required": ["kind", "branches", "end"],
                     "additionalProperties": false,
                     "properties": {
-                      "kind": {"enum": ["alternative", "optional"]},
+                      "kind": {"enum": ["alternative", "optional", "loop", "group", "parallel"]},
                       "branches": {"type": "array", "items": {"type": "integer", "minimum": 0}},
                       "end": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]}
                     }

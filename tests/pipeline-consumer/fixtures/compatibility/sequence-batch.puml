@@ -1,0 +1,31 @@
+@startuml
+box "Garden station" #LightBlue
+participant Finch
+end box
+box #Technology
+participant Pine
+end box
+
+autonumber 17
+par#Gold #LightGreen collect readings
+  loop until the wind settles
+    Pine ---> Finch ++ : Départ
+    note right #Cornsilk: Read the gauge here
+    Finch--
+    Pine -> Finch : Compare the current wind reading with the previous measurement and log the difference for the garden station
+  end
+also #LightPink compare readings
+  group Review [manual check]
+    Finch -> Pine : Ready
+  end
+  group Weather archive
+    Pine -> Finch : Archive
+  end
+else retain readings
+  Pine -> Finch : Store
+end
+
+box "Meadow" #Wheat
+Pine -> Lark : Notify
+end box
+@enduml

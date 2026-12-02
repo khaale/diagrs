@@ -62,3 +62,113 @@ fn mmdc_mode_forwards_file_paths_with_spaces() {
     let svg = fs::read_to_string(destination).unwrap();
     assert!(svg.starts_with("<svg"));
 }
+
+#[test]
+fn metadata_free_plantuml_pipe_preserves_order() {
+    let source = concat!(
+        "@startuml\nPine -> Finch : déjà vu\n@enduml\n",
+        "@startuml\ncomponent \"入口\"\n@enduml\n",
+    );
+    let output = plantuml_svg(source);
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let mut documents = stdout.trim().split_inclusive("</svg>");
+    for text in ["déjà vu", "入口"] {
+        let svg = documents.next().unwrap();
+        assert!(svg.trim_start().starts_with("<svg"));
+        assert!(svg.contains(text));
+        assert!(!svg.contains("<metadata"));
+        assert!(!svg.contains("@startuml"));
+    }
+    assert!(documents.next().is_none());
+}
+
+#[test]
+fn plantuml_pipe_renders_numbered_extended_arrows() {
+    let source = concat!(
+        "@startuml\nautonumber\n",
+        "Pine ---> Finch ++ : Départ\nFinch--\n",
+        "Pine -> Finch : Continue\n",
+        "autonumber 17\nFinch -> Pine : Ready\n@enduml\n",
+    );
+    let output = plantuml_svg(source);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let svg = String::from_utf8(output.stdout).unwrap();
+    for text in [">1<", "Départ", ">2<", "Continue", ">17<", "Ready"] {
+        assert!(svg.contains(text), "missing {text}");
+    }
+
+    let rejected = plantuml_svg(&source.replace("autonumber 17", "autonumber 17 2"));
+    assert!(!rejected.status.success());
+}
+
+#[test]
+fn plantuml_named_fills_match_the_oracle() {
+    for (name, rgb) in [
+        ("Application", "#c2f0ff"),
+        ("Business", "#ffffcc"),
+        ("Implementation", "#ffe0e0"),
+        ("Motivation", "#ccccff"),
+        ("Physical", "#97ff97"),
+        ("Strategy", "#f8e7c0"),
+        ("Technology", "#c9ffc9"),
+    ] {
+        let output = plantuml_svg(&format!(
+            "@startuml\ncomponent Sample #{name}\n@enduml\n\
+             @startuml\nparticipant Pine #{name}\nPine -> Finch\n@enduml\n",
+        ));
+        assert!(output.status.success(), "{name}");
+        let svg = String::from_utf8(output.stdout)
+            .unwrap()
+            .to_ascii_lowercase();
+        assert_eq!(
+            svg.split_inclusive("</svg>")
+                .filter(|svg| svg.contains(&format!("fill=\"{rgb}\"")))
+                .count(),
+            2,
+            "{name}"
+        );
+    }
+    let unknown = plantuml_svg("@startuml\ncomponent Sample #NotAnOracleColor\n@enduml\n");
+    assert!(!unknown.status.success());
+}
+
+fn plantuml_svg(source: &str) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_diagrs"))
+        .args([
+            "plantuml",
+            "-pipe",
+            "-tsvg",
+            "-charset",
+            "UTF-8",
+            "-nometadata",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(source.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn metadata_free_plantuml_pipe_keeps_valid_siblings_of_a_failed_block() {
+    let output = plantuml_svg(concat!(
+        "@startuml\nPine -> Finch : Before\n@enduml\n",
+        "@startuml\nparticipant Pine\nautonumber resume\n@enduml\n",
+        "@startuml\nPine -> Finch : After\n@enduml\n",
+    ));
+    assert_eq!(output.status.code(), Some(200));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let documents: Vec<_> = stdout.trim().split_inclusive("</svg>").collect();
+    assert_eq!(documents.len(), 2);
+    assert!(documents[0].contains(">Before<"));
+    assert!(documents[1].contains(">After<"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Unsupported autonumber syntax"));
+}

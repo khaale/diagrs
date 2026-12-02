@@ -251,6 +251,7 @@ impl<'a> Lowerer<'a> {
                 NodeKind::Shared(Command::GroupStart {
                     label,
                     sequence: false,
+                    ..
                 }) => {
                     self.scopes.push(true);
                     self.groups.push(VisualGroup {

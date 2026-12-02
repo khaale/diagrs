@@ -540,10 +540,18 @@ impl Layout<'_> {
                     };
                     self.placed.event_rows.insert(event_id, row);
                 }
-                MeasuredEvent::Annotation { height } => {
-                    let row = y + self.metrics.inset;
+                MeasuredEvent::Annotation { height, message } => {
+                    let row = if let Some(message) = message {
+                        *self.placed.event_rows.get(message).ok_or_else(|| {
+                            LayoutIssue::new(
+                                "Sequence note refers to a message without a placed row",
+                            )
+                        })?
+                    } else {
+                        y + self.metrics.inset
+                    };
                     self.placed.event_rows.insert(event_id, row);
-                    y = row + height + self.metrics.row_gap;
+                    y = y.max(row) + height + self.metrics.row_gap;
                 }
                 MeasuredEvent::Delay { label, height } => {
                     let row = y + self.metrics.inset;

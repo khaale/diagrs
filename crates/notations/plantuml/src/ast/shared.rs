@@ -8,6 +8,7 @@ pub enum Command {
         kind: AnnotationKind,
         placement: String,
         targets: Vec<String>,
+        color: Option<String>,
         text: String,
     },
     Sprite {
@@ -35,6 +36,7 @@ pub enum Command {
     GroupStart {
         label: String,
         sequence: bool,
+        color: Option<String>,
     },
     GroupEnd,
     Link {
@@ -130,7 +132,7 @@ impl Parser {
             _ => None,
         };
         if let Some((kind, ending)) = annotation {
-            let (placement, targets, text, block) = if kind == AnnotationKind::Note {
+            let (placement, targets, text, color, block) = if kind == AnnotationKind::Note {
                 match note(tail) {
                     Ok(note) => note,
                     Err(failure) => return Some(Err(failure)),
@@ -141,7 +143,7 @@ impl Parser {
                 } else {
                     alignment
                 };
-                (placement.to_owned(), Vec::new(), String::new(), true)
+                (placement.to_owned(), Vec::new(), String::new(), None, true)
             } else {
                 (
                     alignment.to_owned(),
@@ -150,6 +152,7 @@ impl Parser {
                         .unwrap_or(tail)
                         .trim_start()
                         .to_owned(),
+                    None,
                     false,
                 )
             };
@@ -160,6 +163,7 @@ impl Parser {
                 kind,
                 placement,
                 targets,
+                color,
                 text,
             }));
         }
@@ -189,11 +193,9 @@ impl Parser {
             "together" if tail == "{" => Ok(GroupStart {
                 label: String::new(),
                 sequence: false,
+                color: None,
             }),
-            "box" => Ok(GroupStart {
-                label: tail.trim_matches('"').to_owned(),
-                sequence: true,
-            }),
+            "box" => sequence_box(tail),
             "end" if tail.eq_ignore_ascii_case("box") => Ok(GroupEnd),
             "sprite" => self.sprite(tail),
             "url" if tail.starts_with("of ") => {
@@ -282,10 +284,45 @@ fn skin_property(scope: &str, line: &str) -> Result<Command, Failure> {
     })
 }
 
-fn note(tail: &str) -> Result<(String, Vec<String>, String, bool), Failure> {
+fn ending_color(input: &str) -> (&str, Option<String>) {
+    let (head, token) = input
+        .rsplit_once(char::is_whitespace)
+        .unwrap_or(("", input));
+    if token
+        .strip_prefix('#')
+        .is_some_and(|s| !s.is_empty() && s.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    {
+        (head.trim_end(), Some(token.to_owned()))
+    } else {
+        (input, None)
+    }
+}
+
+fn sequence_box(tail: &str) -> Result<Command, Failure> {
+    let (title, color) = if tail.starts_with('"') {
+        let (title, suffix) = name_token(tail).map_err(|_| (Syntax, "Invalid box title"))?;
+        let (remaining, color) = ending_color(suffix);
+        if !remaining.is_empty() {
+            return Err((Unsupported, "Unsupported sequence box suffix"));
+        }
+        (title, color)
+    } else {
+        ending_color(tail)
+    };
+    Ok(Command::GroupStart {
+        label: title.to_owned(),
+        sequence: true,
+        color,
+    })
+}
+
+type Note = (String, Vec<String>, String, Option<String>, bool);
+
+fn note(tail: &str) -> Result<Note, Failure> {
     let (head, text) = tail.split_once(':').map_or((tail, None), |(head, text)| {
         (head.trim_end(), Some(text.trim_start().to_owned()))
     });
+    let (head, color) = ending_color(head);
     let mut targets = Vec::new();
     let (placement, references) = if let Some((side, names)) = head.split_once(" of ") {
         (side, names)
@@ -314,6 +351,7 @@ fn note(tail: &str) -> Result<(String, Vec<String>, String, bool), Failure> {
         placement.to_owned(),
         targets,
         text.unwrap_or_default(),
+        color,
         block,
     ))
 }

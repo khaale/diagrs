@@ -22,6 +22,7 @@ layout, error-image styling, help and version text.
 | Format and charset | PNG default, `-tpng`/`-png`/`--png`, `-tsvg`/`-svg`/`--svg`, `-f`/`--format png\|svg`. The last format wins. The input charset is UTF-8, also selectable with `-charset` or `--charset`. Options with a value use a separate argument. |
 | File paths | Default basename and three-digit numbering from `_001` for subsequent unnamed blocks. `-o`/`-odir`/`-output`/`--output-dir` resolve relative paths from each input file's directory. Absolute paths are used as supplied. `@startuml` can name a file below the output directory, including names with spaces. Use `--ignore-startuml-filename` to always derive names from the input. |
 | Stdin rendering | `-p`, `-pipe`, `--pipe`. Stdout carries only PNG/SVG bytes. Multiple images are concatenated in source order and emitted before stdin closes. Syntax error records go to stderr, with an image on stdout and exit 200. This mode takes precedence over file operands and file checking. |
+| Metadata suppression | `-nometadata` is accepted. The exact invocation `diagrs plantuml -pipe -tsvg -charset UTF-8 -nometadata` writes metadata-free SVGs in source order. The process tests use independent Unicode blocks and verify that a failed block leaves valid siblings in order. [Process regressions](../../crates/apps/diagrs-cli/tests/compatibility_modes.rs) |
 | Stdin syntax | `-syntax`. Stdout emits a record per block as soon as its closing delimiter is read. Sequence and component records include participant or entity counts. Errors emit `ERROR`, a zero-based line relative to the opening delimiter, and the syntax message on stdout, with exit 200. This mode takes precedence over pipe rendering. |
 | File syntax | `-checkonly`, `--check-syntax`, `--syntax-check`. Exit 200 and a summary on stderr for syntax errors. No output image. |
 | Render failures | A supported file batch continues after invalid syntax and writes error images. It reports the first erroneous one-based source line per file and the batch error summary on stderr, with exit 200. `-noerror`/`--no-error-image` suppresses file error images. |
@@ -50,6 +51,12 @@ in syntax mode. The diagrs shim reports malformed JSON with the ordinary
 located syntax-error record and exit 200. Java's syntax mode classifies that
 input as JSON and its renderer returns an error card.
 An empty node group counts as an entity in the shim and as a group in Java.
+
+## Aggregate batch replay
+
+The `improve-plantuml-batch-compatibility` CLI and sequence checkpoint was replayed against 305 private inputs with the exact SVG pipe invocation. The historical shim rejected the metadata flag before reading stdin. It rendered 63 inputs with the flag omitted. The fast compatibility fixes rendered 80 inputs with the flag, and the checkpoint rendered 88 with it. All 63 historical successes still rendered. The 88 successful SVGs matched singleton output byte for byte in ordered batches of 32, 32 and 24. The historical cohort separately matched in batches of 32 and 31.
+
+The first analysis diagnostic on each failed input was grouped by the affected feature or family. Remaining groups include other Sequence syntax or resolution (114), other Structural (22) and Class (19) syntax or resolution, legacy definitions and grants (13), YAML (13), notes (10), State (5), arrows or lifetimes (3), Mindmap (2), and color and Activity (1 each). Fourteen cases had other input or resolution diagnostics. A case may have further blockers after its first diagnostic. The [public sequence fixture](../../tests/pipeline-consumer/fixtures/compatibility/sequence-batch.puml) was independently authored and checked with the pinned Java oracle.
 
 ## Source policy
 
