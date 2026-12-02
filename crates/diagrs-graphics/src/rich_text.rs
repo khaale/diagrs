@@ -27,6 +27,7 @@ pub enum FragmentPaint {
     Stroke {
         commands: Vec<PathCommand>,
         width: f64,
+        dash: Option<diagrs_core::DashPattern>,
     },
     Sprite(SpritePixels),
     Image(ImageSnapshot, IconTint),
@@ -44,6 +45,7 @@ struct Style {
     underline: Option<Decoration>,
     strike: Option<Decoration>,
     wave: Option<Decoration>,
+    hyperlink: Option<diagrs_core::rich_text::HyperlinkPaint>,
 }
 
 impl Style {
@@ -65,6 +67,7 @@ impl Style {
         result.underline = change.underline.or(result.underline);
         result.strike = change.strike.or(result.strike);
         result.wave = change.wave.or(result.wave);
+        result.hyperlink = change.hyperlink.or(result.hyperlink);
         result
     }
 }
@@ -234,6 +237,7 @@ impl Layouter<'_> {
                     block.origins.clone(),
                     FragmentPaint::Stroke {
                         commands: path,
+                        dash: None,
                         width: if *kind == RuleKind::Heavy { 0.5 } else { 1.0 },
                     },
                 ));
@@ -344,6 +348,7 @@ impl Layouter<'_> {
                         row.origins.clone(),
                         FragmentPaint::Stroke {
                             width: 1.0,
+                            dash: None,
                             commands: vec![
                                 PathCommand::Move(Point::default()),
                                 PathCommand::Line(Point { x: column, y: 0.0 }),
@@ -728,15 +733,40 @@ impl Layouter<'_> {
                     FragmentPaint::Fill(color),
                 ));
             }
+            let hyperlink = run.style.hyperlink.filter(|_| run.link.is_some());
+            let foreground = hyperlink
+                .map(|style| style.color.into())
+                .or(run.style.foreground);
+            let text = matches!(run.paint, FragmentPaint::Text(_));
             result.rich.push(RichFragment {
                 bounds,
-                foreground: run.style.foreground,
+                foreground,
                 paint: run.paint,
                 origins: run.origins.clone(),
                 link: run.link.clone(),
             });
+            if let Some(style) = hyperlink.filter(|style| text && style.underline_width > 0.0) {
+                let mut commands = Vec::new();
+                horizontal(&mut commands, 0.0, run.size.width, baseline + 1.5);
+                result.rich.push(RichFragment {
+                    bounds,
+                    foreground,
+                    paint: FragmentPaint::Stroke {
+                        commands,
+                        width: style.underline_width,
+                        dash: style.underline_dash,
+                    },
+                    origins: run.origins.clone(),
+                    link: None,
+                });
+            }
+            let underline = if hyperlink.is_some() {
+                None
+            } else {
+                run.style.underline
+            };
             for (decoration, dy, wave) in [
-                (run.style.underline, 1.5, false),
+                (underline, 1.5, false),
                 (run.style.strike, -0.3 * run.style.size, false),
                 (run.style.wave, 1.8, true),
             ] {
@@ -776,6 +806,7 @@ impl Layouter<'_> {
                     paint: FragmentPaint::Stroke {
                         commands: path,
                         width: 1.0,
+                        dash: None,
                     },
                     origins: run.origins.clone(),
                     link: None,

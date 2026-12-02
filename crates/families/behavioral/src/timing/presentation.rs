@@ -338,6 +338,7 @@ impl Presenter for TimingPresenter {
                         width,
                         &TextStyle {
                             font: font_name.map(str::to_owned),
+                            hyperlink: style.and_then(diagrs_core::ElementStyle::hyperlink_paint),
                             bold: Some(bold),
                             italic: Some(italic),
                             foreground: color,
@@ -353,6 +354,7 @@ impl Presenter for TimingPresenter {
                         width,
                         &diagrs_core::rich_text::TextStyle {
                             font: font_name.map(str::to_owned),
+                            hyperlink: style.and_then(diagrs_core::ElementStyle::hyperlink_paint),
                             bold: Some(bold),
                             italic: Some(italic),
                             foreground: color,
@@ -468,7 +470,7 @@ impl Presenter for TimingPresenter {
             for (lane, &top) in measured.lanes.iter().zip(&placement.lanes) {
                 text(&mut scene, lane.id, INSET, top, &lane.title);
             }
-            Theme::canvas(&mut scene, canvas);
+            Theme::styled_canvas(&mut scene, canvas, &view.labels.canvas_decoration);
             return scene;
         };
 
@@ -638,7 +640,7 @@ impl Presenter for TimingPresenter {
             &[(start, placement.axis), (placement.end, placement.axis)],
             Theme::LINE,
         );
-        Theme::canvas(&mut scene, canvas);
+        Theme::styled_canvas(&mut scene, canvas, &view.labels.canvas_decoration);
         scene
     }
 }

@@ -1,3 +1,4 @@
+use diagrs_core::PackageShape;
 use diagrs_graphics::{Item, Paint, PathCommand as Path, Point, Rect, Scene, Size};
 
 use crate::Symbol;
@@ -91,17 +92,20 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
     }
     let (outline, details) = geometry(symbol, bounds);
     if !outline.is_empty() {
-        scene.items.push(Item {
-            occurrence: Some(node.id),
-            paint: Paint::patterned_path(
-                outline.clone(),
-                node.style.surface_fill(),
-                node.style.fill_end,
-                (symbol != Symbol::Stack).then_some(node.style.stroke),
-                node.style.stroke_width,
-                node.style.dash,
-            ),
-        });
+        scene.items.push(
+            Item {
+                occurrence: Some(node.id),
+                paint: Paint::patterned_path(
+                    outline.clone(),
+                    node.style.surface_fill(),
+                    node.style.fill_end,
+                    (symbol != Symbol::Stack).then_some(node.style.stroke),
+                    node.style.stroke_width,
+                    node.style.dash,
+                ),
+            }
+            .with_shadow(node.style.shadow),
+        );
     }
     if !details.is_empty() {
         scene.items.push(Item {
@@ -119,47 +123,98 @@ pub(super) fn paint(scene: &mut Scene, node: &ViewNode, symbol: Symbol, bounds: 
     outline
 }
 
+fn package_symbol(shape: Option<PackageShape>) -> Option<Symbol> {
+    match shape {
+        Some(PackageShape::Node) => Some(Symbol::Node),
+        Some(PackageShape::Cloud) => Some(Symbol::Cloud),
+        Some(PackageShape::Database) => Some(Symbol::Database),
+        _ => None,
+    }
+}
+
+pub(super) fn package_padding(shape: Option<PackageShape>, size: &mut Size) {
+    if let Some(symbol) = package_symbol(shape) {
+        padding(symbol, size);
+    } else if shape.is_some_and(PackageShape::has_tab) {
+        size.width += 8.0;
+    }
+}
+
+pub(super) fn package_label_offset(shape: Option<PackageShape>, size: Size) -> Point {
+    package_symbol(shape).map_or_else(Point::default, |symbol| label_offset(symbol, size))
+}
+
 pub(super) fn paint_package(
     scene: &mut Scene,
     node: &ViewNode,
     bounds: Rect,
     label: Size,
 ) -> Vec<Path> {
+    let shape = node.style.package_shape.unwrap_or(PackageShape::Folder);
+    if let Some(symbol) = package_symbol(Some(shape)) {
+        return paint(scene, node, symbol, bounds);
+    }
     let point = |x, y| bounds.origin.offset(Point { x, y });
     let Size { width, height } = bounds.size;
     let tab_height = (label.height + LABEL_INSET - 2.0).min(height);
     let tab_width = (label.width + 2.0 * LABEL_INSET).min(width - 8.0);
-    if node.style.package_frame == Some(true) {
-        let Paint::Path { commands, .. } = Paint::frame(bounds, 2.5, None, node.style.stroke)
-        else {
+    if matches!(
+        shape,
+        PackageShape::Frame | PackageShape::Rectangle | PackageShape::Card
+    ) {
+        let radius = if node.style.corner_radius > 0.0 {
+            node.style.corner_radius
+        } else {
+            2.5
+        };
+        let frame = if node.style.diagonal_corner > 0.0 {
+            Paint::chamfered_frame(bounds, node.style.diagonal_corner, None, node.style.stroke)
+        } else {
+            Paint::frame(bounds, radius, None, node.style.stroke)
+        };
+        let Paint::Path { commands, .. } = frame else {
             unreachable!("frame path")
         };
-        scene.items.push(Item {
-            occurrence: Some(node.id),
-            paint: Paint::patterned_path(
-                commands.clone(),
-                node.style.surface_fill(),
-                node.style.fill_end,
-                Some(node.style.stroke),
-                node.style.stroke_width,
-                node.style.dash,
-            ),
-        });
-        scene.items.push(Item {
-            occurrence: Some(node.id),
-            paint: Paint::styled_path(
-                vec![
-                    Path::Move(point(tab_width + 7.0, 0.0)),
-                    Path::Line(point(tab_width + 7.0, (tab_height - 10.0).max(0.0))),
-                    Path::Line(point(tab_width, tab_height)),
-                    Path::Line(point(0.0, tab_height)),
-                ],
-                None,
-                None,
-                Some(node.style.stroke),
-                node.style.stroke_width,
-            ),
-        });
+        scene.items.push(
+            Item {
+                occurrence: Some(node.id),
+                paint: Paint::patterned_path(
+                    commands.clone(),
+                    node.style.surface_fill(),
+                    node.style.fill_end,
+                    Some(node.style.stroke),
+                    node.style.stroke_width,
+                    node.style.dash,
+                ),
+            }
+            .with_shadow(node.style.shadow),
+        );
+        let heading = match shape {
+            PackageShape::Frame => vec![
+                Path::Move(point(tab_width + 7.0, 0.0)),
+                Path::Line(point(tab_width + 7.0, (tab_height - 10.0).max(0.0))),
+                Path::Line(point(tab_width, tab_height)),
+                Path::Line(point(0.0, tab_height)),
+            ],
+            PackageShape::Card => vec![
+                Path::Move(point(0.0, tab_height)),
+                Path::Line(point(width, tab_height)),
+            ],
+            _ => Vec::new(),
+        };
+        if !heading.is_empty() {
+            scene.items.push(Item {
+                occurrence: Some(node.id),
+                paint: Paint::patterned_path(
+                    heading,
+                    None,
+                    None,
+                    Some(node.style.stroke),
+                    node.style.stroke_width,
+                    node.style.dash,
+                ),
+            });
+        }
         return commands;
     }
     let outline = polygon(
@@ -173,17 +228,20 @@ pub(super) fn paint_package(
             (0.0, height),
         ],
     );
-    scene.items.push(Item {
-        occurrence: Some(node.id),
-        paint: Paint::patterned_path(
-            outline.clone(),
-            node.style.surface_fill(),
-            node.style.fill_end,
-            Some(node.style.stroke),
-            node.style.stroke_width,
-            node.style.dash,
-        ),
-    });
+    scene.items.push(
+        Item {
+            occurrence: Some(node.id),
+            paint: Paint::patterned_path(
+                outline.clone(),
+                node.style.surface_fill(),
+                node.style.fill_end,
+                Some(node.style.stroke),
+                node.style.stroke_width,
+                node.style.dash,
+            ),
+        }
+        .with_shadow(node.style.shadow),
+    );
     scene.items.push(Item {
         occurrence: Some(node.id),
         paint: Paint::Path {

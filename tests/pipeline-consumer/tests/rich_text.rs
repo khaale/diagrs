@@ -562,7 +562,10 @@ fn table_note_measures_its_cells_assets_link_and_list_for_both_exports() {
         note.rich
             .iter()
             .find_map(|fragment| {
-                let FragmentPaint::Stroke { commands, width } = &fragment.paint else {
+                let FragmentPaint::Stroke {
+                    commands, width, ..
+                } = &fragment.paint
+                else {
                     return None;
                 };
                 fragment

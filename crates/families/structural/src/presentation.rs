@@ -56,19 +56,22 @@ pub enum Side {
 #[derive(Clone, Debug)]
 pub struct Style {
     pub fill: Color,
-    pub fill_end: Option<Color>,
+    pub fill_end: Option<diagrs_core::GradientStop>,
     pub transparent_fill: bool,
     pub stroke: Color,
     pub text: Color,
     pub font_size: f64,
     pub font_name: Option<String>,
+    pub hyperlink: Option<diagrs_core::rich_text::HyperlinkPaint>,
     pub wrap_width: f64,
     pub minimum_width: f64,
     pub stroke_width: f64,
     pub dash: Option<diagrs_core::DashPattern>,
     pub corner_radius: f64,
+    pub diagonal_corner: f64,
+    pub shadow: f64,
     pub font_emphasis: (bool, bool),
-    pub package_frame: Option<bool>,
+    pub package_shape: Option<diagrs_core::PackageShape>,
 }
 
 impl Style {
@@ -105,10 +108,12 @@ pub struct ViewEdge {
     pub label: Option<String>,
     pub rich_label: Option<RichDocument>,
     pub stroke: Color,
+    pub head_color: Option<Color>,
     pub stroke_width: f64,
     pub dash: Option<diagrs_core::DashPattern>,
     pub wrap_width: f64,
     pub italic: bool,
+    pub hyperlink: Option<diagrs_core::rich_text::HyperlinkPaint>,
     pub font_name: Option<String>,
     pub text: Color,
     pub font_size: f64,
@@ -399,16 +404,20 @@ impl StructuralPresenter {
                         LightTheme::LABEL_SIZE
                     },
                     font_name: None,
+                    hyperlink: None,
                     wrap_width: 220.0,
                     minimum_width: 0.0,
                     stroke_width: 1.0,
                     dash: None,
                     corner_radius: 0.0,
+                    diagonal_corner: 0.0,
+                    shadow: 0.0,
                     font_emphasis: (false, false),
-                    package_frame: None,
+                    package_shape: None,
                 };
                 let properties = presentation.and_then(|data| data.elements.get(&element.id));
                 if let Some(properties) = properties {
+                    style.hyperlink = properties.hyperlink_paint();
                     style.font_name = properties.font_name.as_ref().map(|name| name.value.clone());
                     style.wrap_width = properties
                         .wrap_width
@@ -418,22 +427,25 @@ impl StructuralPresenter {
                         properties.minimum_width.as_ref().map_or(0.0, |v| v.value);
                     style.stroke_width = properties.stroke_width.as_ref().map_or(1.0, |v| v.value);
                     style.dash = properties.dash.as_ref().and_then(|v| v.value);
+                    style.diagonal_corner =
+                        properties.diagonal_corner.as_ref().map_or(0.0, |v| v.value);
+                    style.shadow = properties.shadow.as_ref().map_or(0.0, |v| v.value);
                     style.corner_radius =
                         properties.corner_radius.as_ref().map_or(0.0, |v| v.value);
                     style.font_emphasis = properties
                         .font_emphasis
                         .as_ref()
                         .map_or((false, false), |v| v.value);
-                    style.package_frame = properties.package_frame.as_ref().map(|v| v.value);
+                    style.package_shape = properties.package_shape.as_ref().map(|v| v.value);
                     style.transparent_fill = properties
                         .transparent_fill
                         .as_ref()
                         .is_some_and(|fill| fill.value)
-                        || (style.package_frame == Some(true) && properties.fill.is_none());
+                        || (style.package_shape.is_some() && properties.fill.is_none());
                     if let Some(value) = &properties.fill {
                         let [r, g, b] = value.value;
                         style.fill = Color(r, g, b);
-                        style.fill_end = properties.fill_end.map(Into::into);
+                        style.fill_end = properties.fill_end;
                     }
                     if let Some(value) = &properties.stroke {
                         let [r, g, b] = value.value;
@@ -553,6 +565,9 @@ impl StructuralPresenter {
                     label_background: relation_style
                         .and_then(|style| style.fill.as_ref())
                         .map(|fill| fill.value.into()),
+                    head_color: relation_style
+                        .and_then(|style| style.head_color.as_ref())
+                        .map(|color| color.value.into()),
                     stroke: relation_style
                         .and_then(|style| style.stroke.as_ref())
                         .map_or(LightTheme::LINE, |value| value.value.into()),
@@ -564,6 +579,7 @@ impl StructuralPresenter {
                         .and_then(|style| style.wrap_width.as_ref())
                         .map_or(150.0, |v| v.value),
                     italic: emphasis.is_some_and(|v| v.value.1),
+                    hyperlink: relation_style.and_then(diagrs_core::ElementStyle::hyperlink_paint),
                     font_name: relation_style
                         .and_then(|style| style.font_name.as_ref())
                         .map(|name| name.value.clone()),
@@ -708,6 +724,9 @@ impl StructuralPresenter {
             })
             .collect();
         for node in paint_order(&view.nodes) {
+            if node.style.package_shape == Some(diagrs_core::PackageShape::Unpainted) {
+                continue;
+            }
             if let Some(geometry) = placed.nodes.get(&node.id) {
                 let start = scene.items.len();
                 let measured_node = measured_nodes.get(&node.id);
@@ -717,7 +736,7 @@ impl StructuralPresenter {
                         symbols::paint(&mut scene, node, symbol, geometry.bounds),
                     );
                 } else if let Some(tab) = measured_node
-                    .filter(|_| node.package_tab.is_some() || node.style.package_frame.is_some())
+                    .filter(|_| node.package_tab.is_some() || node.style.package_shape.is_some())
                     .and_then(|node| node.labels.first())
                 {
                     symbol_outlines.insert(
@@ -748,16 +767,26 @@ impl StructuralPresenter {
                         geometry.labels.iter().zip(&measured.labels).enumerate()
                     {
                         let origin = if index == 0
-                            && (node.package_tab.is_some() || node.style.package_frame.is_some())
+                            && (node.package_tab.is_some()
+                                || node
+                                    .style
+                                    .package_shape
+                                    .is_some_and(diagrs_core::PackageShape::has_tab))
                         {
                             Point {
                                 x: geometry.bounds.origin.x + LABEL_INSET,
                                 ..origin
                             }
                         } else {
-                            symbols.get(&node.id).map_or(origin, |&symbol| {
-                                origin.offset(symbols::label_offset(symbol, measured.size))
-                            })
+                            symbols
+                                .get(&node.id)
+                                .map_or(origin, |&symbol| {
+                                    origin.offset(symbols::label_offset(symbol, measured.size))
+                                })
+                                .offset(symbols::package_label_offset(
+                                    node.style.package_shape,
+                                    measured.size,
+                                ))
                         };
                         if note_heading_ids.contains(&node.id) {
                             note_headings.push(Rect {
@@ -970,7 +999,7 @@ impl StructuralPresenter {
                 },
             );
         }
-        LightTheme::canvas(&mut scene, view.canvas);
+        LightTheme::styled_canvas(&mut scene, view.canvas, &view.document.canvas_decoration);
         scene
     }
 }
@@ -1202,8 +1231,7 @@ impl Presenter for StructuralPresenter {
                         text,
                         size,
                         width,
-                        bold || node.style.package_frame == Some(true)
-                            || node.style.font_emphasis.0,
+                        bold || node.style.package_shape.is_some() || node.style.font_emphasis.0,
                         italic || node.style.font_emphasis.1,
                     );
                 align_text_lines(&mut measured, node.label_alignment);
@@ -1221,7 +1249,7 @@ impl Presenter for StructuralPresenter {
                     LabelBand::Text { sprites, .. } => sprites.iter().any(|sprite| is_artwork(sprite.name.as_str())),
                     LabelBand::Sprite(name) => is_artwork(name.as_str()),
                 });
-                !plain && (artwork || node.label_bands.is_none() || !legacy_bands(document))
+                !plain && (node.style.hyperlink.is_some() || artwork || node.label_bands.is_none() || !legacy_bands(document))
             });
             let mut labels: Vec<MeasuredLabel> = if let Some(document) = rich {
                 vec![self
@@ -1232,6 +1260,7 @@ impl Presenter for StructuralPresenter {
                         width,
                         &TextStyle {
                             font: node.style.font_name.clone(),
+                            hyperlink: node.style.hyperlink,
                             bold: Some(node.style.font_emphasis.0),
                             italic: Some(node.style.font_emphasis.1),
                             ..TextStyle::default()
@@ -1385,9 +1414,10 @@ impl Presenter for StructuralPresenter {
                 if let ElementKind::Symbol(symbol) = node.kind {
                     symbols::padding(symbol, &mut measured.size);
                 }
-                if node.package_tab.is_some() || node.style.package_frame.is_some() {
+                if node.package_tab.is_some() {
                     measured.size.width += 8.0;
                 }
+                symbols::package_padding(node.style.package_shape, &mut measured.size);
                 measured.size.width = measured.size.width.max(node.style.minimum_width);
                 result.nodes.push(measured);
             }
@@ -1440,6 +1470,7 @@ impl Presenter for StructuralPresenter {
                                 width,
                                 &TextStyle {
                                     font: edge.font_name.clone(),
+                                    hyperlink: edge.hyperlink,
                                     bold: Some(edge.bold),
                                     italic: Some(edge.italic),
                                     ..TextStyle::default()
@@ -1562,36 +1593,48 @@ fn draw_interface(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
 }
 
 fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
-    scene.items.push(Item {
-        occurrence: Some(node.id),
-        paint: if node.style.transparent_fill
-            || node.style.corner_radius > 0.0
-            || node.style.stroke_width != 1.0
-            || node.style.dash.is_some()
-        {
-            let Paint::Path { commands, .. } =
-                Paint::frame(bounds, node.style.corner_radius, None, node.style.stroke)
-            else {
-                unreachable!("frame path")
-            };
-            Paint::patterned_path(
-                commands,
-                node.style.surface_fill(),
-                node.style.fill_end,
-                Some(node.style.stroke),
-                node.style.stroke_width,
-                node.style.dash,
-            )
-        } else if let Some(end) = node.style.fill_end {
-            Paint::gradient_box(bounds, node.style.fill, end, node.style.stroke)
-        } else {
-            Paint::Box {
-                bounds,
-                fill: node.style.fill,
-                stroke: node.style.stroke,
-            }
-        },
-    });
+    scene.items.push(
+        Item {
+            occurrence: Some(node.id),
+            paint: if node.style.transparent_fill
+                || node.style.corner_radius > 0.0
+                || node.style.diagonal_corner > 0.0
+                || node.style.stroke_width != 1.0
+                || node.style.dash.is_some()
+            {
+                let frame = if node.style.diagonal_corner > 0.0 {
+                    Paint::chamfered_frame(
+                        bounds,
+                        node.style.diagonal_corner,
+                        None,
+                        node.style.stroke,
+                    )
+                } else {
+                    Paint::frame(bounds, node.style.corner_radius, None, node.style.stroke)
+                };
+                let Paint::Path { commands, .. } = frame else {
+                    unreachable!("frame path")
+                };
+                Paint::patterned_path(
+                    commands,
+                    node.style.surface_fill(),
+                    node.style.fill_end,
+                    Some(node.style.stroke),
+                    node.style.stroke_width,
+                    node.style.dash,
+                )
+            } else if let Some(end) = node.style.fill_end {
+                Paint::gradient_box(bounds, node.style.fill, end, Some(node.style.stroke))
+            } else {
+                Paint::Box {
+                    bounds,
+                    fill: node.style.fill,
+                    stroke: node.style.stroke,
+                }
+            },
+        }
+        .with_shadow(node.style.shadow),
+    );
 }
 
 fn align_text_lines(text: &mut MeasuredText, alignment: LabelAlignment) {
@@ -1752,21 +1795,22 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
         };
         commands.push(PathCommand::Line(point));
     }
-    let shaft_len = commands.len();
+    let mut heads = Vec::new();
     if matches!(
         edge.kind,
         RelationKind::Dependency | RelationKind::Bidirectional
     ) {
-        arrow(&mut commands, route.iter().rev().copied());
+        arrow(&mut heads, route.iter().rev().copied());
     }
     if edge.kind == RelationKind::Bidirectional {
-        arrow(&mut commands, route.iter().copied());
+        arrow(&mut heads, route.iter().copied());
     }
-    for (_, arc) in from.into_iter().chain(to) {
-        commands.extend(arc);
+    let head_color = edge.head_color.unwrap_or(edge.stroke);
+    if edge.dash.is_none() && head_color == edge.stroke {
+        commands.append(&mut heads);
     }
-    if let Some(dash) = edge.dash {
-        let decorations = commands.split_off(shaft_len);
+    let sockets = from.into_iter().chain(to).flat_map(|(_, arc)| arc);
+    if edge.dash.is_some() {
         scene.items.push(Item {
             occurrence: Some(edge.id),
             paint: Paint::patterned_path(
@@ -1775,18 +1819,35 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
                 None,
                 Some(edge.stroke),
                 edge.stroke_width,
-                Some(dash),
+                edge.dash,
             ),
         });
-        if decorations.is_empty() {
-            return;
+        let sockets: Vec<_> = sockets.collect();
+        if !sockets.is_empty() {
+            scene.items.push(Item {
+                occurrence: Some(edge.id),
+                paint: Paint::styled_path(
+                    sockets,
+                    None,
+                    None,
+                    Some(edge.stroke),
+                    edge.stroke_width,
+                ),
+            });
         }
-        commands = decorations;
+    } else {
+        commands.extend(sockets);
+        scene.items.push(Item {
+            occurrence: Some(edge.id),
+            paint: Paint::styled_path(commands, None, None, Some(edge.stroke), edge.stroke_width),
+        });
     }
-    scene.items.push(Item {
-        occurrence: Some(edge.id),
-        paint: Paint::styled_path(commands, None, None, Some(edge.stroke), edge.stroke_width),
-    });
+    if !heads.is_empty() {
+        scene.items.push(Item {
+            occurrence: Some(edge.id),
+            paint: Paint::styled_path(heads, None, None, Some(head_color), edge.stroke_width),
+        });
+    }
 }
 
 /// A half circle opens toward the interface. The stem ends on the arc.

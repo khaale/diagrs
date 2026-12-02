@@ -226,6 +226,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     width,
                     &diagrs_core::rich_text::TextStyle {
                         font: font_name.map(str::to_owned),
+                        hyperlink: style.and_then(ElementStyle::hyperlink_paint),
                         bold: Some(bold),
                         italic: Some(italic),
                         ..Default::default()
@@ -273,6 +274,10 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             let stroke_color = style_node.style.stroke;
             match node.glyph {
                 Glyph::Package => {
+                    if style_node.style.package_shape == Some(diagrs_core::PackageShape::Unpainted)
+                    {
+                        continue;
+                    }
                     let path = symbols::paint_package(
                         &mut scene,
                         &style_node,
@@ -316,17 +321,19 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         if radius > 0.0 {
                             outlines.insert(*id, commands.clone());
                         }
-                        push(
-                            &mut scene,
-                            *id,
-                            Paint::patterned_path(
-                                commands,
-                                style_node.style.surface_fill(),
-                                style_node.style.fill_end,
-                                Some(stroke_color),
-                                style_node.style.stroke_width,
-                                style_node.style.dash,
-                            ),
+                        scene.items.push(
+                            Item {
+                                occurrence: Some(*id),
+                                paint: Paint::patterned_path(
+                                    commands,
+                                    style_node.style.surface_fill(),
+                                    style_node.style.fill_end,
+                                    Some(stroke_color),
+                                    style_node.style.stroke_width,
+                                    style_node.style.dash,
+                                ),
+                            }
+                            .with_shadow(style_node.style.shadow),
                         );
                     }
                 }
@@ -334,6 +341,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
 
             // The common adapter stacks measured bands at the header origin.
             // Center headings independently from left-aligned member rows.
+            let package_offset =
+                symbols::package_label_offset(style_node.style.package_shape, measured.size);
             let symbol_offset = node.glyph.symbol().map_or(Point::default(), |symbol| {
                 symbols::label_offset(symbol, bounds.size)
             });
@@ -343,7 +352,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 let super::LabelContent::Text(text, _) = &measured.content else {
                     continue;
                 };
-                let mut position = position.offset(symbol_offset);
+                let mut position = position.offset(symbol_offset).offset(package_offset);
                 let name_index =
                     usize::from(view.source.stereotypes.contains_key(&view.origins[id.0]));
                 let heading = node
@@ -489,7 +498,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 );
             }
         }
-        Theme::canvas(&mut scene, canvas);
+        Theme::styled_canvas(&mut scene, canvas, &view.source.canvas_decoration);
         scene
     }
 }
@@ -584,6 +593,12 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 }
                 if node.glyph == Glyph::Package {
                     size.width += 16.0;
+                    symbols::package_padding(
+                        style
+                            .and_then(|s| s.package_shape.as_ref())
+                            .map(|s| s.value),
+                        &mut size,
+                    );
                 }
                 if node.glyph.is_terminal() {
                     size = Size {
@@ -646,7 +661,11 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                                         &document,
                                         size,
                                         width,
-                                        &TextStyle::default(),
+                                        &TextStyle {
+                                            hyperlink: style
+                                                .and_then(ElementStyle::hyperlink_paint),
+                                            ..TextStyle::default()
+                                        },
                                         &[],
                                     );
                                 }
@@ -726,13 +745,12 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 },
                 |fill| fill.value.into(),
             ),
-            fill_end: authored.fill_end.map(Color::from),
+            fill_end: authored.fill_end,
             transparent_fill: authored
                 .transparent_fill
                 .as_ref()
                 .is_some_and(|fill| fill.value)
-                || (authored.fill.is_none()
-                    && authored.package_frame.as_ref().is_some_and(|v| v.value)),
+                || (authored.fill.is_none() && authored.package_shape.is_some()),
             stroke: authored
                 .stroke
                 .as_ref()
@@ -746,13 +764,16 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 .as_ref()
                 .map_or(Theme::LABEL_SIZE, |font| font.value),
             font_name: None,
+            hyperlink: None,
             wrap_width: 320.0,
             minimum_width: 0.0,
             stroke_width: authored.stroke_width.as_ref().map_or(1.0, |v| v.value),
             dash: authored.dash.as_ref().and_then(|v| v.value),
             corner_radius: authored.corner_radius.as_ref().map_or(0.0, |v| v.value),
+            diagonal_corner: authored.diagonal_corner.as_ref().map_or(0.0, |v| v.value),
+            shadow: authored.shadow.as_ref().map_or(0.0, |v| v.value),
             font_emphasis: (false, false),
-            package_frame: authored.package_frame.as_ref().map(|v| v.value),
+            package_shape: authored.package_shape.as_ref().map(|v| v.value),
         },
     }
 }
@@ -812,6 +833,10 @@ fn paint_edge(
         .stroke_width
         .as_ref()
         .map_or(1.0, |stroke| stroke.value);
+    let head_color = style
+        .head_color
+        .as_ref()
+        .map_or(color, |value| value.value.into());
     let last = route.len() - 1;
     let tip = route[last];
     let adjacent = route[last - 1];
@@ -846,13 +871,13 @@ fn paint_edge(
             push(
                 scene,
                 id,
-                Paint::styled_path(head, Some(canvas), None, Some(color), width),
+                Paint::styled_path(head, Some(canvas), None, Some(head_color), width),
             );
         } else {
             push(
                 scene,
                 id,
-                Paint::styled_path(head, None, None, Some(color), width),
+                Paint::styled_path(head, None, None, Some(head_color), width),
             );
         }
     }

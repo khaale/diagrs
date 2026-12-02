@@ -234,12 +234,8 @@ impl<'a> Lowerer<'a> {
                         origin: origin.clone(),
                     });
                 }
-                NodeKind::Shared(Command::SkinParam { scope, name, value })
-                    if scope.is_empty()
-                        && (name.eq_ignore_ascii_case("componentStyle")
-                            || name.eq_ignore_ascii_case("packageStyle")
-                                && !value.eq_ignore_ascii_case("frame")
-                                && !value.eq_ignore_ascii_case("folder")) =>
+                NodeKind::Shared(Command::SkinParam { scope, name, .. })
+                    if scope.is_empty() && name.eq_ignore_ascii_case("componentStyle") =>
                 {
                     self.problem(
                         DiagnosticKind::Unsupported,
@@ -287,7 +283,10 @@ impl<'a> Lowerer<'a> {
         let style = |kind, roles: &[String]| {
             crate::styles::resolve(&self.presentation.styles, "componentdiagram", kind, roles)
         };
-        self.presentation.document.canvas = style("canvas", &[]).fill;
+        (
+            self.presentation.document.canvas,
+            self.presentation.document.canvas_decoration,
+        ) = crate::styles::canvas(&self.presentation.styles, "componentdiagram");
         for element in self.model.elements() {
             if let Some(label) = crate::shared::label_override(&element.name) {
                 self.presentation.element_labels.insert(element.id, label);
@@ -332,10 +331,13 @@ impl<'a> Lowerer<'a> {
                 || effective.stroke_width.is_some()
                 || effective.dash.is_some()
                 || effective.corner_radius.is_some()
+                || effective.diagonal_corner.is_some()
+                || effective.shadow.is_some()
                 || effective.wrap_width.is_some()
                 || effective.minimum_width.is_some()
                 || effective.font_emphasis.is_some()
-                || effective.package_frame.is_some()
+                || effective.hyperlink_paint().is_some()
+                || effective.package_shape.is_some()
                 || effective.stroke.is_some()
                 || effective.text.is_some()
                 || effective.font_size.is_some()

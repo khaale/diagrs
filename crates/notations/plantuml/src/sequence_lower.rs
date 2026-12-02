@@ -278,7 +278,10 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         crate::styles::resolve(&arrow_rules, "sequencediagram", "arrow", &[]).fill;
     presentation.message_style = style("arrow", &[]);
     presentation.message_pattern = Some(diagrs_core::DashPattern::SEQUENCE);
-    presentation.document.canvas = style("canvas", &[]).fill;
+    (
+        presentation.document.canvas,
+        presentation.document.canvas_decoration,
+    ) = crate::styles::canvas(&presentation.styles, "sequencediagram");
     presentation.box_style = style("box", &[]);
     for (id, participant) in lowerer.model.participants() {
         if let Some(label) = crate::shared::label_override(&participant.name) {
@@ -306,12 +309,16 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         }
         if effective.fill.is_some()
             || effective.transparent_fill.is_some()
+            || effective.hyperlink_paint().is_some()
             || effective.font_emphasis.is_some()
             || effective.wrap_width.is_some()
             || effective.minimum_width.is_some()
             || effective.stroke_width.is_some()
             || effective.dash.is_some()
             || effective.corner_radius.is_some()
+            || effective.diagonal_corner.is_some()
+            || effective.shadow.is_some()
+            || effective.show_stereotype.is_some()
             || effective.stroke.is_some()
             || effective.text.is_some()
             || effective.font_size.is_some()

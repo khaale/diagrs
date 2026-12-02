@@ -5,7 +5,10 @@ wrapped labels, source-order overrides, named fills and Sequence branch colors.
 The Python driver also creates synthetic connector inputs for the supported
 families. It compares pinned Java SVG with the normal diagrs PlantUML pipe
 entry point, inspects source ranges and semantic endpoints through the native
-API, and checks exported PNG pixels.
+API, and checks exported PNG pixels. [remaining.py](remaining.py) exercises
+package shapes, distinct head ink, styled hyperlinks, shadows and chamfers,
+scoped Sequence stereotypes, annotation and Activity measurements, and canvas
+transparency and gradients.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.
@@ -13,6 +16,9 @@ OpenJDK 17, Graphviz and Python with Pillow.
 ```sh
 CARGO_INCREMENTAL=0 cargo build --locked -p diagrs-cli
 python3 tests/plantuml-style-cascade/check.py \
+  --diagrs target/debug/diagrs \
+  --jar /path/to/plantuml-1.2026.2.jar
+python3 tests/plantuml-style-cascade/remaining.py \
   --diagrs target/debug/diagrs \
   --jar /path/to/plantuml-1.2026.2.jar
 ```

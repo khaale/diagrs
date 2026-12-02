@@ -99,11 +99,17 @@ pub(super) fn paint(
     let radius = style
         .and_then(|s| s.corner_radius.as_ref())
         .map_or(0.0, |v| v.value);
+    let corner = style
+        .and_then(|s| s.diagonal_corner.as_ref())
+        .map_or(0.0, |v| v.value);
+    let shadow = style
+        .and_then(|s| s.shadow.as_ref())
+        .map_or(0.0, |v| v.value);
     let width = style
         .and_then(|s| s.stroke_width.as_ref())
         .map_or(1.0, |v| v.value);
     let dash = style.and_then(|s| s.dash.as_ref()?.value);
-    let fill_end = style.and_then(|s| s.fill_end).map(Color::from);
+    let fill_end = style.and_then(|s| s.fill_end);
     let transparent =
         style.is_some_and(|s| s.transparent_fill.as_ref().is_some_and(|fill| fill.value));
     let mut push = |paint| {
@@ -114,12 +120,17 @@ pub(super) fn paint(
                 stroke,
             } if transparent
                 || radius > 0.0
+                || corner > 0.0
                 || width != 1.0
                 || dash.is_some()
                 || fill_end.is_some() =>
             {
-                let Paint::Path { commands, .. } = Paint::frame(bounds, radius, None, stroke)
-                else {
+                let frame = if corner > 0.0 {
+                    Paint::chamfered_frame(bounds, corner, None, stroke)
+                } else {
+                    Paint::frame(bounds, radius, None, stroke)
+                };
+                let Paint::Path { commands, .. } = frame else {
                     unreachable!("participant frame")
                 };
                 Paint::patterned_path(
@@ -145,10 +156,17 @@ pub(super) fn paint(
             ),
             paint => paint,
         };
-        scene.items.push(Item {
-            occurrence: Some(id),
-            paint,
-        })
+        scene.items.push(
+            Item {
+                occurrence: Some(id),
+                paint,
+            }
+            .with_shadow(if matches!(kind, Participant | Collections) {
+                shadow
+            } else {
+                0.0
+            }),
+        )
     };
     match kind {
         Participant => push(Paint::Box {

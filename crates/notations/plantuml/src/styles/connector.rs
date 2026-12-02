@@ -163,10 +163,12 @@ impl ConnectorStyle {
 
     pub fn apply(&self, style: &mut ElementStyle, origin: &Origin) {
         if let Some(value) = self.color {
-            style.stroke = Some(Styled {
+            let color = Styled {
                 value,
                 origin: origin.clone(),
-            });
+            };
+            style.stroke = Some(color.clone());
+            style.head_color = Some(color);
         }
         if let Some(value) = self.dash {
             style.dash = Some(Styled {

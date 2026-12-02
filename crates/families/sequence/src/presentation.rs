@@ -513,8 +513,13 @@ impl Presenter for SequencePresenter {
                     .participant_labels
                     .get(&id)
                     .unwrap_or(&participant.name);
+                let occurrence = view.participant_id(id);
+                let style = view.presentation.participants.get(&id);
                 let mut label = String::new();
-                if !view.presentation.hide_stereotypes {
+                let show_stereotype = style
+                    .and_then(|style| style.show_stereotype.as_ref())
+                    .is_none_or(|value| value.value);
+                if !view.presentation.hide_stereotypes && show_stereotype {
                     if let Some(stereotypes) = view.presentation.stereotypes.get(&id) {
                         for role in stereotypes {
                             label.push('«');
@@ -523,8 +528,6 @@ impl Presenter for SequencePresenter {
                         }
                     }
                 }
-                let occurrence = view.participant_id(id);
-                let style = view.presentation.participants.get(&id);
                 let font_name = style
                     .and_then(|s| s.font_name.as_ref())
                     .map(|name| name.value.as_str());
@@ -552,6 +555,7 @@ impl Presenter for SequencePresenter {
                         label_width,
                         &TextStyle {
                             font: font_name.map(str::to_owned),
+                            hyperlink: style.and_then(diagrs_core::ElementStyle::hyperlink_paint),
                             bold: Some(bold),
                             italic: Some(italic),
                             ..Default::default()
@@ -605,6 +609,7 @@ impl Presenter for SequencePresenter {
                                 ),
                                 &TextStyle {
                                     font: message_font.map(str::to_owned),
+                                    hyperlink: arrow.hyperlink_paint(),
                                     bold: Some(bold),
                                     italic: Some(italic),
                                     ..Default::default()
@@ -1365,7 +1370,11 @@ impl Presenter for SequencePresenter {
                 },
             );
         }
-        LightTheme::canvas(&mut scene, canvas);
+        LightTheme::styled_canvas(
+            &mut scene,
+            canvas,
+            &view.presentation.document.canvas_decoration,
+        );
         scene
     }
 }

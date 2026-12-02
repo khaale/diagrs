@@ -1,10 +1,25 @@
 pub(crate) mod connector;
 
 use diagrs_core::{
-    DashPattern, Diagnostic, DiagnosticKind, ElementStyle, Origin, StyleProperty, Styled,
+    CanvasDecoration, DashPattern, Diagnostic, DiagnosticKind, ElementStyle, GradientDirection,
+    GradientStop, Insets, Origin, PackageShape, StyleProperty, Styled,
 };
 
 use crate::ast::{shared::Command, Ast, NodeKind};
+
+pub(crate) fn canvas(
+    rules: &[StyleProperty],
+    diagram: &str,
+) -> (Option<Styled<[u8; 3]>>, CanvasDecoration) {
+    let style = resolve(rules, diagram, "canvas", &[]);
+    (
+        style.fill,
+        CanvasDecoration {
+            gradient: style.fill_end,
+            transparent: style.transparent_fill,
+        },
+    )
+}
 
 pub(crate) fn rules(ast: &Ast) -> Vec<StyleProperty> {
     ast.nodes()
@@ -42,7 +57,7 @@ pub(crate) fn resolve(
 ) -> ElementStyle {
     let mut result = ElementStyle::default();
     let mut fill = None;
-    let mut priorities = [None; 14];
+    let mut priorities = [None; 23];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
             continue;
@@ -53,6 +68,13 @@ pub(crate) fn resolve(
             "linecolor" | "bordercolor" | "color" if kind == "arrow" || name != "color" => {
                 apply(&mut result.stroke, &mut priorities[1], priority, rule, rgb)
             }
+            "headcolor" if kind == "arrow" => apply(
+                &mut result.head_color,
+                &mut priorities[14],
+                priority,
+                rule,
+                rgb,
+            ),
             "linethickness" | "borderthickness" | "thickness" => apply(
                 &mut result.stroke_width,
                 &mut priorities[7],
@@ -64,6 +86,34 @@ pub(crate) fn resolve(
                         .ok()
                         .filter(|value| value.is_finite() && *value >= 0.0)
                 },
+            ),
+            "hyperlinkcolor" => apply(
+                &mut result.hyperlink_color,
+                &mut priorities[15],
+                priority,
+                rule,
+                rgb,
+            ),
+            "hyperlinkunderlinethickness" => apply(
+                &mut result.hyperlink_underline_width,
+                &mut priorities[16],
+                priority,
+                rule,
+                |value| match value.to_ascii_lowercase().as_str() {
+                    "true" => Some(1.0),
+                    "false" => Some(0.0),
+                    _ => value
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|value| value.is_finite() && *value >= 0.0),
+                },
+            ),
+            "hyperlinkunderlinestyle" => apply(
+                &mut result.hyperlink_underline_dash,
+                &mut priorities[17],
+                priority,
+                rule,
+                dash,
             ),
             "fontcolor" => apply(&mut result.text, &mut priorities[2], priority, rule, rgb),
             "fontname" => apply(
@@ -136,14 +186,81 @@ pub(crate) fn resolve(
                 },
             ),
             "packagestyle" if kind == "package" => apply(
-                &mut result.package_frame,
+                &mut result.package_shape,
                 &mut priorities[12],
                 priority,
                 rule,
                 |value| match value.to_ascii_lowercase().as_str() {
-                    "frame" => Some(true),
-                    "folder" => Some(false),
+                    "frame" => Some(PackageShape::Frame),
+                    "rectangle" | "rect" => Some(PackageShape::Rectangle),
+                    "node" => Some(PackageShape::Node),
+                    "cloud" => Some(PackageShape::Cloud),
+                    "database" => Some(PackageShape::Database),
+                    "card" => Some(PackageShape::Card),
+                    "agent" | "storage" | "component1" | "component2" | "artifact" => {
+                        Some(PackageShape::Unpainted)
+                    }
+                    _ => Some(PackageShape::Folder),
+                },
+            ),
+            "showstereotype" => apply(
+                &mut result.show_stereotype,
+                &mut priorities[22],
+                priority,
+                rule,
+                |value| match value.to_ascii_lowercase().as_str() {
+                    "false" => Some(false),
+                    "true" => Some(true),
                     _ => None,
+                },
+            ),
+            "padding" => apply(
+                &mut result.padding,
+                &mut priorities[18],
+                priority,
+                rule,
+                insets,
+            ),
+            "margin" => apply(
+                &mut result.margin,
+                &mut priorities[19],
+                priority,
+                rule,
+                insets,
+            ),
+            "diagonalcorner" => apply(
+                &mut result.diagonal_corner,
+                &mut priorities[20],
+                priority,
+                rule,
+                nonnegative,
+            ),
+            "shadowing" => apply(
+                &mut result.shadow,
+                &mut priorities[21],
+                priority,
+                rule,
+                |value| {
+                    let legacy = rule.selectors.first().is_some_and(|s| s == "skinparam");
+                    if legacy {
+                        let global_or_note = rule.selectors[1].is_empty()
+                            && matches!(
+                                rule.name.to_ascii_lowercase().as_str(),
+                                "shadowing" | "noteshadowing"
+                            );
+                        match value.to_ascii_lowercase().as_str() {
+                            "false" => return Some(0.0),
+                            "true" => return Some(3.0),
+                            "no" if global_or_note => return Some(0.0),
+                            "yes" if global_or_note => return Some(3.0),
+                            _ => {}
+                        }
+                    }
+                    let digits: String = value
+                        .chars()
+                        .filter(|ch| ch.is_ascii_digit() || *ch == '.')
+                        .collect();
+                    Some(nonnegative(&digits).unwrap_or(1.5))
                 },
             ),
             "roundcorner" => apply(
@@ -179,6 +296,34 @@ pub(crate) fn resolve(
         set_fill(&mut result, value, &origin);
     }
     result
+}
+
+fn nonnegative(value: &str) -> Option<f64> {
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+fn insets(value: &str) -> Option<Insets> {
+    let values = value
+        .split_whitespace()
+        .map(str::parse::<u32>)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let (top, right, bottom, left) = match values.as_slice() {
+        &[a] => (a, a, a, a),
+        &[a, b] => (a, b, a, b),
+        &[a, b, c] => (a, b, c, b),
+        &[a, b, c, d] => (a, b, c, d),
+        _ => return None,
+    };
+    Some(Insets {
+        top: top.into(),
+        right: right.into(),
+        bottom: bottom.into(),
+        left: left.into(),
+    })
 }
 
 fn wrap_width(value: &str) -> Option<f64> {
@@ -301,19 +446,32 @@ enum Background {
     Transparent,
     Colored {
         top: [u8; 3],
-        bottom: Option<[u8; 3]>,
+        bottom: Option<GradientStop>,
     },
 }
 
 fn background(value: &str) -> Option<Background> {
-    if value.eq_ignore_ascii_case("transparent") {
+    if value
+        .trim_start_matches('#')
+        .eq_ignore_ascii_case("transparent")
+    {
         return Some(Background::Transparent);
     }
-    if let Some((top, bottom)) = value.split_once('-') {
-        return Some(Background::Colored {
-            top: rgb(top.trim())?,
-            bottom: Some(rgb(bottom.trim())?),
-        });
+    for (separator, direction) in [
+        ('-', GradientDirection::Down),
+        ('|', GradientDirection::Right),
+        ('/', GradientDirection::DownRight),
+        ('\\', GradientDirection::UpRight),
+    ] {
+        if let Some((top, bottom)) = value.split_once(separator) {
+            return Some(Background::Colored {
+                top: rgb(top.trim())?,
+                bottom: Some(GradientStop {
+                    color: rgb(bottom.trim())?,
+                    direction,
+                }),
+            });
+        }
     }
     rgb(value).map(|top| Background::Colored { top, bottom: None })
 }
@@ -505,7 +663,19 @@ fn skin(
     if scoped_role.is_some_and(|role| !roles.iter().any(|name| name.eq_ignore_ascii_case(role))) {
         return None;
     }
+    if matches!(
+        name,
+        "hyperlinkunderlinethickness" | "hyperlinkunderlinestyle"
+    ) {
+        return None;
+    }
     let (specificity, property) = if scope.is_empty() {
+        if name == "hyperlinkunderline" {
+            return Some((0, "hyperlinkunderlinethickness".to_owned()));
+        }
+        if name == "hyperlinkcolor" {
+            return Some((0, name.to_owned()));
+        }
         if name == "packagestyle" && kind == "package" {
             return Some((16, name.to_owned()));
         }
@@ -520,6 +690,7 @@ fn skin(
             "horizontalalignment",
             "backgroundcolor",
             "bordercolor",
+            "headcolor",
             "linecolor",
             "borderthickness",
             "linethickness",
@@ -534,6 +705,8 @@ fn skin(
             "fontcolor",
             "fontsize",
             "roundcorner",
+            "diagonalcorner",
+            "shadowing",
             "color",
         ];
         let property = PROPERTIES
@@ -547,7 +720,8 @@ fn skin(
             (0, *property)
         } else if !kind.is_empty() && applies_to(prefix, diagram, kind) {
             (0, *property)
-        } else if (prefix.is_empty() && *property == "roundcorner")
+        } else if (prefix.is_empty()
+            && matches!(*property, "roundcorner" | "diagonalcorner" | "shadowing"))
             || (matches!(prefix, "" | "default")
                 && matches!(
                     *property,

@@ -1,6 +1,6 @@
 use diagrs_core::{
     rich_text::{inline_text, Inline, RichBlock, TextStyle},
-    Annotation, AnnotationKind, ElementStyle, Hyperlink, Sprite,
+    Annotation, AnnotationKind, ElementStyle, Hyperlink, Insets, Sprite,
 };
 
 use crate::{
@@ -154,8 +154,21 @@ impl AnnotationLabel {
             },
             |value| value.value.into(),
         );
-        let bold = annotation.kind == AnnotationKind::Title;
-        let width = width.unwrap_or(ANNOTATION_WRAP);
+        let (bold, italic) = annotation
+            .style
+            .font_emphasis
+            .as_ref()
+            .map_or((annotation.kind == AnnotationKind::Title, false), |value| {
+                value.value
+            });
+        let name = annotation
+            .style
+            .font_name
+            .as_ref()
+            .map(|value| value.value.as_str());
+        let width = width
+            .or_else(|| annotation.style.wrap_width.as_ref().map(|v| v.value))
+            .unwrap_or(ANNOTATION_WRAP);
         if let Some(document) = &annotation.rich {
             let legacy_link = !annotation.links.is_empty()
                 && document.plain_text() == annotation.display
@@ -169,13 +182,16 @@ impl AnnotationLabel {
                                 link.link.destination.as_str(), annotation.display.get(link.range.clone())?.to_owned()
                             ))))
                 ));
-            if !legacy_link {
+            if !legacy_link || annotation.style.hyperlink_paint().is_some() {
                 let text = font.measure_rich(
                     document,
                     size,
                     width,
                     &TextStyle {
+                        font: name.map(str::to_owned),
                         bold: Some(bold),
+                        italic: Some(italic),
+                        hyperlink: annotation.style.hyperlink_paint(),
                         ..Default::default()
                     },
                     sprites,
@@ -186,7 +202,8 @@ impl AnnotationLabel {
                 };
             }
         }
-        let text = font.measure_styled(&annotation.display, size, width, bold, false);
+        let font = font.for_run(name, &annotation.display);
+        let text = font.measure_styled(&annotation.display, size, width, bold, italic);
         if annotation.links.is_empty() || text.lines.is_empty() {
             return Self {
                 size: text.size,
@@ -209,7 +226,7 @@ impl AnnotationLabel {
                 if chunk.is_empty() {
                     return;
                 }
-                let measured = font.measure_styled(chunk, size, f64::INFINITY, bold, false);
+                let measured = font.measure_styled(chunk, size, f64::INFINITY, bold, italic);
                 let origin = Point {
                     x,
                     y: row as f64 * advance,
@@ -427,10 +444,11 @@ fn annotation_size<Id>(annotation: &Annotation<Id>) -> f64 {
 #[derive(Clone, Copy)]
 struct NotePaint {
     fill: Color,
-    fill_end: Option<Color>,
+    fill_end: Option<diagrs_core::GradientStop>,
     border: Color,
     stroke_width: f64,
     folded: bool,
+    shadow: f64,
 }
 
 impl NotePaint {
@@ -440,12 +458,13 @@ impl NotePaint {
                 .fill
                 .as_ref()
                 .map_or(default_fill, |value| value.value.into()),
-            fill_end: style.fill_end.map(Into::into),
+            fill_end: style.fill_end,
             border: style
                 .stroke
                 .as_ref()
                 .map_or(LightTheme::LINE, |value| value.value.into()),
             stroke_width: style.stroke_width.as_ref().map_or(1.0, |value| value.value),
+            shadow: style.shadow.as_ref().map_or(0.0, |v| v.value),
             folded: style.fill.is_some()
                 || style.stroke.is_some()
                 || style.text.is_some()
@@ -455,7 +474,7 @@ impl NotePaint {
     }
 
     fn draw(self, items: &mut Vec<Item>, id: Option<OccurrenceId>, bounds: Rect) {
-        if !self.folded {
+        if !self.folded && self.shadow <= 0.0 {
             items.push(box_item(id, bounds, self.fill, self.border));
             return;
         }
@@ -469,23 +488,26 @@ impl NotePaint {
             x: right,
             y: y + fold,
         };
-        items.push(Item {
-            occurrence: id,
-            paint: Paint::styled_path(
-                vec![
-                    PathCommand::Move(bounds.origin),
-                    PathCommand::Line(top_fold),
-                    PathCommand::Line(tip),
-                    PathCommand::Line(Point { x: right, y: lower }),
-                    PathCommand::Line(Point { x, y: lower }),
-                    PathCommand::Close,
-                ],
-                Some(self.fill),
-                self.fill_end,
-                Some(self.border),
-                self.stroke_width,
-            ),
-        });
+        items.push(
+            Item {
+                occurrence: id,
+                paint: Paint::styled_path(
+                    vec![
+                        PathCommand::Move(bounds.origin),
+                        PathCommand::Line(top_fold),
+                        PathCommand::Line(tip),
+                        PathCommand::Line(Point { x: right, y: lower }),
+                        PathCommand::Line(Point { x, y: lower }),
+                        PathCommand::Close,
+                    ],
+                    Some(self.fill),
+                    self.fill_end,
+                    Some(self.border),
+                    self.stroke_width,
+                ),
+            }
+            .with_shadow(self.shadow),
+        );
         items.push(Item {
             occurrence: id,
             paint: Paint::styled_path(
@@ -821,7 +843,15 @@ pub fn annotate_with_note_anchors<'a, Id>(
     let width = above
         .iter()
         .chain(&below)
-        .map(|(label, _)| label.size.width + 2.0 * INSET)
+        .map(|(label, annotation)| {
+            let (padding, margin) = band_insets(annotation);
+            label.size.width
+                + padding.left
+                + padding.right
+                + margin.left
+                + margin.right
+                + 2.0 * INSET
+        })
         .fold(scene.size.width, f64::max);
     let mut y = 0.0;
     let mut bands = Vec::new();
@@ -830,6 +860,42 @@ pub fn annotate_with_note_anchors<'a, Id>(
             y += scene.size.height;
         }
         for (label, annotation) in items {
+            let (padding, margin) = band_insets(annotation);
+            if annotation.style.padding.is_some() || annotation.style.margin.is_some() {
+                if matches!(
+                    annotation.kind,
+                    AnnotationKind::Title | AnnotationKind::Caption | AnnotationKind::Legend
+                ) {
+                    let outer = label.size.width
+                        + padding.left
+                        + padding.right
+                        + margin.left
+                        + margin.right;
+                    let origin = Point {
+                        x: band_x(annotation, width, outer) + margin.left,
+                        y: y + INSET + margin.top,
+                    };
+                    let bounds = Rect {
+                        origin,
+                        size: Size {
+                            width: label.size.width + padding.left + padding.right,
+                            height: label.size.height + padding.top + padding.bottom,
+                        },
+                    };
+                    if let Some(frame) = band_frame(annotation, bounds) {
+                        bands.push(frame);
+                    }
+                    bands.push(label.place(
+                        origin.offset(Point {
+                            x: padding.left,
+                            y: padding.top,
+                        }),
+                        None,
+                    ));
+                    y += bounds.size.height + margin.top + margin.bottom + 2.0 * INSET;
+                    continue;
+                }
+            }
             let origin = Point {
                 x: band_x(annotation, width, label.size.width),
                 y: y + INSET,
@@ -883,12 +949,14 @@ pub fn annotate_with_note_anchors<'a, Id>(
                         paint: Paint::gradient_box(
                             bounds,
                             fill,
-                            end.into(),
-                            annotation
-                                .style
-                                .stroke
-                                .as_ref()
-                                .map_or(fill, |value| value.value.into()),
+                            end,
+                            Some(
+                                annotation
+                                    .style
+                                    .stroke
+                                    .as_ref()
+                                    .map_or(fill, |value| value.value.into()),
+                            ),
                         ),
                     },
                     None => box_item(None, bounds, fill, fill),
@@ -902,6 +970,70 @@ pub fn annotate_with_note_anchors<'a, Id>(
     }
     scene.items.extend(bands);
     scene.size = Size { width, height: y };
+}
+
+fn band_insets<Id>(annotation: &Annotation<Id>) -> (Insets, Insets) {
+    if !matches!(
+        annotation.kind,
+        AnnotationKind::Title | AnnotationKind::Caption | AnnotationKind::Legend
+    ) {
+        return (Insets::default(), Insets::default());
+    }
+    let style = &annotation.style;
+    if style.padding.is_none() && style.margin.is_none() {
+        return (Insets::default(), Insets::default());
+    }
+    let padding = style.padding.as_ref().map_or_else(
+        || {
+            if annotation.kind == AnnotationKind::Legend {
+                Insets {
+                    top: 4.0,
+                    right: 5.0,
+                    bottom: 4.0,
+                    left: 5.0,
+                }
+            } else {
+                Insets::default()
+            }
+        },
+        |v| v.value,
+    );
+    (
+        padding,
+        style.margin.as_ref().map_or(Insets::default(), |v| v.value),
+    )
+}
+
+fn band_frame<Id>(annotation: &Annotation<Id>, bounds: Rect) -> Option<Item> {
+    let style = &annotation.style;
+    let fill = style.fill.as_ref().map(|v| v.value.into());
+    let stroke = style
+        .stroke
+        .as_ref()
+        .map(|v| v.value.into())
+        .or_else(|| (annotation.kind == AnnotationKind::Legend).then_some(Color::BLACK));
+    if fill.is_none() && stroke.is_none() {
+        return None;
+    }
+    let Paint::Path { commands, .. } = Paint::frame(
+        bounds,
+        style.corner_radius.as_ref().map_or(0.0, |v| v.value),
+        fill,
+        stroke.unwrap_or(Color::BLACK),
+    ) else {
+        unreachable!("annotation frame")
+    };
+    Some(Item {
+        occurrence: None,
+        paint: Paint::patterned_path(
+            commands,
+            fill,
+            style.fill_end,
+            stroke,
+            style.stroke_width.as_ref().map_or(1.0, |v| v.value),
+            style.dash.as_ref().and_then(|v| v.value),
+        ),
+    })
 }
 
 fn band_x<Id>(annotation: &Annotation<Id>, width: f64, text_width: f64) -> f64 {

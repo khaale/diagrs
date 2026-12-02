@@ -340,7 +340,7 @@ impl Tracks {
                             },
                             label: Point {
                                 x: cell.x - label.width / 2.0,
-                                y: center_y - label.height / 2.0,
+                                y: center_y - label.height / 2.0 + node.label_offset_y,
                             },
                         },
                     );

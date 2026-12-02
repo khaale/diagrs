@@ -21,7 +21,7 @@ impl<'a, 'text> Source<'a, 'text> {
         let rules = styles::rules(ast);
         let legacy_arrow_stroke = styles::legacy_arrow_stroke(&rules);
         let mut data = UmlPresentation::default();
-        data.canvas = styles::resolve(&rules, diagram, "canvas", &[]).fill;
+        (data.canvas, data.canvas_decoration) = styles::canvas(&rules, diagram);
         let mut engine = None;
         for node in ast.nodes() {
             match &node.kind {

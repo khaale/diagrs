@@ -231,6 +231,14 @@ pub enum Decoration {
     Color([u8; 3]),
 }
 
+/// Paint for linked glyphs and their decoration. Navigation is kept in Inline::Link.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HyperlinkPaint {
+    pub color: [u8; 3],
+    pub underline_width: f64,
+    pub underline_dash: Option<crate::DashPattern>,
+}
+
 /// Present values override inherited properties. Bare text inherits the label style.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextStyle {
@@ -245,6 +253,7 @@ pub struct TextStyle {
     pub underline: Option<Decoration>,
     pub strike: Option<Decoration>,
     pub wave: Option<Decoration>,
+    pub hyperlink: Option<HyperlinkPaint>,
 }
 
 impl RichDocument {

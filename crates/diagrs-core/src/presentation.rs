@@ -28,27 +28,108 @@ impl DashPattern {
     pub const SEQUENCE: Self = Self { ink: 2.0, gap: 2.0 };
 }
 
+/// The visible enclosure of a package. Containment belongs to the family model.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PackageShape {
+    Folder,
+    Frame,
+    Rectangle,
+    Node,
+    Cloud,
+    Database,
+    Card,
+    Unpainted,
+}
+
+impl PackageShape {
+    pub fn has_tab(self) -> bool {
+        matches!(self, Self::Folder | Self::Frame)
+    }
+}
+
+/// Direction from the first to the second color of a two-stop fill.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GradientDirection {
+    Down,
+    Right,
+    DownRight,
+    UpRight,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GradientStop {
+    pub color: [u8; 3],
+    pub direction: GradientDirection,
+}
+
+/// Additional source-authored paint of the complete diagram surface.
+#[derive(Clone, Debug, Default)]
+pub struct CanvasDecoration {
+    pub gradient: Option<GradientStop>,
+    pub transparent: Option<Styled<bool>>,
+}
+
+/// Insets with the same clockwise order as PlantUML's style declarations.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Insets {
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub left: f64,
+}
+
 /// Effective source-authored properties, with one winning declaration per property.
 #[derive(Clone, Debug, Default)]
 pub struct ElementStyle {
     pub fill: Option<Styled<[u8; 3]>>,
     pub transparent_fill: Option<Styled<bool>>,
-    /// Bottom color of a vertical gradient whose top color and origin are in `fill`.
-    pub fill_end: Option<[u8; 3]>,
+    /// End color and direction of a gradient whose initial color and origin are in `fill`.
+    pub fill_end: Option<GradientStop>,
     pub stroke: Option<Styled<[u8; 3]>>,
+    pub head_color: Option<Styled<[u8; 3]>>,
     pub stroke_width: Option<Styled<f64>>,
     pub dash: Option<Styled<Option<DashPattern>>>,
     pub hidden: Option<Styled<bool>>,
     pub wrap_width: Option<Styled<f64>>,
     pub minimum_width: Option<Styled<f64>>,
     pub font_emphasis: Option<Styled<(bool, bool)>>,
-    pub package_frame: Option<Styled<bool>>,
+    pub package_shape: Option<Styled<PackageShape>>,
     pub text: Option<Styled<[u8; 3]>>,
     pub font_size: Option<Styled<f64>>,
     pub font_name: Option<Styled<String>>,
+    pub show_stereotype: Option<Styled<bool>>,
+    pub padding: Option<Styled<Insets>>,
+    pub margin: Option<Styled<Insets>>,
+    pub diagonal_corner: Option<Styled<f64>>,
+    pub shadow: Option<Styled<f64>>,
     pub corner_radius: Option<Styled<f64>>,
+    pub hyperlink_color: Option<Styled<[u8; 3]>>,
+    pub hyperlink_underline_width: Option<Styled<f64>>,
+    pub hyperlink_underline_dash: Option<Styled<Option<DashPattern>>>,
     pub stereotype_text: Option<Styled<[u8; 3]>>,
     pub stereotype_size: Option<Styled<f64>>,
+}
+
+impl ElementStyle {
+    pub fn hyperlink_paint(&self) -> Option<crate::rich_text::HyperlinkPaint> {
+        (self.hyperlink_color.is_some()
+            || self.hyperlink_underline_width.is_some()
+            || self.hyperlink_underline_dash.is_some())
+        .then(|| crate::rich_text::HyperlinkPaint {
+            color: self
+                .hyperlink_color
+                .as_ref()
+                .map_or([0, 0, 255], |color| color.value),
+            underline_width: self
+                .hyperlink_underline_width
+                .as_ref()
+                .map_or(1.0, |width| width.value),
+            underline_dash: self
+                .hyperlink_underline_dash
+                .as_ref()
+                .and_then(|dash| dash.value),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -197,6 +278,7 @@ pub struct TextReference {
 #[derive(Clone, Debug)]
 pub struct DocumentPresentation<Id> {
     pub canvas: Option<Styled<[u8; 3]>>,
+    pub canvas_decoration: CanvasDecoration,
     pub annotations: Vec<Annotation<Id>>,
     pub groups: Vec<VisualGroup<Id>>,
     pub sprites: Vec<Sprite>,
@@ -209,6 +291,7 @@ impl<Id> Default for DocumentPresentation<Id> {
     fn default() -> Self {
         Self {
             canvas: None,
+            canvas_decoration: CanvasDecoration::default(),
             annotations: Vec::new(),
             groups: Vec::new(),
             sprites: Vec::new(),
@@ -232,6 +315,7 @@ impl<Id: PartialEq> DocumentPresentation<Id> {
 #[derive(Clone, Debug, Default)]
 pub struct UmlPresentation {
     pub canvas: Option<Styled<[u8; 3]>>,
+    pub canvas_decoration: CanvasDecoration,
     pub sideways: Option<bool>,
     pub styles: std::collections::HashMap<Origin, ElementStyle>,
     pub stereotypes: std::collections::HashMap<Origin, Vec<String>>,

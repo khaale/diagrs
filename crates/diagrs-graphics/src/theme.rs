@@ -33,6 +33,33 @@ impl LightTheme {
         );
     }
 
+    pub fn styled_canvas(scene: &mut Scene, color: Color, style: &diagrs_core::CanvasDecoration) {
+        scene.fit_shadows();
+        if style.transparent.as_ref().is_some_and(|value| value.value) {
+            return;
+        }
+        if let Some(end) = style.gradient {
+            let paint = Paint::gradient_box(
+                Rect {
+                    origin: Point::default(),
+                    size: scene.size,
+                },
+                color,
+                end,
+                None,
+            );
+            scene.items.insert(
+                0,
+                Item {
+                    occurrence: None,
+                    paint,
+                },
+            );
+        } else {
+            Self::canvas(scene, color);
+        }
+    }
+
     pub fn label_backing(
         scene: &mut Scene,
         id: OccurrenceId,

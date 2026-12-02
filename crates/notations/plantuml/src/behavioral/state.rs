@@ -92,12 +92,11 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
     if from == "[*]" && to == "[*]" {
         return None;
     }
-    let (trigger, action) = label
-        .split_once('/')
+    let (trigger, action) = split_transition_label(label, '/')
         .map_or((label, None), |(trigger, action)| {
             (trigger, nonempty(action).map(str::to_owned))
         });
-    let (event, guard) = if let Some((event, guard)) = trigger.split_once('[') {
+    let (event, guard) = if let Some((event, guard)) = split_transition_label(trigger, '[') {
         (
             event,
             Some(nonempty(guard.trim_end().strip_suffix(']')?)?.to_owned()),
@@ -114,6 +113,22 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
         guard,
         action,
     })
+}
+
+fn split_transition_label(label: &str, delimiter: char) -> Option<(&str, &str)> {
+    let mut remaining = label;
+    loop {
+        let link = remaining.find("[[").and_then(|start| {
+            let end = remaining[start + 2..].find("]]")?;
+            Some((start, start + end + 4))
+        });
+        let before_link = link.map_or(remaining, |(start, _)| &remaining[..start]);
+        if let Some(offset) = before_link.find(delimiter) {
+            let offset = label.len() - remaining.len() + offset;
+            return Some((&label[..offset], &label[offset + delimiter.len_utf8()..]));
+        }
+        remaining = &remaining[link?.1..];
+    }
 }
 
 fn arrow(ends: &str) -> Option<(&str, &str, &str)> {

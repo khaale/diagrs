@@ -27,20 +27,23 @@ a verified subset plus the remaining boundary.
 
 | Property or directive | Consumer and coverage |
 | --- | --- |
-| `BackGroundColor` and legacy background colors | Partial. Canvas color, element fills, vertical gradients in selected glyphs, explicit transparent element fills, and existing note/label surfaces. The tested ArchiMate colors and Sequence branch backgrounds have SVG and PNG checks. Canvas alpha and additional gradient directions remain open. |
+| `BackGroundColor` and legacy background colors | Partial. Canvas color and full transparency, the four two-stop gradient directions on the canvas and gradient-capable shapes, explicit transparent element fills, and existing note/label surfaces. The tested ArchiMate colors and Sequence branch backgrounds have SVG and PNG checks. Individual glyphs and partial-alpha color forms still need coverage. |
 | `LineColor`, legacy arrow color and border color | Partial. Structural, Sequence and behavioral shafts and card outlines. The scoped and flat skinparam forms resolve per property. The tested Component, Class, Deployment, Use Case and State inline forms take a background, line or text channel. Object and Sequence accept the tested single fill and reject compound inline colors in pinned Java. Decorative glyph and compartment lines vary by host. |
 | `LineThickness` and legacy arrow/border thickness | Partial. Source-linked widths reach the common SVG/PNG paint path on tested connectors and node outlines. Sequence and Timing keep their separate endpoint decoration behavior. Legacy port and compartment-specific thicknesses remain open. |
 | `LineStyle`, legacy `arrowStyle` and `*BorderStyle` | Partial. Numeric dash/gap values reach connector shafts and supported glyph outlines. The tested legacy names `dotted` and `dashed` give 1/1 and 7/7. The legacy name `bold` keeps the effective line width. Bracketed styles and punctuation follow the family observations above. Parallel multi-color strokes, `norank`, `single` and `node` modifiers remain open. |
 | `FontColor`, `FontSize`, `FontName`, `FontStyle` and legacy font parameters | Partial. Body and label consumers use winning color and font metrics before layout. Roman, bold and italic styles use the supplied face and available weight axis. Font names select caller-registered faces. CLI output uses its bundled face if no matching face is registered. Separate Class member and label fonts across every glyph remain open. |
 | `MaximumWidth`, `MinimumWidth`, `wrapWidth`, `maxMessageSize` | Partial. Structural labels use measured word wrapping. Sequence messages honor the legacy size limit. Positive limits are covered. Java's default thresholds and the negative/code display strategies still vary. |
 | `RoundCorner` and legacy `roundCorner` | Partial. Box-shaped structural, Activity and Sequence glyphs and typed UML cards use the authored radius. Custom icon contours vary. |
-| `packageStyle` | Partial. The authored `frame` selection has a closed outline and an internal title corner with child containment. `folder` uses the tabbed outline. Other pinned `PackageStyle` values such as `node`, `cloud`, `database`, `card`, `rectangle` and `rect` remain open. |
+| `packageStyle` | Verified for Component and Class enclosures. `frame` and `folder` have their own heading contours. `node`, `cloud`, `database`, `card`, `rectangle` and `rect` paint their corresponding enclosures. For nonempty packages, the test renders children and omits the enclosure and title with `agent`, `storage`, `component1`, `component2` and `artifact`. Pinned Java produces this output but can also report a cluster-renderer exception. Empty packages with these values can produce a Java crash image. Diagrs omits the enclosure and preserves semantic containment. An unknown value uses the folder. |
 | `HorizontalAlignment` and `defaultTextAlignment` | Partial. Component label alignment is measured and painted. Other label hosts remain open. |
-| `Shadowing`, `DiagonalCorner`, `Padding`, `Margin`, `HeadColor` | Open for general style-block and skinparam use. Applicability depends on the Java glyph or annotation renderer. |
-| `HyperLinkColor`, `HyperlinkUnderlineStyle`, `HyperlinkUnderlineThickness` | Open for the styled link consumers. The existing link targets and resource policy still apply. |
-| `ShowStereotype` | Open for general style selectors. The visibility and grouping change tracks broader visibility directives. |
-| `Image` and `ImagePosition` | Open. Style-driven resources still require a separately defined permission and resource path. |
-| `ExportedName` | Open for export metadata. |
+| `Shadowing` | Partial. Authored shadows reach the tested structural rectangle, Class, Object, State, Activity action, Sequence participant and note. Large shadows grow the viewport so the shadow remains visible. The legacy boolean switch and the modern numeric property follow separate pinned value rules. Boundary consumption varies by glyph. |
+| `DiagonalCorner` | Partial. Chamfers on structural rectangles and Sequence participant cards. Java left the Class card unchanged in the tested selector. |
+| `Padding`, `Margin` | Partial. Title, caption and legend honor clockwise insets. Activity actions use padding and minimum width in measurement. The default pinned Activity box ignores margin. |
+| `HeadColor` | Verified for Component, Class, State and Activity. Bracketed color overrides the separate head ink on structural links. The pinned Sequence and Timing arrow probes showed no effect from `HeadColor`. |
+| `HyperLinkColor`, `HyperlinkUnderlineStyle`, `HyperlinkUnderlineThickness` | Partial. Styled arrow links in Sequence, State and Timing, Activity labels and notes. SVG confirms color and the native stroke values. PNG distinguishes width and dash from the baseline. The legacy `HyperlinkUnderline` switch toggles the line. Pinned Java ignores the legacy `HyperlinkUnderlineStyle` and `HyperlinkUnderlineThickness` spellings. The existing link targets and resource policy still apply. |
+| `ShowStereotype` | Verified in scoped Sequence participant labels. Pinned Java reads this property in the shared textual Sequence component. Other textual Sequence hosts still need coverage. Diagram visibility commands belong to Visibility and Grouping. |
+| `Image` and `ImagePosition` | Declared by the pinned enum. The pinned Java sources have no style-property reader for either name. Adding both properties at root left SVG unchanged in eight implemented diagram hosts. Actual image and URL resolution belongs to the existing sprite, rich-text and URL resource changes. |
+| `ExportedName` | Declared by the pinned enum. The pinned Java sources have no lookup or export consumer. Adding the property at root left SVG unchanged in eight implemented diagram hosts. |
 | `MarkerShape`, `MarkerSize`, `MarkerColor`, `BarWidth` | Outside the implemented UML families. These properties belong to chart renderers. |
 
 Rules are matched against diagram and element names plus authored stereotypes.
@@ -60,3 +63,19 @@ ink coverage for solid, dashed and dotted strokes. The same fixture checks
 package containment and wrapping on both native and pinned SVG. The
 [executable examples](../../tests/plantuml-style-cascade/README.md) include
 controls for rejected modifiers and sibling recovery.
+
+
+## Denied C4 gallery baseline
+
+The public `c4-include-denied` analysis gallery case fails the expected null model
+assertion at both `3403426` and `f6af560`. The observer denies the include, records
+no resource requests and returns an empty partial Sequence model with a located
+policy-denied diagnostic and three unsupported macro calls. The style change
+preserves that behavior.
+
+
+The existing dense architecture consumer test also reproduces at `f6af560`.
+Its package-style diagnostic assertion expects one diagnostic and receives none.
+With that assertion adjusted in a temporary copy, the same route exceeds its
+bend budget before and after the style changes. The public CLI SVG for the
+architecture fixture is byte-identical across those revisions.

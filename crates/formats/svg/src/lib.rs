@@ -84,10 +84,21 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 let fill = match fill {
                     None => "none".into(),
                     Some(PathFill::Solid(fill)) => color(*fill),
-                    Some(PathFill::VerticalGradient { top, bottom }) => {
+                    Some(PathFill::Gradient {
+                        start,
+                        end,
+                        direction,
+                    }) => {
+                        use diagrs_core::GradientDirection::*;
+                        let (x1, y1, x2, y2) = match direction {
+                            Down => (0, 0, 0, 100),
+                            Right => (0, 50, 100, 50),
+                            DownRight => (0, 0, 100, 100),
+                            UpRight => (0, 100, 100, 0),
+                        };
                         let id = *clips;
                         *clips += 1;
-                        write!(svg, r#"<defs><linearGradient id="gradient{id}" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="{}"/><stop offset="100%" stop-color="{}"/></linearGradient></defs>"#, color(*top), color(*bottom)).unwrap();
+                        write!(svg, r#"<defs><linearGradient id="gradient{id}" x1="{x1}%" y1="{y1}%" x2="{x2}%" y2="{y2}%"><stop offset="0%" stop-color="{}"/><stop offset="100%" stop-color="{}"/></linearGradient></defs>"#, color(*start), color(*end)).unwrap();
                         format!("url(#gradient{id})")
                     }
                 };
@@ -106,6 +117,18 @@ fn paint(svg: &mut String, items: &[Item], clips: &mut usize) {
                 svg.push_str(r#" d=""#);
                 path(svg, commands);
                 svg.push_str("\"/>");
+            }
+            Paint::Shadowed {
+                offset,
+                bounds,
+                items,
+            } => {
+                let id = *clips;
+                *clips += 1;
+                // Keep the offset and opacity independent of the surface ink.
+                write!(svg, r#"<defs><filter id="shadow{id}" filterUnits="userSpaceOnUse" {}><feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feOffset dx="{offset}" dy="{offset}"/><feComponentTransfer><feFuncA type="linear" slope="0.4"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#shadow{id})">"#, rect(*bounds)).unwrap();
+                paint(svg, items, clips);
+                svg.push_str("</g>");
             }
             Paint::Group {
                 offset: Point { x, y },
@@ -290,13 +313,21 @@ fn rich(svg: &mut String, fragment: &RichFragment, inherited: Color, ids: &mut u
             )
             .unwrap();
         }
-        FragmentPaint::Stroke { commands, width } => {
+        FragmentPaint::Stroke {
+            commands,
+            width,
+            dash,
+        } => {
             write!(
                 svg,
-                r#"<path fill="none" stroke="{}" stroke-width="{width}" d=""#,
+                r#"<path fill="none" stroke="{}" stroke-width="{width}""#,
                 color(foreground)
             )
             .unwrap();
+            if let Some(dash) = dash {
+                write!(svg, r#" stroke-dasharray="{} {}""#, dash.ink, dash.gap).unwrap();
+            }
+            svg.push_str(r#" d=""#);
             path(svg, commands);
             svg.push_str("\"/>");
         }

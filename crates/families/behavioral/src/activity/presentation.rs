@@ -58,6 +58,7 @@ pub struct MeasuredNode {
     pub glyph: Glyph,
     pub size: Size,
     pub label: Option<MeasuredText>,
+    pub label_offset_y: f64,
 }
 
 pub struct MeasuredFlow {
@@ -152,6 +153,7 @@ impl Presenter for ActivityPresenter {
                     width,
                     &TextStyle {
                         font: name.map(str::to_owned),
+                        hyperlink: style.hyperlink_paint(),
                         bold: Some(bold),
                         italic: Some(italic),
                         ..Default::default()
@@ -199,15 +201,24 @@ impl Presenter for ActivityPresenter {
                         style,
                     )
                 });
+                let action = (glyph == Glyph::Action).then_some(&view.styles.action);
+                let authored = action
+                    .and_then(|style| style.padding.as_ref())
+                    .map(|v| v.value);
+                let padding = authored.map_or(padding, |v| (v.left + v.right, v.top + v.bottom));
+                let min_width = action
+                    .and_then(|style| style.minimum_width.as_ref())
+                    .map_or(base.0, |v| v.value);
                 let content = label.as_ref().map_or(Size::default(), |label| label.size);
                 MeasuredNode {
                     id: view.node_occurrence(id),
                     glyph,
                     size: Size {
-                        width: base.0.max(content.width + padding.0),
+                        width: min_width.max(content.width + padding.0),
                         height: base.1.max(content.height + padding.1),
                     },
                     label,
+                    label_offset_y: authored.map_or(0.0, |v| (v.bottom - v.top) / 2.0),
                 }
             })
             .collect();
@@ -264,8 +275,7 @@ impl Presenter for ActivityPresenter {
             .styles
             .canvas
             .as_ref()
-            .map_or(LightTheme::CANVAS, |fill| fill.value.into());
-        LightTheme::canvas(&mut scene, canvas);
+            .map_or(LightTheme::CANVAS, |v| v.value.into());
 
         let arrow = &view.styles.arrow;
         for (index, flow) in measured.flows.iter().enumerate() {
@@ -304,6 +314,7 @@ impl Presenter for ActivityPresenter {
                 );
             }
         }
+        LightTheme::styled_canvas(&mut scene, canvas, &view.styles.canvas_decoration);
         scene
     }
 }
@@ -385,17 +396,19 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
     else {
         unreachable!("activity outline")
     };
-    item(
-        scene,
-        node.id,
-        Paint::patterned_path(
-            commands,
-            fill,
-            style.fill_end.map(Into::into),
-            stroke,
-            style.stroke_width.as_ref().map_or(1.0, |value| value.value),
-            style.dash.as_ref().and_then(|value| value.value),
-        ),
+    scene.items.push(
+        Item {
+            occurrence: Some(node.id),
+            paint: Paint::patterned_path(
+                commands,
+                fill,
+                style.fill_end,
+                stroke,
+                style.stroke_width.as_ref().map_or(1.0, |value| value.value),
+                style.dash.as_ref().and_then(|value| value.value),
+            ),
+        }
+        .with_shadow(style.shadow.as_ref().map_or(0.0, |v| v.value)),
     );
     if let Some(text) = &node.label {
         item(
@@ -425,6 +438,10 @@ fn paint_flow(
         .map_or(LightTheme::LINE, |value| value.value.into());
     let width = style.stroke_width.as_ref().map_or(1.0, |value| value.value);
     let dash = style.dash.as_ref().and_then(|value| value.value);
+    let head_color = style
+        .head_color
+        .as_ref()
+        .map_or(color, |value| value.value.into());
     let [start, rest @ ..] = route else { return };
     let [.., previous, tip] = route else { return };
     let dx = tip.x - previous.x;
@@ -468,7 +485,7 @@ fn paint_flow(
                     y: base.y - wing.y,
                 },
             ],
-            Some(color),
+            Some(head_color),
             None,
         ),
     );
