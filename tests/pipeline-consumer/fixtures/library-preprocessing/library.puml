@@ -1,0 +1,4 @@
+@startuml
+!include signals.iuml
+$connect("Relay", $target="Depot")
+@enduml

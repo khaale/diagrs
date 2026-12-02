@@ -3,12 +3,23 @@ use std::{cmp::Ordering, collections::HashMap};
 use diagrs_core::{Diagnostic, DiagnosticKind, Invocation, Origin};
 
 use super::{
-    block_directive, compound_end, directive_permission, resource_directive, resource_effect,
-    sprite_dollar, variable, BodyLine, Effect, Expander, Procedure, ResourceAddress,
+    append_ancestry, block_directive, compound_end, directive, directive_permission, identifier,
+    inline_return, resource_directive, resource_effect, sprite_dollar, variable, BodyLine, Effect,
+    Expander, Procedure, ResourceAddress,
 };
-use crate::tim_expression::{self, Expr, Value};
+use crate::tim_expression::{self, Argument, Expr, Value};
 
-pub(super) type Scope = HashMap<String, Value>;
+#[derive(Default)]
+struct Scope {
+    overrides: HashMap<String, Value>,
+    locals: HashMap<String, Value>,
+}
+impl Scope {
+    fn is_parameter(&self, expr: &Expr) -> bool {
+        matches!(expr, Expr::Variable(name) if self.overrides.contains_key(*name))
+    }
+}
+
 type TimResult<T> = Result<T, Diagnostic>;
 
 impl Expander<'_> {
@@ -17,56 +28,42 @@ impl Expander<'_> {
     }
 
     pub(super) fn run_assignment(&mut self, line: BodyLine, depth: usize) {
-        if let Err(diagnostic) = self.assign(&line, &mut Scope::new(), depth, true) {
+        if let Err(diagnostic) = self.assign(&line, &mut Scope::default(), depth, true) {
             self.emit(line, Some(diagnostic));
         }
     }
 
     pub(super) fn run_control(&mut self, line: BodyLine, body: &[BodyLine], depth: usize) {
-        let (keyword, argument) = block_directive(&line.text);
-        let mut scope = Scope::new();
-        let result = (|| {
-            self.charge(&line, depth)?;
-            if keyword == "!if" {
-                if let Some(branch) = self.select_branch(argument, body, &line, &scope, depth)? {
-                    self.execute(branch, &mut scope, depth + 1, false, true)?;
-                }
-            } else {
-                while self.condition(argument, &line, &scope, depth)? {
-                    self.charge(&line, depth)?;
-                    self.execute(body, &mut scope, depth + 1, false, true)?;
-                }
-            }
-            Ok(())
-        })();
+        let result = self.charge(&line, depth).and_then(|_| {
+            self.execute_control(&line, body, &mut Scope::default(), depth, false, true)
+        });
         if let Err(diagnostic) = result {
             self.emit(line, Some(diagnostic));
         }
     }
 
     pub(super) fn run_interpolation(&mut self, line: BodyLine, depth: usize) {
-        let result = self.tim_command(&line, &Scope::new(), depth, false);
+        let result = self.tim_command(&line, &Scope::default(), depth, false);
         if let Err(diagnostic) = result {
             self.emit(line, Some(diagnostic));
         }
     }
 
     pub(super) fn needs_tim(&self, text: &str) -> bool {
-        let (keyword, argument) = block_directive(text);
-        if matches!(keyword, "!if" | "!while")
-            && matches!(
-                tim_expression::parse(argument),
-                Some(
-                    Expr::Binary("==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||", _, _)
-                        | Expr::Variable(_)
-                        | Expr::Call(_, _)
-                        | Expr::Literal(Value::Bool(_))
+        let (keyword, _) = block_directive(text);
+        matches!(
+            keyword,
+            "!if" | "!ifdef" | "!ifndef" | "!while" | "!foreach"
+        ) || Self::tim_assignment(text)
+            || text.contains('$')
+                && matches!(
+                    tim_expression::parse(text),
+                    Some(Expr::Call(name, args)) if self.procedure_names.contains(name)
+                        && args.iter().any(|arg| {
+                            arg.name.is_some()
+                                || matches!(arg.value, Expr::Variable(name) if variable(name))
+                        })
                 )
-            )
-        {
-            return true;
-        }
-        Self::tim_assignment(text)
             || text.match_indices(['$', '%']).any(|(offset, _)| {
                 matches!(
                     tim_expression::reference(&text[offset..]),
@@ -78,16 +75,16 @@ impl Expander<'_> {
     pub(super) fn run_tim_procedure(
         &mut self,
         procedure: &Procedure,
-        call: BodyLine,
+        call: &BodyLine,
         arguments: Vec<Value>,
         depth: usize,
     ) {
         let mut scope = parameters(procedure, arguments);
         let result = self
-            .body_at_call(procedure, &call)
+            .body_at_call(procedure, call)
             .and_then(|body| self.execute(&body, &mut scope, depth, false, false));
         if let Err(diagnostic) = result {
-            self.emit(call, Some(diagnostic));
+            self.emit(call.clone(), Some(diagnostic));
         }
     }
 
@@ -119,47 +116,107 @@ impl Expander<'_> {
                 continue;
             }
             let (keyword, argument) = block_directive(&line.text);
-            if let Some(end) = compound_end(keyword) {
+            let result = if keyword == "!function" && inline_return(argument).is_some() {
+                check(Effect::Expressions, self, line).and_then(|_| Err(unsupported(line)))
+            } else if let Some(end) = compound_end(keyword) {
                 let (nested, after) = block_contents(&body[cursor..], end)
                     .ok_or_else(|| error(line, DiagnosticKind::Syntax, "Missing TIM block end"))?;
                 cursor += after;
-                if let Some(effect) = directive_permission(keyword) {
-                    check(effect, self, line)?;
-                }
-                match keyword {
-                    "!if" => {
-                        if let Some(branch) =
-                            self.select_branch(argument, nested, line, scope, depth)?
-                        {
-                            let returned =
-                                self.execute(branch, scope, depth + 1, function, top_level)?;
-                            if returned.is_some() {
-                                return Ok(returned);
-                            }
-                        }
-                    }
-                    "!while" => {
-                        while self.condition(argument, line, scope, depth)? {
-                            self.charge(line, depth)?;
-                            let returned =
-                                self.execute(nested, scope, depth + 1, function, top_level)?;
-                            if returned.is_some() {
-                                return Ok(returned);
-                            }
-                        }
-                    }
-                    _ => return Err(unsupported(line)),
-                }
+                directive_permission(keyword)
+                    .map_or(Ok(()), |effect| check(effect, self, line))
+                    .and_then(|_| {
+                        self.execute_control(line, nested, scope, depth, function, top_level)
+                    })
             } else if Self::tim_assignment(&line.text) {
-                self.assign(line, scope, depth, top_level)?;
+                self.assign(line, scope, depth, top_level).map(|()| None)
             } else if keyword == "!return" && function {
-                return Ok(Some((
-                    self.expression(argument, line, scope, depth)?,
-                    line.origin.clone(),
-                )));
+                let mut origin = line.origin.clone();
+                let value =
+                    self.expression_at(argument, line, scope, depth, &mut origin.invocations)?;
+                return Ok(Some((value, origin)));
+            } else if function {
+                self.tim_command(line, scope, depth, true).map(|()| None)
+            } else if let Some(line) = self.expand_legacy_command(line.clone(), depth) {
+                self.tim_command(&line, scope, depth, false).map(|()| None)
             } else {
-                self.tim_command(line, scope, depth, function)?;
+                Ok(None)
+            };
+            match result {
+                Ok(Some(returned)) => return Ok(Some(returned)),
+                Ok(None) => {}
+                Err(diagnostic) if !function && diagnostic.kind == DiagnosticKind::PolicyDenied => {
+                    self.emit(line.clone(), Some(diagnostic));
+                }
+                Err(diagnostic) => return Err(diagnostic),
             }
+        }
+        Ok(None)
+    }
+
+    fn execute_control(
+        &mut self,
+        line: &BodyLine,
+        body: &[BodyLine],
+        scope: &mut Scope,
+        depth: usize,
+        function: bool,
+        top_level: bool,
+    ) -> TimResult<Option<(Value, Origin)>> {
+        let (keyword, argument) = block_directive(&line.text);
+        match keyword {
+            "!if" | "!ifdef" | "!ifndef" => {
+                let take = if keyword == "!if" {
+                    self.condition(argument, line, scope, depth)?
+                } else {
+                    if !identifier(argument) && !variable(argument) {
+                        return Err(unsupported(line));
+                    }
+                    let exists = self.has_legacy_definition(argument)
+                        || self.get(argument, scope).is_some()
+                        || self.procedures.contains_key(argument)
+                        || self.tim_functions.contains_key(argument);
+                    exists == (keyword == "!ifdef")
+                };
+                if let Some(branch) = self.select_branch(take, body, scope, depth)? {
+                    return self.execute(branch, scope, depth + 1, function, top_level);
+                }
+            }
+            "!while" => {
+                while self.condition(argument, line, scope, depth)? {
+                    self.charge(line, depth)?;
+                    let returned = self.execute(body, scope, depth + 1, function, top_level)?;
+                    if returned.is_some() {
+                        return Ok(returned);
+                    }
+                }
+            }
+            "!foreach" => {
+                let rest = argument
+                    .trim_start_matches(|ch: char| !ch.is_whitespace())
+                    .trim_start();
+                let name =
+                    &argument[..argument.find(char::is_whitespace).unwrap_or(argument.len())];
+                let expression = rest
+                    .strip_prefix("in")
+                    .filter(|text| text.starts_with(char::is_whitespace))
+                    .filter(|_| variable(name))
+                    .ok_or_else(|| unsupported(line))?;
+                let Value::List(items) = self.expression(expression, line, scope, depth)? else {
+                    return Err(unsupported(line));
+                };
+                for item in items.iter() {
+                    self.charge(line, depth)?;
+                    if let Value::Text(text) = item {
+                        self.charge_bytes(text.len(), line)?;
+                    }
+                    self.tim_globals.insert(name.to_owned(), item.clone());
+                    let returned = self.execute(body, scope, depth + 1, function, top_level)?;
+                    if returned.is_some() {
+                        return Ok(returned);
+                    }
+                }
+            }
+            _ => return Err(unsupported(line)),
         }
         Ok(None)
     }
@@ -171,33 +228,48 @@ impl Expander<'_> {
         depth: usize,
         function: bool,
     ) -> TimResult<()> {
+        let mut origin = line.origin.clone();
+        let (keyword, _) = block_directive(&line.text);
+        if matches!(keyword, "!define" | "!undef") {
+            check(Effect::Macros, self, line)?;
+            if function {
+                return Err(unsupported(line));
+            }
+            self.expand_line(line.clone(), depth);
+            return Ok(());
+        }
         if let Some(Expr::Call(name, args)) = tim_expression::parse(&line.text) {
             if !function
                 && self.procedure_names.contains(name)
                 && !self.tim_functions.contains_key(name)
             {
                 check(Effect::Macros, self, line)?;
-                check(Effect::Expressions, self, line)?;
-                let args = self.eval_arguments(&args, line, scope, depth)?;
-                self.invoke_values(name, args, line.clone(), depth);
+                let args =
+                    self.eval_arguments(&args, line, scope, depth, &mut origin.invocations, true)?;
+                self.invoke_values(
+                    name,
+                    args,
+                    &BodyLine {
+                        origin,
+                        ..line.clone()
+                    },
+                    depth,
+                );
                 return Ok(());
             }
             if name.starts_with('%') || self.tim_functions.contains_key(name) {
                 check(Effect::Expressions, self, line)?;
-                let args = self.eval_arguments(&args, line, scope, depth)?;
+                let args =
+                    self.eval_arguments(&args, line, scope, depth, &mut origin.invocations, false)?;
                 if name.starts_with('%') {
-                    self.builtin(name, &args, scope, line)?;
+                    self.call_builtin(name, args, scope, line, depth)?;
                     return Ok(());
                 }
                 let (value, definition) = self.function(name, args, line, depth)?;
                 if !function {
-                    let mut origin = definition;
-                    origin.invocations = line.origin.invocations.clone();
-                    origin.invocations.push(Invocation {
-                        site: line.origin.authored.clone(),
-                        definition: origin.authored.clone(),
-                        includes: line.origin.includes.clone(),
-                    });
+                    append_ancestry(&mut origin.invocations, &definition.invocations);
+                    origin.authored = definition.authored;
+                    origin.includes = definition.includes;
                     self.generated(value.to_string(), origin, line, depth)?;
                 }
                 return Ok(());
@@ -211,8 +283,8 @@ impl Expander<'_> {
             }
             return Err(unsupported(line));
         }
-        let text = self.interpolate(line, scope, depth)?;
-        self.generated(text, line.origin.clone(), line, depth)
+        let text = self.interpolate(line, scope, depth, &mut origin.invocations)?;
+        self.generated(text, origin, line, depth)
     }
 
     fn generated(
@@ -225,7 +297,9 @@ impl Expander<'_> {
         if text.is_empty() {
             return Ok(());
         }
-        if text.contains(['\n', '\r']) {
+        if text.contains(['\n', '\r'])
+            || (text.starts_with('!') && directive(&text) != directive(&line.text))
+        {
             return Err(unsupported(line));
         }
         self.charge_bytes(text.len() + 1, line)?;
@@ -250,7 +324,13 @@ impl Expander<'_> {
         Ok(())
     }
 
-    fn interpolate(&mut self, line: &BodyLine, scope: &Scope, depth: usize) -> TimResult<String> {
+    fn interpolate(
+        &mut self,
+        line: &BodyLine,
+        scope: &Scope,
+        depth: usize,
+        invocations: &mut Vec<Invocation>,
+    ) -> TimResult<String> {
         let mut input = line.text.as_str();
         let mut output = String::new();
         while let Some(offset) = input.find(['$', '%']) {
@@ -266,8 +346,10 @@ impl Expander<'_> {
                 input = &input[1..];
                 continue;
             };
-            check(Effect::Expressions, self, line)?;
-            let value = self.eval(&expr, line, scope, depth)?;
+            if !scope.is_parameter(&expr) {
+                check(Effect::Expressions, self, line)?;
+            }
+            let value = self.eval(&expr, line, scope, depth, invocations)?;
             self.append(&mut output, &value.to_string(), line)?;
             input = tail;
         }
@@ -302,21 +384,23 @@ impl Expander<'_> {
         let value = self.expression(expr, line, scope, depth)?;
         if top_level || global.is_some() {
             self.tim_globals.insert(name.to_owned(), value);
+        } else if local.is_some() || scope.overrides.contains_key(name) {
+            scope.overrides.insert(name.to_owned(), value);
+        } else if let Some(global) = self.tim_globals.get_mut(name) {
+            *global = value;
         } else {
-            scope.insert(name.to_owned(), value);
+            scope.locals.insert(name.to_owned(), value);
         }
         Ok(())
     }
 
     fn select_branch<'b>(
         &mut self,
-        condition: &str,
+        mut take: bool,
         body: &'b [BodyLine],
-        line: &BodyLine,
         scope: &Scope,
         depth: usize,
     ) -> TimResult<Option<&'b [BodyLine]>> {
-        let mut take = self.condition(condition, line, scope, depth)?;
         let mut start = 0;
         let mut nested = Vec::new();
         let mut artwork = None;
@@ -325,6 +409,9 @@ impl Expander<'_> {
                 continue;
             }
             let (keyword, argument) = block_directive(&item.text);
+            if keyword == "!function" && inline_return(argument).is_some() {
+                continue;
+            }
             if nested.is_empty() && matches!(keyword, "!elseif" | "!else") {
                 if take {
                     return Ok(Some(&body[start..index]));
@@ -347,7 +434,9 @@ impl Expander<'_> {
     ) -> TimResult<bool> {
         match self.expression(text, line, scope, depth)? {
             Value::Bool(value) => Ok(value),
-            _ => Err(unsupported(line)),
+            Value::Int(value) => Ok(value != 0),
+            Value::Text(value) => Ok(!value.is_empty()),
+            Value::List(_) => Err(unsupported(line)),
         }
     }
 
@@ -358,9 +447,20 @@ impl Expander<'_> {
         scope: &Scope,
         depth: usize,
     ) -> TimResult<Value> {
+        self.expression_at(text, line, scope, depth, &mut Vec::new())
+    }
+
+    fn expression_at(
+        &mut self,
+        text: &str,
+        line: &BodyLine,
+        scope: &Scope,
+        depth: usize,
+        invocations: &mut Vec<Invocation>,
+    ) -> TimResult<Value> {
         check(Effect::Expressions, self, line)?;
         let expr = tim_expression::parse(text).ok_or_else(|| unsupported(line))?;
-        self.eval(&expr, line, scope, depth)
+        self.eval(&expr, line, scope, depth, invocations)
     }
 
     fn eval(
@@ -369,31 +469,42 @@ impl Expander<'_> {
         line: &BodyLine,
         scope: &Scope,
         depth: usize,
+        invocations: &mut Vec<Invocation>,
     ) -> TimResult<Value> {
         self.charge(line, depth)?;
         let value = match expr {
             Expr::Literal(value) => Ok(value.clone()),
+            Expr::List(items) => {
+                for item in items {
+                    self.charge(line, depth)?;
+                    if let Value::Text(text) = item {
+                        self.charge_bytes(text.len(), line)?;
+                    }
+                }
+                Ok(Value::List(items.clone().into()))
+            }
             Expr::Variable(name) => self
                 .get(name, scope)
                 .cloned()
                 .ok_or_else(|| unsupported(line)),
             Expr::Call(name, args) => {
-                let args = self.eval_arguments(args, line, scope, depth)?;
+                let args = self.eval_arguments(args, line, scope, depth, invocations, false)?;
                 if name.starts_with('%') {
-                    self.builtin(name, &args, scope, line)
+                    self.call_builtin(name, args, scope, line, depth)
                 } else {
-                    self.function(name, args, line, depth)
-                        .map(|(value, _)| value)
+                    let (value, origin) = self.function(name, args, line, depth)?;
+                    append_ancestry(invocations, &origin.invocations);
+                    Ok(value)
                 }
             }
             Expr::Binary(operator, left, right) => {
-                let left = self.eval(left, line, scope, depth)?;
+                let left = self.eval(left, line, scope, depth, invocations)?;
                 if (*operator == "&&" && left == Value::Bool(false))
                     || (*operator == "||" && left == Value::Bool(true))
                 {
                     return Ok(left);
                 }
-                let right = self.eval(right, line, scope, depth)?;
+                let right = self.eval(right, line, scope, depth, invocations)?;
                 self.binary(operator, left, right, line)
             }
         }?;
@@ -403,41 +514,82 @@ impl Expander<'_> {
         Ok(value)
     }
 
-    fn eval_arguments(
+    fn eval_arguments<'a>(
         &mut self,
-        args: &[Expr],
+        args: &[Argument<'a, Expr<'_>>],
         line: &BodyLine,
         scope: &Scope,
         depth: usize,
-    ) -> TimResult<Vec<Value>> {
+        invocations: &mut Vec<Invocation>,
+        procedure: bool,
+    ) -> TimResult<Vec<Argument<'a, Value>>> {
         args.iter()
-            .map(|arg| self.eval(arg, line, scope, depth))
+            .map(|arg| {
+                let expr = &arg.value;
+                if procedure && !scope.is_parameter(expr) && !matches!(expr, Expr::Literal(_)) {
+                    // A plain identifier is also a literal in the restricted
+                    // procedure path. Compound expressions still need a grant.
+                    if let Expr::Variable(name) = expr {
+                        if identifier(name) && self.get(name, scope).is_none() {
+                            self.charge(line, depth)?;
+                            self.charge_bytes(name.len(), line)?;
+                            return Ok(Argument {
+                                name: arg.name,
+                                value: Value::Text((*name).to_owned()),
+                            });
+                        }
+                    }
+                    check(Effect::Expressions, self, line)?;
+                }
+                Ok(Argument {
+                    name: arg.name,
+                    value: self.eval(expr, line, scope, depth, invocations)?,
+                })
+            })
             .collect()
     }
 
     fn function(
         &mut self,
         name: &str,
-        arguments: Vec<Value>,
+        arguments: Vec<Argument<'_, Value>>,
         site: &BodyLine,
         depth: usize,
     ) -> TimResult<(Value, Origin)> {
         self.charge(site, depth)?;
-        let procedure = self
+        let functions = self
             .tim_functions
             .get(name)
-            .and_then(|functions| {
+            .ok_or_else(|| unsupported(site))?;
+        let (procedure, arguments) = functions
+            .iter()
+            .filter(|f| f.parameters.len() == arguments.len())
+            .chain(
                 functions
                     .iter()
-                    .find(|f| f.parameters.len() == arguments.len())
-                    .or_else(|| functions.iter().find(|f| f.accepts(arguments.len())))
-            })
-            .cloned()
+                    .filter(|f| f.parameters.len() != arguments.len()),
+            )
+            .find_map(|f| f.bind(&arguments).map(|bound| (f.clone(), bound)))
             .ok_or_else(|| unsupported(site))?;
         let mut scope = parameters(&procedure, arguments);
         let body = self.body_at_call(&procedure, site)?;
         self.execute(&body, &mut scope, depth + 1, true, false)?
             .ok_or_else(|| unsupported(site))
+    }
+
+    fn call_builtin(
+        &mut self,
+        name: &str,
+        args: Vec<Argument<'_, Value>>,
+        scope: &Scope,
+        line: &BodyLine,
+        depth: usize,
+    ) -> TimResult<Value> {
+        if args.iter().any(|arg| arg.name.is_some()) {
+            return Err(unsupported(line));
+        }
+        let values: Vec<_> = args.into_iter().map(|arg| arg.value).collect();
+        self.builtin(name, &values, scope, line, depth)
     }
 
     fn builtin(
@@ -446,6 +598,7 @@ impl Expander<'_> {
         args: &[Value],
         scope: &Scope,
         line: &BodyLine,
+        depth: usize,
     ) -> TimResult<Value> {
         use Value::{Bool, Int, Text};
         let result = match (name, args) {
@@ -482,6 +635,18 @@ impl Expander<'_> {
             ("%set_variable_value", [Text(name), value]) if variable(name) => {
                 self.tim_globals.insert(name.clone(), value.clone());
                 Text(String::new())
+            }
+            ("%splitstr", [Text(text), Text(delimiters)]) => {
+                let mut items = Vec::new();
+                for token in text
+                    .split(|ch| delimiters.contains(ch))
+                    .filter(|token| !token.is_empty())
+                {
+                    self.charge(line, depth)?;
+                    self.charge_bytes(token.len(), line)?;
+                    items.push(Text(token.to_owned()));
+                }
+                Value::List(items.into())
             }
             _ => return Err(unsupported(line)),
         };
@@ -525,7 +690,11 @@ impl Expander<'_> {
     }
 
     fn get<'b>(&'b self, name: &str, scope: &'b Scope) -> Option<&'b Value> {
-        scope.get(name).or_else(|| self.tim_globals.get(name))
+        scope
+            .overrides
+            .get(name)
+            .or_else(|| self.tim_globals.get(name))
+            .or_else(|| scope.locals.get(name))
     }
 
     fn append(&self, output: &mut String, text: &str, line: &BodyLine) -> TimResult<()> {
@@ -561,22 +730,15 @@ impl Expander<'_> {
 }
 
 fn parameters(procedure: &Procedure, arguments: Vec<Value>) -> Scope {
-    let count = arguments.len();
-    let mut scope: Scope = procedure
-        .parameters
-        .iter()
-        .zip(arguments)
-        .map(|(parameter, value)| (parameter.name.clone(), value))
-        .collect();
-    for parameter in &procedure.parameters[count..] {
-        let value = match tim_expression::parse(parameter.default.as_ref().unwrap()).unwrap() {
-            Expr::Literal(value) => value,
-            Expr::Variable(name) => Value::Text(name.to_owned()),
-            _ => unreachable!("only literal defaults are registered"),
-        };
-        scope.insert(parameter.name.clone(), value);
+    Scope {
+        overrides: procedure
+            .parameters
+            .iter()
+            .zip(arguments)
+            .map(|(parameter, value)| (parameter.name.clone(), value))
+            .collect(),
+        locals: HashMap::new(),
     }
-    scope
 }
 
 fn block_contents<'a>(body: &'a [BodyLine], end: &str) -> Option<(&'a [BodyLine], usize)> {
@@ -586,7 +748,10 @@ fn block_contents<'a>(body: &'a [BodyLine], end: &str) -> Option<(&'a [BodyLine]
         if crate::sprites::literal_line(&mut artwork, &line.text) {
             continue;
         }
-        let (keyword, _) = block_directive(&line.text);
+        let (keyword, argument) = block_directive(&line.text);
+        if keyword == "!function" && inline_return(argument).is_some() {
+            continue;
+        }
         if nested.is_empty() && keyword == end {
             return Some((&body[..index], index + 1));
         }

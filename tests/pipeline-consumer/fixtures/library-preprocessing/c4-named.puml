@@ -1,0 +1,6 @@
+@startuml
+!include <C4/C4_Container>
+Person(Visitor, "Site visitor")
+Container(Checkout, $techn="Rust", $label="Checkout API")
+Rel(Visitor, Checkout, "places order")
+@enduml

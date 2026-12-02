@@ -1,0 +1,10 @@
+@startuml
+!theme dispatch from ./
+component Hub
+!foreach $station in %splitstr("West,,East", ",")
+!if $station != ""
+component $station
+Hub --> $station
+!endif
+!endfor
+@enduml

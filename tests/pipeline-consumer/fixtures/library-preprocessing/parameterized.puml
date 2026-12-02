@@ -1,0 +1,6 @@
+@startuml
+!define STATION(alias, label) component "label" as alias
+STATION(Dispatch, "Dispatch, desk")
+component Archive
+Dispatch --> Archive : forwards
+@enduml

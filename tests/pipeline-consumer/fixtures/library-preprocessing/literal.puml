@@ -1,0 +1,7 @@
+@startuml
+!define EDGE_LABEL feeds
+!define TARGET Storage
+component Intake
+component TARGET
+Intake --> TARGET : EDGE_LABEL
+@enduml

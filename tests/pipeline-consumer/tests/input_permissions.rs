@@ -40,6 +40,12 @@ impl IncludeResolver for Resolver {
         activity.requests.push(path.clone());
         let text = match path.to_str().unwrap() {
             "trusted/plain.iuml" => "component Included",
+            "trusted/signals.iuml" => {
+                include_str!("../fixtures/library-preprocessing/signals.iuml")
+            }
+            "trusted/puml-theme-dispatch.puml" => {
+                include_str!("../fixtures/library-preprocessing/puml-theme-dispatch.puml")
+            }
             "trusted/outer.iuml" => include_str!("../fixtures/m4a/outer.iuml"),
             "trusted/sub/nested.iuml" => include_str!("../fixtures/m4a/nested.iuml"),
             "trusted/sub/restricted.iuml" => "!include ../../outside.iuml",
@@ -219,10 +225,7 @@ fn all_seven_permissions_are_independent() {
             .count();
         assert_eq!(
             coverage,
-            usize::from(matches!(
-                enabled,
-                Some("macros_and_procedures" | "functions_and_expressions")
-            ))
+            usize::from(enabled == Some("functions_and_expressions"))
         );
         assert_eq!(names(&expanded.analyze()).contains(&"Included"), local);
     }
@@ -582,5 +585,482 @@ fn rendering_the_recovered_block_uses_the_same_facade_analysis() {
     let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
     assert!(svg.contains("Existing"));
     assert!(!svg.contains("Included"));
+    assert!(resolver.0.lock().unwrap().requests.is_empty());
+}
+
+#[test]
+fn legacy_definitions_require_the_macro_grant_and_preserve_both_origins() {
+    for (input, definition, call, command, expected) in [
+        (
+            include_str!("../fixtures/library-preprocessing/literal.puml"),
+            "!define TARGET Storage",
+            "component TARGET",
+            "component Storage",
+            ["Intake", "Storage"],
+        ),
+        (
+            include_str!("../fixtures/library-preprocessing/parameterized.puml"),
+            "!define STATION(alias, label) component \"label\" as alias",
+            "STATION(Dispatch, \"Dispatch, desk\")",
+            "component \"Dispatch, desk\" as Dispatch",
+            ["Dispatch, desk", "Archive"],
+        ),
+    ] {
+        let source = SourceFile::new("trusted/legacy.puml", input);
+        let document = Document::scan(&source);
+        let resolver = Resolver::default();
+        let options = grants(InputPermissions {
+            macros_and_procedures: true,
+            ..Default::default()
+        });
+        let expanded = document.expand_with_options(0, &resolver, options).unwrap();
+        let block = expanded.analyze();
+        block.validate_strict().unwrap();
+        assert_eq!(names(&block), expected);
+        let entry = expanded
+            .origin_map()
+            .iter()
+            .find(|entry| expanded.text().slice(&entry.expanded) == Some(command))
+            .unwrap();
+        let [invocation] = entry.origin.invocations.as_slice() else {
+            panic!("expected the definition and call in the origin");
+        };
+        assert_eq!(source.slice(&invocation.definition), Some(definition));
+        assert_eq!(source.slice(&invocation.site), Some(call));
+        assert_eq!(source.slice(entry.origin.location()), Some(call));
+
+        let denied = document.expand(0, &resolver).unwrap();
+        assert!(!denied.text().text().contains(command));
+        assert!(denied.diagnostics().any(|diagnostic| {
+            diagnostic.kind == DiagnosticKind::PolicyDenied
+                && diagnostic.message.ends_with("macros_and_procedures")
+                && diagnostic
+                    .source
+                    .as_ref()
+                    .and_then(|span| source.slice(span))
+                    == Some(definition)
+        }));
+        assert!(resolver.0.lock().unwrap().requests.is_empty());
+    }
+}
+
+#[test]
+fn legacy_recursion_and_expanded_text_are_bounded() {
+    let source = source(
+        "component First\n!define AGAIN() AGAIN()\nAGAIN()\n\
+         !define LONG abcdefghij\ncomponent \"LONG LONG\" as Expanded\ncomponent Last",
+    );
+    let resolver = Resolver::default();
+    let mut options = grants(InputPermissions {
+        macros_and_procedures: true,
+        ..Default::default()
+    });
+    options.limits.max_depth = 4;
+    options.limits.max_output_bytes = 40;
+    let expanded = Document::scan(&source)
+        .expand_with_options(0, &resolver, options)
+        .unwrap();
+    let block = expanded.analyze();
+    assert_eq!(names(&block), ["First", "Last"]);
+    let diagnostics = block.validate_strict().unwrap_err();
+    assert_eq!(diagnostics.len(), 2);
+    for (diagnostic, (message, site)) in diagnostics.iter().zip([
+        ("depth", "AGAIN()"),
+        ("output", "component \"LONG LONG\" as Expanded"),
+    ]) {
+        assert_eq!(diagnostic.kind, DiagnosticKind::ExpansionLimit);
+        assert!(diagnostic.message.contains(message));
+        assert_eq!(
+            source.slice(diagnostic.source.as_ref().unwrap()),
+            Some(site)
+        );
+    }
+}
+
+#[test]
+fn nested_library_calls_bind_arguments_and_map_the_expanded_commands() {
+    let source = SourceFile::new(
+        "trusted/library.puml",
+        include_str!("../fixtures/library-preprocessing/library.puml"),
+    );
+    let document = Document::scan(&source);
+    let options = grants(InputPermissions {
+        local_files: true,
+        macros_and_procedures: true,
+        functions_and_expressions: true,
+        ..Default::default()
+    });
+    let expanded = document
+        .expand_with_options(0, &Resolver::default(), options)
+        .unwrap();
+    let block = expanded.analyze();
+    block.validate_strict().unwrap();
+    assert_eq!(names(&block), ["Relay", "Depot"]);
+    let model = block.model::<Structural>().unwrap();
+    let [relation] = model.relations() else {
+        panic!("expected one relation");
+    };
+    assert_eq!(model.element(relation.from).unwrap().name, "Relay");
+    assert_eq!(model.element(relation.to).unwrap().name, "Depot");
+    assert_eq!(relation.label.as_deref(), Some("via courier"));
+    assert_eq!(
+        relation
+            .origin
+            .invocations
+            .iter()
+            .map(|invocation| expanded.authored_slice(&invocation.definition).unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "$id --> $target : $caption($prefix=\"via\", $text=$label)",
+            "!function $caption($text, $prefix=\"via\") !return $prefix + \" \" + $text",
+        ]
+    );
+    for element in model.elements() {
+        assert_eq!(
+            expanded.authored_slice(element.origin.location()),
+            Some("$connect(\"Relay\", $target=\"Depot\")")
+        );
+        assert_eq!(element.origin.invocations.len(), 2);
+        assert_eq!(
+            expanded.authored_slice(&element.origin.invocations[1].definition),
+            Some("$shape $id")
+        );
+        assert_eq!(element.origin.includes.len(), 1);
+    }
+}
+
+#[test]
+fn bounded_foreach_and_theme_require_each_grant_and_stop_at_the_limit() {
+    let source = SourceFile::new(
+        "trusted/control.puml",
+        include_str!("../fixtures/library-preprocessing/control.puml"),
+    );
+    let document = Document::scan(&source);
+    let permissions = InputPermissions {
+        local_files: true,
+        functions_and_expressions: true,
+        conditionals: true,
+        loops: true,
+        ..Default::default()
+    };
+    let expanded = document
+        .expand_with_options(0, &Resolver::default(), grants(permissions))
+        .unwrap();
+    let block = expanded.analyze();
+    block.validate_strict().unwrap();
+    assert_eq!(names(&block), ["Hub", "West", "East"]);
+    assert_eq!(block.model::<Structural>().unwrap().relations().len(), 2);
+    assert!(expanded
+        .text()
+        .text()
+        .contains("skinparam componentBackgroundColor #CCEEFF"));
+    assert!(!expanded.text().text().contains("#FF0000"));
+
+    for (permissions, field, location) in [
+        (
+            InputPermissions {
+                local_files: false,
+                ..permissions
+            },
+            "local_files",
+            "!theme",
+        ),
+        (
+            InputPermissions {
+                functions_and_expressions: false,
+                ..permissions
+            },
+            "functions_and_expressions",
+            "!foreach",
+        ),
+        (
+            InputPermissions {
+                conditionals: false,
+                ..permissions
+            },
+            "conditionals",
+            "!if $station",
+        ),
+        (
+            InputPermissions {
+                loops: false,
+                ..permissions
+            },
+            "loops",
+            "!foreach",
+        ),
+    ] {
+        let resolver = Resolver::default();
+        let expanded = document
+            .expand_with_options(0, &resolver, grants(permissions))
+            .unwrap();
+        assert!(expanded.diagnostics().any(|diagnostic| {
+            diagnostic.kind == DiagnosticKind::PolicyDenied
+                && diagnostic.message.ends_with(field)
+                && diagnostic
+                    .source
+                    .as_ref()
+                    .and_then(|span| expanded.authored_slice(span))
+                    .is_some_and(|text| text.starts_with(location))
+        }));
+        if !permissions.local_files {
+            assert!(resolver.0.lock().unwrap().requests.is_empty());
+            assert!(!expanded.text().text().contains("#CCEEFF"));
+        } else {
+            assert_eq!(names(&expanded.analyze()), ["Hub"]);
+        }
+    }
+
+    let mut options = grants(permissions);
+    options.limits.max_operations = 0;
+    let expanded = document
+        .expand_with_options(0, &Resolver::default(), options)
+        .unwrap();
+    assert_eq!(names(&expanded.analyze()), ["Hub"]);
+    assert!(expanded.diagnostics().any(|diagnostic| {
+        diagnostic.kind == DiagnosticKind::ExpansionLimit
+            && diagnostic.message.contains("operation")
+            && diagnostic
+                .source
+                .as_ref()
+                .and_then(|span| expanded.authored_slice(span))
+                == Some("!foreach $station in %splitstr(\"West,,East\", \",\")")
+    }));
+}
+
+#[test]
+fn legacy_existence_guards_recover_without_a_conditional_grant() {
+    let source = SourceFile::new(
+        "trusted/guards.puml",
+        include_str!("../fixtures/library-preprocessing/definition-guards.puml"),
+    );
+    let document = Document::scan(&source);
+    let resolver = Resolver::default();
+    let enabled = grants(InputPermissions {
+        conditionals: true,
+        macros_and_procedures: true,
+        ..Default::default()
+    });
+    let block = document
+        .expand_with_options(0, &resolver, enabled)
+        .unwrap()
+        .analyze();
+    block.validate_strict().unwrap();
+    assert_eq!(names(&block), ["Open", "Reset"]);
+
+    let expanded = document
+        .expand_with_options(
+            0,
+            &resolver,
+            grants(InputPermissions {
+                conditionals: false,
+                ..enabled.permissions
+            }),
+        )
+        .unwrap();
+    assert!(expanded
+        .diagnostics()
+        .all(|d| d.kind == DiagnosticKind::PolicyDenied && d.message.ends_with("conditionals")));
+    assert_eq!(expanded.diagnostics().count(), 2);
+    assert!(!expanded.text().text().contains("component"));
+}
+
+#[test]
+fn foreach_scalar_arrays_preserve_order_and_a_denied_loop_skips_its_body() {
+    let source = source(
+        "component First\n!foreach $item in [\"North wing\", \"South wing\"]\n\
+         component \"$item\"\n!endfor\n!foreach $item in []\n!include never.iuml\n!endfor\ncomponent Last",
+    );
+    let resolver = Resolver::default();
+    let document = Document::scan(&source);
+    let enabled = grants(InputPermissions {
+        loops: true,
+        functions_and_expressions: true,
+        local_files: true,
+        ..Default::default()
+    });
+    let block = document
+        .expand_with_options(0, &resolver, enabled)
+        .unwrap()
+        .analyze();
+    block.validate_strict().unwrap();
+    assert_eq!(names(&block), ["First", "North wing", "South wing", "Last"]);
+    let denied = grants(InputPermissions {
+        loops: false,
+        ..enabled.permissions
+    });
+    let block = document
+        .expand_with_options(0, &resolver, denied)
+        .unwrap()
+        .analyze();
+    assert_eq!(names(&block), ["First", "Last"]);
+    let diagnostics = block.validate_strict().unwrap_err();
+    assert_eq!(diagnostics.len(), 2);
+    assert!(diagnostics
+        .iter()
+        .all(|d| d.kind == DiagnosticKind::PolicyDenied
+            && d.message.ends_with("loops")
+            && source
+                .slice(d.source.as_ref().unwrap())
+                .unwrap()
+                .starts_with("!foreach")));
+    assert!(resolver.0.lock().unwrap().requests.is_empty());
+}
+
+#[test]
+fn foreach_rebinds_an_unshadowed_loop_variable_between_iterations() {
+    let source = SourceFile::new(
+        "trusted/foreach-scope.puml",
+        include_str!("../fixtures/library-preprocessing/foreach-scope.puml"),
+    );
+    let options = grants(InputPermissions {
+        loops: true,
+        conditionals: true,
+        functions_and_expressions: true,
+        ..Default::default()
+    });
+    let expanded = Document::scan(&source)
+        .expand_with_options(0, &Resolver::default(), options)
+        .unwrap();
+    let block = expanded.analyze();
+    block.validate_strict().unwrap();
+    assert_eq!(names(&block), ["West station 1 -2 East "]);
+}
+
+#[test]
+fn foreach_budget_recovers_authored_commands_and_sibling_blocks() {
+    let source = SourceFile::new(
+        "trusted/budget.puml",
+        "@startuml
+!foreach $station in [\"West\", \"East\"]
+component $station
+!endfor
+component Last
+@enduml
+@startuml
+component Sibling
+@enduml
+",
+    );
+    let mut options = grants(InputPermissions {
+        loops: true,
+        functions_and_expressions: true,
+        ..Default::default()
+    });
+    let resolver = Resolver::default();
+    let blocks = app(PlantUml::with_options(resolver.clone(), options))
+        .analyze(NOTATION, &source)
+        .unwrap();
+    assert_eq!(names(&blocks[0]), ["West", "East", "Last"]);
+    options.limits.max_operations = 7;
+    let blocks = app(PlantUml::with_options(resolver, options))
+        .analyze(NOTATION, &source)
+        .unwrap();
+    assert_eq!(names(&blocks[0]), ["West", "Last"]);
+    let [diagnostic] = blocks[0].validate_strict().unwrap_err() else {
+        panic!("expected one located operation limit");
+    };
+    assert_eq!(diagnostic.kind, DiagnosticKind::ExpansionLimit);
+    assert!(diagnostic.message.contains("operation"));
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some("!foreach $station in [\"West\", \"East\"]")
+    );
+    blocks[1].validate_strict().unwrap();
+    assert_eq!(names(&blocks[1]), ["Sibling"]);
+}
+
+#[test]
+fn nested_procedures_forward_named_and_positional_values_with_commas() {
+    let source = SourceFile::new(
+        "trusted/named-macro-only.puml",
+        include_str!("../fixtures/library-preprocessing/named-macro-only.puml"),
+    );
+    let options = grants(InputPermissions {
+        macros_and_procedures: true,
+        ..Default::default()
+    });
+    let expanded = Document::scan(&source)
+        .expand_with_options(0, &Resolver::default(), options)
+        .unwrap();
+    let block = expanded.analyze();
+    block.validate_strict().unwrap();
+    assert_eq!(names(&block), ["Arrival, north", "Arrival, north", "Relay"]);
+    let model = block.model::<Structural>().unwrap();
+    assert_eq!(
+        model
+            .relations()
+            .iter()
+            .map(|edge| edge.label.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["dispatches", "continues"]
+    );
+    for (element, definition) in model.elements().iter().zip([
+        r#"$endpoint($label=$label, $alias="Depot")"#,
+        r#"$endpoint($label, "Station")"#,
+    ]) {
+        let [outer, inner] = element.origin.invocations.as_slice() else {
+            panic!("expected both call sites");
+        };
+        assert_eq!(source.slice(&outer.definition), Some(definition));
+        assert_eq!(
+            source.slice(&inner.definition),
+            Some(r#"$shape "$label" as $alias"#)
+        );
+    }
+}
+
+#[test]
+fn inline_function_return_cannot_dispatch_a_generated_directive() {
+    let source = source(
+        "component Existing\n!function $directive() !return \"!include plain.iuml\"\n$directive()\ncomponent Last",
+    );
+    let resolver = Resolver::default();
+    let options = grants(InputPermissions {
+        functions_and_expressions: true,
+        local_files: true,
+        ..Default::default()
+    });
+    let expanded = Document::scan(&source)
+        .expand_with_options(0, &resolver, options)
+        .unwrap();
+    let block = expanded.analyze();
+    assert_eq!(names(&block), ["Existing", "Last"]);
+    let [diagnostic] = block.validate_strict().unwrap_err() else {
+        panic!("expected one coverage diagnostic");
+    };
+    assert_eq!(diagnostic.kind, DiagnosticKind::Unsupported);
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some("$directive()")
+    );
+    assert!(resolver.0.lock().unwrap().requests.is_empty());
+}
+
+#[test]
+fn interpolation_cannot_replace_the_authored_directive_keyword() {
+    let source = source(
+        "component Existing\n!$keyword = \"include\"\n!if %true()\n         !%get_variable_value(\"$keyword\") plain.iuml\n!endif\ncomponent Last",
+    );
+    let resolver = Resolver::default();
+    let options = grants(InputPermissions {
+        functions_and_expressions: true,
+        local_files: true,
+        conditionals: true,
+        ..Default::default()
+    });
+    let expanded = Document::scan(&source)
+        .expand_with_options(0, &resolver, options)
+        .unwrap();
+    let block = expanded.analyze();
+    assert_eq!(names(&block), ["Existing", "Last"]);
+    let [diagnostic] = block.validate_strict().unwrap_err() else {
+        panic!("expected one coverage diagnostic");
+    };
+    assert_eq!(diagnostic.kind, DiagnosticKind::Unsupported);
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some(r#"!%get_variable_value("$keyword") plain.iuml"#)
+    );
     assert!(resolver.0.lock().unwrap().requests.is_empty());
 }

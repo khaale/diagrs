@@ -58,7 +58,7 @@ fn unchanged_c4_uses_structural_queries_and_keeps_transitive_origins() {
     let model = block.model::<Structural>().unwrap();
     assert_eq!(model.elements().len(), 2);
 
-    let lookup = |role: &str, alias: &str, name: &str, call: &str, depth| {
+    let lookup = |role: &str, alias: &str, name: &str, call: &str| {
         let matches: Vec<_> = model.with_role(role).collect();
         let [element] = matches.as_slice() else {
             panic!("expected one {role}")
@@ -68,16 +68,19 @@ fn unchanged_c4_uses_structural_queries_and_keeps_transitive_origins() {
         assert_eq!(element.kind, ElementKind::Rectangle);
         assert_eq!(element.roles, [role]);
         assert_eq!(source.slice(element.origin.location()), Some(call));
-        assert_eq!(element.origin.invocations.len(), depth);
+        assert!(element
+            .origin
+            .invocations
+            .iter()
+            .any(|invocation| { invocation.definition.path().ends_with("C4/C4.puml") }));
         element.id
     };
-    let person = lookup("person", "U", "User", r#"Person(U, "User")"#, 1);
+    let person = lookup("person", "U", "User", r#"Person(U, "User")"#);
     let container = lookup(
         "container",
         "Api",
         "API",
         r#"Container(Api, "API", "Rust")"#,
-        2,
     );
     let [relation] = model.relations() else {
         panic!("expected one relation")
@@ -497,4 +500,39 @@ fn function_resource_requests_are_diagnosed_without_dispatch() {
             );
         }
     }
+}
+
+#[test]
+fn bundled_container_accepts_named_label_and_technology_in_either_order() {
+    let source = SourceFile::new(
+        "named.puml",
+        include_str!("../fixtures/library-preprocessing/c4-named.puml"),
+    );
+    let blocks = app(BundledLibraries, c4_permissions())
+        .analyze(NOTATION, &source)
+        .unwrap();
+    blocks[0].validate_strict().unwrap();
+    let model = blocks[0].model::<Structural>().unwrap();
+    let visitor = model.with_role("person").next().unwrap();
+    let checkout = model.with_role("container").next().unwrap();
+    assert_eq!(visitor.name, "Site visitor");
+    assert_eq!(checkout.name, "Checkout API");
+    assert_eq!(checkout.alias.as_deref(), Some("Checkout"));
+    assert_eq!(
+        source.slice(checkout.origin.location()),
+        Some(r#"Container(Checkout, $techn="Rust", $label="Checkout API")"#)
+    );
+    assert!(checkout.origin.invocations.iter().any(|invocation| {
+        invocation
+            .definition
+            .path()
+            .ends_with("C4/C4_Container.puml")
+    }));
+    let [relation] = model.relations() else {
+        panic!("expected one relation");
+    };
+    assert_eq!(
+        (relation.from, relation.to, relation.label.as_deref()),
+        (visitor.id, checkout.id, Some("places order"))
+    );
 }

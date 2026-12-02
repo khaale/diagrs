@@ -1,0 +1,13 @@
+@startuml
+!procedure $endpoint($label, $alias, $shape="component")
+$shape "$label" as $alias
+!endprocedure
+!procedure $wrapper($label)
+$endpoint($label=$label, $alias="Depot")
+$endpoint($label, "Station")
+!endprocedure
+$wrapper("Arrival, north")
+component Relay
+Relay --> Depot : dispatches
+Depot --> Station : continues
+@enduml

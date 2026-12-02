@@ -3,9 +3,11 @@ mod include_selection;
 #[path = "tim_runtime.rs"]
 mod tim_runtime;
 
-use crate::tim_expression::{self, Expr, Value};
+#[path = "legacy_defines.rs"]
+mod legacy_defines;
+
+use crate::tim_expression::{self, variable, Argument, Expr, Value};
 use include_selection::{Selection, SelectionKey};
-use tim_runtime::Scope;
 use url::Url;
 
 use std::{
@@ -265,11 +267,26 @@ struct Procedure {
 }
 
 impl Procedure {
-    fn accepts(&self, arguments: usize) -> bool {
-        arguments <= self.parameters.len()
-            && self.parameters[arguments..]
-                .iter()
-                .all(|parameter| parameter.default.is_some())
+    fn bind(&self, arguments: &[Argument<'_, Value>]) -> Option<Vec<Value>> {
+        let mut positional = arguments.iter().filter(|arg| arg.name.is_none());
+        let mut named = HashMap::new();
+        for arg in arguments.iter().filter(|arg| arg.name.is_some()) {
+            if named.insert(arg.name.unwrap(), &arg.value).is_some() {
+                return None;
+            }
+        }
+        let mut bound = Vec::with_capacity(self.parameters.len());
+        for parameter in &self.parameters {
+            let value = named
+                .remove(parameter.name.as_str())
+                .or_else(|| positional.next().map(|arg| &arg.value));
+            let value = match value {
+                Some(value) => value.clone(),
+                None => scalar_argument(parameter.default.as_deref()?),
+            };
+            bound.push(value);
+        }
+        (named.is_empty() && positional.next().is_none()).then_some(bound)
     }
 }
 
@@ -329,9 +346,10 @@ struct Expander<'a> {
     budget: &'a mut Budget,
     files: Vec<SourceFile>,
     procedures: HashMap<String, Rc<Procedure>>,
+    legacy_defines: HashMap<String, Rc<legacy_defines::LegacyDefine>>,
     functions: HashSet<String>,
     tim_functions: HashMap<String, Vec<Rc<Procedure>>>,
-    tim_globals: Scope,
+    tim_globals: HashMap<String, Value>,
     procedure_names: HashSet<String>,
     included: HashSet<PathBuf>,
     active_resources: HashSet<(PathBuf, SelectionKey)>,
@@ -357,9 +375,10 @@ impl<'a> Expander<'a> {
             budget,
             files: vec![source.clone()],
             procedures: HashMap::new(),
+            legacy_defines: HashMap::new(),
             functions: HashSet::new(),
             tim_functions: HashMap::new(),
-            tim_globals: Scope::new(),
+            tim_globals: HashMap::new(),
             procedure_names: HashSet::new(),
             included: HashSet::new(),
             active_resources: HashSet::new(),
@@ -514,7 +533,11 @@ impl<'a> Expander<'a> {
                 continue;
             };
 
-            if matches!(keyword, "!if" | "!while") && line.origin.invocations.is_empty() {
+            if matches!(
+                keyword,
+                "!if" | "!ifdef" | "!ifndef" | "!while" | "!foreach"
+            ) && line.origin.invocations.is_empty()
+            {
                 let effect = directive_permission(keyword).unwrap();
                 let denial = effect.denial(self.permissions);
                 let mut body = Vec::new();
@@ -538,6 +561,8 @@ impl<'a> Expander<'a> {
             let mut declaration = line.text.split_whitespace();
             let declaration = (declaration.next(), declaration.next());
             let function = keyword == "!function";
+            let inline = function.then(|| inline_return(signature)).flatten();
+            let signature = inline.map_or(signature, |(signature, _)| signature);
             let parameters = match declaration {
                 (Some("!procedure" | "!function"), _) => procedure_signature(signature, false),
                 (Some("!unquoted"), Some("procedure" | "function")) => {
@@ -567,7 +592,7 @@ impl<'a> Expander<'a> {
             }
 
             let mut body = Vec::new();
-            let closing = if function && inline_return(signature) {
+            let closing = if inline.is_some() {
                 None
             } else {
                 let storage = executable.as_ref().map(|_| &mut body);
@@ -578,7 +603,16 @@ impl<'a> Expander<'a> {
                 if depth == 0 || !self.budget.output_exhausted {
                     let terminator = closing.as_ref().map(|item| item.text.as_str());
                     if function {
-                        if matches!(terminator, Some("!endfunction" | "!end function")) {
+                        if let Some((_, value)) = inline {
+                            body.push(BodyLine {
+                                text: format!("!return {value}"),
+                                origin: line.origin.clone(),
+                                fragments: Vec::new(),
+                            });
+                        }
+                        if inline.is_some()
+                            || matches!(terminator, Some("!endfunction" | "!end function"))
+                        {
                             let functions = self.tim_functions.entry(name.to_owned()).or_default();
                             functions
                                 .retain(|defined| defined.parameters.len() != parameters.len());
@@ -628,7 +662,7 @@ impl<'a> Expander<'a> {
                 if ends.is_empty() {
                     return Some(item);
                 }
-            } else if keyword != "!function" || !inline_return(argument) {
+            } else if keyword != "!function" || inline_return(argument).is_none() {
                 if let Some(end) = compound_end(keyword) {
                     ends.push(end);
                 }
@@ -668,8 +702,13 @@ impl<'a> Expander<'a> {
     }
 
     fn expand_line(&mut self, line: BodyLine, depth: usize) {
+        let Some(line) = self.expand_legacy_command(line, depth) else {
+            return;
+        };
         let keyword = directive(&line.text);
         match keyword {
+            "!define" => self.define_legacy(line, depth),
+            "!undef" => self.undefine_legacy(line, depth),
             _ if Self::tim_assignment(&line.text) => self.run_assignment(line, depth),
             _ if resource_directive(keyword) => self.resource(line, depth),
             "!endprocedure" => {
@@ -972,9 +1011,11 @@ impl<'a> Expander<'a> {
             self.deny(line, denial);
             return;
         }
-        let Some((name, arguments)) = call(&line.text, false) else {
+        let Some((name, arguments)) = literal_call(&line.text) else {
             let args = line.text.split_once('(').unwrap().1;
-            if has_expression(args) {
+            if matches!(tim_expression::parse(&line.text), Some(Expr::Call(..))) {
+                self.run_interpolation(line, depth);
+            } else if has_expression(args) {
                 self.unsupported_effect(line, Effect::Expressions);
             } else {
                 self.problem(
@@ -985,56 +1026,60 @@ impl<'a> Expander<'a> {
             }
             return;
         };
-        if !arguments.iter().all(|arg| literal(arg)) {
-            self.run_interpolation(line, depth);
-            return;
-        }
-        let arguments = arguments
-            .iter()
-            .map(|arg| match tim_expression::parse(arg) {
-                Some(Expr::Literal(value)) => value,
-                _ => Value::Text((*arg).to_owned()),
+        let arguments: Option<Vec<_>> = arguments
+            .into_iter()
+            .map(|text| {
+                let (name, value) = tim_expression::named_argument(text)
+                    .map_or((None, text), |(name, value)| (Some(name), value));
+                literal(value).then(|| Argument {
+                    name,
+                    value: scalar_argument(value),
+                })
             })
             .collect();
-        let name = name.to_owned();
-        self.invoke_values(&name, arguments, line, depth);
-    }
-
-    fn invoke_values(&mut self, name: &str, arguments: Vec<Value>, line: BodyLine, depth: usize) {
-        let Some(procedure) = self.procedures.get(name).cloned() else {
-            self.problem(line, DiagnosticKind::Unrecognized, "Unknown procedure");
+        let Some(arguments) = arguments else {
+            self.run_interpolation(line, depth);
             return;
         };
-        if !procedure.accepts(arguments.len()) {
+        self.invoke_values(name, arguments, &line, depth);
+    }
+
+    fn invoke_values(
+        &mut self,
+        name: &str,
+        arguments: Vec<Argument<'_, Value>>,
+        line: &BodyLine,
+        depth: usize,
+    ) {
+        let Some(procedure) = self.procedures.get(name).cloned() else {
             self.problem(
-                line,
-                DiagnosticKind::Unsupported,
-                "Unsupported procedure arity",
+                line.clone(),
+                DiagnosticKind::Unrecognized,
+                "Unknown procedure",
             );
             return;
-        }
+        };
+        let Some(arguments) = procedure.bind(&arguments) else {
+            self.problem(
+                line.clone(),
+                DiagnosticKind::Unsupported,
+                "Unsupported procedure arguments",
+            );
+            return;
+        };
         if let Err(message) = self.budget.charge_operation(depth) {
-            self.limit(line, message);
+            self.limit(line.clone(), message);
             return;
         }
         if procedure.body.iter().any(|item| self.needs_tim(&item.text)) {
             self.run_tim_procedure(&procedure, line, arguments, depth + 1);
             return;
         }
-        let count = arguments.len();
         let values: HashMap<_, _> = procedure
             .parameters
             .iter()
-            .enumerate()
-            .map(|(index, parameter)| {
-                let text = if index < count {
-                    arguments[index].to_string()
-                } else {
-                    let default = parameter.default.as_deref().unwrap();
-                    unquote(default).unwrap_or(default).to_owned()
-                };
-                (parameter.name.as_str(), text)
-            })
+            .zip(arguments)
+            .map(|(parameter, value)| (parameter.name.as_str(), value.to_string()))
             .collect();
         let mut body = procedure.body.iter();
         let mut artwork = None;
@@ -1388,10 +1433,8 @@ fn block_directive(line: &str) -> (&str, &str) {
     (keyword, argument)
 }
 
-fn inline_return(signature: &str) -> bool {
-    let Some((_, arguments)) = signature.split_once('(') else {
-        return false;
-    };
+fn inline_return(signature: &str) -> Option<(&str, &str)> {
+    let (_, arguments) = signature.split_once('(')?;
     let mut depth = 1;
     let mut quote = None;
     for (offset, ch) in arguments.char_indices() {
@@ -1403,13 +1446,24 @@ fn inline_return(signature: &str) -> bool {
                 depth -= 1;
                 if depth == 0 {
                     let tail = arguments[offset + 1..].trim_start();
-                    return tail.strip_prefix('!').unwrap_or(tail).starts_with("return");
+                    let value = tail
+                        .strip_prefix('!')
+                        .unwrap_or(tail)
+                        .strip_prefix("return")?;
+                    return value
+                        .starts_with(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                        .then(|| {
+                            (
+                                &signature[..signature.len() - arguments.len() + offset + 1],
+                                value.trim_start(),
+                            )
+                        });
                 }
             }
             _ => {}
         }
     }
-    false
+    None
 }
 
 fn compound_end(directive: &str) -> Option<&'static str> {
@@ -1423,14 +1477,8 @@ fn compound_end(directive: &str) -> Option<&'static str> {
     }
 }
 
-fn variable(word: &str) -> bool {
-    word.strip_prefix('$').is_some_and(|name| {
-        !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-    })
-}
-
 fn procedure_signature(signature: &str, unquoted: bool) -> Option<(&str, Vec<Parameter>)> {
-    let (name, arguments) = call(signature, true)?;
+    let (name, arguments) = literal_call(signature)?;
     if !variable(name) && !unquoted {
         return None;
     }
@@ -1457,7 +1505,7 @@ fn procedure_signature(signature: &str, unquoted: bool) -> Option<(&str, Vec<Par
 }
 
 /// Splits literal calls and procedure signatures, keeping quoted commas in the argument.
-fn call(line: &str, signature: bool) -> Option<(&str, Vec<&str>)> {
+fn literal_call(line: &str) -> Option<(&str, Vec<&str>)> {
     let (name, args) = line.split_once('(')?;
     let name = name.trim_end();
     let args = args.strip_suffix(')')?;
@@ -1475,7 +1523,6 @@ fn call(line: &str, signature: bool) -> Option<(&str, Vec<&str>)> {
                 start = offset + 1;
             }
             '(' | ')' if !quoted => return None,
-            '=' if !quoted && !signature => return None,
             _ => {}
         }
     }
@@ -1483,6 +1530,13 @@ fn call(line: &str, signature: bool) -> Option<(&str, Vec<&str>)> {
         arguments.push(args[start..].trim());
     }
     (!quoted && arguments.iter().all(|arg| !arg.is_empty())).then_some((name, arguments))
+}
+
+fn scalar_argument(text: &str) -> Value {
+    match tim_expression::parse(text) {
+        Some(Expr::Literal(value)) => value,
+        _ => Value::Text(unquote(text).unwrap_or(text).to_owned()),
+    }
 }
 
 fn parameter_default(argument: &str) -> bool {

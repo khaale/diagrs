@@ -1,0 +1,6 @@
+!$enabled = 1
+!if $enabled
+skinparam componentBackgroundColor #CCEEFF
+!else
+skinparam componentBackgroundColor #FF0000
+!endif

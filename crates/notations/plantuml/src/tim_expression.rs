@@ -1,10 +1,11 @@
-use std::fmt;
+use std::{fmt, rc::Rc};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Value {
     Bool(bool),
     Int(i64),
     Text(String),
+    List(Rc<[Value]>),
 }
 
 impl fmt::Display for Value {
@@ -13,14 +14,35 @@ impl fmt::Display for Value {
             Self::Bool(value) => value.fmt(out),
             Self::Int(value) => value.fmt(out),
             Self::Text(value) => value.fmt(out),
+            Self::List(values) => {
+                out.write_str("[")?;
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        out.write_str(",")?;
+                    }
+                    match value {
+                        Self::Text(value) => serde_json::to_string(value)
+                            .map_err(|_| fmt::Error)?
+                            .fmt(out)?,
+                        value => value.fmt(out)?,
+                    }
+                }
+                out.write_str("]")
+            }
         }
     }
+}
+
+pub(super) struct Argument<'a, T> {
+    pub name: Option<&'a str>,
+    pub value: T,
 }
 
 pub(super) enum Expr<'a> {
     Literal(Value),
     Variable(&'a str),
-    Call(&'a str, Vec<Expr<'a>>),
+    List(Vec<Value>),
+    Call(&'a str, Vec<Argument<'a, Expr<'a>>>),
     Binary(&'a str, Box<Expr<'a>>, Box<Expr<'a>>),
 }
 
@@ -94,6 +116,37 @@ impl<'a> Parser<'a> {
             self.rest = tail.trim_start().strip_prefix(')')?;
             return Some(expr);
         }
+        if first == '[' {
+            self.rest = &input[1..];
+            let mut items = Vec::new();
+            if let Some(tail) = self.rest.trim_start().strip_prefix(']') {
+                self.rest = tail;
+                return Some(Expr::List(items));
+            }
+            loop {
+                let input = self.rest.trim_start();
+                let first = input.chars().next()?;
+                if !matches!(first, '"' | '-' | '0'..='9') || self.remaining == 0 {
+                    return None;
+                }
+                self.remaining -= 1;
+                // This loop profile uses JSON strings and signed integers.
+                let mut values =
+                    serde_json::Deserializer::from_str(input).into_iter::<serde_json::Value>();
+                let value = match values.next()?.ok()? {
+                    serde_json::Value::Number(value) => Value::Int(value.as_i64()?),
+                    serde_json::Value::String(value) => Value::Text(value),
+                    _ => return None,
+                };
+                items.push(value);
+                let tail = input[values.byte_offset()..].trim_start();
+                if let Some(tail) = tail.strip_prefix(']') {
+                    self.rest = tail;
+                    return Some(Expr::List(items));
+                }
+                self.rest = tail.strip_prefix(',')?;
+            }
+        }
         if matches!(first, '\'' | '"') {
             let (text, rest) = input[1..].split_once(first)?;
             self.rest = rest;
@@ -125,8 +178,15 @@ impl<'a> Parser<'a> {
                 return Some(Expr::Call(name, args));
             }
             loop {
-                let (expr, tail) = self.parse(1, depth + 1)?;
-                args.push(expr);
+                let argument_name = named_argument(self.rest).map(|(name, tail)| {
+                    self.rest = tail;
+                    name
+                });
+                let (value, tail) = self.parse(1, depth + 1)?;
+                args.push(Argument {
+                    name: argument_name,
+                    value,
+                });
                 let tail = tail.trim_start();
                 if let Some(tail) = tail.strip_prefix(')') {
                     self.rest = tail;
@@ -142,4 +202,16 @@ impl<'a> Parser<'a> {
             _ => None,
         }
     }
+}
+
+pub(super) fn named_argument(text: &str) -> Option<(&str, &str)> {
+    let (name, value) = text.split_once('=')?;
+    let name = name.trim();
+    (variable(name) && !value.starts_with('=')).then_some((name, value.trim_start()))
+}
+
+pub(super) fn variable(word: &str) -> bool {
+    word.strip_prefix('$').is_some_and(|name| {
+        !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+    })
 }

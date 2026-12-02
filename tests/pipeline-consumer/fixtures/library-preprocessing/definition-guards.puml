@@ -1,0 +1,15 @@
+@startuml
+!define ENABLE_PANEL yes
+!procedure $open($id)
+component $id
+!endprocedure
+!ifdef ENABLE_PANEL
+$open("Open")
+!else
+component Closed
+!endif
+!undef ENABLE_PANEL
+!ifndef ENABLE_PANEL
+component Reset
+!endif
+@enduml

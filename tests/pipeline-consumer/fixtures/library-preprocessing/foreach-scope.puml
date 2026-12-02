@@ -1,0 +1,13 @@
+@startuml
+!function $routeLabel()
+!$names = ""
+!foreach $item in ["West", 1, -2, "East"]
+!if $item == "West"
+!$item = "West station"
+!endif
+!$names = $names + $item + " "
+!endfor
+!return $names
+!endfunction
+component "$routeLabel()" as Route
+@enduml

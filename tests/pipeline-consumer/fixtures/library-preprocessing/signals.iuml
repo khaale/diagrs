@@ -1,0 +1,9 @@
+!function $caption($text, $prefix="via") !return $prefix + " " + $text
+!procedure $endpoint($id, $shape="component")
+$shape $id
+!endprocedure
+!procedure $connect($id, $target, $label="courier")
+$endpoint($id)
+$endpoint($shape="component", $id=$target)
+$id --> $target : $caption($prefix="via", $text=$label)
+!endprocedure
