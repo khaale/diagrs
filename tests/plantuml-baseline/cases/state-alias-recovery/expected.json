@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs State alias compatibility",
+    "source": "input.puml",
+    "review": "Bare, missing, unclosed and embedded-quote labels are rejected. The following block declares and enters Bloom with a literal backslash at the end of its display name."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {"java": {"status": "rejected", "line": 2, "message": "Syntax Error? (Assumed diagram type: state)"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 2, "message": "Syntax Error? (Assumed diagram type: state)"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 2, "message": "Syntax Error? (Assumed diagram type: state)"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 2, "message": "Syntax Error? (Assumed diagram type: state)"}, "facts": {}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"labels": ["End of trail \\"]}}}
+  ]
+}

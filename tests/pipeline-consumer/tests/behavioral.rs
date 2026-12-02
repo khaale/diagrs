@@ -199,6 +199,157 @@ fn state_transitions_are_scoped_ordered_and_located() {
 }
 
 #[test]
+fn state_alias_orders_preserve_typed_endpoints_and_inspection() {
+    use state::{Endpoint, StateId, StateMachine};
+
+    let source = SourceFile::new(
+        "state-alias-orders.puml",
+        include_str!("../../plantuml-baseline/cases/state-alias-orders/input.puml"),
+    );
+    let application = app();
+    let blocks = application.analyze(NOTATION, &source).unwrap();
+    let inspect = |view| {
+        application
+            .inspect_versioned(NOTATION, &source, view, InspectionVersion::V2)
+            .unwrap()
+            .blocks
+    };
+    let portable_ast = inspect(InspectionView::Ast);
+    let portable_model = inspect(InspectionView::Model);
+    assert_eq!(blocks.len(), 2);
+    let tray = StateId(1);
+    let shoot = Endpoint::State(StateId(2));
+    for (index, block) in blocks.iter().enumerate() {
+        block.validate_strict().unwrap();
+        let model = block.model::<StateMachine>().unwrap();
+        let ast = portable_ast[index].block.data.as_ref().unwrap();
+        let portable = portable_model[index].block.data.as_ref().unwrap();
+        assert_eq!(model.states.len(), 3);
+        for (id, (node, alias, name, parent)) in [
+            (0, "is", "Pétal outdoors", None),
+            (1, "Tray", "Seed tray", None),
+            (3, "Shoot", "Fresh as dew", Some(tray)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let state = &model.states[id];
+            assert_eq!(state.alias.as_deref(), Some(alias));
+            assert_eq!(state.name, name);
+            assert_eq!(state.parent, parent);
+            assert!(!state.implicit);
+            let suffix = if id == tray.0 { " {" } else { "" };
+            let declaration = if index == 0 {
+                format!("state {alias} as \"{name}\"{suffix}")
+            } else {
+                format!("state \"{name}\" as {alias}{suffix}")
+            };
+            let origin = diagrs_core::inspection::origin(&state.origin);
+            assert_eq!(
+                source.slice(&state.origin.authored),
+                Some(declaration.as_str())
+            );
+            let syntax = &ast["nodes"][node];
+            assert_eq!(syntax["text"], declaration);
+            assert_eq!(syntax["syntax"]["command"]["alias"], alias);
+            assert_eq!(syntax["syntax"]["command"]["name"], name);
+            assert_eq!(syntax["origin"], origin);
+            assert_eq!(portable["states"][id]["origin"], origin);
+        }
+        let petal = Endpoint::State(StateId(0));
+        let edges = model
+            .transitions
+            .iter()
+            .map(|edge| (edge.from, edge.to))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            edges,
+            [
+                (Endpoint::Initial(Some(tray)), shoot),
+                (shoot, Endpoint::Final(Some(tray))),
+                (Endpoint::Initial(None), petal),
+                (petal, Endpoint::State(tray)),
+            ]
+        );
+        for (id, (edge, authored)) in model
+            .transitions
+            .iter()
+            .zip([
+                "[*] --> Shoot : begin",
+                "Shoot --> [*] : finish",
+                "[*] --> is",
+                "is --> Tray",
+            ])
+            .enumerate()
+        {
+            assert_eq!(source.slice(&edge.origin.authored), Some(authored));
+            assert_eq!(
+                portable["transitions"][id]["origin"],
+                diagrs_core::inspection::origin(&edge.origin)
+            );
+        }
+        assert_eq!(
+            portable["transitions"][0]["to"],
+            json!({"kind": "state", "id": 2})
+        );
+        assert_eq!(
+            portable["transitions"][1]["from"],
+            portable["transitions"][0]["to"]
+        );
+        assert_eq!(
+            portable["transitions"][2]["to"],
+            json!({"kind": "state", "id": 0})
+        );
+    }
+    assert_eq!(
+        without_locations(portable_model[0].block.data.as_ref().unwrap()),
+        without_locations(portable_model[1].block.data.as_ref().unwrap())
+    );
+}
+
+#[test]
+fn malformed_state_aliases_keep_located_diagnostics_and_valid_siblings() {
+    use state::{Endpoint, StateId, StateMachine};
+
+    let source = SourceFile::new(
+        "state-alias-recovery.puml",
+        include_str!("../../plantuml-baseline/cases/state-alias-recovery/input.puml"),
+    );
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    let [bare, missing, unclosed, embedded_quotes, sibling] = blocks.as_slice() else {
+        panic!("expected five State blocks");
+    };
+    for (block, malformed) in [
+        (bare, "state Bud as Bare"),
+        (missing, "state Root as"),
+        (unclosed, "state Stem as \"Unclosed"),
+        (embedded_quotes, r#"state Leaf as "Inside \"quotes\"""#),
+    ] {
+        let errors = block.validate_strict().unwrap_err();
+        let [error] = errors else {
+            panic!("expected one diagnostic");
+        };
+        assert_eq!(error.kind, DiagnosticKind::Unsupported);
+        assert_eq!(
+            source.slice(error.source.as_ref().unwrap()),
+            Some(malformed)
+        );
+        let model = block.model::<StateMachine>().unwrap();
+        assert_eq!(model.states.len(), 1);
+        assert_eq!(model.states[0].name, "Healthy");
+        assert_eq!(model.transitions.len(), 1);
+        assert_eq!(model.transitions[0].to, Endpoint::State(StateId(0)));
+    }
+    sibling.validate_strict().unwrap();
+    let model = sibling.model::<StateMachine>().unwrap();
+    assert_eq!(model.states.len(), 1);
+    assert_eq!(model.states[0].name, "End of trail \\");
+    assert_eq!(model.states[0].alias.as_deref(), Some("Bloom"));
+    assert_eq!(model.transitions.len(), 1);
+    assert_eq!(model.transitions[0].to, Endpoint::State(StateId(0)));
+}
+
+#[test]
 fn state_style_without_terminal_nodes_keeps_uml_presentation() {
     let source = SourceFile::new(
         "state.puml",
@@ -567,7 +718,7 @@ fn ambiguous_reference_text_and_keyword_aliases_keep_their_families() {
         concat!(
             "@startuml\nparticipant A\nref over A\nstart\nend ref\nA -> A : hello\n--> \"A\"\n@enduml\n",
             "@startuml\nrobust \"First\" as state\nconcise \"Second\" as robust\n",
-            "@0\nstate is Idle\nrobust is Waiting\nstate -> robust : request\n@enduml\n",
+            "@0\nstate is as\nrobust is Waiting\nstate -> robust : request\n@enduml\n",
             "@startuml\nstate is {\nstate Child\n}\n@enduml\n",
         ),
     );
@@ -585,7 +736,7 @@ fn ambiguous_reference_text_and_keyword_aliases_keep_their_families() {
         timing.events[0].kind,
         timing::EventKind::Change {
             lifeline: timing::LifelineId(0),
-            state: "Idle".into()
+            state: "as".into()
         }
     );
     assert_eq!(

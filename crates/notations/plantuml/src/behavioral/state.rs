@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use diagrs_behavioral::state::{Endpoint, Model, State, StateId, StateMachine, Transition};
 use diagrs_core::{Block, Diagnostic, DiagnosticKind};
 
-use super::{declaration, identifier, keyword, located, nonempty};
+use super::{declaration, identifier, keyword, located, nonempty, quoted};
 use crate::ast::{Ast, NodeKind};
 
 #[derive(Debug, serde::Serialize)]
@@ -31,8 +31,17 @@ pub enum Command {
     },
 }
 
+fn state_declaration(line: &str) -> Option<&str> {
+    declaration(line, "state").or_else(|| {
+        // The shared matcher leaves "state is ..." to Timing unless "is" is a State alias.
+        let rest = keyword(line, "state")?;
+        let label = keyword(keyword(rest, "is")?, "as")?;
+        label.starts_with('"').then_some(rest)
+    })
+}
+
 pub(super) fn recognizes(line: &str) -> bool {
-    if declaration(line, "state").is_some() {
+    if state_declaration(line).is_some() {
         return true;
     }
     let ends = line.split_once(':').map_or(line, |(ends, _)| ends);
@@ -45,27 +54,33 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
     if line == "}" {
         return Some(Command::Close);
     }
-    if let Some(rest) = declaration(line, "state") {
+    if let Some(rest) = state_declaration(line) {
         let composite = rest.ends_with('{');
         let rest = rest.strip_suffix('{').unwrap_or(rest).trim_end();
-        let (name, mut tail) = crate::ast::name_token(rest).ok()?;
-        let mut alias = None;
-        if rest.starts_with('"') {
+        let (first, tail) = crate::ast::name_token(rest).ok()?;
+        let (name, alias, tail) = if rest.starts_with('"') {
             if let Some(remainder) = keyword(tail, "as") {
-                let (name, remainder) = crate::ast::name_token(remainder).ok()?;
-                alias = Some(identifier(name)?.to_owned());
-                tail = remainder;
+                let (alias, tail) = crate::ast::name_token(remainder).ok()?;
+                (first, Some(identifier(alias)?), tail)
+            } else {
+                (first, None, tail)
             }
         } else {
-            identifier(name)?;
-        }
+            let id = identifier(first)?;
+            if let Some(remainder) = keyword(tail, "as") {
+                let (name, tail) = quoted(remainder)?;
+                (name, Some(id), tail)
+            } else {
+                (id, None, tail)
+            }
+        };
         let (stereotypes, color, tail) = crate::styles::declaration_adornments(tail)?;
         if !tail.is_empty() {
             return None;
         }
         return Some(Command::State {
             name: name.to_owned(),
-            alias,
+            alias: alias.map(str::to_owned),
             stereotypes,
             color,
             composite,

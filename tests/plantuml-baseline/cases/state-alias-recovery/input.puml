@@ -1,0 +1,24 @@
+@startuml
+state Healthy
+state Bud as Bare
+[*] --> Healthy
+@enduml
+@startuml
+state Healthy
+state Root as
+[*] --> Healthy
+@enduml
+@startuml
+state Healthy
+state Stem as "Unclosed
+[*] --> Healthy
+@enduml
+@startuml
+state Healthy
+state Leaf as "Inside \"quotes\""
+[*] --> Healthy
+@enduml
+@startuml
+state Bloom as "End of trail \"
+[*] --> Bloom
+@enduml

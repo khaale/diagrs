@@ -83,6 +83,43 @@ fn navigable_actor_association_has_a_source_linked_arrowhead() {
 }
 
 #[test]
+fn both_state_alias_orders_render_the_display_names() {
+    let source = SourceFile::new(
+        "state-alias-orders.puml",
+        include_str!("../../plantuml-baseline/cases/state-alias-orders/input.puml"),
+    );
+    let expected: serde_json::Value = serde_json::from_str(include_str!(
+        "../../plantuml-baseline/cases/state-alias-orders/expected.json"
+    ))
+    .unwrap();
+    let mut app = Application::new();
+    app.register_frontend(plantuml::NOTATION, plantuml::PlantUml::default());
+    app.register_uml_renderers(&font()).unwrap();
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 2);
+    for (index, block) in blocks.iter().enumerate() {
+        block.validate_strict().unwrap();
+        let rendered = app.render(block, None, &Svg).unwrap();
+        let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+        let xml = roxmltree::Document::parse(svg).unwrap();
+        let titles: Vec<_> = xml
+            .descendants()
+            .filter(|node| node.has_tag_name("title"))
+            .filter_map(|node| node.text())
+            .collect();
+        for label in expected["blocks"][index]["facts"]["view"]["labels"]
+            .as_array()
+            .unwrap()
+        {
+            assert!(titles.contains(&label.as_str().unwrap()), "{titles:?}");
+        }
+        for alias in ["is", "Tray", "Shoot"] {
+            assert!(!titles.contains(&alias), "{titles:?}");
+        }
+    }
+}
+
+#[test]
 fn state_arrows_meet_the_rounded_outline() {
     let (_, rendered) = render("skinparam RoundCorner 50\nstate D\nX0 --> D\nX1 --> D\nX2 --> D");
     let view = rendered.view::<Diagram<StateObject>>().unwrap();

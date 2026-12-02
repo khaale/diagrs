@@ -1,0 +1,20 @@
+@startuml
+state is as "Pétal outdoors"
+state Tray as "Seed tray" {
+  [*] --> Shoot : begin
+  state Shoot as "Fresh as dew"
+  Shoot --> [*] : finish
+}
+[*] --> is
+is --> Tray
+@enduml
+@startuml
+state "Pétal outdoors" as is
+state "Seed tray" as Tray {
+  [*] --> Shoot : begin
+  state "Fresh as dew" as Shoot
+  Shoot --> [*] : finish
+}
+[*] --> is
+is --> Tray
+@enduml
