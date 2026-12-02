@@ -48,16 +48,24 @@ Finish and review the current implementation checkpoint first. Continue one chan
 | 1 | [Batch CLI](../openspec/changes/improve-plantuml-batch-compatibility/proposal.md) | Exact SVG pipe invocation and ordered batch output. |
 | 2 | [Sequence syntax](../openspec/changes/expand-plantuml-sequence-syntax/proposal.md) | Complete numbering, combined fragments, arrow grammar and lifetimes. |
 | 3 | [Style cascade](../openspec/changes/complete-plantuml-style-cascade/proposal.md) | Complete the style inventory, including strokes, named colors, branch fills and structural label width. |
-| 4 | [Visibility and grouping](../openspec/changes/complete-plantuml-visibility-and-groups/proposal.md) | Complete the view directive inventory, including participant boxes and structural direction hints. |
+| 4 | [Visibility and grouping](../openspec/changes/complete-plantuml-visibility-and-groups/proposal.md) | Complete the view directive inventory, including participant boxes, structural direction hints and the Use Case layout regression. |
 | 5 | [Comments](../openspec/changes/complete-plantuml-comments/proposal.md) | Verify the comment scanner and data block framing before the YAML adapter. |
 | 6 | [Class and ER](../openspec/changes/expand-plantuml-class-er-input/proposal.md) | Complete the reproduced classifier and ER syntax with typed and rendered evidence. |
 | 7 | [State](../openspec/changes/expand-plantuml-state-input/proposal.md) | Correct alias-first declarations and triage remaining behavioral inputs. |
-| 8 | [YAML](../openspec/changes/support-plantuml-yaml-input/proposal.md) | Inspect and render basic YAML; verify mixed batch framing. |
+| 8 | [YAML and JSON presentation](../openspec/changes/support-plantuml-yaml-input/proposal.md) | Inspect basic YAML, render shared JSON and YAML tables, and verify mixed batch framing. |
 | 9 | [Bounded preprocessing](../openspec/changes/complete-plantuml-library-preprocessing/proposal.md) | Complete the bounded library profile, including simple literal definitions under opt-in permissions. |
 | 10 | [Creole](../openspec/changes/support-rich-text-and-plantuml-creole/proposal.md) | Verify the applicable text integration points for annotation completion. |
 | 11 | [Annotations](../openspec/changes/complete-plantuml-annotations/proposal.md) | Complete note attachments across families, including colored notes on sequence messages. |
+| 12 | [Conventional structural layout](../openspec/changes/add-plantuml-classic-layout/proposal.md) | Compare conventional graph layout with ELK on shared views and verify host defaults and the explicit ELK pragma. |
+| 13 | [TALA evaluation](#tala-evaluation) | Compare an optional TALA adapter with ELK and Graphviz on the same measured architecture graphs. |
 
-Continue the remaining shared-feature changes in dependency order. Keep Mindmap as a separate follow-up.
+Continue the remaining shared-feature changes in dependency order. The [style authoring and host follow-up](../openspec/changes/complete-plantuml-style-authoring-and-hosts/proposal.md) tracks the visual cases deferred at Style Cascade acceptance. Keep Mindmap as a separate follow-up.
+
+### TALA evaluation
+
+After the conventional layout change, prototype an optional structural adapter using `d2-rs-tala`. Reuse the measured graph, occurrence identifiers, and shared scene exporters. Start from the reference revision `3d5c615`, whose direct Rust API was verified with a nested node and labeled cross-container edge.
+
+Run TALA with a fixed seed on the same synthetic graphs as ELK and Graphviz. Check nested containment, explicit port anchors, required ordering, label clearance, crossings, and route readability. Record layout time, dependency and toolchain requirements, and native and browser availability before deciding which hosts should offer the adapter. [TALA Rust source](https://github.com/nelsonjchen/d2-rs/tree/3d5c615d23b8b567373c6f9fedc28df4adac03c8/crates/d2-rs-tala)
 
 ## Shared PlantUML completion order
 

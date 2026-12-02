@@ -6,9 +6,12 @@ The current PlantUML frontend rejects YAML diagram delimiters before analysis.
 
 Add basic YAML diagrams through the existing data family, portable inspection and render pipeline. Preserve authored mapping order and block-local diagnostics. Support mixed CLI pipe output alongside UML and JSON or Files.
 
+Give YAML and JSON the same PlantUML-compatible structured data presentation. Use compact tables, with a connection from each collection-valued row to its nested table. Preserve the existing Files presentation.
+
 ## Capabilities
 
 - `notations/plantuml/yaml-input`
+- `notations/plantuml/files-and-json` — JSON presentation compatibility.
 
 ## Impact
 

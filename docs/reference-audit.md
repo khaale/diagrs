@@ -1,6 +1,6 @@
 # PlantUML frontend evaluation
 
-The [architecture](architecture.md) adopts Java PlantUML as the dialect oracle. Both Rust frontends remain candidates for targeted reuse. The tested revisions each lose information needed by a validator or layout adapter.
+The [architecture](architecture.md) adopts Java PlantUML as the dialect oracle. The initial Rust frontend probes found losses in information used by validators and layout adapters. Later references are evaluated at the level of individual capabilities and fixtures.
 
 ## Local reference checkouts
 
@@ -11,8 +11,19 @@ All paths below are relative to the project root and live under the ignored `ref
 | [PlantUML](https://github.com/plantuml/plantuml/tree/d987390101d97e7fd9d3ee5ce5de8c6af0ffe69d) | d987390 | `src/main` and `src/test`. Start in `src/test/java/nonreg/simple` for embedded diagram blocks and `nonreg/svg/PortoutInnerLinkTest.java` for a component with three ports. The Java command implementations and TIM preprocessor live under `src/main/java/net/sourceforge/plantuml`. |
 | [puml](https://github.com/alliecatowo/puml/tree/e38e45dd6c790251b67d295b4053bdd2a8fe6c34) | e38e45d | `src/parser`, `src/ast`, `src/normalize`, `src/model`, `src/source.rs`, `tests/fixtures` (414 .puml files), `tests/ch07_component_parity.rs`. |
 | [supramark](https://github.com/Actrium/supramark/tree/0449077151552e3b0740e490d049646f591feaf2/crates/plantuml-little) | 0449077 | `crates/plantuml-little/{src/parser,src/model,src/preproc,tests/fixtures,tests/reference_tests.rs}`. The fixtures contain 286 .puml files. Their README documents extraction from upstream Java tests, so the two corpora overlap. |
+| [PlantUML_RUST](https://github.com/askidmobile/PlantUML_RUST/tree/21e907db09369e76618af1e4a43ae1db8f609cbb) | 21e907d | `tests/golden/{corpus,corpus_reference}`, `crates/plantuml-layout/src/{json,graph,mindmap}`, and `crates/plantuml-preprocessor/src/directives.rs`. |
 | [LikeC4](https://github.com/likec4/likec4/tree/9c5d75f87bec9df87dd0ebb6001c3e8caae9c5a4) | 9c5d75f | `packages/language-server/src/like-c4.langium`, `packages/language-server/src/model/model-builder.ts`, `packages/core/src/compute-view`, `packages/layouts/src/{graphviz,sequence}`. |
 | [D2](https://github.com/d2lang/d2/tree/605575967718641cd13baa8e360462be833bef7b) | 6055759 | `d2ast`, `d2ir`, `d2compiler`, `d2graph`, `d2target`, `d2layouts/d2elklayout`. |
+
+### PlantUML_RUST corpus and reuse candidates
+
+The local checkout contains 278 inputs under `tests/golden/corpus/`. Each has a paired SVG and matching source and output digests in `tests/golden/corpus_reference/metadata.json`. The reference identifies 277 renders as PlantUML 1.2026.9beta4 and leaves one version unspecified. Use the inputs as an external compatibility cohort and regenerate any promoted expectations against our pinned 1.2026.2 oracle. The checkout declares MIT or Apache-2.0. Review per-file provenance when promoting a fixture or extracting code.
+
+- **JSON and YAML presentation.** JSON lays out separate tables connected at row anchors. YAML reuses the table engine. Use this implementation as a reference for rank spacing and aligning child tables to rows. Its YAML parser handles indentation itself. Use a maintained parser for YAML and retain the existing source-linked data model.
+- **Class and ER.** The grammar and focused fixtures cover spot stereotypes, generics, inheritance clauses and ER connectors. Use them to reproduce gaps in the existing Class and ER change.
+- **Bounded preprocessing.** Simple and parameterized `!define` implementations provide examples for substitution boundaries. The public preprocessor returns expanded text, so preserve diagrs expansion provenance and grant checks when adapting individual rules.
+- **Structural layout.** The independent Rust layered engine exposes measured input and placements with nested clusters, rank constraints and polyline edge routes. Its graph input lacks dedicated port anchors. It is a useful conventional-layout comparison after the Graphviz adapter, with separate validation for port constraints and spline fidelity.
+- **Mindmap.** Its parser and tree layout with Bézier links are reference implementations for the Mindmap follow-up.
 
 ## Experiment
 

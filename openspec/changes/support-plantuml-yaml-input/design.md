@@ -1,3 +1,5 @@
 ## Implementation and evidence
 
 Use a maintained Rust YAML parser and its position information where available. Translate basic mappings, sequences and scalars into the existing data model within the existing resource limits. Probe oracle behavior and record any deliberate initial exclusions such as alias graphs, tags and multi-document YAML. Follow the completed comment scanner and preserve raw data input without UML comment rewriting.
+
+Pinned PlantUML uses a dedicated data renderer for these diagrams. Build a shared measured presentation for JSON and YAML over the existing typed values and use dedicated data placement for table bounds and row-to-child connectors. Verify decoded display text separately from authored lexemes. Keep numeric tokens exact and distinguish strings, booleans, null and empty collections in inspection. Compare scalar display, ordering, nesting and readable geometry with the oracle on the existing JSON fixture and new synthetic YAML fixtures. Cover both SVG and PNG.

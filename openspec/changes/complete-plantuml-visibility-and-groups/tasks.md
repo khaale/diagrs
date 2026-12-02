@@ -1,6 +1,7 @@
 ## Implementation and acceptance
 
 - [ ] Verify the reproduced sequence participant box variants and structural direction hints. Check authored grouping, node positions and routed endpoint direction on synthetic fixtures.
+- [ ] Verify the existing checkout Use Case fixture against both pinned conventional and ELK renders. Correct the hard-coded rightward Use Case default for PlantUML when the source has no direction directive. Preserve an explicit left-to-right directive. Check nested boundary containment and the placement of include and extend targets while retaining their visible arrow directions and semantic endpoints.
 
 - [ ] 1. Inventory the pinned constructs, record current behavior and establish independent expected outcomes, including negative controls.
 - [ ] 2. Implement and verify selective visibility. Check that the visible occurrences and stereotype labels match pinned Java and inspection retains their identities.

@@ -13,3 +13,8 @@ The frontend SHALL recognize `@startyaml` and `@endyaml` and expose ordered mapp
 
 - **WHEN** a malformed YAML block is followed by a valid UML block
 - **THEN** the YAML block produces a located diagnostic and the UML block remains inspectable and renderable
+
+#### Scenario: Nested data presentation
+
+- **WHEN** a YAML mapping contains scalar values and nested collections
+- **THEN** SVG and PNG display ordered table rows and connect each collection-valued row to its nested table using the shared structured data presentation
