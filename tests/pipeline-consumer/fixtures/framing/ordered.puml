@@ -1,0 +1,24 @@
+@startuml
+Rider -> Depot : scan
+Rider -> Depot : "@endyml"
+' @end
+/' @endyml '/
+@end
+@enduml
+@startuml
+class Spare
+@endyml
+@enduml
+@startuml
+Rider -> Depot : receive
+note right #pink
+!!! First parcel
+' comment between lines
+
+Second parcel !!!
+end note
+Depot --> Rider : received
+note left #lightblue
+!!! One parcel !!!
+end note
+@enduml

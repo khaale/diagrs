@@ -1,0 +1,17 @@
+@startyaml
+value: |-
+  @end
+  @endyml
+  !!!
+@endyaml
+@startjson
+{"value":"@end @endyml !!!"}
+@endjson
+@startfiles
+/documents/@end
+/documents/@endyml
+/documents/!!!
+@endfiles
+@startuml
+Rider -> Depot : after data
+@enduml

@@ -313,6 +313,22 @@ impl<'a> LabelSource<'a> {
         }
         .document(blocks)
     }
+
+    pub fn parse_literal(&self) -> RichDocument {
+        let mut content = Vec::new();
+        for line in self.text.split_inclusive('\n') {
+            let body = line.strip_suffix('\n').unwrap_or(line);
+            if !body.is_empty() {
+                content.push(self.located(body, Inline::Text(body.to_owned())));
+            }
+            if body.len() != line.len() {
+                content.push(self.located(&line[body.len()..], Inline::Break));
+            }
+        }
+        RichDocument {
+            blocks: vec![self.located(&self.text, RichBlock::Paragraph(content))],
+        }
+    }
 }
 
 pub(crate) fn generated_label(expanded: &ExpandedBlock, text: String) -> RichDocument {

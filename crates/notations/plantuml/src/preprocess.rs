@@ -42,6 +42,7 @@ pub struct OriginEntry {
     pub expanded: ExpansionSpan,
     pub origin: Origin,
     pub(crate) diagnostic: Option<Diagnostic>,
+    pub(crate) jaws_payload: bool,
     fragments: Vec<Range<usize>>,
 }
 
@@ -142,6 +143,11 @@ impl ExpandedBlock {
             return None;
         }
         file.span(range)
+    }
+
+    pub(crate) fn is_jaws_payload(&self, span: &ExpansionSpan) -> bool {
+        self.origin_entry(span)
+            .is_some_and(|entry| entry.jaws_payload)
     }
 
     fn projection_source(&self, entry: &OriginEntry) -> (&SourceFile, bool) {
@@ -252,6 +258,13 @@ struct BodyLine {
     text: String,
     origin: Origin,
     fragments: Vec<Range<usize>>,
+    jaws_payload: bool,
+}
+
+impl BodyLine {
+    fn is_literal(&self, artwork: &mut Option<&'static str>) -> bool {
+        self.jaws_payload || crate::sprites::literal_line(artwork, &self.text)
+    }
 }
 
 struct PendingOrigin {
@@ -259,6 +272,7 @@ struct PendingOrigin {
     origin: Origin,
     diagnostic: Option<Diagnostic>,
     fragments: Vec<Range<usize>>,
+    jaws_payload: bool,
 }
 
 struct Procedure {
@@ -402,6 +416,7 @@ impl<'a> Expander<'a> {
                         text: text.to_owned(),
                         origin: Origin::direct(span),
                         fragments: Vec::new(),
+                        jaws_payload: false,
                     },
                     None,
                 );
@@ -423,6 +438,7 @@ impl<'a> Expander<'a> {
                 origin: entry.origin,
                 diagnostic: entry.diagnostic,
                 fragments: entry.fragments,
+                jaws_payload: entry.jaws_payload,
             })
             .collect();
         ExpandedBlock {
@@ -472,11 +488,13 @@ impl<'a> Expander<'a> {
                 origin.invocations.clone_from(&parent.invocations);
             }
             Some(if text.len() < bytes || depth == 0 {
+                let jaws_payload = text.jaws_payload;
                 let (text, fragments) = text.into_parts();
                 Ok(BodyLine {
                     text,
                     origin,
                     fragments,
+                    jaws_payload,
                 })
             } else {
                 Err(origin)
@@ -519,7 +537,7 @@ impl<'a> Expander<'a> {
         mut input: impl FnMut(usize) -> Option<Result<BodyLine, Origin>>,
     ) {
         while let Some(line) = self.next_line(depth, &mut input) {
-            if crate::sprites::literal_line(&mut self.sprite_payload, &line.text) {
+            if line.is_literal(&mut self.sprite_payload) {
                 self.emit(line, None);
                 continue;
             }
@@ -608,6 +626,7 @@ impl<'a> Expander<'a> {
                                 text: format!("!return {value}"),
                                 origin: line.origin.clone(),
                                 fragments: Vec::new(),
+                                jaws_payload: false,
                             });
                         }
                         if inline.is_some()
@@ -652,7 +671,7 @@ impl<'a> Expander<'a> {
         let mut ends = vec![end];
         let mut artwork = None;
         while let Some(item) = self.next_line(depth, input) {
-            let (keyword, argument) = if crate::sprites::literal_line(&mut artwork, &item.text) {
+            let (keyword, argument) = if item.is_literal(&mut artwork) {
                 ("", "")
             } else {
                 block_directive(&item.text)
@@ -759,10 +778,9 @@ impl<'a> Expander<'a> {
         }
         let mut artwork = None;
         if !include_selection::subpart_name(name)
-            || body.iter().any(|item| {
-                !crate::sprites::literal_line(&mut artwork, &item.text)
-                    && directive(&item.text) == "!startsub"
-            })
+            || body
+                .iter()
+                .any(|item| !item.is_literal(&mut artwork) && directive(&item.text) == "!startsub")
         {
             self.problem(line, DiagnosticKind::Syntax, "Invalid or nested !startsub");
             return;
@@ -798,6 +816,7 @@ impl<'a> Expander<'a> {
                     text: item.text.clone(),
                     origin,
                     fragments: item.fragments.clone(),
+                    jaws_payload: item.jaws_payload,
                 })
             } else {
                 Err(origin)
@@ -1092,7 +1111,7 @@ impl<'a> Expander<'a> {
                 definition: origin.authored.clone(),
                 includes: line.origin.includes.clone(),
             });
-            let text = if crate::sprites::literal_line(&mut artwork, &item.text) {
+            let text = if item.is_literal(&mut artwork) {
                 (item.text.len() < bytes).then(|| item.text.clone())
             } else {
                 substitute(&item.text, &values, bytes.saturating_sub(1))
@@ -1108,6 +1127,7 @@ impl<'a> Expander<'a> {
                         text,
                         origin,
                         fragments,
+                        jaws_payload: item.jaws_payload,
                     })
                 }
                 _ => Err(origin),
@@ -1155,6 +1175,7 @@ impl<'a> Expander<'a> {
             origin: line.origin,
             diagnostic,
             fragments: line.fragments,
+            jaws_payload: line.jaws_payload,
         });
         self.text.push('\n');
     }
@@ -1400,7 +1421,7 @@ fn directive(line: &str) -> &str {
 }
 
 // Recognize compound boundaries even for declarations outside the executable subset.
-fn block_directive(line: &str) -> (&str, &str) {
+pub(crate) fn block_directive(line: &str) -> (&str, &str) {
     let Some(rest) = line.strip_prefix('!') else {
         return ("", line);
     };
@@ -1433,7 +1454,7 @@ fn block_directive(line: &str) -> (&str, &str) {
     (keyword, argument)
 }
 
-fn inline_return(signature: &str) -> Option<(&str, &str)> {
+pub(crate) fn inline_return(signature: &str) -> Option<(&str, &str)> {
     let (_, arguments) = signature.split_once('(')?;
     let mut depth = 1;
     let mut quote = None;
@@ -1466,7 +1487,7 @@ fn inline_return(signature: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn compound_end(directive: &str) -> Option<&'static str> {
+pub(crate) fn compound_end(directive: &str) -> Option<&'static str> {
     match directive {
         "!procedure" | "!function" | "!definelong" => Some("!endfunction"),
         "!if" | "!ifdef" | "!ifndef" => Some("!endif"),

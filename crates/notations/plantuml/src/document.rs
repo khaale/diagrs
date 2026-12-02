@@ -51,6 +51,10 @@ impl Dialect {
         }
     }
 
+    pub(crate) fn closes(self, tag: &str) -> bool {
+        tag == self.closing() || self == Self::Uml && matches!(tag, "@end" | "@endyml")
+    }
+
     pub(crate) fn is_data(self) -> bool {
         matches!(self, Self::Files | Self::Json | Self::Yaml)
     }
@@ -113,7 +117,7 @@ impl Document {
         let mut next = 0;
         let mut input = source.text().split_inclusive('\n').peekable();
         let mut comment_open = None;
-        let mut commented_end = None;
+        let mut redundant_end = None;
         let mut yaml_frames: Option<crate::data::LiteralFrames<'_>> = None;
         while let Some(raw) = input.next() {
             let start_offset = next;
@@ -121,13 +125,12 @@ impl Document {
             let (_, raw_tag) = frame_tags(raw);
             let at_frame = raw_opening.is_some()
                 || start.is_some_and(|(_, _, dialect)| {
-                    let closing = dialect.closing();
-                    raw_tag == closing
+                    dialect.closes(raw_tag)
                         || scanner.in_comment
                             && raw_tag.starts_with("@end")
                             && CommentScanner::default()
                                 .scan(raw, |_| {})
-                                .is_some_and(|line| frame_tags(&line).1 == closing)
+                                .is_some_and(|line| dialect.closes(frame_tags(&line).1))
                 });
             let frame_column =
                 at_frame.then(|| raw.len() - raw.trim_start_matches([' ', '\t']).len());
@@ -155,7 +158,8 @@ impl Document {
             } else {
                 let was_in_comment = scanner.in_comment;
                 let mut first_comment: Option<SourceSpan> = None;
-                let command = scan_line(raw, &mut input, &mut next, &mut scanner, |range| {
+                let uml = start.is_some_and(|(_, _, dialect)| dialect == Dialect::Uml);
+                let command = scan_line(raw, &mut input, &mut next, &mut scanner, uml, |range| {
                     let span = source
                         .span(start_offset + range.start..start_offset + range.end)
                         .unwrap();
@@ -175,6 +179,9 @@ impl Document {
                 command
             };
             let Some(command) = command else { continue };
+            if command.jaws_payload {
+                continue;
+            }
             let (opening_tag, tag) = frame_tags(&command);
             let opening_dialect = Dialect::from_opening(opening_tag);
             // Java recognizes opening keywords before joining command
@@ -193,7 +200,8 @@ impl Document {
                 span.bytes().start
             };
             if let Some(dialect) = opening_dialect {
-                commented_end = None;
+                redundant_end = None;
+                scanner.jaws = JawsNote::default();
                 if let Some((opening, body, previous)) = start {
                     document.push_unclosed(opening, body, body_end, previous);
                     document
@@ -211,20 +219,23 @@ impl Document {
                     .then(|| crate::data::LiteralFrames::new(&source.text()[next..]));
                 start = Some((span.bytes().start, next, dialect));
             } else if let Some((opening, body, dialect)) =
-                start.filter(|(_, _, dialect)| dialect.closing() == tag)
+                start.filter(|(_, _, dialect)| dialect.closes(tag))
             {
                 start = None;
+                scanner.jaws = JawsNote::default();
                 yaml_frames = None;
-                commented_end = (raw_tag != tag).then_some(dialect.closing());
+                redundant_end =
+                    (raw_tag != tag || tag != dialect.closing()).then_some(dialect.closing());
                 document.blocks.push(AuthoredBlock {
                     span: source.span(opening..span.bytes().end).unwrap(),
                     body: source.span(body..body_end).unwrap(),
                     diagnostics: comment_diagnostic.into_iter().collect(),
                     dialect,
                 });
-            } else if commented_end == Some(tag) {
-                // Java ignores a redundant explicit close after a comment-affected close.
-                commented_end = None;
+            } else if redundant_end == Some(tag) {
+                // Java ignores a redundant canonical close after these UML aliases
+                // and after a comment-affected close.
+                redundant_end = None;
             } else if !in_data
                 && matches!(
                     tag,
@@ -280,13 +291,14 @@ fn frame_tags(raw: &str) -> (&str, &str) {
     (opening, tag)
 }
 
-fn is_frame(raw: &str) -> bool {
+fn is_frame(raw: &str, uml: bool) -> bool {
     let (_, tag) = frame_tags(raw);
     physical_opening(raw).is_some()
         || matches!(
             tag,
             "@enduml" | "@endcreole" | "@endfiles" | "@endjson" | "@endyaml"
         )
+        || uml && Dialect::Uml.closes(tag)
 }
 
 fn physical_opening(raw: &str) -> Option<Dialect> {
@@ -325,7 +337,9 @@ pub(crate) fn lines(
     std::iter::from_fn(move || {
         while let Some(raw) = input.next() {
             let start = offset;
-            if let Some(command) = scan_line(raw, &mut input, &mut offset, &mut scanner, |_| {}) {
+            if let Some(command) =
+                scan_line(raw, &mut input, &mut offset, &mut scanner, true, |_| {})
+            {
                 let range = command.authored_range();
                 let span = source.span(start + range.start..start + range.end).unwrap();
                 return Some((command, span, offset));
@@ -337,17 +351,30 @@ pub(crate) fn lines(
 
 fn scan_line<'a>(
     raw: &'a str,
-    input: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
+    input: &mut std::iter::Peekable<impl Iterator<Item = &'a str> + Clone>,
     offset: &mut usize,
     scanner: &mut CommentScanner,
+    uml: bool,
     mut comment: impl FnMut(Range<usize>),
 ) -> Option<ScannedLine<'a>> {
     let line_start = *offset;
     *offset += raw.len();
     let raw = raw.trim_end_matches(['\r', '\n']);
-    if !continued(raw) {
-        let mut line = scanner.scan(raw, comment)?;
+    if !continued(raw)
+        || uml
+            && (scanner.jaws.literal
+                || scanner.jaws.owner.after_header && raw.trim_start().starts_with("!!!"))
+    {
+        let mut line =
+            if uml && scanner.jaws.literal && !scanner.in_comment && raw.trim().is_empty() {
+                borrowed_line(raw, 0..raw.len(), false)?
+            } else {
+                scanner.scan(raw, comment)?
+            };
         line.uml_opening_before_comments = physical_opening(raw) == Some(Dialect::Uml);
+        if uml {
+            line.jaws_payload = scanner.jaws.observe(&line, raw, *offset, input);
+        }
         return Some(line);
     }
 
@@ -361,7 +388,7 @@ fn scan_line<'a>(
         let Some(next) = input.peek().copied() else {
             break;
         };
-        if is_frame(next) {
+        if is_frame(next, uml) {
             break;
         }
         input.next();
@@ -408,11 +435,13 @@ fn scan_line<'a>(
             .collect()
     };
     let range = fragments.first()?.start..fragments.last()?.end;
+    let jaws_payload = uml && scanner.jaws.observe(&scanned, raw, *offset, input);
     Some(ScannedLine {
         text: Cow::Owned(scanned.text.into_owned()),
         range,
         fragments,
         uml_opening_before_comments: physical_opening(&text) == Some(Dialect::Uml),
+        jaws_payload,
     })
 }
 
@@ -444,6 +473,7 @@ pub(crate) struct ScannedLine<'a> {
     // Include frame selection follows continuation joining and precedes
     // inner comment removal from the joined command.
     pub(super) uml_opening_before_comments: bool,
+    pub(super) jaws_payload: bool,
 }
 
 impl ScannedLine<'_> {
@@ -478,6 +508,113 @@ impl Deref for ScannedLine<'_> {
 #[derive(Default)]
 pub(crate) struct CommentScanner {
     in_comment: bool,
+    jaws: JawsNote,
+}
+
+#[derive(Default)]
+struct JawsNote {
+    owner: TextOwner,
+    tim: Vec<(&'static str, TextOwner)>,
+    artwork: Option<&'static str>,
+    literal: bool,
+    last_legend_end: Option<usize>,
+}
+
+#[derive(Clone, Default)]
+struct TextOwner {
+    shared: crate::ast::shared::Parser,
+    after_header: bool,
+}
+
+impl JawsNote {
+    fn observe<'a>(
+        &mut self,
+        line: &str,
+        raw: &str,
+        next: usize,
+        input: &std::iter::Peekable<impl Iterator<Item = &'a str> + Clone>,
+    ) -> bool {
+        use crate::ast::shared;
+
+        let (opening, tag) = frame_tags(line);
+        let opening = Dialect::from_opening(opening);
+        if Dialect::Uml.closes(tag) || opening.is_some() && opening == physical_opening(raw) {
+            *self = Self::default();
+            return false;
+        }
+        if self.literal && !shared::note_end(line) {
+            return true;
+        }
+        self.literal = self.owner.after_header && line.starts_with("!!!");
+        if self.literal {
+            self.owner.after_header = false;
+            return true;
+        }
+        if !self.owner.shared.unfinished() && crate::sprites::literal_line(&mut self.artwork, line)
+        {
+            return false;
+        }
+        if self.tim_boundary(line) {
+            return false;
+        }
+
+        let eligible = !self.owner.shared.unfinished() && shared::colored_side_note_header(line);
+        let has_legend_end = self.owner.shared.needs_legend_end(line)
+            && *self
+                .last_legend_end
+                .get_or_insert_with(|| last_legend_end(input.clone(), next))
+                > next;
+        let _ = self.owner.shared.command(line, has_legend_end);
+        self.owner.after_header = eligible && self.owner.shared.in_side_note();
+        false
+    }
+
+    fn tim_boundary(&mut self, line: &str) -> bool {
+        use crate::preprocess::{block_directive, compound_end, inline_return};
+
+        let (keyword, argument) = block_directive(line);
+        // A body that is skipped or defined for later use cannot claim text
+        // outside that body. Keep the surrounding annotation state at each edge.
+        if let Some((end, owner)) = self.tim.last() {
+            if keyword == *end {
+                self.owner = self.tim.pop().unwrap().1;
+                return true;
+            }
+            if *end == "!endif" && matches!(keyword, "!else" | "!elseif") {
+                self.owner.clone_from(owner);
+                return true;
+            }
+        }
+        if keyword == "!function" && inline_return(argument).is_some() {
+            return false;
+        }
+        if let Some(end) = compound_end(keyword) {
+            self.tim.push((end, self.owner.clone()));
+            return true;
+        }
+        false
+    }
+}
+
+// An aligned legend is a block only when its terminator follows in this frame.
+fn last_legend_end<'a>(input: impl Iterator<Item = &'a str>, mut next: usize) -> usize {
+    let mut comments = CommentScanner::default();
+    let mut last = 0;
+    for raw in input {
+        next += raw.len();
+        if physical_opening(raw).is_some() || Dialect::Uml.closes(frame_tags(raw).1) {
+            break;
+        }
+        if let Some(line) = comments.scan(raw, |_| {}) {
+            if Dialect::Uml.closes(frame_tags(&line).1) {
+                break;
+            }
+            if crate::ast::shared::Parser::is_legend_end(&line) {
+                last = next;
+            }
+        }
+    }
+    last
 }
 
 impl CommentScanner {
@@ -603,6 +740,7 @@ fn borrowed_line(line: &str, mut range: Range<usize>, trim: bool) -> Option<Scan
         range,
         fragments: Vec::new(),
         uml_opening_before_comments: false,
+        jaws_payload: false,
     })
 }
 
@@ -633,5 +771,6 @@ fn join_parts(line: &str, mut parts: Vec<Range<usize>>, trim: bool) -> Option<Sc
         range,
         fragments: parts,
         uml_opening_before_comments: false,
+        jaws_payload: false,
     })
 }

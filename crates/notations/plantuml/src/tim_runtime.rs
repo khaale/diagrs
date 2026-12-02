@@ -110,7 +110,10 @@ impl Expander<'_> {
         while let Some(line) = body.get(cursor) {
             self.charge(line, depth)?;
             cursor += 1;
-            if !function && crate::sprites::literal_line(&mut self.sprite_payload, &line.text) {
+            if line.jaws_payload && function {
+                return Err(unsupported(line));
+            }
+            if !function && line.is_literal(&mut self.sprite_payload) {
                 self.charge_bytes(line.text.len() + 1, line)?;
                 self.emit(line.clone(), None);
                 continue;
@@ -313,6 +316,7 @@ impl Expander<'_> {
             text,
             origin,
             fragments,
+            jaws_payload: false,
         };
         if line.text.starts_with('!') {
             self.expand_line(line, depth);
@@ -405,7 +409,7 @@ impl Expander<'_> {
         let mut nested = Vec::new();
         let mut artwork = None;
         for (index, item) in body.iter().enumerate() {
-            if crate::sprites::literal_line(&mut artwork, &item.text) {
+            if item.is_literal(&mut artwork) {
                 continue;
             }
             let (keyword, argument) = block_directive(&item.text);
@@ -745,7 +749,7 @@ fn block_contents<'a>(body: &'a [BodyLine], end: &str) -> Option<(&'a [BodyLine]
     let mut nested = Vec::new();
     let mut artwork = None;
     for (index, line) in body.iter().enumerate() {
-        if crate::sprites::literal_line(&mut artwork, &line.text) {
+        if line.is_literal(&mut artwork) {
             continue;
         }
         let (keyword, argument) = block_directive(&line.text);
@@ -780,6 +784,7 @@ fn at_call(item: &BodyLine, call: &BodyLine) -> BodyLine {
         text: item.text.clone(),
         origin,
         fragments: item.fragments.clone(),
+        jaws_payload: item.jaws_payload,
     }
 }
 

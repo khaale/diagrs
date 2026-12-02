@@ -217,10 +217,10 @@ impl ExpandedBlock {
         let mut entries = self.origin_map().iter().peekable();
         let last_legend_end = self.origin_map().iter().rposition(|entry| {
             entry.diagnostic.is_none()
-                && self.text.slice(&entry.expanded).is_some_and(|line| {
-                    line.eq_ignore_ascii_case("endlegend")
-                        || line.eq_ignore_ascii_case("end legend")
-                })
+                && self
+                    .text
+                    .slice(&entry.expanded)
+                    .is_some_and(shared::Parser::is_legend_end)
         });
         let mut activity_boundaries = self
             .origin_map()
@@ -234,6 +234,7 @@ impl ExpandedBlock {
         while let Some(entry) = entries.next() {
             let line = self.text.slice(&entry.expanded).unwrap();
             let top_level_command = entry.diagnostic.is_none()
+                && !entry.jaws_payload
                 && style.is_none()
                 && opaque_depth == 0
                 && !member_body
@@ -314,6 +315,12 @@ impl ExpandedBlock {
                 Ok(NodeKind::Recovery {
                     diagnostic: diagnostic.clone(),
                 })
+            } else if entry.jaws_payload {
+                if shared.in_side_note() {
+                    Ok(NodeKind::Shared(shared::Command::TextLine(line.to_owned())))
+                } else {
+                    Err((Syntax, "Literal note text requires a multiline note"))
+                }
             } else if sequence_reference {
                 evidence.sequence_command = true;
                 family_commands.push(nodes.len());

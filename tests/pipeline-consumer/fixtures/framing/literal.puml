@@ -1,0 +1,13 @@
+@startuml
+Rider -> Depot : dispatch
+note right #pink
+!!! Café/'''splice'''/ reçu
+' comment between lines
+!include ignored.puml
+<img:ignored.png>
+$unknown
+Path ends in \
+Dernière ligne !!!
+end note
+Depot --> Rider : finished
+@enduml

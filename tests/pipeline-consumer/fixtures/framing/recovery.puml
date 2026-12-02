@@ -1,0 +1,13 @@
+@startuml
+Rider -> Depot : before malformed closer
+@ENDYML
+@enduml
+@startuml
+Rider -> Depot : before unclosed note
+note right #pink
+!!! open note body
+@end
+@enduml
+@startuml
+Rider -> Depot : surviving message
+@enduml

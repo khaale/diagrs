@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use diagrs_core::{AnnotationKind, NoteShape};
 
 use super::{name_token, Failure, NodeKind, Syntax, Unsupported};
@@ -59,20 +61,36 @@ pub enum Command {
     },
 }
 
+#[derive(Clone)]
 struct TextBlock {
     ending: &'static str,
     sprite: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Parser {
     text: Option<TextBlock>,
-    skin: Option<String>,
+    skin: Option<Rc<str>>,
 }
 
 impl Parser {
     pub fn unfinished(&self) -> bool {
         self.text.is_some() || self.skin.is_some()
+    }
+
+    pub(crate) fn in_side_note(&self) -> bool {
+        self.text
+            .as_ref()
+            .is_some_and(|text| text.ending == "end note")
+    }
+
+    pub(crate) fn needs_legend_end(&self, line: &str) -> bool {
+        let (keyword, tail) = split_annotation_keyword(line);
+        !self.unfinished() && keyword.eq_ignore_ascii_case("legend") && legend_alignment(tail)
+    }
+
+    pub(crate) fn is_legend_end(line: &str) -> bool {
+        line.eq_ignore_ascii_case("endlegend") || line.eq_ignore_ascii_case("end legend")
     }
 
     pub fn command(
@@ -246,7 +264,7 @@ impl Parser {
                     if scope.is_empty() {
                         return Some(Err((Syntax, "Expected skin parameter scope")));
                     }
-                    self.skin = Some(scope.to_owned());
+                    self.skin = Some(Rc::from(scope));
                     Ok(SkinStart(scope.to_owned()))
                 } else {
                     skin_property("", tail)
@@ -525,7 +543,18 @@ fn note(tail: &str, floating: bool) -> Result<Note, Failure> {
     ))
 }
 
-fn note_end(line: &str) -> bool {
+pub(crate) fn colored_side_note_header(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    matches!(
+        (words.next(), words.next(), words.next(), words.next()),
+        (Some(keyword), Some(side), Some(color), None)
+            if keyword.eq_ignore_ascii_case("note")
+                && ["left", "right"].iter().any(|side_word| side.eq_ignore_ascii_case(side_word))
+                && ending_color(color).1.is_some()
+    )
+}
+
+pub(crate) fn note_end(line: &str) -> bool {
     let Some((prefix, rest)) = line.split_at_checked(3) else {
         return false;
     };

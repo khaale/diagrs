@@ -4,7 +4,7 @@ use diagrs_core::{SourceFile, SourceSpan};
 
 use crate::{
     document::{lines, uml_header},
-    sprites,
+    sprites, Dialect,
 };
 
 #[derive(Clone, Eq, Hash, PartialEq)]
@@ -27,7 +27,7 @@ pub(super) fn block(file: &SourceFile, suffix: Option<&str>) -> Option<Selection
     let mut opening = None;
     let mut artwork = None;
     for (text, span, next) in lines(file, file.full_span()) {
-        if sprites::literal_line(&mut artwork, &text) {
+        if text.jaws_payload || sprites::literal_line(&mut artwork, &text) {
             continue;
         }
         if let Some(header) = uml_header(&text) {
@@ -42,7 +42,7 @@ pub(super) fn block(file: &SourceFile, suffix: Option<&str>) -> Option<Selection
             };
             frames += 1;
             opening = Some((next, selected));
-        } else if text.split_whitespace().next() == Some("@enduml") {
+        } else if Dialect::Uml.closes(text.split_whitespace().next().unwrap_or_default()) {
             if let Some((start, true)) = opening.take() {
                 return Some(Selection {
                     key: SelectionKey::Body(start),
@@ -77,10 +77,10 @@ pub(super) fn subpart(file: &SourceFile, name: &str) -> Result<Option<Selection>
     let mut start = None;
     let mut ranges = Vec::new();
     for (text, span, next) in lines(file, file.full_span()) {
-        let text: &str = &text;
-        if sprites::literal_line(&mut artwork, text) {
+        if text.jaws_payload || sprites::literal_line(&mut artwork, &text) {
             continue;
         }
+        let text: &str = &text;
         let (keyword, argument) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
         match keyword {
             "!startsub" => {

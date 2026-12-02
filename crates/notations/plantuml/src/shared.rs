@@ -25,6 +25,7 @@ pub(crate) fn collect<Id>(
     let mut sources = Vec::new();
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
+        let jaws_payload = ast.expanded.is_jaws_payload(&node.span);
         if let NodeKind::Shared(command) = &node.kind {
             match command {
                 Command::Annotation {
@@ -116,7 +117,7 @@ pub(crate) fn collect<Id>(
                     if !text.is_empty() {
                         source.append(text, &node.span, !matches!(binding, NoteBinding::Alias(_)));
                     }
-                    sources.push(source);
+                    sources.push((source, false));
                     payload = Some(Payload::Annotation(presentation.annotations.len()));
                     let mut style = crate::styles::resolve(
                         styles,
@@ -176,7 +177,9 @@ pub(crate) fn collect<Id>(
                 Command::TextLine(line) => {
                     let text = match payload {
                         Some(Payload::Annotation(index)) => {
-                            sources[index].append_payload_line(line, &node.span);
+                            let (source, literal) = &mut sources[index];
+                            source.append_payload_line(line, &node.span);
+                            *literal |= jaws_payload;
                             &mut presentation.annotations[index].text
                         }
                         Some(Payload::Sprite(index)) => &mut presentation.sprites[index].data,
@@ -189,6 +192,9 @@ pub(crate) fn collect<Id>(
                 }
                 _ => {}
             }
+        }
+        if jaws_payload {
+            continue;
         }
         let association = match &node.kind {
             NodeKind::Declaration(item) => item.alias.as_deref().or(Some(&item.name)),
@@ -236,7 +242,12 @@ pub(crate) fn collect<Id>(
             });
         }
     }
-    for (annotation, source) in presentation.annotations.iter_mut().zip(sources) {
+    for (annotation, (source, literal)) in presentation.annotations.iter_mut().zip(sources) {
+        if literal {
+            annotation.display.clone_from(&annotation.text);
+            annotation.rich = Some(source.parse_literal());
+            continue;
+        }
         annotation.display = display_with_references(
             &annotation.text,
             |_, _| {},

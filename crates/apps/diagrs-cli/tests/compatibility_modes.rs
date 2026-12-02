@@ -84,6 +84,64 @@ fn metadata_free_plantuml_pipe_preserves_order() {
 }
 
 #[test]
+fn plantuml_pipe_keeps_alternate_closers_and_literal_notes_in_order() {
+    let diagrams = [
+        "@startuml\nRider -> Depot : scan\n@end\n",
+        "@startuml\nclass Spare\n@endyml\n@enduml\n",
+        include_str!("../../../../tests/pipeline-consumer/fixtures/framing/literal.puml"),
+    ];
+    let singletons: Vec<_> = diagrams
+        .iter()
+        .map(|diagram| {
+            let output = plantuml_svg(diagram);
+            assert!(output.status.success(), "{:?}", output.stderr);
+            output.stdout
+        })
+        .collect();
+    let batch = plantuml_svg(&diagrams.concat());
+    assert!(batch.status.success(), "{:?}", batch.stderr);
+    assert_eq!(batch.stdout, singletons.concat());
+    let svg = std::str::from_utf8(&singletons[2]).unwrap();
+    for text in [
+        "!!! Café reçu",
+        "!include ignored.puml",
+        "&lt;img:ignored.png&gt;",
+        "Dernière ligne !!!",
+        "#ffc0cb",
+    ] {
+        assert!(svg.contains(text), "missing {text:?}");
+    }
+
+    let blank_note = "@startuml\nRider -> Depot : scan\nnote right #pink\n!!! first\n' comment\n\nlast !!!\nend note\n@enduml\n";
+    let adjacent = blank_note.replace("' comment\n\n", "' comment\n");
+    let height = |diagram: &str| {
+        let output = plantuml_svg(diagram);
+        assert!(output.status.success());
+        std::str::from_utf8(&output.stdout)
+            .unwrap()
+            .split_once(" height=\"")
+            .unwrap()
+            .1
+            .split_once('"')
+            .unwrap()
+            .0
+            .parse::<f64>()
+            .unwrap()
+    };
+    assert!(height(blank_note) > height(&adjacent));
+
+    let recovery = plantuml_svg(include_str!(
+        "../../../../tests/pipeline-consumer/fixtures/framing/recovery.puml"
+    ));
+    assert_eq!(recovery.status.code(), Some(200));
+    let diagnostics = String::from_utf8(recovery.stderr).unwrap();
+    assert_eq!(diagnostics.matches("ERROR\n2\n").count(), 2);
+    assert!(String::from_utf8(recovery.stdout)
+        .unwrap()
+        .contains("surviving message"));
+}
+
+#[test]
 fn plantuml_pipe_reports_automatic_layout_fallback_on_stderr() {
     let cycle = "[A] --> [B]\n[B] --> [A]\n@enduml\n";
     let automatic = plantuml_svg(&format!("@startuml\n{cycle}"));
