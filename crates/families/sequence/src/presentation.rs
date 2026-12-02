@@ -449,16 +449,6 @@ impl Presenter for SequencePresenter {
         widths: &BTreeMap<OccurrenceId, f64>,
     ) -> MeasuredSequence {
         let width = |id| widths.get(&id).copied().unwrap_or(224.0);
-        let measure_rich = |document: &RichDocument, size, wrap| {
-            self.font.measure_rich(
-                document,
-                size,
-                wrap,
-                &TextStyle::default(),
-                &view.presentation.document.sprites,
-            )
-        };
-        let rich = |document: &RichDocument, size, id| measure_rich(document, size, width(id));
         let arrow = &view.presentation.message_style;
         let message_font = arrow.font_name.as_ref().map(|name| name.value.as_str());
         let message_size = arrow
@@ -694,6 +684,13 @@ impl Presenter for SequencePresenter {
                 Some((*fragment.branches.first()?, keyword))
             })
             .collect();
+        // Pinned fragment guards remain left-aligned even when the frame has an alignment rule.
+        let group_style = &diagrs_core::ElementStyle {
+            horizontal_alignment: None,
+            default_alignment: None,
+            ..view.presentation.fragment_style.clone()
+        };
+        let tab_style = &view.presentation.fragment_header_style;
         let mut branches: BTreeMap<_, _> = model
             .branches
             .iter()
@@ -716,12 +713,13 @@ impl Presenter for SequencePresenter {
                     view.branch_id(id),
                     MeasuredBranch {
                         operator: keyword.map(|keyword| {
-                            self.font.measure_styled(
+                            sequence_label(
+                                &self.font,
                                 keyword,
                                 LightTheme::EDGE_SIZE,
                                 f64::INFINITY,
                                 true,
-                                false,
+                                tab_style,
                             )
                         }),
                         label: text.map(|label| {
@@ -739,12 +737,22 @@ impl Presenter for SequencePresenter {
                                     );
                                     content.push(Located::generated(Inline::Text("]".to_owned())));
                                 }
-                                rich(&document, LightTheme::EDGE_SIZE, occurrence)
+                                sequence_rich_label(
+                                    &self.font,
+                                    &document,
+                                    LightTheme::EDGE_SIZE,
+                                    width(occurrence),
+                                    group_style,
+                                    &view.presentation.document.sprites,
+                                )
                             } else {
-                                self.font.measure(
+                                sequence_label(
+                                    &self.font,
                                     &format!("[{label}]"),
                                     LightTheme::EDGE_SIZE,
                                     width(occurrence),
+                                    false,
+                                    group_style,
                                 )
                             }
                         }),
@@ -830,10 +838,16 @@ impl Presenter for SequencePresenter {
             .enumerate()
             .map(|(index, delay)| {
                 let id = view.delay_id(index);
-                let label = delay
-                    .label
-                    .as_ref()
-                    .map(|doc| rich(doc, LightTheme::EDGE_SIZE, id));
+                let label = delay.label.as_ref().map(|doc| {
+                    sequence_rich_label(
+                        &self.font,
+                        doc,
+                        LightTheme::EDGE_SIZE,
+                        width(id),
+                        &view.presentation.lifeline_delay_style,
+                        &view.presentation.document.sprites,
+                    )
+                });
                 let height = label
                     .as_ref()
                     .map_or(24.0, |label| (label.size.height + 12.0).max(24.0));
@@ -878,12 +892,6 @@ impl Presenter for SequencePresenter {
                     .collect(),
             })
             .collect();
-        let box_font_size = view
-            .presentation
-            .box_style
-            .font_size
-            .as_ref()
-            .map_or(13.0, |value| value.value);
         let boxes = view
             .presentation
             .document
@@ -899,12 +907,13 @@ impl Presenter for SequencePresenter {
                 let first = members.next()?;
                 let last = members.next_back().unwrap_or(first);
                 let title = (!group.label.is_empty()).then(|| {
-                    self.font.measure_styled(
+                    sequence_label(
+                        &self.font,
                         &group.label,
-                        box_font_size,
+                        13.0,
                         f64::INFINITY,
                         true,
-                        false,
+                        &view.presentation.box_style,
                     )
                 });
                 let fill = view
@@ -966,6 +975,20 @@ impl Presenter for SequencePresenter {
             .as_ref()
             .map_or(LightTheme::CANVAS, |fill| fill.value.into());
         let box_style = &view.presentation.box_style;
+        let fragment_style = &view.presentation.fragment_style;
+        let tab_style = &view.presentation.fragment_header_style;
+        let fragment_fill = fragment_style
+            .fill
+            .as_ref()
+            .map_or(LightTheme::GROUP, |fill| fill.value.into());
+        let fragment_border = fragment_style
+            .stroke
+            .as_ref()
+            .map_or(LightTheme::LINE, |line| line.value.into());
+        let mut activation_style = view.presentation.activation_style.clone();
+        activation_style.corner_radius = None;
+        activation_style.stroke_width = None;
+        activation_style.dash = None;
         let box_fill = box_style.fill.as_ref().map_or_else(
             || {
                 view.presentation
@@ -1018,18 +1041,7 @@ impl Presenter for SequencePresenter {
                 };
                 scene.items.push(Item {
                     occurrence: None,
-                    paint: {
-                        let box_fill = group.fill.unwrap_or(box_fill);
-                        if let Some(radius) = &box_style.corner_radius {
-                            Paint::frame(bounds, radius.value, Some(box_fill), box_border)
-                        } else {
-                            Paint::Box {
-                                bounds,
-                                fill: box_fill,
-                                stroke: box_border,
-                            }
-                        }
-                    },
+                    paint: decorated_box(bounds, box_fill, box_border, group.fill, box_style),
                 });
                 if let Some(label) = &group.title {
                     text(
@@ -1046,7 +1058,19 @@ impl Presenter for SequencePresenter {
             }
         }
         for (&id, &bounds) in &placement.fragments {
-            rectangle(&mut scene, id, bounds, LightTheme::GROUP, LightTheme::LINE);
+            scene.items.push(
+                Item {
+                    occurrence: Some(id),
+                    paint: decorated_box(
+                        bounds,
+                        fragment_fill,
+                        fragment_border,
+                        None,
+                        fragment_style,
+                    ),
+                }
+                .with_shadow(fragment_style.shadow.as_ref().map_or(0.0, |v| v.value)),
+            );
             let ModelObject::Event(event) = view.objects[id.0] else {
                 continue;
             };
@@ -1107,7 +1131,7 @@ impl Presenter for SequencePresenter {
                 ],
                 true,
                 false,
-                LightTheme::LINE,
+                fragment_border,
             );
         }
         let mut delay_gaps: Vec<_> = placement.delays.values().copied().collect();
@@ -1134,18 +1158,12 @@ impl Presenter for SequencePresenter {
             let [from, to] = placed.lifeline;
             for (top, bottom, delay) in vertical_spans(from.y, to.y, &delay_gaps) {
                 let points = [Point { x: from.x, y: top }, Point { x: to.x, y: bottom }];
-                if delay {
-                    path_with_pattern(
-                        &mut scene,
-                        id,
-                        &points,
-                        Some((5.0, 0.2)),
-                        false,
-                        LightTheme::MUTED_LINE,
-                    );
+                let style = if delay {
+                    &view.presentation.lifeline_delay_style
                 } else {
-                    path(&mut scene, id, &points, true, false, LightTheme::MUTED_LINE);
-                }
+                    &view.presentation.lifeline_style
+                };
+                lifeline(&mut scene, id, points, delay, style);
             }
             if let Some(event) = participant.destruction {
                 let center = Point { x: to.x, y: to.y };
@@ -1198,7 +1216,8 @@ impl Presenter for SequencePresenter {
                     id,
                     tab,
                     operator,
-                    fill.map_or(LightTheme::ELEMENT, |fill| fill.value.into()),
+                    fill.map(|fill| fill.value.into()),
+                    tab_style,
                 );
             }
             if let (Some(at), Some(label)) = (branch.label, &measured_branch.label) {
@@ -1206,9 +1225,21 @@ impl Presenter for SequencePresenter {
                     ModelObject::Branch(branch) => view.presentation.branch_fills.get(&branch),
                     _ => None,
                 };
-                let backing = fill.map_or(LightTheme::GROUP, |fill| fill.value.into());
-                LightTheme::label_backing(&mut scene, id, at, label, backing);
-                text(&mut scene, Some(id), at, label, LightTheme::INK);
+                let backing = fill.map_or(fragment_fill, |fill| fill.value.into());
+                if fill.is_some()
+                    || (fragment_style.fill.is_none()
+                        && !fragment_style
+                            .transparent_fill
+                            .as_ref()
+                            .is_some_and(|v| v.value))
+                {
+                    LightTheme::label_backing(&mut scene, id, at, label, backing);
+                }
+                let ink = fragment_style
+                    .text
+                    .as_ref()
+                    .map_or(LightTheme::INK, |v| v.value.into());
+                text(&mut scene, Some(id), at, label, ink);
             }
         }
         for (&id, &bounds) in &placement.activations {
@@ -1226,10 +1257,27 @@ impl Presenter for SequencePresenter {
                         .and_then(|colors| colors[index].as_ref())
                         .map_or(fallback, |color| color.value.into())
                 };
-                let fill = color(0, LightTheme::ACCENT);
-                let stroke = color(1, LightTheme::LINE);
+                let fill = activation_style
+                    .fill
+                    .as_ref()
+                    .map_or(LightTheme::ACCENT, |v| v.value.into());
+                let border = activation_style
+                    .stroke
+                    .as_ref()
+                    .map_or(LightTheme::LINE, |v| v.value.into());
+                let stroke = color(1, border);
+                let inline = colors
+                    .and_then(|colors| colors[0].as_ref())
+                    .map(|v| v.value.into());
+                let paint = |bounds| {
+                    Item {
+                        occurrence: Some(id),
+                        paint: decorated_box(bounds, fill, stroke, inline, &activation_style),
+                    }
+                    .with_shadow(activation_style.shadow.as_ref().map_or(0.0, |v| v.value))
+                };
                 if delay_gaps.is_empty() {
-                    rectangle(&mut scene, id, bounds, fill, stroke);
+                    scene.items.push(paint(bounds));
                     continue;
                 }
                 for (top, bottom, delay) in vertical_spans(
@@ -1248,7 +1296,7 @@ impl Presenter for SequencePresenter {
                                 height: bottom - top,
                             },
                         };
-                        rectangle(&mut scene, id, segment, fill, stroke);
+                        scene.items.push(paint(segment));
                     }
                 }
             }
@@ -1262,7 +1310,13 @@ impl Presenter for SequencePresenter {
                     x: 0.0,
                     y: (bounds.size.height - label.size.height) / 2.0,
                 });
-                text(&mut scene, Some(id), origin, label, LightTheme::INK);
+                let ink = view
+                    .presentation
+                    .lifeline_delay_style
+                    .text
+                    .as_ref()
+                    .map_or(LightTheme::INK, |v| v.value.into());
+                text(&mut scene, Some(id), origin, label, ink);
             }
         }
         for (&id, placed) in &placement.messages {
@@ -1396,15 +1450,16 @@ fn paint_operator_tab(
     id: OccurrenceId,
     bounds: Rect,
     operator: &MeasuredText,
-    fill: Color,
+    inline: Option<Color>,
+    style: &diagrs_core::ElementStyle,
 ) {
     let point = |x, y| bounds.origin.offset(Point { x, y });
     let width = bounds.size.width;
     let height = bounds.size.height;
     scene.items.push(Item {
         occurrence: Some(id),
-        paint: Paint::Path {
-            commands: vec![
+        paint: Paint::patterned_path(
+            vec![
                 PathCommand::Move(bounds.origin),
                 PathCommand::Line(point(width, 0.0)),
                 PathCommand::Line(point(width, height * 0.55)),
@@ -1412,27 +1467,168 @@ fn paint_operator_tab(
                 PathCommand::Line(point(0.0, height)),
                 PathCommand::Close,
             ],
-            fill: Some(fill),
-            stroke: Some(LightTheme::LINE),
-        },
+            surface_fill(style, LightTheme::ELEMENT, inline),
+            style.fill_end.filter(|_| inline.is_none()),
+            Some(
+                style
+                    .stroke
+                    .as_ref()
+                    .map_or(LightTheme::LINE, |v| v.value.into()),
+            ),
+            style.stroke_width.as_ref().map_or(1.0, |v| v.value),
+            style.dash.as_ref().and_then(|v| v.value),
+        )
+        .with_fill_opacity(
+            style
+                .fill_opacity
+                .as_ref()
+                .filter(|_| inline.is_none())
+                .map(|v| v.value),
+        ),
     });
     text(
         scene,
         Some(id),
         point(8.0, (height - operator.size.height) / 2.0),
         operator,
-        LightTheme::INK,
+        style
+            .text
+            .as_ref()
+            .map_or(LightTheme::INK, |v| v.value.into()),
     );
 }
 
-fn rectangle(scene: &mut Scene, id: OccurrenceId, bounds: Rect, fill: Color, stroke: Color) {
-    scene.items.push(Item {
-        occurrence: Some(id),
-        paint: Paint::Box {
+fn sequence_label(
+    font: &Font,
+    text: &str,
+    size: f64,
+    width: f64,
+    bold_default: bool,
+    style: &diagrs_core::ElementStyle,
+) -> MeasuredText {
+    let (bold, italic) = style
+        .font_emphasis
+        .as_ref()
+        .map_or((bold_default, false), |v| v.value);
+    let mut measured = font
+        .for_run(style.font_name.as_ref().map(|v| v.value.as_str()), text)
+        .measure_styled(
+            text,
+            style.font_size.as_ref().map_or(size, |v| v.value),
+            width,
+            bold,
+            italic,
+        );
+    measured.align_lines(style.line_alignment().unwrap_or_default());
+    measured
+}
+
+fn sequence_rich_label(
+    font: &Font,
+    document: &RichDocument,
+    size: f64,
+    width: f64,
+    style: &diagrs_core::ElementStyle,
+    sprites: &[diagrs_core::Sprite],
+) -> MeasuredText {
+    let (bold, italic) = style
+        .font_emphasis
+        .as_ref()
+        .map_or((false, false), |v| v.value);
+    font.measure_rich_aligned(
+        document,
+        style.font_size.as_ref().map_or(size, |v| v.value),
+        width,
+        &TextStyle {
+            bold: Some(bold),
+            italic: Some(italic),
+            font: style.font_name.as_ref().map(|v| v.value.clone()),
+            hyperlink: style.hyperlink_paint(),
+            ..TextStyle::default()
+        },
+        sprites,
+        style.line_alignment().unwrap_or_default(),
+    )
+}
+
+fn surface_fill(
+    style: &diagrs_core::ElementStyle,
+    fallback: Color,
+    inline: Option<Color>,
+) -> Option<Color> {
+    inline.or_else(|| {
+        (!style.transparent_fill.as_ref().is_some_and(|v| v.value))
+            .then(|| style.fill.as_ref().map_or(fallback, |v| v.value.into()))
+    })
+}
+
+fn decorated_box(
+    bounds: Rect,
+    fill: Color,
+    border: Color,
+    inline: Option<Color>,
+    style: &diagrs_core::ElementStyle,
+) -> Paint {
+    let fill = surface_fill(style, fill, inline);
+    let radius = style.corner_radius.as_ref().map_or(0.0, |v| v.value);
+    let width = style.stroke_width.as_ref().map_or(1.0, |v| v.value);
+    let dash = style.dash.as_ref().and_then(|v| v.value);
+    let gradient = style.fill_end.filter(|_| inline.is_none());
+    let opacity = style
+        .fill_opacity
+        .as_ref()
+        .filter(|_| inline.is_none())
+        .map(|v| v.value);
+    if let Some(fill) =
+        fill.filter(|_| radius == 0.0 && width == 1.0 && dash.is_none() && gradient.is_none())
+    {
+        return Paint::Box {
             bounds,
             fill,
-            stroke,
+            stroke: border,
+        }
+        .with_fill_opacity(opacity);
+    }
+    let Paint::Path { commands, .. } = Paint::frame(bounds, radius, fill, border) else {
+        unreachable!("sequence frame path")
+    };
+    Paint::patterned_path(commands, fill, gradient, Some(border), width, dash)
+        .with_fill_opacity(opacity)
+}
+
+fn lifeline(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    points: [Point; 2],
+    delay: bool,
+    style: &diagrs_core::ElementStyle,
+) {
+    let color = style
+        .stroke
+        .as_ref()
+        .map_or(LightTheme::MUTED_LINE, |v| v.value.into());
+    if style.stroke_width.is_none() && style.dash.is_none() {
+        let pattern = if delay { (5.0, 0.2) } else { (9.0, 5.0 / 9.0) };
+        path_with_pattern(scene, id, &points, Some(pattern), false, color);
+        return;
+    }
+    let dash = style.dash.as_ref().map_or_else(
+        || {
+            let (ink, gap) = if delay { (1.0, 4.0) } else { (5.0, 5.0) };
+            Some(diagrs_core::DashPattern { ink, gap })
         },
+        |v| v.value,
+    );
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: Paint::patterned_path(
+            vec![PathCommand::Move(points[0]), PathCommand::Line(points[1])],
+            None,
+            None,
+            Some(color),
+            style.stroke_width.as_ref().map_or(1.0, |v| v.value),
+            dash,
+        ),
     });
 }
 

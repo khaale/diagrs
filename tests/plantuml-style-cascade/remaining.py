@@ -679,6 +679,125 @@ def wrap_strategies(check):
         assert lines(whole) == [label]
 
 
+def sequence_decoration(check):
+    line, fill, ink, inline = "#815529", "#bc88d1", "#2534ff", "#008811"
+    body = "participant A\nparticipant B\nA -> B : Signal"
+    style = f"LineColor {line}\nLineThickness 4\nLineStyle 6-2"
+    source = styled("lifeline", body, style)
+    for svg in check.svgs(source):
+        shafts = stroke_shapes(svg, line)
+        assert len(shafts) == 2
+        for _, attrs in shafts:
+            assert float(attrs["stroke-width"]) == 4
+            assert re.split(r"[, ]+", attrs["stroke-dasharray"]) == ["6", "2"]
+    assert_png(check.png(source), (line,), ())
+    legacy_lifeline = block(f"skinparam SequenceLifeLineBorderColor {line}\n{body}")
+    assert all(len(stroke_shapes(svg, line)) == 2 for svg in check.svgs(legacy_lifeline))
+
+    delay = body + "\n... Pause ...\nB -> A"
+    delayed = styled("delay", delay, f"{style}\nFontColor {ink}\nFontSize 18")
+    for svg in check.svgs(delayed):
+        assert label_paints(svg)["Pause"] == ink
+        assert any(float(attrs["stroke-width"]) == 4 and
+                   re.split(r"[, ]+", attrs["stroke-dasharray"]) == ["6", "2"]
+                   for _, attrs in stroke_shapes(svg, line))
+    legacy_delay = block(f"skinparam SequenceDelayFontColor {ink}\n{delay}")
+    assert all(label_paints(svg)["Pause"] == ink for svg in check.svgs(legacy_delay))
+
+    default_patterns = styled("lifeline", delay, f"LineColor {line}\nLineThickness 4")
+    for svg in check.svgs(default_patterns):
+        patterns = {tuple(re.split(r"[, ]+", attrs["stroke-dasharray"]))
+                    for _, attrs in stroke_shapes(svg, line)}
+        assert patterns == {("5", "5"), ("1", "4")}
+
+    activation = "participant A\nparticipant B\nA -> B\nactivate B\nB --> A\ndeactivate B"
+    source = styled("activationBox", activation, style + f"\nBackGroundColor {fill}\nShadowing 6")
+    for svg in check.svgs(source):
+        shapes = stroke_shapes(svg, line)
+        assert shapes and all(float(attrs.get("stroke-width", "1")) == 1
+                              and "stroke-dasharray" not in attrs for _, attrs in shapes)
+        assert all(e.get("fill", "").lower() == fill for e, _ in shapes)
+        assert list(svg.iter(SVG + "filter"))
+    explicit = source.replace(b"activate B\n", f"activate B {inline}\n".encode(), 1)
+    for svg in check.svgs(explicit):
+        assert any(e.get("fill", "").lower() == inline for e, _ in stroke_shapes(svg, line))
+    legacy_activation = block(f"skinparam SequenceLifeLineBackgroundColor {fill}\n{activation}")
+    assert all(any(e.get("fill", "").lower() == fill for e in svg.iter())
+               for svg in check.svgs(legacy_activation))
+
+    box = "box \"Band\"\nparticipant A\nparticipant B\nend box\nA -> B : Signal"
+    source = styled("box", box, style + f"\nBackGroundColor {fill}\nRoundCorner 14\nFontColor {ink}")
+    for svg in check.svgs(source):
+        outer, = stroke_shapes(svg, line)
+        assert outer[0].get("fill").lower() == fill
+        assert float(outer[1]["stroke-width"]) == 4
+        assert re.split(r"[, ]+", outer[1]["stroke-dasharray"]) == ["6", "2"]
+        assert label_paints(svg)["Band"] == ink
+    assert_png(check.png(source), (fill, ink, line), ())
+
+    fragment = "participant A\nparticipant B\nalt Ready\nA -> B\nelse Later\nB -> A\nend"
+    tab = "#d4a445"
+    source = block(f"""<style>
+group {{
+  BackGroundColor {fill}
+  LineColor {line}
+  LineThickness 4
+  LineStyle 6-2
+  RoundCorner 14
+  Shadowing 6
+  FontColor {ink}
+}}
+groupHeader {{
+  BackGroundColor {tab}
+  FontColor {inline}
+}}
+</style>
+{fragment}""")
+    for svg in check.svgs(source):
+        assert any(e.get("fill", "").lower() == fill and float(attrs.get("stroke-width", "1")) == 4
+                   for e, attrs in stroke_shapes(svg, line))
+        assert list(svg.iter(SVG + "filter"))
+        assert any(e.get("fill", "").lower() == tab for e in svg.iter())
+        labels = label_paints(svg)
+        assert labels["[Ready]"] == labels["[Later]"] == ink
+        assert labels["alt"] == inline
+    assert_png(check.png(source), (fill, line, ink, tab, inline), ())
+
+    for rules in (
+        f"skinparam SequenceGroupBackgroundColor {tab}\nskinparam SequenceGroupBorderColor {line}",
+        f"skinparam sequenceGroup {{\nBackgroundColor {tab}\nBorderColor {line}\n}}",
+    ):
+        for svg in check.svgs(block(f"{rules}\n{fragment}")):
+            panels = [e for e in svg.iter() if e.get("fill", "").lower() == tab]
+            assert panels and all(e.tag == SVG + "path" for e in panels)
+            shafts = stroke_shapes(svg, line)
+            assert any(e.get("fill", "").lower() == tab for e, _ in shafts)
+            assert any(e.tag == SVG + "rect" for e, _ in shafts)
+
+    transparent = styled("group", fragment, "BackGroundColor transparent")
+    native = check.svgs(transparent)[1]
+    assert all(e.get("fill") != "#e7f0f9" for e in native.iter(SVG + "rect"))
+    labels = label_paints(native)
+    assert "[Ready]" in labels and "[Later]" in labels
+
+    phrases = (
+        ("box", box.replace("Band", "Blue Red Gold Lime"), "Blue Red Gold Lime"),
+        ("group", fragment.replace("Ready", "Blue Red Gold Lime"), "[Blue Red Gold Lime]"),
+        ("delay", delay.replace("Pause", "Blue Red Gold Lime"), "Blue Red Gold Lime"),
+    )
+    for role, contents, phrase in phrases:
+        for svg in check.svgs(styled(role, contents, "MaximumWidth 30")):
+            assert phrase in label_paints(svg)
+
+    multiline = fragment.replace("Ready", "longer signal\\nsmall")
+    left = styled("group", multiline, "HorizontalAlignment left")
+    right = styled("group", multiline, "HorizontalAlignment right")
+    for first, second in zip(check.svgs(left), check.svgs(right)):
+        assert [(e.tag, e.attrib, e.text) for e in first.iter()] == [
+            (e.tag, e.attrib, e.text) for e in second.iter()
+        ]
+
+
 def legacy_hyperlink_controls(check):
     content = "participant A\nparticipant B\nA -> B : [[https://example.test linked text]]"
     def source(setting):
@@ -734,6 +853,7 @@ def main():
     surface_opacity(check)
     terminal_and_corner_styles(check)
     spaced_activity_tracks(check)
+    sequence_decoration(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

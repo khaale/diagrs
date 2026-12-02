@@ -65,6 +65,19 @@ package containment and wrapping on both native and pinned SVG. The
 controls for rejected modifiers and sibling recovery.
 
 
+## Sequence style hosts
+
+The public fixtures cover separate lifeline and delay strokes, delay text,
+activation fill and shadow, participant boxes and their headings, and the frame,
+operator tab and guard text of a fragment. Pinned Java keeps activation outlines
+solid at width 1 even when that scope supplies a width or dash pattern. Inline
+activation and branch fills retain their precedence. Frames and operator tabs
+use independent style properties. The legacy group background applies to the
+operator tab, and the legacy group border applies to both the frame and tab.
+Pinned box headings, guards and delay captions ignore `MaximumWidth`. Guards
+also keep their left alignment. Legacy lifeline and delay aliases have direct
+controls.
+
 ## Denied C4 gallery baseline
 
 The public `c4-include-denied` analysis gallery case fails the expected null model
@@ -92,5 +105,6 @@ Scope properties on an existing glyph independently of recognition of new
 PlantUML commands. Unimplemented annotation syntax belongs to
 [Complete PlantUML Annotations](../../openspec/changes/complete-plantuml-annotations/proposal.md).
 Image fetching and sprite artwork stay under the existing resource changes.
-The inventory still includes scoped Sequence decoration and alignment,
-Activity track routing on compound paths, and additional glyph geometry and paint.
+Open renderer coverage includes Sequence message placement alignment,
+Activity parallel-track routing on compound paths, and additional glyph
+geometry and paint.

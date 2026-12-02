@@ -69,6 +69,11 @@ pub struct Presentation {
     pub box_fills: std::collections::BTreeMap<usize, diagrs_core::Styled<[u8; 3]>>,
     pub message_notes: std::collections::BTreeMap<usize, EventId>,
     pub box_style: diagrs_core::ElementStyle,
+    pub lifeline_style: diagrs_core::ElementStyle,
+    pub lifeline_delay_style: diagrs_core::ElementStyle,
+    pub activation_style: diagrs_core::ElementStyle,
+    pub fragment_style: diagrs_core::ElementStyle,
+    pub fragment_header_style: diagrs_core::ElementStyle,
     pub participant_labels: std::collections::HashMap<ParticipantId, String>,
     /// Default pattern for messages whose syntax selects a dashed shaft.
     pub message_pattern: Option<diagrs_core::DashPattern>,

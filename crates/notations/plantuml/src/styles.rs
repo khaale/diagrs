@@ -839,6 +839,31 @@ fn skin(
     {
         return Some((0, "linecolor".to_owned()));
     }
+    if diagram == "sequencediagram" {
+        if matches!(
+            (scope, name),
+            ("", "sequencegroupbackgroundcolor") | ("sequencegroup", "backgroundcolor")
+        ) {
+            return (kind == "groupheader").then(|| (0, "backgroundcolor".to_owned()));
+        }
+        if matches!(
+            (scope, name),
+            ("", "sequencegroupbordercolor") | ("sequencegroup", "bordercolor")
+        ) {
+            return matches!(kind, "group" | "groupheader").then(|| (0, "linecolor".to_owned()));
+        }
+        if kind == "activationbox"
+            && matches!(
+                (scope, name),
+                ("", "sequencelifelinebackgroundcolor") | ("sequencelifeline", "backgroundcolor")
+            )
+        {
+            return Some((0, "backgroundcolor".to_owned()));
+        }
+        if kind == "lifeline delay" && scope.is_empty() && name == "sequencelifelinebordercolor" {
+            return Some((0, "linecolor".to_owned()));
+        }
+    }
     let (specificity, property) = if scope.is_empty() {
         if name == "colorarrowseparationspace" && diagram == "activitydiagram" && kind == "arrow" {
             return Some((0, name.to_owned()));
@@ -893,6 +918,11 @@ fn skin(
             .find(|property| name.ends_with(**property))?;
         let prefix = &name[..name.len() - property.len()];
         let prefix = match (prefix, kind, *property) {
+            (
+                "sequencedelay",
+                "lifeline delay",
+                "fontcolor" | "fontname" | "fontsize" | "fontstyle" | "bordercolor",
+            ) => "lifeline delay",
             ("class", "class", "fontcolor" | "fontname" | "fontsize" | "fontstyle") => return None,
             ("classattribute", "class", "fontcolor" | "fontname" | "fontsize" | "fontstyle") => {
                 "class"

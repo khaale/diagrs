@@ -283,6 +283,11 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         presentation.document.canvas_decoration,
     ) = crate::styles::canvas(&presentation.styles, "sequencediagram");
     presentation.box_style = style("box", &[]);
+    presentation.lifeline_style = style("lifeline", &[]);
+    presentation.lifeline_delay_style = style("lifeline delay", &[]);
+    presentation.activation_style = style("activationbox", &[]);
+    presentation.fragment_style = style("group", &[]);
+    presentation.fragment_header_style = style("groupheader", &[]);
     for (id, participant) in lowerer.model.participants() {
         if let Some(label) = crate::shared::label_override(&participant.name) {
             presentation.participant_labels.insert(id, label);

@@ -11,7 +11,8 @@ scoped Sequence stereotypes, annotation and Activity measurements, and canvas
 transparency, partial opacity and gradients. The driver also probes Class
 compartments, multiline alignment, parallel structural and Activity strokes,
 rank opt-out, transparent heads, fixed port and marker geometry, and RGBA
-shape fills and gradient stops.
+shape fills and gradient stops. Sequence probes distinguish lifelines, delays,
+activation bars, participant boxes, and fragment paint.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.
