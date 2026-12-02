@@ -125,7 +125,7 @@ options.
 | Exports and transforms | EPS (`-teps`), PDF (`-tpdf`), TXT/UTXT (`-ttxt`, `-tutxt`), LaTeX, HTML, SCXML, VDX, XMI and variants, Base64, Braille, `--preproc`, `--obfuscate` (`-cypher`), and sprites (`-encodesprite`, `-sprite`). |
 | Input preprocessing | `--config` (`-config`), `--define` (`-D`), `--include` (`-I`), `--pragma` (`-P`), `--skinparam` (`-S`), `--theme`, `--dark-mode` and `--exclude` (`-x`). Other encodings and Word extraction (`-word`) are outside the initial input scope. |
 | Batch execution and diagnostics | `--check-before-run` (`-failfast2`), `--stop-on-error` (`-failfast`), `--threads` (`-nbthread`), `--overwrite`, `--duration`, `--verbose`, `--progress-bar`, `-stdrpt`, Graphviz setup/check/debugging, statistics and reporting. |
-| Metadata, URL encodings and alternative pipe protocols | Source extraction (`-metadata`), freshness checks (`-checkmetadata`), disable metadata (`-nometadata`), URL encoding/decoding, `-pipeimageindex`, `-pipedelimitor`, `-pipemap`, `-pipenostderr`, `-filename` and `-filedir`. |
+| Metadata, URL encodings and alternative pipe protocols | Source extraction (`-metadata`), freshness checks (`-checkmetadata`), URL encoding/decoding, `-pipeimageindex`, `-pipedelimitor`, `-pipemap`, `-pipenostderr`, `-filename` and `-filedir`. |
 | Other modes | GUI, headless mode selection, clipboard, splash screen, HTTP/FTP servers, language keywords, standard library and font listings, license and author displays. |
 
 See the [OpenSpec change](../../openspec/changes/archive/2026-12-02-provide-plantuml-cli/proposal.md),

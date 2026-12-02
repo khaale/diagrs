@@ -1,5 +1,7 @@
 ## Implementation and acceptance
 
+- [ ] Verify colored sequence notes attached to messages. Check source origin, attachment row, authored side, fill and display order.
+
 - [ ] 1. Inventory the pinned constructs, record current behavior and establish independent expected outcomes, including negative controls.
 - [ ] 2. Implement and verify attachment and order. Check that each note retains its authored origin and targets; the visual attachment, side and order match the pinned semantics without altering semantic inventory.
 - [ ] 3. Implement and verify document bands. Check that each applicable family exports the correct text, order, alignment and bounds, including on multiline input.

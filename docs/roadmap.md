@@ -36,8 +36,28 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | Optional | [provide-mermaid-cli](../openspec/changes/archive/2026-12-02-provide-mermaid-cli/proposal.md) | After the optional Mermaid sequence frontend. A second independently installable compatibility command. |
 | BPMN input | [analyze-bpmn-xml](../openspec/changes/archive/2026-12-02-analyze-bpmn-xml/proposal.md) | Uses the M7i projector contract. Independent of PlantUML presentation fixes. Authored-plane rendering follows this analysis slice. |
 | BPMN rendering | [render-bpmn-di](../openspec/changes/archive/2026-12-02-render-bpmn-di/proposal.md) | After analyze-bpmn-xml. Render the selected authored plane through shared SVG/PNG exporters. |
-
 | Non-UML Files and JSON | [support-plantuml-files-and-json](../openspec/changes/archive/2026-12-02-support-plantuml-files-and-json/proposal.md) | Uses the existing projector, scene and gallery. Can proceed alongside UML family rendering. |
+| PlantUML batch compatibility | [improve-plantuml-batch-compatibility](../openspec/changes/improve-plantuml-batch-compatibility/proposal.md) | Verify the SVG pipe invocation and establish the reusable batch acceptance gate. Continue in the order below. |
+
+## PlantUML compatibility implementation order
+
+Finish and review the current implementation checkpoint first. Continue one change at a time in the project checkout on the same branch. Start each change from the preceding verified commit. This sequence takes precedence over the parallel scheduling guidance below. The private replay provides priorities and a regression gate. Each owning change defines its own completion criteria and uses original synthetic fixtures for repository evidence.
+
+| Order | Change | Acceptance focus |
+|---|---|---|
+| 1 | [Batch CLI](../openspec/changes/improve-plantuml-batch-compatibility/proposal.md) | Exact SVG pipe invocation and ordered batch output. |
+| 2 | [Sequence syntax](../openspec/changes/expand-plantuml-sequence-syntax/proposal.md) | Complete numbering, combined fragments, arrow grammar and lifetimes. |
+| 3 | [Style cascade](../openspec/changes/complete-plantuml-style-cascade/proposal.md) | Complete the style inventory, including strokes, named colors, branch fills and structural label width. |
+| 4 | [Visibility and grouping](../openspec/changes/complete-plantuml-visibility-and-groups/proposal.md) | Complete the view directive inventory, including participant boxes and structural direction hints. |
+| 5 | [Comments](../openspec/changes/complete-plantuml-comments/proposal.md) | Verify the comment scanner and data block framing before the YAML adapter. |
+| 6 | [Class and ER](../openspec/changes/expand-plantuml-class-er-input/proposal.md) | Complete the reproduced classifier and ER syntax with typed and rendered evidence. |
+| 7 | [State](../openspec/changes/expand-plantuml-state-input/proposal.md) | Correct alias-first declarations and triage remaining behavioral inputs. |
+| 8 | [YAML](../openspec/changes/support-plantuml-yaml-input/proposal.md) | Inspect and render basic YAML; verify mixed batch framing. |
+| 9 | [Bounded preprocessing](../openspec/changes/complete-plantuml-library-preprocessing/proposal.md) | Complete the bounded library profile, including simple literal definitions under opt-in permissions. |
+| 10 | [Creole](../openspec/changes/support-rich-text-and-plantuml-creole/proposal.md) | Verify the applicable text integration points for annotation completion. |
+| 11 | [Annotations](../openspec/changes/complete-plantuml-annotations/proposal.md) | Complete note attachments across families, including colored notes on sequence messages. |
+
+Continue the remaining shared-feature changes in dependency order. Keep Mindmap as a separate follow-up.
 
 ## Shared PlantUML completion order
 

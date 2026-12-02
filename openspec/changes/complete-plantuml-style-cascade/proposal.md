@@ -6,6 +6,8 @@ The shared-feature matrix records gaps in Style blocks and precedence, Skin para
 
 Inventory pinned style selectors and skin parameters by property and affected family. Cover precedence, inheritance, inline overrides and properties affecting measurement or geometry. Start with the existing architecture fixture.
 
+Cover the connector stroke styles accepted by pinned PlantUML for each implemented diagram family. Verify default and explicit styles, color and thickness combinations, and hidden links that still constrain layout.
+
 ## Capabilities
 
 - `notations/plantuml/style-cascade` — Style selectors and skin parameters.
