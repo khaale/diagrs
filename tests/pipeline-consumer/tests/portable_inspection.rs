@@ -683,3 +683,70 @@ fn comment_diagnostics_preserve_sibling_order_and_authored_bytes_in_both_views()
         }
     }
 }
+
+#[test]
+fn sequence_input_gaps_project_typed_facts_and_authored_origins_in_both_schemas() {
+    use diagrs::{inspection::InspectionVersion::V1, sequence::Sequence};
+
+    let mut app = Application::new();
+    app.register_frontend(PLANTUML, PlantUml::default());
+    app.register_family::<Sequence>().unwrap();
+    let source = SourceFile::new(
+        "sequence-input-gaps.puml",
+        concat!(
+            include_str!("../fixtures/compatibility/sequence-input-gaps/divider-triple.puml"),
+            include_str!("../fixtures/compatibility/sequence-input-gaps/nested-box.puml"),
+            include_str!("../fixtures/compatibility/sequence-input-gaps/repeated-participant.puml"),
+        ),
+    );
+    for (version, schema) in [(V1, SCHEMA), (V2, SCHEMA_V2)] {
+        let validator =
+            jsonschema::draft202012::new(&serde_json::from_str(schema).unwrap()).unwrap();
+        let inspect = |view| {
+            let inspection = app
+                .inspect_versioned(PLANTUML, &source, view, version)
+                .unwrap();
+            let report = serde_json::to_value(inspection).unwrap();
+            validator.validate(&report).unwrap();
+            assert!(report["blocks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|block| { block["completeness"] == "complete" }));
+            report
+        };
+        let ast = inspect(InspectionView::Ast);
+        let divider = &ast["blocks"][0]["data"]["nodes"][3];
+        assert_eq!(
+            divider["syntax"],
+            json!({"kind": "divider", "label": "= Dispatch stage ="})
+        );
+        assert_eq!(
+            text(&source, &divider["origin"]["authored"]),
+            "=== Dispatch stage ==="
+        );
+        let models = inspect(InspectionView::Model);
+        let events = &models["blocks"][0]["data"]["events"];
+        assert_eq!(events[1]["fact"], divider["syntax"]);
+        assert_eq!(events[1]["origin"], divider["origin"]);
+        let boxed = &models["blocks"][1]["data"];
+        let repeated = &models["blocks"][2]["data"];
+        if version == V2 {
+            let boxes = &boxed["participant_boxes"];
+            assert_eq!(boxes[0]["members"], json!([0]));
+            assert_eq!(boxes[1]["members"], json!([1]));
+            assert_eq!(boxes[1]["parent"], 0);
+            assert_eq!(
+                text(&source, &boxes[1]["origin"]["authored"]),
+                "box \"Inner\""
+            );
+            assert_eq!(text(&source, &boxes[1]["end"]["authored"]), "end box");
+            assert_eq!(repeated["participant_order"], json!([1, 0]));
+        } else {
+            assert!(boxed.get("participant_boxes").is_none());
+            assert!(repeated.get("participant_order").is_none());
+        }
+        assert_eq!(repeated["participants"][0]["name"], "Service");
+        assert_eq!(repeated["events"][0]["fact"]["source"]["id"], 0);
+    }
+}

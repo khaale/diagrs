@@ -335,6 +335,15 @@ impl ExpandedBlock {
                 ) {
                     uml_groups.push(nodes.len());
                 }
+                if matches!(
+                    &command,
+                    Ok(NodeKind::Shared(shared::Command::GroupStart {
+                        sequence: true,
+                        ..
+                    }))
+                ) {
+                    evidence.sequence_command = true;
+                }
                 command
             } else if line == "<style>" {
                 style = Some(Vec::new());
@@ -548,7 +557,8 @@ impl FamilyEvidence {
                         self.sequence_command = true;
                     }
                     _ => {
-                        self.sequence |= sequence::is_message(line)
+                        self.sequence |= sequence::divider_body(line).is_some()
+                            || sequence::is_message(line)
                             || sequence::activation_shorthand(line).is_some()
                     }
                 }

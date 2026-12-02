@@ -650,6 +650,15 @@
         },
         {
           "type": "object",
+          "required": ["kind", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "divider"},
+            "label": {"type": "string"}
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "participant", "activation_kind"],
           "additionalProperties": false,
           "properties": {
@@ -862,6 +871,15 @@
                   },
                   {
                     "type": "object",
+                    "required": ["kind", "label"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {"const": "divider"},
+                      "label": {"type": "string"}
+                    }
+                  },
+                  {
+                    "type": "object",
                     "required": ["kind", "change"],
                     "additionalProperties": false,
                     "properties": {
@@ -916,6 +934,26 @@
               "start": {"type": "integer", "minimum": 0},
               "end": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
               "depth": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "participant_order": {
+          "type": "array", "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 0}
+        },
+        "participant_boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "parent", "members", "origin", "end"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "integer", "minimum": 0},
+              "label": {"type": "string"},
+              "parent": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+              "members": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+              "origin": {"$ref": "#/$defs/origin"},
+              "end": {"oneOf": [{"$ref": "#/$defs/origin"}, {"type": "null"}]}
             }
           }
         },

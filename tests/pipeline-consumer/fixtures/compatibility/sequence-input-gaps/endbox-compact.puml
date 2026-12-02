@@ -1,0 +1,7 @@
+@startuml
+box "Group"
+  participant Sender
+endbox
+participant Receiver
+Sender -> Receiver : signal
+@enduml

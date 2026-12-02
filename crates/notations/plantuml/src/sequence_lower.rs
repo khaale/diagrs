@@ -8,7 +8,8 @@ use diagrs_sequence::{
     Activation, ActivationChange, ActivationId, ActivationKind, ArrowMark, Branch, BranchId, Delay,
     Endpoint, Event, EventId, EventKind, Fragment, FragmentKind, LineStyle, Message,
     MessageLabelDirection, Model, NotePosition, ParallelGroup, ParallelId, Participant,
-    ParticipantId, ParticipantKind, Presentation, Sequence, SequenceDensity,
+    ParticipantBox, ParticipantBoxId, ParticipantId, ParticipantKind, Presentation, Sequence,
+    SequenceDensity,
 };
 
 use crate::ast::{
@@ -24,13 +25,13 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         teoz: teoz.unwrap_or(false),
         presentation: Presentation {
             show_footboxes: true,
+            nested_boxes: teoz.unwrap_or(false),
             density: SequenceDensity::Compact,
             ..Presentation::default()
         },
         diagnostics: ast.expanded.diagnostics.clone(),
         ..Lowerer::default()
     };
-    let mut group = None::<VisualGroup<ParticipantId>>;
     let mut annotation_index = 0;
     for (order, node) in ast.nodes().iter().enumerate() {
         let origin = ast.expanded.origin(&node.span).unwrap();
@@ -103,6 +104,14 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                             lowerer.presentation.rich_events.insert(event, rich);
                         }
                     }
+                    syntax::Command::Divider { label, label_span } if !label.is_empty() => {
+                        let mut source = crate::creole::LabelSource::new(ast.expanded);
+                        source.append(label, label_span, false);
+                        lowerer
+                            .presentation
+                            .rich_events
+                            .insert(event, source.parse(true));
+                    }
                     syntax::Command::Delay { label, label_span } => {
                         let label = label.as_ref().zip(label_span.as_ref()).map(|(text, span)| {
                             crate::creole::label(ast.expanded, span, text, false, false)
@@ -127,11 +136,10 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                         lowerer.presentation.rich_branches.insert(branch, rich);
                     }
                 }
-                if let Some(group) = &mut group {
-                    group.members.extend(
-                        (participant.0..lowerer.model.participants.len()).map(ParticipantId),
-                    );
-                }
+                lowerer.participant_boxes.resize(
+                    lowerer.model.participants.len(),
+                    lowerer.box_stack.last().copied(),
+                );
             }
             NodeKind::Shared(Command::Annotation {
                 kind,
@@ -168,30 +176,31 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                 label,
                 sequence: true,
                 color,
-            }) if group.is_none() => {
+            }) => {
+                let id = ParticipantBoxId(lowerer.model.participant_boxes.len());
                 if let Some(fill) = color
                     .as_deref()
                     .and_then(|color| lowerer.fill(color, origin))
                 {
-                    let index = lowerer.presentation.document.groups.len();
-                    lowerer.presentation.box_fills.insert(index, fill);
+                    lowerer.presentation.box_fills.insert(id.0, fill);
                 }
-                group = Some(VisualGroup {
+                lowerer.model.participant_boxes.push(ParticipantBox {
                     label: crate::shared::display_text(label),
+                    parent: lowerer.box_stack.last().copied(),
                     members: Vec::new(),
                     origin: origin.clone(),
+                    end: None,
                 });
+                lowerer.box_stack.push(id);
             }
-            NodeKind::Shared(Command::GroupEnd) if group.is_some() => {
-                lowerer
-                    .presentation
-                    .document
-                    .groups
-                    .push(group.take().unwrap());
+            NodeKind::Shared(Command::GroupEnd) => {
+                if let Some(id) = lowerer.box_stack.pop() {
+                    lowerer.model.participant_boxes[id.0].end = Some(origin.clone());
+                } else {
+                    lowerer.problem(DiagnosticKind::Syntax, "Missing starting box", origin);
+                }
             }
-            NodeKind::Shared(
-                Command::GroupStart { .. } | Command::GroupEnd | Command::Orientation { .. },
-            ) => {
+            NodeKind::Shared(Command::GroupStart { .. } | Command::Orientation { .. }) => {
                 lowerer.problem(
                     DiagnosticKind::Unsupported,
                     "Unsupported sequence group or orientation",
@@ -215,8 +224,25 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             lowerer.model.events[event.0].origin.location().clone(),
         ));
     }
-    if let Some(group) = group {
-        lowerer.problem(DiagnosticKind::Syntax, "Missing end box", &group.origin);
+    lowerer.finish_participants();
+    if lowerer.model.participants.is_empty() {
+        let origin = lowerer
+            .model
+            .participant_boxes
+            .first()
+            .map(|group| &group.origin)
+            .or_else(|| {
+                lowerer.model.events.iter().find_map(|event| {
+                    matches!(event.kind, EventKind::Divider { .. }).then_some(&event.origin)
+                })
+            });
+        if let Some(origin) = origin {
+            lowerer.diagnostics.push(Diagnostic::located(
+                DiagnosticKind::Syntax,
+                "Sequence boxes and dividers require a participant in the diagram",
+                origin.location().clone(),
+            ));
+        }
     }
     if let Some(participant) = lowerer.pending_creation {
         let origin = lowerer
@@ -499,6 +525,11 @@ struct Lowerer {
     presentation: Presentation,
     inline: HashMap<ParticipantId, (String, Origin)>,
     names: HashMap<String, ParticipantId>,
+    box_stack: Vec<ParticipantBoxId>,
+    participant_boxes: Vec<Option<ParticipantBoxId>>,
+    // The last occurrence of each repeated declaration determines its display order.
+    redeclared_at: HashMap<ParticipantId, (usize, usize)>,
+    redeclare_count: usize,
     // The fragment and its current branch, from outermost to innermost.
     fragments: Vec<(EventId, BranchId)>,
     active: HashMap<ParticipantId, Vec<ActivationId>>,
@@ -523,7 +554,7 @@ enum LifetimeAnchor {
         event: EventId,
         endpoints: [Endpoint; 2],
     },
-    FragmentEnd,
+    Boundary,
 }
 
 impl Lowerer {
@@ -533,17 +564,17 @@ impl Lowerer {
             Command::Participant(declaration) => self.declare(declaration, origin),
             Command::CreateParticipant(declaration) => {
                 let key = declaration.alias.as_ref().unwrap_or(&declaration.name);
-                if self.names.contains_key(key) {
-                    self.problem(
-                        DiagnosticKind::Resolution,
-                        "A typed creation must declare a new participant",
+                let already_declared = self.names.contains_key(key);
+                self.declare(declaration, origin);
+                if !already_declared {
+                    let participant = self.names[key];
+                    self.standalone_activation(
+                        participant,
+                        ActivationKind::Create,
+                        [None; 2],
                         origin,
                     );
-                    return;
                 }
-                self.declare(declaration, origin);
-                let participant = self.names[key];
-                self.standalone_activation(participant, ActivationKind::Create, [None; 2], origin);
             }
             Command::Message(message) => self.message(message, origin),
             Command::Return {
@@ -552,6 +583,16 @@ impl Lowerer {
                 parallel,
             } => {
                 self.return_message(label.as_deref(), color.as_deref(), *parallel, origin);
+            }
+            Command::Divider { label, .. } => {
+                self.event(
+                    EventKind::Divider {
+                        label: label.clone(),
+                    },
+                    origin,
+                );
+                self.lifetime_anchor = Some(LifetimeAnchor::Boundary);
+                self.deactivated_on_anchor.clear();
             }
             Command::Delay { .. } => {
                 self.last_message = None;
@@ -630,7 +671,7 @@ impl Lowerer {
             Command::End => {
                 if let Some((event, _)) = self.fragments.pop() {
                     self.fragment(event).end = Some(origin.clone());
-                    self.lifetime_anchor = Some(LifetimeAnchor::FragmentEnd);
+                    self.lifetime_anchor = Some(LifetimeAnchor::Boundary);
                     self.deactivated_on_anchor.clear();
                     self.last_message = None;
                     self.return_message = None;
@@ -737,12 +778,13 @@ impl Lowerer {
 
     fn declare(&mut self, declaration: &syntax::Declaration, origin: &Origin) {
         let key = declaration.alias.as_ref().unwrap_or(&declaration.name);
-        if self.names.contains_key(key) {
-            self.problem(
-                DiagnosticKind::Unsupported,
-                "Repeated participant declarations can change participant order",
-                origin,
+        if let Some(&id) = self.names.get(key) {
+            self.redeclared_at.insert(
+                id,
+                (self.model.participants.len() - 1, self.redeclare_count),
             );
+            self.redeclare_count += 1;
+            self.participant_boxes[id.0] = self.box_stack.last().copied();
             return;
         }
         let id = ParticipantId(self.model.participants.len());
@@ -762,6 +804,47 @@ impl Lowerer {
             implicit: false,
             origin: origin.clone(),
         });
+    }
+
+    fn finish_participants(&mut self) {
+        for &id in &self.box_stack {
+            self.diagnostics.push(Diagnostic::located(
+                DiagnosticKind::Syntax,
+                "Missing end box",
+                self.model.participant_boxes[id.0].origin.location().clone(),
+            ));
+        }
+        let mut order: Vec<_> = (0..self.model.participants.len())
+            .map(ParticipantId)
+            .collect();
+        if !self.redeclared_at.is_empty() {
+            order.sort_by_key(|id| {
+                self.redeclared_at
+                    .get(id)
+                    .map_or((id.0, false, 0), |&position| (position.0, true, position.1))
+            });
+            if order.iter().enumerate().any(|(index, id)| index != id.0) {
+                self.model.participant_order = order.clone();
+            }
+        }
+        for id in order {
+            if let Some(group) = self.participant_boxes[id.0] {
+                self.model.participant_boxes[group.0].members.push(id);
+            }
+        }
+        self.presentation
+            .document
+            .groups
+            .extend(
+                self.model
+                    .participant_boxes
+                    .iter()
+                    .map(|group| VisualGroup {
+                        label: group.label.clone(),
+                        members: group.members.clone(),
+                        origin: group.origin.clone(),
+                    }),
+            );
     }
 
     fn participant(&mut self, name: &str, origin: &Origin) -> ParticipantId {

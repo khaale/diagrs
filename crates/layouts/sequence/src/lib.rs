@@ -8,8 +8,8 @@ use diagrs_graphics::{
 };
 use diagrs_sequence::{
     presentation::{
-        MeasuredEndpoint, MeasuredEvent, MeasuredMessage, MeasuredSequence, PlacedBranch,
-        PlacedMessage, PlacedParticipant, PlacedSequence,
+        MeasuredBox, MeasuredEndpoint, MeasuredEvent, MeasuredMessage, MeasuredSequence,
+        PlacedBranch, PlacedMessage, PlacedParticipant, PlacedSequence,
     },
     ParallelId, ParticipantKind, SequenceDensity, Side,
 };
@@ -76,6 +76,38 @@ impl Metrics {
             },
         }
     }
+}
+
+fn box_spans(boxes: &[MeasuredBox], lane_bounds: impl Iterator<Item = (f64, f64)>) -> Vec<Span> {
+    let mut spans: Vec<_> = boxes
+        .iter()
+        .zip(lane_bounds)
+        .map(|(group, (first, last))| {
+            let (left, right) = group.horizontal_bounds(first, last);
+            Span { left, right }
+        })
+        .collect();
+    for (index, group) in boxes.iter().enumerate().rev() {
+        if let Some(parent) = group.parent {
+            let child = spans[index];
+            spans[parent].include(Span {
+                left: child.left - 6.0,
+                right: child.right + 6.0,
+            });
+        }
+    }
+    spans
+}
+
+fn box_levels(boxes: &[MeasuredBox]) -> Vec<(f64, usize)> {
+    let mut levels = Vec::with_capacity(boxes.len());
+    for group in boxes {
+        levels.push(group.parent.map_or((0.0, 0), |parent| {
+            let (offset, depth) = levels[parent];
+            (offset + boxes[parent].heading_clearance(), depth + 1)
+        }));
+    }
+    levels
 }
 
 #[derive(Default)]
@@ -259,14 +291,32 @@ impl Columns {
         }
         // Widen the gaps where a box title extends past its participant columns.
         let mut box_sides = vec![(0.0_f64, 0.0_f64); count];
-        for group in &input.boxes {
-            let first = participant_index(&indices, group.first)?;
-            let last = participant_index(&indices, group.last)?;
+        let box_columns: Vec<_> = input
+            .boxes
+            .iter()
+            .map(|group| {
+                Ok((
+                    participant_index(&indices, group.first)?,
+                    participant_index(&indices, group.last)?,
+                ))
+            })
+            .collect::<Result<_, LayoutIssue>>()?;
+        let widths = |positions: &[f64]| {
+            box_spans(
+                &input.boxes,
+                box_columns.iter().map(|&(first, last)| {
+                    (
+                        positions[first] - half_widths[first],
+                        positions[last] + half_widths[last],
+                    )
+                }),
+            )
+        };
+        for (&(first, last), span) in box_columns.iter().zip(widths(&positions)) {
             let first_left = positions[first] - half_widths[first];
             let last_right = positions[last] + half_widths[last];
-            let (left, right) = group.horizontal_bounds(first_left, last_right);
-            box_sides[first].0 = box_sides[first].0.max(first_left - left);
-            box_sides[last].1 = box_sides[last].1.max(right - last_right);
+            box_sides[first].0 = box_sides[first].0.max(first_left - span.left);
+            box_sides[last].1 = box_sides[last].1.max(span.right - last_right);
         }
         let mut offset = 0.0;
         for index in 1..count {
@@ -287,30 +337,30 @@ impl Columns {
                 .max(right_bars[index] + metrics.inset)
                 .max(external_right + right_bars[index])
         });
-        let delay_width = input
+        let event_width = input
             .events
             .values()
             .filter_map(|event| match event {
                 MeasuredEvent::Delay {
                     label: Some(label), ..
                 } => Some(label.size.width + 2.0 * rail_margin),
+                MeasuredEvent::Divider {
+                    label: Some(label), ..
+                } => Some(label.size.width + 8.0 + 2.0 * rail_margin),
                 _ => None,
             })
             .fold(0.0, f64::max);
         let width = (right_rail + rail_margin)
             .max(2.0 * rail_margin + metrics.min_card_width)
-            .max(delay_width);
+            .max(event_width);
         let (mut extra_left, mut extra_right, mut header_top) = (0.0_f64, 0.0_f64, metrics.margin);
-        for group in &input.boxes {
-            let first = participant_index(&indices, group.first)?;
-            let last = participant_index(&indices, group.last)?;
-            let (left, right) = group.horizontal_bounds(
-                positions[first] - half_widths[first],
-                positions[last] + half_widths[last],
-            );
-            extra_left = extra_left.max(1.0 - left);
-            extra_right = extra_right.max(right + 1.0 - width);
-            header_top = header_top.max(group.heading_clearance() + 1.0);
+        for span in widths(&positions) {
+            extra_left = extra_left.max(1.0 - span.left);
+            extra_right = extra_right.max(span.right + 1.0 - width);
+        }
+        let box_levels = box_levels(&input.boxes);
+        for (group, &(offset, _)) in input.boxes.iter().zip(&box_levels) {
+            header_top = header_top.max(offset + group.heading_clearance() + 1.0);
         }
         let header_height = head_sizes
             .iter()
@@ -611,6 +661,25 @@ impl Layout<'_> {
                     self.placed.event_rows.insert(event_id, row);
                     y = y.max(row) + height + self.metrics.row_gap;
                 }
+                MeasuredEvent::Divider { height, .. } => {
+                    let row = y + self.metrics.inset;
+                    let left = self.metrics.margin;
+                    self.placed.event_rows.insert(event_id, row);
+                    self.placed.dividers.insert(
+                        event_id,
+                        Rect {
+                            origin: Point { x: left, y: row },
+                            size: Size {
+                                width: self.columns.width - 2.0 * left,
+                                height: *height,
+                            },
+                        },
+                    );
+                    y = row + height + self.metrics.row_gap;
+                    preceding = None;
+                    preceding_row = None;
+                    standalone_row = None;
+                }
                 MeasuredEvent::Delay { label, height } => {
                     let row = y + self.metrics.inset;
                     let width = label.as_ref().map_or(0.0, |label| label.size.width);
@@ -905,10 +974,18 @@ impl Layout<'_> {
             .filter(|(participant, _)| participant.repeat_header)
             .map(|(_, size)| self.columns.header_bottom - head_top(size.height))
             .reduce(f64::max);
+        let box_levels = box_levels(&self.measured.boxes);
+        let max_depth = box_levels
+            .iter()
+            .map(|&(_, depth)| depth)
+            .max()
+            .unwrap_or(0);
+        const BOX_BOTTOM_STEP: f64 = 4.0;
         self.placed.size = Size {
             width: self.columns.width,
             height: footbox_height.map_or(bottom, |height| footbox_top + height)
-                + self.metrics.margin,
+                + self.metrics.margin
+                + BOX_BOTTOM_STEP * max_depth as f64,
         };
         for (participant, &size) in self
             .measured
@@ -985,6 +1062,37 @@ impl Layout<'_> {
                 .or_default()
                 .push(ActivationGeometry { bounds, bottom });
         }
+        let spans = box_spans(
+            &self.measured.boxes,
+            self.measured.boxes.iter().map(|group| {
+                let first = self.placed.participants[&group.first].header;
+                let last = self.placed.participants[&group.last].header;
+                (first.origin.x, last.origin.x + last.size.width)
+            }),
+        );
+        let header_top = self
+            .placed
+            .participants
+            .values()
+            .map(|participant| participant.header.origin.y)
+            .fold(f64::INFINITY, f64::min);
+        self.placed.boxes = spans
+            .into_iter()
+            .zip(box_levels)
+            .zip(&self.measured.boxes)
+            .map(|((span, (offset, depth)), group)| {
+                rect(
+                    span.left,
+                    if max_depth > 0 {
+                        1.0 + offset
+                    } else {
+                        header_top - group.heading_clearance()
+                    },
+                    span.right,
+                    self.placed.size.height - 6.0 - BOX_BOTTOM_STEP * depth as f64,
+                )
+            })
+            .collect();
         self.anchor_messages(&bars_by_participant);
         self.fit_fragments(&bars_by_participant);
         Ok(())
@@ -1062,6 +1170,15 @@ impl Layout<'_> {
                     MeasuredEvent::Annotation { .. } => {
                         notes.get(&id).map(|&(left, right)| Span { left, right })
                     }
+                    MeasuredEvent::Divider { label, .. } => label.as_ref().map(|label| {
+                        let bounds = self.placed.dividers[&id];
+                        let center = bounds.origin.x + bounds.size.width / 2.0;
+                        let half = label.size.width / 2.0 + 4.0;
+                        Span {
+                            left: center - half,
+                            right: center + half,
+                        }
+                    }),
                     MeasuredEvent::Delay { label, .. } => label.as_ref().map(|_| {
                         let bounds = self.placed.delays[&id];
                         Span {
@@ -1283,6 +1400,8 @@ impl Layout<'_> {
             .values_mut()
             .chain(self.placed.activations.values_mut())
             .chain(self.placed.delays.values_mut())
+            .chain(self.placed.dividers.values_mut())
+            .chain(&mut self.placed.boxes)
         {
             bounds.origin.x += dx;
         }

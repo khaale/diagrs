@@ -268,6 +268,7 @@ fn sequence_command(command: &seq::Command, version: InspectionVersion) -> Value
             }
             value
         }
+        seq::Command::Divider { label, .. } => json!({"kind": "divider", "label": label}),
         seq::Command::Delay { label, .. } => json!({"kind": "delay", "label": label}),
         seq::Command::Return {
             label,

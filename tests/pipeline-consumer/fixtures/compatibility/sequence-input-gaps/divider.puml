@@ -1,0 +1,7 @@
+@startuml
+participant Sender
+participant Receiver
+Sender -> Receiver : prepare
+== Dispatch stage ==
+Receiver --> Sender : completed
+@enduml

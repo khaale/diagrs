@@ -1780,3 +1780,149 @@ fn colored_activations_keep_their_ink_across_delays() {
         .count();
     assert_eq!(painted_segments, 2);
 }
+
+#[test]
+fn sequence_dividers_reserve_rows_and_keep_activations_continuous() {
+    let app = app(None);
+    let source =
+        include_str!("../fixtures/compatibility/sequence-input-gaps/divider-lifetime.puml");
+    for teoz in [false, true] {
+        let input = if teoz {
+            source.replacen("@startuml", "@startuml\n!pragma teoz true", 1)
+        } else {
+            source.to_owned()
+        };
+        let (source, block) = block(&app, &input);
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let view = view(&prepared);
+        let placed = placement(&prepared);
+        let model = view.model();
+        let bar = placed.activations[&view.activation_id(ActivationId(0))];
+        let activation = &model.activations[0];
+        let (id, divider) = model
+            .events_in(diagrs::sequence::BranchId(1))
+            .next()
+            .unwrap();
+        let id = view.event_id(id);
+        assert!(matches!(&divider.kind, EventKind::Divider { label } if label == "Проверка"));
+        assert_eq!(placed.dividers.len(), 2);
+        let bounds = placed.dividers[&id];
+        let after = activation.end.unwrap();
+        assert_eq!(
+            bar.origin.y,
+            placed.event_rows[&view.event_id(activation.start)]
+        );
+        assert!(bar.origin.y < bounds.origin.y);
+        assert!(bounds.origin.y + bounds.size.height < bar.origin.y + bar.size.height);
+        assert_eq!(
+            bar.origin.y + bar.size.height,
+            placed.event_rows[&view.event_id(after)]
+        );
+        assert_eq!(
+            source.slice(view.association(id).unwrap().1.location()),
+            Some("== Проверка ==")
+        );
+        assert!(bounds.size.width > 100.0);
+        assert_eq!(
+            prepared
+                .scene
+                .items
+                .iter()
+                .filter(|item| {
+                    item.occurrence == Some(id)
+                        && matches!(item.paint, Paint::Path { fill: None, .. })
+                })
+                .count(),
+            2,
+        );
+        assert_eq!(placed.messages.len(), 2);
+    }
+}
+
+#[test]
+fn sequence_boxes_place_conventional_runs_and_nested_teoz_frames() {
+    use diagrs::sequence::{ParticipantBoxId, ParticipantId, Presentation};
+
+    let app = app(None);
+    let source = include_str!("../fixtures/compatibility/sequence-input-gaps/box-runs.puml");
+    for teoz in [false, true] {
+        let input = if teoz {
+            source.replacen("@startuml", "@startuml\n!pragma teoz true", 1)
+        } else {
+            source.to_owned()
+        };
+        let (source, block) = block(&app, &input);
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let view = view(&prepared);
+        let placed = placement(&prepared);
+        let model = view.model();
+        let [outer, inner] = model.participant_boxes.as_slice() else {
+            panic!("expected authored boxes")
+        };
+        assert_eq!(inner.parent, Some(ParticipantBoxId(0)));
+        assert_eq!(outer.members, [ParticipantId(0), ParticipantId(2)]);
+        assert_eq!(inner.members, [ParticipantId(1)]);
+        assert_eq!(
+            source.slice(inner.end.as_ref().unwrap().location()),
+            Some("endbox")
+        );
+        assert_eq!(
+            source.slice(outer.end.as_ref().unwrap().location()),
+            Some("end box")
+        );
+        let fills = &block.presentation::<Presentation>().unwrap().box_fills;
+        assert_eq!(fills[&0].value, [173, 216, 230]);
+        assert_eq!(fills[&1].value, [255, 192, 203]);
+        let header = |index| placed.participants[&view.participant_id(ParticipantId(index))].header;
+        let inside = |frame, card: Rect| {
+            contains(frame, card.origin)
+                && contains(
+                    frame,
+                    card.origin.offset(Point {
+                        x: card.size.width,
+                        y: card.size.height,
+                    }),
+                )
+        };
+        let outer_id = view.box_id(ParticipantBoxId(0));
+        assert!(matches!(
+            view.association(outer_id),
+            Some((ModelObject::ParticipantBox(ParticipantBoxId(0)), _))
+        ));
+        if teoz {
+            let [outer, inner] = placed.boxes.as_slice() else {
+                panic!("expected nested frames")
+            };
+            assert!(outer.origin.y < inner.origin.y);
+            assert!(inside(*outer, *inner));
+            assert!(inside(*outer, header(0)));
+            assert!(inside(*outer, header(2)));
+            assert!(inside(*inner, header(1)));
+            assert!(!inside(*outer, header(3)));
+        } else {
+            let [left, middle, right] = placed.boxes.as_slice() else {
+                panic!("expected three runs")
+            };
+            assert!(inside(*left, header(0)));
+            assert!(inside(*middle, header(1)));
+            assert!(inside(*right, header(2)));
+            assert!(left.origin.x + left.size.width < middle.origin.x);
+            assert!(middle.origin.x + middle.size.width < right.origin.x);
+            assert_eq!(left.origin.y, middle.origin.y);
+        }
+    }
+}
+
+#[test]
+fn sequence_redeclaration_reorders_lanes_with_the_same_message_endpoints() {
+    let app = app(None);
+    let (_, block) = block(
+        &app,
+        include_str!("../fixtures/compatibility/sequence-input-gaps/repeated-participant.puml"),
+    );
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let placed = placement(&prepared);
+    let message = placed.messages.values().next().unwrap();
+    assert!(message.route[0].x > message.route[1].x);
+    assert_eq!(placed.participants.len(), 2);
+}

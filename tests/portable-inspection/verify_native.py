@@ -154,6 +154,12 @@ def main(binary):
         assert block.pop("projection") == {
             "status": "available", "schema_id": f"urn:diagrs:{block['data']['kind']}:1",
         }
+    sequence_box, = new_model["blocks"][1]["data"].pop("participant_boxes")
+    assert sequence_box["id"] == 0 and sequence_box["parent"] is None
+    assert sequence_box["label"] == "Billing boundary"
+    assert sequence_box["members"] == [0, 1]
+    assert authored(sequence_box["origin"]["authored"], shared_source) == 'box "Billing boundary"'
+    assert authored(sequence_box["end"]["authored"], shared_source) == "end box"
     assert new_model == {**old_model, "schema_version": 2}
     call("inspect", *INPUT, "--view", "ast", "--schema-version", "3", "shared.puml", expect=2)
 

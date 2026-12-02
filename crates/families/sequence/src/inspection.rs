@@ -1,9 +1,9 @@
-use diagrs_core::inspection::origin;
+use diagrs_core::inspection::{origin, InspectionVersion};
 use serde_json::{json, Value};
 
 use crate as seq;
 
-pub(crate) fn project(model: &seq::Model, _: diagrs_core::inspection::InspectionVersion) -> Value {
+pub(crate) fn project(model: &seq::Model, version: InspectionVersion) -> Value {
     let participants: Vec<_> = model.participants.iter().enumerate().map(|(id, item)| json!({
         "id": id, "name": item.name, "alias": item.alias, "kind": participant_kind(item.kind),
         "implicit": item.implicit, "origin": origin(&item.origin),
@@ -32,6 +32,7 @@ pub(crate) fn project(model: &seq::Model, _: diagrs_core::inspection::Inspection
                 }
                 value
             },
+            seq::EventKind::Divider { label } => json!({"kind": "divider", "label": label}),
             seq::EventKind::Activation(activation) => json!({
                 "kind": "activation", "change": change(activation),
             }),
@@ -64,10 +65,35 @@ pub(crate) fn project(model: &seq::Model, _: diagrs_core::inspection::Inspection
     let parallel: Vec<_> = model.parallel_groups.iter().enumerate().map(|(id, item)| json!({
         "id": id, "branch": item.branch.0, "events": item.events.iter().map(|id| id.0).collect::<Vec<_>>(),
     })).collect();
-    json!({
+    let mut projection = json!({
         "kind": "sequence", "root_branch": seq::Model::ROOT.0, "participants": participants,
         "events": events, "branches": branches, "activations": activations, "parallel_groups": parallel,
-    })
+    });
+    if version == InspectionVersion::V1 {
+        return projection;
+    }
+    if !model.participant_order.is_empty() {
+        projection["participant_order"] = json!(model
+            .participant_order
+            .iter()
+            .map(|id| id.0)
+            .collect::<Vec<_>>());
+    }
+    if !model.participant_boxes.is_empty() {
+        projection["participant_boxes"] = json!(model
+            .participant_boxes
+            .iter()
+            .enumerate()
+            .map(|(id, group)| {
+                json!({
+                    "id": id, "label": group.label, "parent": group.parent.map(|id| id.0),
+                    "members": group.members.iter().map(|id| id.0).collect::<Vec<_>>(),
+                    "origin": origin(&group.origin), "end": group.end.as_ref().map(origin),
+                })
+            })
+            .collect::<Vec<_>>());
+    }
+    projection
 }
 
 fn endpoint(endpoint: seq::Endpoint) -> Value {

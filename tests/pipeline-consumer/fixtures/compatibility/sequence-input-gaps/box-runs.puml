@@ -1,0 +1,13 @@
+@startuml
+box "Outer" #LightBlue
+  actor "First speaker" as A
+  box "Inner station" #Pink
+    participant B
+  endbox
+  participant C
+end box
+participant D
+A -> B : start
+B -> C : continue
+C -> D : finish
+@enduml

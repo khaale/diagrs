@@ -16,8 +16,8 @@ use diagrs_graphics::{
 
 use crate::{
     ActivationId, ActivationKind, ArrowHead, ArrowMark, ArrowPart, BranchId, Endpoint, EventId,
-    EventKind, FragmentKind, LineStyle, Model, ParallelId, ParticipantId, ParticipantKind,
-    Presentation, Sequence, SequenceDensity, Side,
+    EventKind, FragmentKind, LineStyle, Model, ParallelId, ParticipantBoxId, ParticipantId,
+    ParticipantKind, Presentation, Sequence, SequenceDensity, Side,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,6 +26,7 @@ pub enum ModelObject {
     Event(EventId),
     Branch(BranchId),
     Activation(ActivationId),
+    ParticipantBox(ParticipantBoxId),
 }
 
 pub struct View {
@@ -45,6 +46,7 @@ impl View {
             ModelObject::Participant(id) => &self.model.participants[id.0].origin,
             ModelObject::Event(id) => &self.model.events[id.0].origin,
             ModelObject::Branch(id) => self.model.branches[id.0].origin.as_ref()?,
+            ModelObject::ParticipantBox(id) => &self.model.participant_boxes[id.0].origin,
             ModelObject::Activation(id) => {
                 &self.model.events[self.model.activations[id.0].start.0].origin
             }
@@ -66,6 +68,14 @@ impl View {
 
     pub fn activation_id(&self, id: ActivationId) -> OccurrenceId {
         OccurrenceId(self.branch_id(BranchId(self.model.branches.len())).0 + id.0)
+    }
+
+    pub fn box_id(&self, id: ParticipantBoxId) -> OccurrenceId {
+        OccurrenceId(
+            self.activation_id(ActivationId(self.model.activations.len()))
+                .0
+                + id.0,
+        )
     }
 
     fn note_id(&self, index: usize) -> OccurrenceId {
@@ -175,6 +185,10 @@ pub enum MeasuredEvent {
     Annotation {
         height: f64,
         message: Option<OccurrenceId>,
+    },
+    Divider {
+        label: Option<MeasuredText>,
+        height: f64,
     },
     Delay {
         label: Option<MeasuredText>,
@@ -346,6 +360,7 @@ impl MeasuredSequence {
                 })
             }))
             .chain(placement.delays.values().copied())
+            .chain(placement.dividers.values().copied())
             .chain(placement.messages.values().flat_map(|message| {
                 message.route.windows(2).map(|segment| {
                     let [a, b] = [segment[0], segment[1]];
@@ -368,6 +383,9 @@ impl MeasuredSequence {
 
 #[derive(Clone, Debug)]
 pub struct MeasuredBox {
+    pub occurrence: Option<OccurrenceId>,
+    /// Index of the enclosing box in measurement order.
+    pub parent: Option<usize>,
     pub first: OccurrenceId,
     pub last: OccurrenceId,
     pub title: Option<MeasuredText>,
@@ -426,6 +444,9 @@ pub struct PlacedSequence {
     pub fragments: BTreeMap<OccurrenceId, Rect>,
     pub activations: BTreeMap<OccurrenceId, Rect>,
     pub delays: BTreeMap<OccurrenceId, Rect>,
+    pub dividers: BTreeMap<OccurrenceId, Rect>,
+    /// One frame per measured box segment, in measurement order.
+    pub boxes: Vec<Rect>,
 }
 
 pub struct SequencePresenter {
@@ -452,6 +473,10 @@ impl Presenter for SequencePresenter {
             .chain(
                 (0..model.activations.len())
                     .map(|index| ModelObject::Activation(ActivationId(index))),
+            )
+            .chain(
+                (0..model.participant_boxes.len())
+                    .map(|index| ModelObject::ParticipantBox(ParticipantBoxId(index))),
             )
             .collect();
         View {
@@ -525,8 +550,8 @@ impl Presenter for SequencePresenter {
                 _ => {}
             }
         }
-        let participants = model
-            .participants()
+        let participants: Vec<_> = model
+            .participants_in_display_order()
             .map(|(id, participant)| {
                 let name = view
                     .presentation
@@ -698,6 +723,26 @@ impl Presenter for SequencePresenter {
                                 heads_at_both_ends: message.arrow_details.bidirectional,
                             }),
                     }),
+                    EventKind::Divider { label } => {
+                        let id = view.event_id(EventId(index));
+                        let wrap = widths.get(&id).copied().unwrap_or(f64::INFINITY);
+                        let label =
+                            if let Some(doc) = view.presentation.rich_events.get(&EventId(index)) {
+                                Some(sequence_rich_label(
+                                    &self.font,
+                                    doc,
+                                    LightTheme::EDGE_SIZE,
+                                    wrap,
+                                    &Default::default(),
+                                    &view.presentation.document.sprites,
+                                ))
+                            } else {
+                                (!label.is_empty())
+                                    .then(|| self.font.measure(label, LightTheme::EDGE_SIZE, wrap))
+                            };
+                        let height = label.as_ref().map_or(8.0, |label| label.size.height + 8.0);
+                        MeasuredEvent::Divider { label, height }
+                    }
                     EventKind::Activation(change) => MeasuredEvent::Activation {
                         participant: view.participant_id(change.participant),
                     },
@@ -953,43 +998,116 @@ impl Presenter for SequencePresenter {
                     .collect(),
             })
             .collect();
-        let boxes = view
-            .presentation
-            .document
-            .groups
-            .iter()
-            .enumerate()
-            .filter_map(|(index, group)| {
-                let mut members = group
-                    .members
-                    .iter()
-                    .filter(|id| !view.presentation.hidden.contains(id))
-                    .map(|&id| view.participant_id(id));
-                let first = members.next()?;
-                let last = members.next_back().unwrap_or(first);
-                let title = (!group.label.is_empty()).then(|| {
-                    sequence_label(
-                        &self.font,
+        let measure_box = |index, first, last, label: &str, parent, occurrence| {
+            let title = (!label.is_empty()).then(|| {
+                sequence_label(
+                    &self.font,
+                    label,
+                    13.0,
+                    f64::INFINITY,
+                    true,
+                    &view.presentation.box_style,
+                )
+            });
+            let fill = view
+                .presentation
+                .box_fills
+                .get(&index)
+                .map(|fill| fill.value.into());
+            MeasuredBox {
+                first,
+                last,
+                title,
+                fill,
+                parent,
+                occurrence,
+            }
+        };
+        let visible = |id: &ParticipantId| !view.presentation.hidden.contains(id);
+        let boxes = if model.participant_boxes.is_empty() {
+            view.presentation
+                .document
+                .groups
+                .iter()
+                .enumerate()
+                .filter_map(|(index, group)| {
+                    let mut members = group.members.iter().filter(|id| visible(id));
+                    let first = *members.next()?;
+                    let last = *members.next_back().unwrap_or(&first);
+                    Some(measure_box(
+                        index,
+                        view.participant_id(first),
+                        view.participant_id(last),
                         &group.label,
-                        13.0,
-                        f64::INFINITY,
-                        true,
-                        &view.presentation.box_style,
-                    )
-                });
-                let fill = view
-                    .presentation
-                    .box_fills
-                    .get(&index)
-                    .map(|fill| fill.value.into());
-                Some(MeasuredBox {
-                    first,
-                    last,
-                    title,
-                    fill,
+                        None,
+                        None,
+                    ))
                 })
-            })
-            .collect();
+                .collect()
+        } else {
+            let mut memberships = vec![None; model.participants.len()];
+            for (index, group) in model.participant_boxes.iter().enumerate() {
+                for &id in &group.members {
+                    memberships[id.0] = Some(index);
+                }
+            }
+            let mut boxes = Vec::new();
+            if view.presentation.nested_boxes {
+                let mut ranges = vec![None::<(usize, usize)>; model.participant_boxes.len()];
+                for (column, participant) in participants.iter().enumerate() {
+                    let id = ParticipantId(participant.id.0);
+                    if let Some(index) = memberships[id.0].filter(|_| visible(&id)) {
+                        let range = ranges[index].get_or_insert((column, column));
+                        range.1 = column;
+                    }
+                }
+                // Child ranges contribute to ancestors even when the parent has no direct members.
+                for (index, group) in model.participant_boxes.iter().enumerate().rev() {
+                    if let (Some(parent), Some((first, last))) = (group.parent, ranges[index]) {
+                        let range = ranges[parent.0].get_or_insert((first, last));
+                        *range = (range.0.min(first), range.1.max(last));
+                    }
+                }
+                let mut measured_indices = vec![None; ranges.len()];
+                for (index, range) in ranges.into_iter().enumerate() {
+                    if let Some((first, last)) = range {
+                        let group = &model.participant_boxes[index];
+                        let parent = group.parent.and_then(|id| measured_indices[id.0]);
+                        measured_indices[index] = Some(boxes.len());
+                        boxes.push(measure_box(
+                            index,
+                            participants[first].id,
+                            participants[last].id,
+                            &group.label,
+                            parent,
+                            Some(view.box_id(ParticipantBoxId(index))),
+                        ));
+                    }
+                }
+            } else {
+                // Conventional PlantUML only paints contiguous runs of direct members.
+                let visible_lanes: Vec<_> = participants
+                    .iter()
+                    .filter(|lane| visible(&ParticipantId(lane.id.0)))
+                    .collect();
+                for run in visible_lanes.chunk_by(|a, b| memberships[a.id.0] == memberships[b.id.0])
+                {
+                    let first = run[0].id;
+                    if let Some(index) = memberships[first.0] {
+                        let group = &model.participant_boxes[index];
+                        boxes.push(measure_box(
+                            index,
+                            first,
+                            run.last().unwrap().id,
+                            &group.label,
+                            None,
+                            Some(view.box_id(ParticipantBoxId(index))),
+                        ));
+                    }
+                }
+            }
+            boxes
+        };
         let parallel_fragments = model
             .events
             .iter()
@@ -1074,48 +1192,22 @@ impl Presenter for SequencePresenter {
             .text
             .as_ref()
             .map_or(Color::BLACK, |value| value.value.into());
-        let header_top = placement
-            .participants
-            .values()
-            .map(|participant| participant.header.origin.y)
-            .reduce(f64::min);
-        for group in &measured.boxes {
-            if let (Some(first), Some(last)) = (
-                placement.participants.get(&group.first),
-                placement.participants.get(&group.last),
-            ) {
-                let (left, right) = group.horizontal_bounds(
-                    first.header.origin.x,
-                    last.header.origin.x + last.header.size.width,
+        for (group, &bounds) in measured.boxes.iter().zip(&placement.boxes) {
+            scene.items.push(Item {
+                occurrence: group.occurrence,
+                paint: decorated_box(bounds, box_fill, box_border, group.fill, box_style),
+            });
+            if let Some(label) = &group.title {
+                text(
+                    &mut scene,
+                    group.occurrence,
+                    bounds.origin.offset(Point {
+                        x: (bounds.size.width - label.size.width) / 2.0,
+                        y: 1.0,
+                    }),
+                    label,
+                    box_ink,
                 );
-                let origin = Point {
-                    x: left,
-                    y: header_top.unwrap_or(first.header.origin.y) - group.heading_clearance(),
-                };
-                let height = (scene.size.height - origin.y - 6.0).max(0.0);
-                let bounds = Rect {
-                    origin,
-                    size: Size {
-                        width: right - origin.x,
-                        height,
-                    },
-                };
-                scene.items.push(Item {
-                    occurrence: None,
-                    paint: decorated_box(bounds, box_fill, box_border, group.fill, box_style),
-                });
-                if let Some(label) = &group.title {
-                    text(
-                        &mut scene,
-                        None,
-                        origin.offset(Point {
-                            x: (bounds.size.width - label.size.width) / 2.0,
-                            y: 1.0,
-                        }),
-                        label,
-                        box_ink,
-                    );
-                }
             }
         }
         let frame_corner = fragment_style
@@ -1461,6 +1553,54 @@ impl Presenter for SequencePresenter {
                         scene.items.push(paint(segment));
                     }
                 }
+            }
+        }
+        for (&id, &bounds) in &placement.dividers {
+            let Some(MeasuredEvent::Divider { label, .. }) = measured.events.get(&id) else {
+                continue;
+            };
+            let middle = bounds.origin.y + bounds.size.height / 2.0;
+            for y in [middle - 1.0, middle + 1.0] {
+                scene.items.push(Item {
+                    occurrence: Some(id),
+                    paint: Paint::Path {
+                        commands: vec![
+                            PathCommand::Move(Point {
+                                x: bounds.origin.x,
+                                y,
+                            }),
+                            PathCommand::Line(Point {
+                                x: bounds.origin.x + bounds.size.width,
+                                y,
+                            }),
+                        ],
+                        fill: None,
+                        stroke: Some(LightTheme::INK),
+                    },
+                });
+            }
+            if let Some(label) = label {
+                let badge = Rect {
+                    origin: bounds.origin.offset(Point {
+                        x: (bounds.size.width - label.size.width) / 2.0 - 4.0,
+                        y: 1.0,
+                    }),
+                    size: Size {
+                        width: label.size.width + 8.0,
+                        height: bounds.size.height - 2.0,
+                    },
+                };
+                scene.items.push(Item {
+                    occurrence: Some(id),
+                    paint: Paint::frame(badge, 0.0, Some(canvas), LightTheme::INK),
+                });
+                text(
+                    &mut scene,
+                    Some(id),
+                    badge.origin.offset(Point { x: 4.0, y: 3.0 }),
+                    label,
+                    LightTheme::INK,
+                );
             }
         }
         for (&id, bounds) in &placement.delays {

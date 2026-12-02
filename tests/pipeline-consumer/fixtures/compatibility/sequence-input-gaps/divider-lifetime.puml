@@ -1,0 +1,9 @@
+@startuml
+autonumber
+Client -> Service ++ : request
+alt Check
+  == Проверка ==
+  Service --> Client -- : complete
+end
+====
+@enduml

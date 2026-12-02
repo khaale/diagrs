@@ -1,0 +1,10 @@
+@startuml
+!pragma teoz true
+box "Outer" #LightBlue
+  participant Sender
+  box "Inner"
+    participant Receiver
+  end box
+end box
+Sender -> Receiver : signal
+@enduml

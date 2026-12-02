@@ -10,6 +10,19 @@ impl Model {
             .map(|(index, participant)| (ParticipantId(index), participant))
     }
 
+    pub fn participants_in_display_order(
+        &self,
+    ) -> impl Iterator<Item = (ParticipantId, &Participant)> {
+        (0..self.participants.len()).map(|index| {
+            let id = self
+                .participant_order
+                .get(index)
+                .copied()
+                .unwrap_or(ParticipantId(index));
+            (id, &self.participants[id.0])
+        })
+    }
+
     pub fn participant(&self, id: ParticipantId) -> Option<&Participant> {
         self.participants.get(id.0)
     }

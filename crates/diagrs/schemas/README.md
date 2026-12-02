@@ -17,8 +17,8 @@ An authored return may also carry a `color` and a `parallel` marker. Colored
 message nodes expose the authored `color` in v2. V1 retains delay and
 return command text and origin through recovery nodes. Delays
 are presentation rows. Lowered returns are messages in both model versions.
-The structural and sequence model projections have the same fields in both
-versions. V2 also adds PlantUML Activity, State and Timing commands and
+The component model projection has the same fields in both versions.
+V2 also adds PlantUML Activity, State and Timing commands and
 their corresponding family model projections. In v1, behavioral AST
 commands use recovery nodes and their text and origin remain available.
 Behavioral model data is null in v1. The block still reports its family,
@@ -78,6 +78,13 @@ the same field with a string, and stop, resume and component increments use
 `action`. Decorated messages optionally expose `arrow_details` alongside the
 existing endpoints, head, line and label fields. Use the updated schemas for
 payloads containing new values or properties.
+
+Both schema revisions accept the `divider` tag in PlantUML AST commands
+and sequence model events. The label retains the text between the two
+equals signs on each side. The v2 sequence model optionally exposes
+`participant_order`, a display-order permutation of stable participant IDs,
+and `participant_boxes`. Each box has a model-local ID, a label, an optional
+parent ID, direct member IDs, an opening origin and an optional closing origin.
 
 A shared node in a v1 AST appears as a
 `recovery` node with its expanded text, source origin and a projection

@@ -1,0 +1,13 @@
+@startuml
+box "First" #Pink
+  actor "Original" as A
+  participant B
+endbox
+A -> B ++ : before
+box "Second" #LightBlue
+  participant C
+  database "New label" as A
+end box
+B --> A -- : after
+A -> C : finish
+@enduml

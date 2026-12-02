@@ -37,6 +37,19 @@ pub struct Participant {
     pub origin: Origin,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ParticipantBoxId(pub usize);
+
+#[derive(Clone, Debug)]
+pub struct ParticipantBox {
+    pub label: String,
+    pub parent: Option<ParticipantBoxId>,
+    /// Direct members in display order. Descendants belong to their innermost box.
+    pub members: Vec<ParticipantId>,
+    pub origin: Origin,
+    pub end: Option<Origin>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Side {
     Left,
@@ -164,6 +177,7 @@ pub enum FragmentKind {
 pub enum EventKind {
     Message(Message),
     Activation(ActivationChange),
+    Divider { label: String },
     Alternative(Alternative),
     Optional(Fragment),
     Loop(Fragment),
@@ -223,6 +237,9 @@ pub struct Model {
     pub branches: Vec<Branch>,
     pub activations: Vec<Activation>,
     pub parallel_groups: Vec<ParallelGroup>,
+    /// Display permutation when different from participant identity order.
+    pub participant_order: Vec<ParticipantId>,
+    pub participant_boxes: Vec<ParticipantBox>,
 }
 
 impl Model {
@@ -237,6 +254,8 @@ impl Default for Model {
             branches: vec![Branch::default()],
             activations: Vec::new(),
             parallel_groups: Vec::new(),
+            participant_order: Vec::new(),
+            participant_boxes: Vec::new(),
         }
     }
 }

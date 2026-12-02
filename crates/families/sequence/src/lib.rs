@@ -93,6 +93,8 @@ pub struct Presentation {
     pub styles: Vec<diagrs_core::StyleProperty>,
     pub participants: std::collections::HashMap<ParticipantId, diagrs_core::ElementStyle>,
     pub document: diagrs_core::DocumentPresentation<ParticipantId>,
+    /// Display boxes as enclosing frames instead of separate runs of direct members.
+    pub nested_boxes: bool,
     pub box_fills: std::collections::BTreeMap<usize, diagrs_core::Styled<[u8; 3]>>,
     pub message_notes: std::collections::BTreeMap<usize, EventId>,
     pub box_style: diagrs_core::ElementStyle,

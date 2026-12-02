@@ -504,3 +504,146 @@ fn public_ast_exposes_numbering_commands_as_typed_data() {
     assert_eq!(*step, Some(2));
     assert_eq!(format.as_ref().unwrap().pattern, "00");
 }
+
+#[test]
+fn divider_tokens_preserve_raw_label_range_and_typed_event_order() {
+    for (input, spelling, label) in [
+        (
+            include_str!("../fixtures/compatibility/sequence-input-gaps/divider.puml"),
+            "== Dispatch stage ==",
+            "Dispatch stage",
+        ),
+        (
+            include_str!("../fixtures/compatibility/sequence-input-gaps/divider-triple.puml"),
+            "=== Dispatch stage ===",
+            "= Dispatch stage =",
+        ),
+    ] {
+        let (source, blocks) = analyze(input);
+        let model = strict_sequence(&blocks[0]);
+        let expanded = Document::scan(&source)
+            .expand(0, &|_: &Path, _: &Path| None)
+            .unwrap();
+        let ast = expanded.parse();
+        let NodeKind::Sequence(Command::Divider {
+            label: raw,
+            label_span,
+        }) = &ast.nodes()[3].kind
+        else {
+            panic!("expected divider syntax");
+        };
+        assert_eq!(raw, label);
+        assert_eq!(expanded.text().slice(label_span), Some(label));
+        let ordered: Vec<_> = model.events_in(Model::ROOT).collect();
+        let [(_, before), (_, divider), (_, after)] = ordered.as_slice() else {
+            panic!("expected two messages around the divider");
+        };
+        assert!(matches!(before.kind, EventKind::Message(_)));
+        assert!(matches!(&divider.kind, EventKind::Divider { label: raw } if raw == label));
+        assert!(matches!(after.kind, EventKind::Message(_)));
+        assert_eq!(source.slice(divider.origin.location()), Some(spelling));
+        assert_eq!(model.messages_in(Model::ROOT).count(), 2);
+    }
+}
+
+#[test]
+fn participant_redeclarations_keep_first_identity_and_move_display_membership() {
+    let (source, blocks) = analyze(include_str!(
+        "../fixtures/compatibility/sequence-input-gaps/redeclaration-membership.puml"
+    ));
+    let model = strict_sequence(&blocks[0]);
+    let original = &model.participants[0];
+    assert_eq!(original.name, "Original");
+    assert_eq!(original.kind, diagrs::sequence::ParticipantKind::Actor);
+    assert_eq!(original.alias.as_deref(), Some("A"));
+    assert_eq!(
+        source.slice(original.origin.location()),
+        Some("actor \"Original\" as A")
+    );
+    assert_eq!(
+        model
+            .participants_in_display_order()
+            .map(|(id, _)| id.0)
+            .collect::<Vec<_>>(),
+        [1, 2, 0],
+    );
+    let [first, second] = model.participant_boxes.as_slice() else {
+        panic!("expected two boxes");
+    };
+    assert_eq!(first.members.iter().map(|id| id.0).collect::<Vec<_>>(), [1]);
+    assert_eq!(
+        second.members.iter().map(|id| id.0).collect::<Vec<_>>(),
+        [2, 0]
+    );
+    let messages: Vec<_> = model.messages_in(Model::ROOT).collect();
+    assert_eq!(messages[0].1.source, messages[1].1.target);
+    assert_eq!(messages[1].1.target, messages[2].1.source);
+    assert_eq!(model.activations[0].start, messages[0].0);
+    assert_eq!(model.activations[0].end, Some(messages[1].0));
+}
+
+#[test]
+fn box_closure_recovers_with_origins_and_leaves_valid_siblings_available() {
+    let (source, blocks) = analyze(include_str!(
+        "../fixtures/compatibility/sequence-input-gaps/box-recovery.puml"
+    ));
+    for (block, spelling) in blocks[..2].iter().zip(["endbox", "box \"Pending\""]) {
+        let diagnostic = &block.diagnostics()[0];
+        assert_eq!(diagnostic.kind, DiagnosticKind::Syntax);
+        assert_eq!(
+            source.slice(diagnostic.source.as_ref().unwrap()),
+            Some(spelling)
+        );
+        assert_eq!(
+            block
+                .model::<Sequence>()
+                .unwrap()
+                .messages_in(Model::ROOT)
+                .count(),
+            1
+        );
+    }
+    strict_sequence(&blocks[2]);
+}
+
+#[test]
+fn divider_and_box_require_a_participant_in_the_block() {
+    for (body, spelling) in [("====", "===="), ("box Empty\nendbox", "box Empty")] {
+        let input = format!("@startuml\n{body}\n@enduml\n");
+        let (source, blocks) = analyze(&input);
+        let [block] = blocks.as_slice() else {
+            panic!("expected a recoverable sequence block")
+        };
+        let [diagnostic] = block.diagnostics() else {
+            panic!("expected a diagnostic for the participant-free diagram")
+        };
+        assert_eq!(diagnostic.kind, DiagnosticKind::Syntax);
+        assert_eq!(
+            source.slice(diagnostic.source.as_ref().unwrap()),
+            Some(spelling)
+        );
+        assert!(block.validate_strict().is_err());
+    }
+}
+
+#[test]
+fn divider_label_ending_in_bracket_keeps_its_own_rich_text_origin() {
+    let (source, blocks) = analyze("@startuml\nA -> B\n== WAIT [ ==\n@enduml\n");
+    let model = strict_sequence(&blocks[0]);
+    let (divider, _) = model.events_in(Model::ROOT).nth(1).unwrap();
+    let presentation = blocks[0]
+        .presentation::<diagrs::sequence::Presentation>()
+        .unwrap();
+    let label = &presentation.rich_events[&divider];
+    assert_eq!(label.plain_text(), "WAIT [");
+    let origins = &label.blocks[0].origins;
+    assert_eq!(origins.len(), 1);
+    assert_eq!(
+        source.slice(origins[0].source.as_ref().unwrap()),
+        Some("WAIT [")
+    );
+    assert_eq!(
+        source.slice(origins[0].origin.location()),
+        Some("== WAIT [ ==")
+    );
+}

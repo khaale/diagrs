@@ -201,6 +201,7 @@ impl Parser {
             }
             "box" => sequence_box(tail),
             "end" if tail.eq_ignore_ascii_case("box") => Ok(GroupEnd),
+            "endbox" if tail.is_empty() => Ok(GroupEnd),
             "sprite" => self.sprite(tail),
             "url" if tail.starts_with("of ") => {
                 let (name, value) = match name_token(tail[3..].trim_start()) {

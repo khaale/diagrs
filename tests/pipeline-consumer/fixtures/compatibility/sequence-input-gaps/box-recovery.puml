@@ -1,0 +1,14 @@
+@startuml
+participant A
+endbox
+A -> B
+@enduml
+@startuml
+box "Pending"
+  participant A
+  A -> B
+@enduml
+@startuml
+participant A
+A -> B
+@enduml

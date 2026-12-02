@@ -22,6 +22,10 @@ pub enum Command {
         label: Option<String>,
         label_span: Option<ExpansionSpan>,
     },
+    Divider {
+        label: String,
+        label_span: ExpansionSpan,
+    },
     Return {
         label: Option<String>,
         color: Option<String>,
@@ -104,6 +108,11 @@ fn is_teoz(line: &str) -> bool {
 
 pub(super) fn is_message(line: &str) -> bool {
     message_parts(line).is_some()
+}
+
+pub(super) fn divider_body(line: &str) -> Option<&str> {
+    // The pinned grammar consumes exactly two equals signs on each side.
+    Some(line.strip_prefix("==")?.strip_suffix("==")?.trim())
 }
 
 fn delay_body(line: &str) -> Option<&str> {
@@ -233,6 +242,14 @@ fn command(
     line: &str,
     keyword: &str,
 ) -> Result<Command, Failure> {
+    if let Some(label) = divider_body(line) {
+        let body = &line[2..line.len() - 2];
+        let start = span.bytes().start + 2 + body.len() - body.trim_start().len();
+        return Ok(Command::Divider {
+            label: label.to_owned(),
+            label_span: expanded.text().span(start..start + label.len()).unwrap(),
+        });
+    }
     if let Some(label) = delay_body(line) {
         let label_span = if label.is_empty() {
             None

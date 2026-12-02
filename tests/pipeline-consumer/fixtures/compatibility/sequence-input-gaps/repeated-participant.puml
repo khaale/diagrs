@@ -1,0 +1,6 @@
+@startuml
+participant "Service" as A
+participant B
+participant A as "Service"
+A -> B : signal
+@enduml
