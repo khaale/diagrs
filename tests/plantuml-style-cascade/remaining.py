@@ -1387,6 +1387,176 @@ Sorter --> M"""
                              for e in junctions), junctions
 
 
+def standalone_data_styles(check):
+    paper, fill, border = "#eae4ba", "#bc88d1", "#815529"
+    head, value, arrow, separator = "#972447", "#2a538c", "#177442", "#763291"
+    body = '{"Key": "Signal", "Map": {"Count": 2}}'
+    files = "/relay/alpha.txt\n/relay/beta.txt"
+
+    def data(dialect, rules, body):
+        return f"@start{dialect}\n{rules}\n{body}\n@end{dialect}\n".encode()
+
+    def json_styles(size):
+        rules = f"""<style>
+root {{
+  BackGroundColor {paper}
+}}
+jsonDiagram {{
+  node {{
+    BackGroundColor {fill}
+    LineColor {border}
+    LineThickness 3
+    LineStyle 6-2
+    RoundCorner 14
+    FontColor {value}
+    FontSize {size}
+    header {{
+      FontColor {head}
+    }}
+    separator {{
+      LineColor {separator}
+      LineThickness 2
+      LineStyle 4-2
+    }}
+  }}
+  arrow {{
+    LineColor {arrow}
+    LineThickness 4
+    LineStyle 4-2
+  }}
+}}
+</style>"""
+        return data("json", rules, body)
+
+    def labels(svg):
+        return {key.strip('"'): paint for key, paint in label_paints(svg).items() if key}
+
+    baseline = json_styles(12)
+    styled_json = json_styles(24)
+    for small, big in zip(check.svgs(baseline), check.svgs(styled_json)):
+        paint = labels(big)
+        assert all(paint[key] == head for key in ("Key", "Map", "Count")), paint
+        assert paint["Signal"] == paint["2"] == value
+        for color in (paper, fill):
+            assert any(e.get("fill", "").lower() == color for e in big.iter())
+        for color, width, dash in ((border, 3, ("6", "2")), (separator, 2, ("4", "2")),
+                                   (arrow, 4, ("4", "2"))):
+            assert stroke_shapes(big, color)
+            assert all(float(css["stroke-width"]) == width
+                       and tuple(re.split(r"[, ]+", css["stroke-dasharray"])) == dash
+                       for _, css in stroke_shapes(big, color) if "stroke-dasharray" in css)
+        assert any(e.get("fill", "").lower() == fill and
+                   (e.get("rx") is not None or e.get("d", "").count(" Q") == 4)
+                   for e in big.iter())
+        assert float(big.get("height").removesuffix("px")) > float(small.get("height").removesuffix("px"))
+    assert_png(check.png(styled_json), (paper, fill, border, head, arrow), ())
+    assert check.inspect(baseline, "model") == check.inspect(styled_json, "model")
+
+    def styled_files(size):
+        rules = f"""<style>
+root {{
+  BackGroundColor {paper}
+}}
+filesDiagram {{
+  BackGroundColor {fill}
+  LineColor {border}
+  FontColor {head}
+  FontSize {size}
+}}
+</style>"""
+        return data("files", rules, files)
+
+    for small, big in zip(check.svgs(styled_files(12)), check.svgs(styled_files(24))):
+        assert all(labels(big)[name] == head for name in ("relay", "alpha.txt", "beta.txt"))
+        assert float(big.get("height").removesuffix("px")) > float(small.get("height").removesuffix("px"))
+        assert any(e.get("fill", "").lower() == paper for e in big.iter())
+        assert not any(e.get("fill", "").lower() == fill for e in big.iter())
+        assert not stroke_shapes(big, border)
+    raster = check.png(styled_files(24))
+    assert_png(raster, (paper, head), ())
+    image = Image.open(BytesIO(raster)).convert("RGB")
+    palette = {color for _, color in image.getcolors(image.width * image.height)}
+    assert all(tuple(bytes.fromhex(color[1:])) not in palette for color in (fill, border))
+    assert check.inspect(styled_files(12), "model") == check.inspect(styled_files(24), "model")
+
+    ignored = f"skinparam DefaultFontColor {head}\nskinparam BackgroundColor {fill}"
+    for dialect, contents in (("json", body), ("files", files)):
+        for svg in check.svgs(data(dialect, ignored, contents)):
+            assert head not in labels(svg).values()
+            assert not any(e.get("fill", "").lower() == fill for e in svg.iter())
+
+    for dialect, contents, label in (("json", body, "Key"), ("files", files, "relay")):
+        for scope, expected in (("element", True), ("document", False)):
+            rules = f"<style>\n{scope} {{\nFontColor {head}\n}}\n</style>"
+            for svg in check.svgs(data(dialect, rules, contents)):
+                assert (labels(svg)[label] == head) == expected
+
+    array_header = f"<style>\nheader {{\nFontColor {head}\n}}\n</style>"
+    for svg in check.svgs(data("json", array_header, "[1,2,3]")):
+        assert head not in labels(svg).values()
+
+    routing = f"""<style>
+arrow {{
+  LineColor {arrow}
+}}
+separator {{
+  LineColor {separator}
+}}
+</style>"""
+
+    def orientation(element):
+        if element.tag == SVG + "line":
+            return "horizontal" if element.get("y1") == element.get("y2") else "vertical"
+        points = re.findall(r"[ML](-?[\d.]+)[, ]+(-?[\d.]+)", element.get("d", ""))
+        assert len(points) == 2, points
+        return "horizontal" if points[0][1] == points[1][1] else "vertical"
+
+    for content, links, seams in (
+        ('{"Key":1,"Other":2}', 0, ["horizontal", "vertical", "vertical"]),
+        ("[1,2,3]", 0, ["horizontal", "horizontal"]),
+        ('{"Key":{"Nested":1},"Other":2}', 1, ["horizontal", "vertical", "vertical", "vertical"]),
+    ):
+        for svg in check.svgs(data("json", routing, content)):
+            assert sum(e.tag == SVG + "path" and e.get("fill") == "none"
+                       for e, _ in stroke_shapes(svg, arrow)) == links
+            assert sorted(orientation(e) for e, _ in stroke_shapes(svg, separator)) == seams
+
+    key, scalar = "Very long member name", "a very long scalar value title"
+    content = f'{{"{key}": "{scalar}"}}'
+    def shown_on_one_line(svg, text):
+        rows = {}
+        for element in svg.iter(SVG + "text"):
+            rows.setdefault(element.get("y"), []).append(
+                (float(element.get("x")), element.text or "")
+            )
+        if rows:
+            return any(text in " ".join(" ".join(part for _, part in sorted(row)).split())
+                       for row in rows.values())
+        return text in labels(svg)
+
+    cases = {"node": (False, False), "header": (False, True)}
+    for scope, expected in cases.items():
+        def wrapped(width):
+            return data("json", f"<style>\n{scope} {{\nMaximumWidth {width}\n}}\n</style>", content)
+        for large, narrow in zip(check.svgs(wrapped(500)), check.svgs(wrapped(42))):
+            assert all(shown_on_one_line(large, name) for name in (key, scalar))
+            assert tuple(shown_on_one_line(narrow, name) for name in (key, scalar)) == expected
+            assert float(narrow.get("height").removesuffix("px")) > float(large.get("height").removesuffix("px"))
+
+    for contents in (
+        '{"Key":1}\nskinparam DefaultFontColor red',
+        '{\n"Key":1,\nskinparam DefaultFontColor red\n"Other":2\n}',
+        "SKINPARAM DefaultFontColor red\n" + body,
+    ):
+        broken, sibling = check.inspect(data("json", "", contents) + block("component Sibling"), "model")
+        assert broken["completeness"] != "complete"
+        assert sibling["completeness"] == "complete"
+
+    invalid = data("json", "<style>\nnode {\nFontSize\n}\n</style>", body)
+    partial, sibling = check.inspect(invalid + block("component Sibling"), "model")
+    assert partial["completeness"] == "partial" and sibling["completeness"] == "complete"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -1435,6 +1605,7 @@ def main():
     transparent_outlines(check)
     transparent_connectors(check)
     stroke_opacity(check)
+    standalone_data_styles(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

@@ -1072,7 +1072,7 @@ pub(crate) fn brace_delta(line: &str) -> i32 {
         .sum()
 }
 
-fn style_line(line: &str, selectors: &mut Vec<String>) -> Result<NodeKind, Failure> {
+pub(crate) fn style_line(line: &str, selectors: &mut Vec<String>) -> Result<NodeKind, Failure> {
     if line == "</style>" {
         return if selectors.is_empty() {
             Ok(NodeKind::StyleEnd)

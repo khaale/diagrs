@@ -93,6 +93,19 @@ no effect on the tested Timing roles. Scoped Timing styles use modern selectors
 and inherit the tested global default font parameters. Synthetic cases check SVG paint, raster
 colors, increased measured font size and unchanged model and origin output.
 
+## Standalone data style hosts
+
+Standalone JSON uses `jsonDiagram` styles for the canvas and inherited font.
+The `node`, `header`, `separator` and `arrow` selectors provide scoped node
+surfaces and corners, measured wrapping, key typography, row separators and
+connectors to nested containers. Synthetic array indices retain their
+ordinary style. Standalone Files consumes `filesDiagram` typography and the root
+canvas color. The tested Files family background and line color leave the
+drawing unchanged. The tested legacy default font and background aliases
+also leave both standalone renderers unchanged. Synthetic examples compare
+SVG and PNG paint and measurement. Portable inspection verifies unchanged
+entry and value ranges with styles and recovery of a valid sibling block.
+
 ## Denied C4 gallery baseline
 
 The public `c4-include-denied` analysis gallery case fails the expected null model
@@ -120,6 +133,4 @@ Scope properties on an existing glyph independently of recognition of new
 PlantUML commands. Unimplemented annotation syntax belongs to
 [Complete PlantUML Annotations](../../openspec/changes/complete-plantuml-annotations/proposal.md).
 Image fetching and sprite artwork stay under the existing resource changes.
-Open renderer coverage includes additional glyph geometry and paint. Pinned Java also accepts scoped
-`jsonDiagram` and `filesDiagram` typography in standalone blocks. Diagrs
-currently reports diagnostics for style blocks in those two dialects.
+Open renderer coverage includes additional glyph geometry and paint.

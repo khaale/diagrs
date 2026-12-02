@@ -49,7 +49,7 @@ struct TextBlock {
 }
 
 #[derive(Default)]
-pub(super) struct Parser {
+pub(crate) struct Parser {
     text: Option<TextBlock>,
     skin: Option<String>,
 }

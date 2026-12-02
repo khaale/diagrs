@@ -1,14 +1,16 @@
 //! Measured outline views for file trees and structured data.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
-use diagrs_core::{Family, Origin};
+use diagrs_core::{Block, ElementStyle, Family, Origin};
 use diagrs_graphics::{
-    Color, Font, Item, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, MeasuredText,
-    OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
+    Color, Font, Item, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, LightTheme,
+    MeasuredText, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect, Scene, Size,
 };
 
-use crate::{Data, EntryId, EntryKind, FileTree, Files, StructuredData, ValueId, ValueKind};
+use crate::{
+    Data, EntryId, EntryKind, FileTree, Files, Presentation, StructuredData, ValueId, ValueKind,
+};
 
 const MARGIN: f64 = 12.0;
 const INDENT: f64 = 22.0;
@@ -41,6 +43,7 @@ impl OutlinePresenter<StructuredData> {
 
 #[derive(Default)]
 pub struct Outline {
+    style: Option<Presentation>,
     rows: Vec<Row>,
     occurrences: Vec<OutlineOccurrence>,
 }
@@ -62,6 +65,18 @@ pub struct OutlineOccurrence {
 impl Outline {
     pub fn occurrence(&self, id: OccurrenceId) -> Option<&OutlineOccurrence> {
         self.occurrences.get(id.0)
+    }
+
+    fn is_object_key(&self, id: OccurrenceId) -> bool {
+        self.occurrence(id)
+            .is_some_and(|item| matches!(item.element, OutlineElement::ObjectKey { .. }))
+    }
+
+    fn header_style(&self, id: OccurrenceId) -> Option<&ElementStyle> {
+        self.style
+            .as_ref()
+            .filter(|_| self.is_object_key(id))
+            .map(|style| &style.header)
     }
 
     fn item(&mut self, element: OutlineElement, origin: &Origin) -> OccurrenceId {
@@ -326,7 +341,39 @@ impl<F: Family> Presenter for OutlinePresenter<F> {
         (self.build)(model)
     }
 
+    fn view_with_source(&self, model: &F::Model, block: &Block) -> Outline {
+        let mut view = self.view(model);
+        view.style = block.presentation::<Presentation>().cloned();
+        view
+    }
+
     fn measure(&self, view: &Outline) -> MeasuredOutline {
+        let measure = |text: &str, width, bold, style: Option<&ElementStyle>, wrap: bool| {
+            let width = if wrap {
+                style
+                    .and_then(|s| s.wrap_width.as_ref())
+                    .map_or(width, |v| v.value)
+            } else {
+                width
+            };
+            let name = style
+                .and_then(|s| s.font_name.as_ref())
+                .map(|v| v.value.as_str());
+            let size = style
+                .and_then(|s| s.font_size.as_ref())
+                .map_or(13.0, |v| v.value);
+            let (bold, italic) = style
+                .and_then(|s| s.font_emphasis.as_ref())
+                .map_or((bold, false), |v| v.value);
+            let mut label = self
+                .font
+                .for_run(name, text)
+                .measure_styled(text, size, width, bold, italic);
+            if let Some(alignment) = style.and_then(|s| s.horizontal_alignment.as_ref()) {
+                label.align_lines(alignment.value);
+            }
+            label
+        };
         MeasuredOutline {
             rows: view
                 .rows
@@ -335,16 +382,15 @@ impl<F: Family> Presenter for OutlinePresenter<F> {
                     occurrence: row.occurrence,
                     parent: row.parent.map(|parent| view.rows[parent].occurrence),
                     depth: row.depth,
-                    label: row
-                        .label
-                        .as_ref()
-                        .map(|(text, _)| self.font.measure(text, 13.0, 320.0)),
-                    value: self.font.measure_styled(
+                    label: row.label.as_ref().map(|(text, id)| {
+                        measure(text, 320.0, false, view.header_style(*id), true)
+                    }),
+                    value: measure(
                         &row.value,
-                        13.0,
                         420.0,
                         matches!(row.kind, RowKind::Directory | RowKind::Container),
-                        false,
+                        view.style.as_ref().map(|s| &s.node),
+                        !matches!(row.kind, RowKind::Directory | RowKind::File),
                     ),
                 })
                 .collect(),
@@ -365,18 +411,22 @@ impl<F: Family> Presenter for OutlinePresenter<F> {
             size: placement.size,
             ..Scene::default()
         };
-        for row in &measured.rows {
+        let style = view.style.as_ref();
+        let arrow = style.map(|s| &s.arrow);
+        for (row, measured) in view.rows.iter().zip(&measured.rows) {
             if let (Some(placed), Some(parent)) = (
-                placement.rows.get(&row.occurrence),
-                row.parent.and_then(|parent| placement.rows.get(&parent)),
+                placement.rows.get(&measured.occurrence),
+                measured
+                    .parent
+                    .and_then(|parent| placement.rows.get(&parent)),
             ) {
                 let parent = &parent.bounds;
                 let x = parent.origin.x + PAD;
                 let y = placed.bounds.origin.y + placed.bounds.size.height / 2.0;
                 scene.items.push(Item {
-                    occurrence: Some(row.occurrence),
-                    paint: Paint::Path {
-                        commands: vec![
+                    occurrence: Some(measured.occurrence),
+                    paint: styled_path(
+                        vec![
                             PathCommand::Move(Point {
                                 x,
                                 y: parent.origin.y + parent.size.height,
@@ -387,12 +437,17 @@ impl<F: Family> Presenter for OutlinePresenter<F> {
                                 y,
                             }),
                         ],
-                        fill: None,
-                        stroke: Some(BORDER),
-                    },
+                        None,
+                        BORDER,
+                        arrow.filter(|_| matches!(row.kind, RowKind::Container)),
+                    ),
                 });
             }
         }
+        let separator = style
+            .map(|s| &s.separator)
+            .filter(|s| s.stroke.is_some() || s.stroke_width.is_some() || s.dash.is_some());
+        let mut known_parents = HashSet::new();
         for (row, measured) in view.rows.iter().zip(&measured.rows) {
             let Some(placed) = placement.rows.get(&row.occurrence) else {
                 continue;
@@ -402,17 +457,67 @@ impl<F: Family> Presenter for OutlinePresenter<F> {
                 RowKind::Directory | RowKind::Container => Color(231, 240, 249),
                 _ => Color(248, 250, 253),
             };
+            let node = style.map(|style| &style.node);
+            let file = matches!(row.kind, RowKind::Directory | RowKind::File);
+            let contour_style = node.filter(|_| !file);
+            let fill = fill_color(contour_style, fill);
+            let radius = contour_style
+                .and_then(|style| style.corner_radius.as_ref())
+                .map_or(4.0, |v| v.value);
+            let Paint::Path { commands, .. } = Paint::frame(bounds, radius, None, BORDER) else {
+                unreachable!("outline frame path")
+            };
             scene.items.push(Item {
                 occurrence: Some(row.occurrence),
-                paint: Paint::frame(bounds, 4.0, Some(fill), BORDER),
+                paint: styled_path(commands, fill, BORDER, contour_style),
             });
+            let alignment = contour_style.and_then(|style| style.horizontal_alignment.as_ref());
             if let (Some((_, id)), Some(label)) = (&row.label, &measured.label) {
-                scene
-                    .items
-                    .push(text_item(*id, bounds, bounds.origin.x + PAD, label, INK));
+                let left = bounds.origin.x + PAD;
+                let x = left
+                    + alignment.map_or(0.0, |v| {
+                        v.value
+                            .offset(placed.value_x - left - PAD, label.size.width)
+                    });
+                let color = text_color(view.header_style(*id), INK);
+                scene.items.push(text_item(*id, bounds, x, label, color));
+                if let Some(separator) = separator.filter(|_| view.is_object_key(*id)) {
+                    let x = placed.value_x - PAD / 2.0;
+                    separator_line(
+                        &mut scene,
+                        row.occurrence,
+                        Point {
+                            x,
+                            y: bounds.origin.y,
+                        },
+                        Point {
+                            x,
+                            y: bounds.origin.y + bounds.size.height,
+                        },
+                        separator,
+                    );
+                }
+            }
+            if let (Some(parent), Some(separator)) = (row.parent, separator) {
+                if !file && !known_parents.insert(parent) {
+                    let y = bounds.origin.y - 2.0;
+                    separator_line(
+                        &mut scene,
+                        row.occurrence,
+                        Point {
+                            x: bounds.origin.x,
+                            y,
+                        },
+                        Point {
+                            x: bounds.origin.x + bounds.size.width,
+                            y,
+                        },
+                        separator,
+                    );
+                }
             }
             let mut x = placed.value_x;
-            if matches!(row.kind, RowKind::Directory | RowKind::File) {
+            if file {
                 scene.items.push(file_icon(
                     row,
                     x,
@@ -426,12 +531,90 @@ impl<F: Family> Presenter for OutlinePresenter<F> {
                 RowKind::Literal => Color(110, 63, 135),
                 _ => INK,
             };
-            scene
-                .items
-                .push(text_item(row.occurrence, bounds, x, &measured.value, color));
+            x += alignment.map_or(0.0, |v| {
+                v.value.offset(
+                    bounds.origin.x + bounds.size.width - x - PAD,
+                    measured.value.size.width,
+                )
+            });
+            scene.items.push(text_item(
+                row.occurrence,
+                bounds,
+                x,
+                &measured.value,
+                text_color(node, color),
+            ));
+        }
+        if let Some(style) =
+            style.filter(|s| s.canvas.is_some() || s.canvas_decoration.transparent.is_some())
+        {
+            let color = style
+                .canvas
+                .as_ref()
+                .map_or(Color::WHITE, |color| color.value.into());
+            LightTheme::styled_canvas(&mut scene, color, &style.canvas_decoration);
         }
         scene
     }
+}
+
+fn separator_line(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    start: Point,
+    end: Point,
+    style: &ElementStyle,
+) {
+    scene.items.push(Item {
+        occurrence: Some(id),
+        paint: styled_path(
+            vec![PathCommand::Move(start), PathCommand::Line(end)],
+            None,
+            BORDER,
+            Some(style),
+        ),
+    });
+}
+
+fn styled_path(
+    commands: Vec<PathCommand>,
+    fill: Option<Color>,
+    stroke: Color,
+    style: Option<&ElementStyle>,
+) -> Paint {
+    let line = (!style.is_some_and(ElementStyle::has_transparent_stroke)).then(|| {
+        style
+            .and_then(|s| s.stroke.as_ref())
+            .map_or(stroke, |v| v.value.into())
+    });
+    let width = style
+        .and_then(|s| s.stroke_width.as_ref())
+        .map_or(1.0, |v| v.value);
+    let dash = style.and_then(|s| s.dash.as_ref()?.value);
+    Paint::patterned_path(
+        commands,
+        fill,
+        style.and_then(|s| s.fill_end),
+        line,
+        width,
+        dash,
+    )
+    .with_stroke_opacity(style.and_then(ElementStyle::stroke_alpha))
+    .with_fill_opacity(style.and_then(|s| s.fill_opacity.as_ref()).map(|v| v.value))
+}
+
+fn fill_color(style: Option<&ElementStyle>, fallback: Color) -> Option<Color> {
+    (!style.is_some_and(|s| s.transparent_fill.as_ref().is_some_and(|v| v.value))).then(|| {
+        style
+            .and_then(|s| s.fill.as_ref())
+            .map_or(fallback, |v| v.value.into())
+    })
+}
+
+fn text_color(style: Option<&ElementStyle>, fallback: Color) -> Color {
+    style
+        .and_then(|s| s.text.as_ref())
+        .map_or(fallback, |v| v.value.into())
 }
 
 fn text_item(id: OccurrenceId, bounds: Rect, x: f64, text: &MeasuredText, fill: Color) -> Item {

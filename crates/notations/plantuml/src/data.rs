@@ -1,22 +1,26 @@
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
-use diagrs_core::{Block, Diagnostic, DiagnosticKind, Family, Origin, SourceFile};
+use diagrs_core::{Block, Diagnostic, DiagnosticKind, Family, Origin, SourceFile, StyleProperty};
 use diagrs_data::{
-    Data, Entry, EntryId, EntryKind, FileTree, Files, Member, StructuredData, Value, ValueId,
-    ValueKind,
+    Data, Entry, EntryId, EntryKind, FileTree, Files, Member, Presentation, StructuredData, Value,
+    ValueId, ValueKind,
 };
 
-use crate::{AuthoredBlock, Dialect};
+use crate::{
+    ast::{self, shared, NodeKind},
+    styles, AuthoredBlock, Dialect,
+};
 
 pub(crate) fn analyze(source: &SourceFile, block: &AuthoredBlock) -> Block {
     let body = source.slice(&block.body).unwrap();
     let start = block.body.bytes().start;
-    match block.dialect {
-        Dialect::Files => files(source, block, body, start),
+    let (body, rules, diagnostics) = style_lines(source, body, start);
+    let analyzed = match block.dialect {
+        Dialect::Files => files(source, block, &body, start),
         Dialect::Json => {
             let parser = Json {
                 source,
-                body,
+                body: &body,
                 start,
                 cursor: 0,
                 values: Vec::new(),
@@ -31,6 +35,133 @@ pub(crate) fn analyze(source: &SourceFile, block: &AuthoredBlock) -> Block {
         }
         _ => unreachable!("only standalone data reaches this parser"),
     }
+    .with_diagnostics(diagnostics);
+    if rules.is_empty() {
+        return analyzed;
+    }
+    let json = block.dialect == Dialect::Json;
+    let kind = if json { "jsondiagram" } else { "filesdiagram" };
+    // These standalone canvases have a narrower signature than UML elements.
+    let canvas_rules: Vec<_> = rules
+        .iter()
+        .filter(|rule| {
+            rule.selectors.iter().all(|level| {
+                level.split(',').any(|path| {
+                    path.split_whitespace().all(|name| {
+                        name.eq_ignore_ascii_case("root")
+                            || json && name.eq_ignore_ascii_case("jsondiagram")
+                    })
+                })
+            })
+        })
+        .cloned()
+        .collect();
+    let (canvas, canvas_decoration) = styles::canvas(&canvas_rules, kind);
+    let resolve = |role| styles::resolve(&rules, kind, role, &[]);
+    analyzed.with_presentation(Presentation {
+        canvas,
+        canvas_decoration,
+        node: resolve(if json { "node" } else { "" }),
+        header: resolve("node header"),
+        separator: resolve("node separator"),
+        arrow: if json {
+            resolve("arrow")
+        } else {
+            Default::default()
+        },
+    })
+}
+
+/// Blank style commands before parsing data without changing authored byte offsets.
+fn style_lines<'a>(
+    source: &SourceFile,
+    body: &'a str,
+    start: usize,
+) -> (Cow<'a, str>, Vec<StyleProperty>, Vec<Diagnostic>) {
+    let mut buffer: Option<Vec<u8>> = None;
+    let mut rules = Vec::new();
+    let mut diagnostics = Vec::new();
+    let mut selectors = Vec::new();
+    let mut skin = shared::Parser::default();
+    let mut style_origin = None;
+    let mut skin_origin = None;
+    let mut saw_data = false;
+    let mut offset = 0;
+    for raw in body.split_inclusive('\n') {
+        let line = raw.trim();
+        let lower = raw.len() - raw.trim_start().len();
+        let span = || {
+            source
+                .span(start + offset + lower..start + offset + lower + line.len())
+                .unwrap()
+        };
+        let parsed = if line == "<style>" && style_origin.is_none() && !skin.unfinished() {
+            style_origin = Some(span());
+            Some(Ok(NodeKind::StyleStart))
+        } else if style_origin.is_some() {
+            if line.is_empty() || line.starts_with('\'') {
+                Some(Ok(NodeKind::StyleStart))
+            } else {
+                let result = ast::style_line(line, &mut selectors);
+                if line == "</style>" {
+                    style_origin = None;
+                    selectors.clear();
+                }
+                Some(result)
+            }
+        } else if skin.unfinished() || !saw_data && line.starts_with("skinparam ") {
+            if line.is_empty() || line.starts_with('\'') {
+                Some(Ok(NodeKind::StyleStart))
+            } else {
+                let result = skin.command(line);
+                if skin.unfinished() {
+                    skin_origin.get_or_insert_with(span);
+                } else {
+                    skin_origin = None;
+                }
+                result
+            }
+        } else {
+            None
+        };
+        if let Some(parsed) = parsed {
+            match parsed {
+                Ok(NodeKind::StyleProperty {
+                    selectors,
+                    name,
+                    value,
+                }) => rules.push(StyleProperty {
+                    selectors,
+                    name,
+                    value,
+                    origin: Origin::direct(span()),
+                }),
+                // Standalone data extracts modern style rules. The pinned
+                // renderer accepts the tested skinparams without applying them.
+                Err((kind, message)) => {
+                    diagnostics.push(Diagnostic::located(kind, message, span()))
+                }
+                _ => {}
+            }
+            let length = raw.strip_suffix('\n').unwrap_or(raw).len();
+            buffer.get_or_insert_with(|| body.as_bytes().to_vec())[offset..offset + length]
+                .fill(b' ');
+        } else if !line.is_empty() {
+            saw_data = true;
+        }
+        offset += raw.len();
+    }
+    if let Some(span) = style_origin.or(skin_origin) {
+        diagnostics.push(Diagnostic::located(
+            DiagnosticKind::Syntax,
+            "Unclosed data style block",
+            span,
+        ));
+    }
+    let body = buffer.map_or(Cow::Borrowed(body), |bytes| {
+        Cow::Owned(String::from_utf8(bytes).expect("blanking complete lines preserves UTF-8"))
+    });
+    (body, rules, diagnostics)
 }
 
 fn files(source: &SourceFile, block: &AuthoredBlock, body: &str, start: usize) -> Block {

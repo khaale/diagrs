@@ -6,6 +6,17 @@ pub mod presentation;
 
 use diagrs_core::{inspection::Projection, Family, Origin};
 
+/// Source-authored appearance for file and structured data outlines.
+#[derive(Clone, Debug, Default)]
+pub struct Presentation {
+    pub canvas: Option<diagrs_core::Styled<[u8; 3]>>,
+    pub canvas_decoration: diagrs_core::CanvasDecoration,
+    pub node: diagrs_core::ElementStyle,
+    pub header: diagrs_core::ElementStyle,
+    pub separator: diagrs_core::ElementStyle,
+    pub arrow: diagrs_core::ElementStyle,
+}
+
 pub struct Files;
 
 impl Family for Files {

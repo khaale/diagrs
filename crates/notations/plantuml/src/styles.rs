@@ -831,7 +831,12 @@ fn matches(
         return None;
     }
     let (parent, leaf) = kind.split_once(' ').unwrap_or(("", kind));
-    let signature = ["root", "element", "document", diagram, parent, leaf];
+    let document = if matches!(diagram, "jsondiagram" | "filesdiagram") {
+        ""
+    } else {
+        "document"
+    };
+    let signature = ["root", "element", document, diagram, parent, leaf];
     // Java compares ordinary declarations in source order. Stereotype
     // declarations get a separate priority band.
     let mut priority = 0;
