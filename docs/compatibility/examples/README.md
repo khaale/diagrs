@@ -13,6 +13,7 @@ Each example pairs the public diagrs API with a pinned upstream renderer. See th
 - [C4 include denied by default](c4-include-denied.md)
 - [C4 definitions loaded with macro calls denied](c4-macros-denied.md)
 - [Class compartments and signatures](class-details.md)
+- [Class members, composition and ER cardinality](class-er.md)
 - [Nested Class packages](class-packages.md)
 - [PlantUML comment boundaries and quoted text](comments-boundaries.md)
 - [Commands split by PlantUML comments](comments-split.md)

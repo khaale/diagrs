@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "notation": "plantuml",
+  "id": "class-er",
+  "title": "Class members, composition and ER cardinality",
+  "description": "Nested member types, colored spots, whole-part relationships and Information Engineering connectors. Independent Sequence blocks exercise both quoted and bare entity participants.",
+  "input": {
+    "name": "input.puml",
+    "file": "tests/plantuml-baseline/cases/class-er/input.puml"
+  },
+  "previews": [
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "elk",
+      "png": true
+    },
+    {
+      "engine": "sequence"
+    },
+    {
+      "engine": "sequence"
+    },
+    {
+      "engine": "elk"
+    },
+    {
+      "engine": "elk"
+    },
+    {
+      "engine": "elk"
+    }
+  ],
+  "assertions": [
+    {
+      "label": "Spot letter, color and stereotype role",
+      "at": "/blocks/1/model/elements/0",
+      "matches": {
+        "spot": {
+          "letter": "Q",
+          "color": [
+            88,
+            191,
+            162
+          ]
+        },
+        "stereotypes": [
+          "dispatch"
+        ]
+      }
+    },
+    {
+      "label": "Nested types and ordered parameters",
+      "at": "/blocks/1/model/members/2",
+      "matches": {
+        "name": "merge",
+        "type_name": "Set<UUID[]>",
+        "parameters": [
+          {
+            "name": "values",
+            "type_name": "Map<String, List<UUID[]>>"
+          },
+          {
+            "name": "fallback",
+            "type_name": "UUID[]"
+          }
+        ]
+      }
+    },
+    {
+      "label": "Right-hand diamond keeps each endpoint label",
+      "at": "/blocks/1/model/relations/1",
+      "matches": {
+        "kind": "composition",
+        "from": 2,
+        "to": 1,
+        "from_end": {
+          "multiplicity": "1"
+        },
+        "to_end": {
+          "multiplicity": "many"
+        }
+      }
+    },
+    {
+      "label": "Required field with an authored role",
+      "at": "/blocks/2/model/members/0",
+      "matches": {
+        "name": "code",
+        "type_name": "uuid",
+        "required": true,
+        "stereotypes": [
+          "PK"
+        ]
+      }
+    },
+    {
+      "label": "Exactly one to zero or many",
+      "at": "/blocks/2/model/relations/0",
+      "matches": {
+        "kind": "entity_relationship",
+        "from": 0,
+        "to": 1,
+        "from_end": {
+          "cardinality": "exactly_one"
+        },
+        "to_end": {
+          "cardinality": "zero_or_many"
+        }
+      }
+    },
+    {
+      "label": "Explicit participant keeps the Sequence family",
+      "at": "/blocks/3/family",
+      "equals": "diagrs.sequence"
+    },
+    {
+      "label": "Two bodyless entities with a message also stay Sequence",
+      "at": "/blocks/4/family",
+      "equals": "diagrs.sequence"
+    },
+    {
+      "label": "A bodyless crow’s-foot diagram resolves as Class",
+      "at": "/blocks/5/family",
+      "equals": "diagrs.structural.class"
+    },
+    {
+      "label": "A relation-only input creates the whole and part",
+      "at": "/blocks/6/model/relations/0",
+      "matches": {
+        "kind": "composition",
+        "from": 1,
+        "to": 0,
+        "from_end": {
+          "multiplicity": "1"
+        },
+        "to_end": {
+          "multiplicity": "one"
+        }
+      }
+    },
+    {
+      "label": "A reversed arrow keeps its endpoint text",
+      "at": "/blocks/7/model/relations/0",
+      "matches": {
+        "kind": "directed_association",
+        "from": 1,
+        "to": 0,
+        "from_end": {
+          "multiplicity": "*"
+        },
+        "to_end": {
+          "multiplicity": "1"
+        }
+      }
+    }
+  ],
+  "upstream": "tests/plantuml-baseline/cases/class-er/expected.json"
+}

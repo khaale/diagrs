@@ -197,7 +197,11 @@ checks the four distinct family identities, typed facts, source navigation
 and v1 and v2 inspection without presentation features.
 
 The `class-details` case adds reviewed literal, classifier, visibility and
-signature facts and Java-accepted generic and default parameters for recovery coverage.
+signature facts. Generic parameters are accepted and a Java-accepted quoted
+default still exercises located recovery. The original `class-er` case pins
+array and nested generic member types, colored spots, quoted multiplicities,
+composition, ER fields and crow’s-foot markers, and separate Sequence controls.
+[Paired renders](../../docs/compatibility/examples/class-er.md)
 At `1a0f1a2`, the mixed-fixture consumer verified four unsupported diagnostics
 on the enum declaration, its two literals and the closing brace (byte ranges
 `76..90`, `93..96`, `99..102` and `103..104`). It also verified a resolution
@@ -205,7 +209,7 @@ diagnostic on `Child --> Missing` (`133..150`). The updated consumer asserts
 the enum inventory and the surviving resolution diagnostic.
 
 ```sh
-for case in m7p-class m7p-object m7p-use-case m7p-deployment m7p-mixed class-details; do
+for case in m7p-class m7p-object m7p-use-case m7p-deployment m7p-mixed class-details class-er; do
   baseline oracle "$case" || break
 done
 cargo test --locked -p pipeline-consumer --no-default-features --test plantuml_structural_uml

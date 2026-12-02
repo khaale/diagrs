@@ -26,6 +26,7 @@ pub enum ClassifierKind {
     AbstractClass,
     Interface,
     Enum,
+    Entity,
 }
 
 pub type ClassifierId = Id<ClassifierKind>;
@@ -48,6 +49,7 @@ pub enum MemberKind {
     Attribute,
     Operation,
     EnumLiteral,
+    Separator,
 }
 
 pub type MemberId = Id<MemberKind>;
@@ -78,6 +80,20 @@ pub struct Parameter {
     pub origin: Origin,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct MemberDetails {
+    pub required: bool,
+    pub stereotypes: Vec<String>,
+    pub is_static: bool,
+    pub is_abstract: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Spot {
+    pub letter: char,
+    pub color: [u8; 3],
+}
+
 #[derive(Debug)]
 pub struct Member {
     pub id: MemberId,
@@ -89,6 +105,7 @@ pub struct Member {
     pub visibility: Option<Visibility>,
     /// Ordered operation parameters. Other members have an empty list.
     pub parameters: Vec<Parameter>,
+    pub details: MemberDetails,
     pub origin: Origin,
 }
 
@@ -102,6 +119,46 @@ pub enum RelationKind {
     Association,
     /// From the source classifier to the navigable target.
     DirectedAssociation,
+    /// From the whole to the part.
+    Composition,
+    /// From the aggregate to the part.
+    Aggregation,
+    /// Information Engineering relation in authored endpoint order.
+    EntityRelationship,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Cardinality {
+    ZeroOrOne,
+    ExactlyOne,
+    ZeroOrMany,
+    OneOrMany,
+    Many,
+}
+
+impl Cardinality {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ZeroOrOne => "zero_or_one",
+            Self::ExactlyOne => "exactly_one",
+            Self::ZeroOrMany => "zero_or_many",
+            Self::OneOrMany => "one_or_many",
+            Self::Many => "many",
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct EndpointDetails {
+    /// PlantUML endpoint text is free-form (for example `1..*` or `many`).
+    pub multiplicity: Option<String>,
+    pub cardinality: Option<Cardinality>,
+}
+
+#[derive(Debug, Default)]
+pub struct RelationDetails {
+    pub from: EndpointDetails,
+    pub to: EndpointDetails,
 }
 
 pub type RelationId = Id<RelationKind>;
@@ -113,6 +170,9 @@ pub struct Model {
     packages: Vec<Package>,
     package_names: HashMap<(Option<PackageId>, String), PackageId>,
     membership: Vec<Option<PackageId>>,
+    spots: HashMap<ClassifierId, Spot>,
+    stereotypes: HashMap<ClassifierId, Vec<String>>,
+    relation_details: HashMap<RelationId, RelationDetails>,
 }
 
 impl Model {
@@ -137,6 +197,42 @@ impl Model {
     pub fn enum_literals_of(&self, owner: ClassifierId) -> impl Iterator<Item = &Member> {
         self.members_of(owner)
             .filter(|member| member.kind == MemberKind::EnumLiteral)
+    }
+
+    pub fn stereotypes(&self, classifier: ClassifierId) -> &[String] {
+        self.stereotypes.get(&classifier).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn set_stereotypes(&mut self, classifier: ClassifierId, stereotypes: Vec<String>) {
+        if self.graph.element(classifier).is_some() && !stereotypes.is_empty() {
+            self.stereotypes.insert(classifier, stereotypes);
+        }
+    }
+
+    pub fn spot(&self, classifier: ClassifierId) -> Option<&Spot> {
+        self.spots.get(&classifier)
+    }
+
+    pub fn set_spot(&mut self, classifier: ClassifierId, spot: Spot) {
+        if self.graph.element(classifier).is_some() {
+            self.spots.insert(classifier, spot);
+        }
+    }
+
+    pub fn relation_details(&self, id: RelationId) -> Option<&RelationDetails> {
+        self.relation_details.get(&id)
+    }
+
+    pub fn set_relation_details(&mut self, id: RelationId, details: RelationDetails) {
+        if self.graph.relation(id).is_some() {
+            self.relation_details.insert(id, details);
+        }
+    }
+
+    pub fn set_member_details(&mut self, id: MemberId, details: MemberDetails) {
+        if let Some(member) = self.members.get_mut(id.0) {
+            member.details = details;
+        }
     }
 
     pub fn packages(&self) -> &[Package] {
@@ -229,6 +325,7 @@ impl Model {
             type_name,
             visibility: None,
             parameters: Vec::new(),
+            details: MemberDetails::default(),
             origin,
         });
         Some(id)
@@ -279,7 +376,11 @@ impl Model {
                     || (source == ClassifierKind::Interface && target == ClassifierKind::Interface)
             }
             RelationKind::Realization => is_class(source) && target == ClassifierKind::Interface,
-            RelationKind::Association | RelationKind::DirectedAssociation => true,
+            RelationKind::Association
+            | RelationKind::DirectedAssociation
+            | RelationKind::Composition
+            | RelationKind::Aggregation
+            | RelationKind::EntityRelationship => true,
         };
         if !valid {
             return None;

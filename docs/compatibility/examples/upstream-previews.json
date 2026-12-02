@@ -225,10 +225,94 @@
         "file": "tests/plantuml-baseline/cases/class-details/expected.json",
         "origin": {
           "origin": "Locally authored for expand-plantuml-class-input",
-          "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults used to exercise diagrs recovery with and without a preceding Class family anchor.",
+          "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults. The quoted defaults continue to exercise diagrs recovery with and without a preceding Class family anchor.",
           "source": "input.puml"
         },
-        "sha256": "324da1ab786144bbcd03e1fd05d73a150d1a11629d65fe9bebab104420fdc601"
+        "sha256": "4bc08fffdedd8b0911fc863948a646db1edddfec78f14811934bd2e94782ff0e"
+      }
+    },
+    "class-er": {
+      "block_sha256": [
+        "afa269fdf947d2be2be6a3ac40cbc7c3f49ce5563d2f5abb1a769abeb7588973",
+        "d7d8e118cf60b6e1bbf4c68d14d4738b5011c3eac7ffb04a9c88e831c4078fd1",
+        "0eccedb02a841dba8012c7c62901f59c0dbc25584dc8e76283828e2c164a967d",
+        "9d198c5492aaf9017f4ed211bdc127db0fd78cd472a31d68a46fe6886cbb101c",
+        "72a066b05d85d37042d45244dcb54e792b0681766dd28fb2594e0bc15a4d3449",
+        "43d621192252b470591065957e430cfe10612d2b60f8158779dfa65eeb2a4096",
+        "8787bc97b64cc17c924205b7b30e023166f1421ecc1f028a0655e4b706f9d41c"
+      ],
+      "diagrs_bundled_sources": [],
+      "resources": [],
+      "results": [
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "695fa1e441b564a0447dec522977355ac8de5e1963366abfcd375f07f750230e"
+          },
+          "status": "accepted",
+          "svg_sha256": "2fcf8154596cb22cd31dbddc3a282d469b9f2748cfcde9388b743b41fbad5bfb",
+          "type": "CLASS"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "022d0ced49618cc91edbf669f782e215189cea9a8426f05be4802aa1358dd0a6"
+          },
+          "status": "accepted",
+          "svg_sha256": "a2997f7c03c1b8493397bc9e39e8341c71aee445a7b6c4126344445c5b4db567",
+          "type": "CLASS"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "fd2b6e9b632890309511a5a59361c95a8a9fae82441cec811ca20cd23c913715",
+          "type": "SEQUENCE"
+        },
+        {
+          "status": "accepted",
+          "svg_sha256": "e5b0b984241e5d4dc83b0536d1f2110e6f55e43da6b8a77fcd0031eb88f906cf",
+          "type": "SEQUENCE"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "8da8b95bb1cafec4edd2f97a91af95547f3a02fe17a8204917dc730b865fb3fb"
+          },
+          "status": "accepted",
+          "svg_sha256": "d0b541cf6610152d5b5153dfebbd40a0cf82bc000ea16b2234e0421b194a0355",
+          "type": "CLASS"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "0467207210df11ea1cbaf4545de3b3f4de2ee52460d6845a3e6a00680e342a2f"
+          },
+          "status": "accepted",
+          "svg_sha256": "6da91f732cca9738842df2c6cb162b9f1f7b007da354104a151da13a535512bb",
+          "type": "CLASS"
+        },
+        {
+          "elk": {
+            "status": "accepted",
+            "svg_sha256": "94700ab75a2a19138a140f537a0a46d94c5b4147b4a54983a6102618264e1b57"
+          },
+          "status": "accepted",
+          "svg_sha256": "839a13ab0909610195e744ddc5c6a55513800b4a57b98941ca4a51bd021d66dc",
+          "type": "CLASS"
+        }
+      ],
+      "source": {
+        "file": "tests/plantuml-baseline/cases/class-er/input.puml",
+        "name": "input.puml",
+        "sha256": "030e2b209ef75dfaf448ed9eb8e5dfef33533bef57700601891776551fc4457a"
+      },
+      "syntax_oracle": {
+        "file": "tests/plantuml-baseline/cases/class-er/expected.json",
+        "origin": {
+          "origin": "Locally authored for expand-plantuml-class-er-input",
+          "review": "Pinned Java SVGs and the authored declarations establish the visible types, endpoint labels, diamond and cardinality markers, and entity dispatch.",
+          "source": "input.puml"
+        },
+        "sha256": "e7c7721d00400069907564a0192ada881f654fe3586f0e3ed027fbdbd82740c3"
       }
     },
     "class-packages": {

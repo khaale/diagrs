@@ -333,6 +333,8 @@ pub struct MeasuredGraph {
     pub nodes: Vec<MeasuredNode>,
     pub ports: Vec<MeasuredPort>,
     pub edges: Vec<MeasuredEdge>,
+    /// Optional edge labels in semantic source/target order.
+    pub endpoint_labels: BTreeMap<OccurrenceId, [Option<MeasuredText>; 2]>,
     pub orientation: Option<Constraint<Direction>>,
     pub annotations: Vec<AnnotationLabel>,
     pub notes: Vec<MeasuredNote>,
@@ -396,6 +398,8 @@ pub struct PlacedGraph {
     pub nodes: BTreeMap<OccurrenceId, PlacedNode>,
     pub ports: BTreeMap<OccurrenceId, PlacedPort>,
     pub edges: BTreeMap<OccurrenceId, PlacedEdge>,
+    /// Top-left label origins in semantic source/target order.
+    pub endpoint_labels: BTreeMap<OccurrenceId, [Option<Point>; 2]>,
     pub notes: BTreeMap<usize, PlacedNote>,
 }
 

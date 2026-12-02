@@ -618,12 +618,17 @@ struct Input<'a> {
     nodes: HashMap<Option<Id>, Vec<&'a MeasuredNode>>,
     ports: HashMap<Id, Vec<&'a MeasuredPort>>,
     edges: &'a [MeasuredEdge],
+    endpoint_labels: &'a BTreeMap<Id, [Option<MeasuredText>; 2]>,
     axis: Axis,
     port_label_gap: Size,
 }
 
 fn name(id: Id) -> String {
     format!("o{}", id.0)
+}
+
+fn endpoint_label_id(edge: Id, end: usize) -> String {
+    format!("endpoint-{}-{end}", edge.0)
 }
 
 fn label(text: &MeasuredText) -> Value {
@@ -654,6 +659,7 @@ impl<'a> Input<'a> {
             nodes,
             ports,
             edges: &graph.edges,
+            endpoint_labels: &graph.endpoint_labels,
             axis,
             port_label_gap,
         }
@@ -794,8 +800,21 @@ impl<'a> Input<'a> {
         };
         let mut result =
             json!({ "id": name(edge.id), "sources": [name(from)], "targets": [name(to)] });
-        if let Some(text) = &edge.label {
-            result["labels"] = json!([label(text)]);
+        let mut labels: Vec<_> = edge.label.iter().map(label).collect();
+        if let Some(ends) = self.endpoint_labels.get(&edge.id).filter(|_| !edge.hidden) {
+            for (end, text) in ends.iter().enumerate() {
+                if let Some(text) = text {
+                    let mut value = label(text);
+                    value["id"] = json!(endpoint_label_id(edge.id, end));
+                    let tail = (end == 0) != self.axis.reverses(edge);
+                    value["layoutOptions"]["elk.edgeLabels.placement"] =
+                        json!(if tail { "TAIL" } else { "HEAD" });
+                    labels.push(value);
+                }
+            }
+        }
+        if !labels.is_empty() {
+            result["labels"] = json!(labels);
         }
         result
     }
@@ -968,6 +987,21 @@ impl<'a> Geometry<'a> {
                 .as_ref()
                 .map(|_| point(&native["labels"][0]))
                 .transpose()?;
+            if graph.endpoint_labels.contains_key(&edge.id) {
+                let read = |end| {
+                    let id = endpoint_label_id(edge.id, end);
+                    native["labels"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|label| label["id"].as_str() == Some(id.as_str()))
+                        .map(point)
+                        .transpose()
+                };
+                placement
+                    .endpoint_labels
+                    .insert(edge.id, [read(0)?, read(1)?]);
+            }
             placement.edges.insert(edge.id, PlacedEdge { route, label });
         }
         for note in &graph.notes {

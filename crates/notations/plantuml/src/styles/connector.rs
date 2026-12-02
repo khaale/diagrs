@@ -328,14 +328,18 @@ pub(crate) fn split_suffix(tail: &str) -> (Option<&str>, &str) {
 }
 
 pub(crate) fn token(input: &str) -> (&str, &str) {
-    connector_token(input, false)
+    connector_token(input, false, false)
 }
 
 pub(crate) fn directional_token(input: &str) -> (&str, &str) {
-    connector_token(input, true)
+    connector_token(input, true, false)
 }
 
-fn connector_token(input: &str, directions: bool) -> (&str, &str) {
+pub(crate) fn class_token(input: &str) -> (&str, &str) {
+    connector_token(input, true, true)
+}
+
+fn connector_token(input: &str, directions: bool, class_ends: bool) -> (&str, &str) {
     let mut bracket = false;
     let mut direction_end = 0;
     let end = input
@@ -346,6 +350,10 @@ fn connector_token(input: &str, directions: bool) -> (&str, &str) {
                 ']' if bracket => bracket = false,
                 '<' | '>' | '|' | '-' | '.' | '~' | '=' => {}
                 _ if bracket => {}
+                '*' | '{' | '}' if class_ends => {}
+                'o' if class_ends
+                    && (input[index + 1..].starts_with(['{', '|', '-', '.', '='])
+                        || input[index + 1..].starts_with(char::is_whitespace)) => {}
                 _ if index < direction_end => {}
                 _ if directions
                     && ch.is_ascii_alphabetic()

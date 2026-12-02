@@ -22,7 +22,8 @@
               "class",
               "abstract_class",
               "interface",
-              "enum"
+              "enum",
+              "entity"
             ]
           },
           "parent": {
@@ -41,7 +42,10 @@
               "inheritance",
               "realization",
               "association",
-              "directed_association"
+              "directed_association",
+              "composition",
+              "aggregation",
+              "entity_relationship"
             ]
           }
         }
@@ -240,6 +244,12 @@
         },
         "origin": {
           "$ref": "#/$defs/origin"
+        },
+        "stereotypes": {
+          "$ref": "#/$defs/stereotypes"
+        },
+        "spot": {
+          "$ref": "#/$defs/spot"
         }
       },
       "additionalProperties": false
@@ -272,6 +282,12 @@
         },
         "origin": {
           "$ref": "#/$defs/origin"
+        },
+        "from_end": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "to_end": {
+          "$ref": "#/$defs/endpoint"
         }
       },
       "additionalProperties": false
@@ -297,7 +313,8 @@
           "enum": [
             "attribute",
             "operation",
-            "enum_literal"
+            "enum_literal",
+            "separator"
           ]
         },
         "name": {
@@ -323,6 +340,18 @@
         },
         "origin": {
           "$ref": "#/$defs/origin"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "stereotypes": {
+          "$ref": "#/$defs/stereotypes"
+        },
+        "is_static": {
+          "type": "boolean"
+        },
+        "is_abstract": {
+          "type": "boolean"
         }
       },
       "if": {
@@ -330,7 +359,8 @@
           "kind": {
             "enum": [
               "attribute",
-              "enum_literal"
+              "enum_literal",
+            "separator"
             ]
           }
         }
@@ -338,6 +368,34 @@
       "then": {
         "properties": {
           "parameters": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "stereotypes": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "spot": {
+      "type": "object",
+      "required": ["letter", "color"],
+      "properties": {
+        "letter": { "type": "string", "minLength": 1, "maxLength": 1 },
+        "color": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+        }
+      },
+      "additionalProperties": false
+    },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "multiplicity": { "type": "string" },
+        "cardinality": {
+          "enum": ["zero_or_one", "exactly_one", "zero_or_many", "one_or_many", "many"]
         }
       },
       "additionalProperties": false

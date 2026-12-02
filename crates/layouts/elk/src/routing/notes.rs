@@ -367,6 +367,9 @@ fn enclose_notes(placed: &mut PlacedGraph) {
         edge.route.iter_mut().for_each(translate);
         edge.label.iter_mut().for_each(translate);
     }
+    for labels in placed.endpoint_labels.values_mut() {
+        labels.iter_mut().flatten().for_each(translate);
+    }
     for note in placed.notes.values_mut() {
         translate(&mut note.bounds.origin);
         note.leader.iter_mut().for_each(translate);

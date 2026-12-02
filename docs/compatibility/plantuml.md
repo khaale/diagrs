@@ -20,7 +20,7 @@ while documented input gaps remain.
 
 | Work area | Next coverage | Tracking |
 |---|---|---|
-| Class | Generics, multiplicities, scoped identifier resolution and implicit declarations | Input backlog after [classifier and signature coverage](#structural-uml-scope). |
+| Class | Declaration generics, scoped identifier resolution and broader implicit declarations | [Class and ER inventory](plantuml-class-er.md). |
 | Creole and sprites | General SVG, additional sprite file types, and text positions without family presenters | [Open task 2.1](../../openspec/changes/support-rich-text-and-plantuml-creole/tasks.md) |
 | Sequence and Component | Remaining [sequence forms](#sequence-scope) and structural endpoint resolution | Input backlog by family. See the [compatibility implementation order](../roadmap.md#openspec-implementation-order) for adjacent changes. |
 | Object, Use Case and Deployment | Map objects and decorated links, shorthand actors and use cases, deployment shapes and implicit endpoints | Input backlog by family; see the structural scope below. |
@@ -42,6 +42,7 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | [Sequence](#sequence-scope) | Partial | Partial |
 | [Use case](#structural-uml-scope) | Partial | Partial |
 | [Class](#structural-uml-scope) | Partial | Partial |
+| [Information Engineering (ER)](plantuml-class-er.md) | Partial | Partial, through the Class model |
 | [Object](#structural-uml-scope) | Partial | Partial |
 | [Activity (including legacy syntax)](#behavioral-uml-scope) | Partial | Partial |
 | [Component](#component-scope) | Partial | Partial |
@@ -68,7 +69,8 @@ and verify the authored UTF-8 byte ranges of syntax and facts.
 
 | Type | Verified subset | Open input gaps |
 |---|---|---|
-| Class | Explicit classes, interfaces, `abstract class` and `enum` declarations, aliases, one bare enum literal per line, simple attributes with optional type, and member visibility (`+`, `-`, `#`, `~`). Operations accept ordered named parameters in `name : Type` or `Type name` form and an optional `: Result`. The subset includes inheritance, realization and labeled associations. Named brace-delimited packages can nest and reopen within the same scope. [M7p input](../../tests/plantuml-baseline/cases/m7p-class/input.puml) Relations can cross package boundaries when the classifier identifiers are unique in the block. [Class compartments and signatures](examples/class-details.md) · [Nested Class packages](examples/class-packages.md) · [Class connector styles](plantuml-style-cascade.md) | Scoped and qualified classifier lookup, decorated enum literals, generic and other complex signature types, parameter defaults, multiplicities, additional endpoint decorations, and implicit classifiers. An interface declaration alone follows component detection. |
+| Class | Explicit classes, interfaces, `abstract class` and `enum` declarations, aliases, and bare enum literals. Typed fields and operation signatures include arrays, nested generics and ordered parameters. The subset includes inheritance, realization, composition, aggregation and labeled associations with quoted endpoint multiplicities. Named brace-delimited packages can nest and reopen within the same scope. [Class and ER inventory](plantuml-class-er.md) · [Class compartments and signatures](examples/class-details.md) · [Nested Class packages](examples/class-packages.md) · [Class connector styles](plantuml-style-cascade.md) | Scoped and qualified classifier lookup, decorated enum literals, declaration generics, inheritance clauses, parameter defaults, compound endpoint decorations and broader implicit classifiers. An interface declaration alone follows component detection. |
+| Information Engineering | Entity bodies, ordered and mandatory fields, field stereotypes, separators, and solid or dotted crow’s-foot connectors with typed cardinalities. [Class and ER inventory](plantuml-class-er.md) | Other ER dialects and freely formatted entity compartments. |
 | Object | Explicit objects, aliases, named field values including an empty value, and labeled solid links. [Object instances and fields](examples/m7p-object.md) · [Object connector styles](plantuml-style-cascade.md) | Map and JSON objects, implicit objects, class and object declarations in one model, and additional endpoint decorations. |
 | Use Case | Actors, explicit use cases, nested brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use Case actors and system boundary](examples/m7p-use-case.md) · [Use Case connector styles](plantuml-style-cascade.md) | Shorthand and implicit declarations, flat rectangles, actor generalization and additional endpoint decorations. Actor-only input is ambiguous with Sequence. |
 | Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment nodes and artifacts](examples/m7p-deployment.md) · [Deployment connector styles](plantuml-style-cascade.md) | Additional deployment shapes, implicit endpoints, additional endpoint decorations and mixed inventories with other diagram types. |
@@ -77,8 +79,8 @@ In [`expand-plantuml-class-input`](../../openspec/changes/archive/2026-12-02-exp
 Java 1.2026.2 accepts all three [classifier and recovery blocks](../../tests/plantuml-baseline/cases/class-details/expected.json).
 The [graphics-free consumer checks](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs)
 compare direct queries and v2 payloads with the reviewed facts and UTF-8 source
-ranges. The recovery cases diagnose a generic parameter and a quoted parameter
-default containing a brace. The following operation remains available in both
+ranges. Generic parameters are now accepted. The recovery cases diagnose a quoted
+parameter default containing a brace. The following operation remains available in both
 an abstract class and an interface declared before the first class. The
 [mixed fixture](../../tests/plantuml-baseline/cases/m7p-mixed/input.puml)
 now exposes `Options`, `One` and `Two` while retaining the implicit-endpoint

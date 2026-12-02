@@ -84,7 +84,6 @@ Partial preview (`elk` layout)
 
 The SVG shows the surviving model. See diagnostics below.
 
-- `Unsupported` at `input.puml:306..343`. Command is outside the structural UML subset. Authored command `+find(key : Map<String, Item>) : Item`.
 - `Unsupported` at `input.puml:346..369`. Command is outside the structural UML subset. Authored command `+broken(c : Char = '{')`.
 
 **Java PlantUML 1.2026.2 (bb8550d) · Conventional**
@@ -120,7 +119,7 @@ The SVG shows the surviving model. See diagnostics below.
 
 - Block 1 is **Complete** with `diagrs.structural.class` and 0 diagnostic(s).
 
-- Block 2 is **Partial** with `diagrs.structural.class` and 2 diagnostic(s).
+- Block 2 is **Partial** with `diagrs.structural.class` and 1 diagnostic(s).
 
 - Block 3 is **Partial** with `diagrs.structural.class` and 1 diagnostic(s).
 
@@ -185,7 +184,7 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 ### First unsupported signature location
 
 ```json
-"+find(key : Map<String, Item>) : Item"
+"+broken(c : Char = '{')"
 ```
 
 ### Interface-first block status

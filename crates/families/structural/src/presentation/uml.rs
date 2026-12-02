@@ -5,7 +5,7 @@ mod families;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use diagrs_core::{
-    rich_text::{Inline, Located, RichBlock, TextStyle},
+    rich_text::{Decoration, Inline, Located, RichBlock, RichDocument, TextStyle},
     Block, ElementStyle, Family, Origin, Styled, UmlNodeKey, UmlPresentation,
 };
 use diagrs_graphics::{
@@ -17,7 +17,14 @@ use super::{
     group_nodes, symbols, Constraint, MeasuredEdge, MeasuredGraph, MeasuredNode, PlacedGraph,
     Style, ViewNode, LABEL_INSET,
 };
-use crate::{Direction, ElementKind, LabelAlignment, Symbol};
+use crate::{
+    uml::class::{Cardinality, Spot},
+    Direction, ElementKind, LabelAlignment, Symbol,
+};
+
+const SPOT_SIZE: f64 = 20.0;
+const SPOT_GAP: f64 = 6.0;
+const FIELD_INSET: f64 = 12.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Glyph {
@@ -56,6 +63,13 @@ pub enum Ending {
     None,
     Arrow,
     Triangle,
+    Diamond { filled: bool },
+    Cardinality(Cardinality),
+}
+
+struct ClassEnds {
+    start: Ending,
+    multiplicities: [Option<String>; 2],
 }
 
 pub struct Label {
@@ -63,6 +77,8 @@ pub struct Label {
     pub origin: Origin,
     pub bold: bool,
     pub italic: bool,
+    pub underline: bool,
+    pub entity_field_required: Option<bool>,
     pub divider: bool,
     pub centered: bool,
 }
@@ -74,6 +90,8 @@ impl Label {
             origin: origin.clone(),
             bold: false,
             italic: false,
+            underline: false,
+            entity_field_required: None,
             divider: false,
             centered: false,
         }
@@ -84,6 +102,7 @@ pub struct Node {
     pub parent: Option<Id>,
     pub glyph: Glyph,
     pub bands: Vec<(Id, Label)>,
+    spot: Option<Spot>,
 }
 
 pub struct Edge {
@@ -100,6 +119,7 @@ pub use families::{ClassObject, GraphObject};
 pub struct Diagram<O> {
     nodes: Vec<(Id, Node)>,
     edges: Vec<(Id, Edge)>,
+    class_ends: HashMap<Id, ClassEnds>,
     origins: Vec<Origin>,
     objects: Vec<O>,
     source: UmlPresentation,
@@ -116,6 +136,7 @@ impl<O> Default for Diagram<O> {
         Self {
             nodes: Vec::new(),
             edges: Vec::new(),
+            class_ends: HashMap::new(),
             origins: Vec::new(),
             objects: Vec::new(),
             source: UmlPresentation::default(),
@@ -165,6 +186,7 @@ impl<O> Diagram<O> {
                 parent,
                 glyph,
                 bands,
+                spot: None,
             },
         ));
         id
@@ -229,44 +251,52 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
         let alignment = style
             .and_then(ElementStyle::line_alignment)
             .unwrap_or_default();
-        view.source
-            .label(&label.origin, &label.text)
-            .map_or_else(
-                || {
-                    let mut measured = self.font.for_run(font_name, &label.text).measure_styled(
-                        &label.text,
-                        size,
-                        width,
-                        bold,
-                        italic,
-                    );
-                    measured.align_lines(alignment);
-                    measured
+        let rich = view.source.label(&label.origin, &label.text);
+        let measured = if rich.is_some() || label.underline {
+            let plain;
+            let document = if let Some(rich) = rich {
+                rich
+            } else {
+                plain = RichDocument {
+                    blocks: vec![Located::generated(RichBlock::Paragraph(vec![
+                        Located::generated(Inline::Text(label.text.clone())),
+                    ]))],
+                };
+                &plain
+            };
+            self.font.measure_rich_aligned(
+                document,
+                size,
+                width,
+                &TextStyle {
+                    font: font_name.map(str::to_owned),
+                    hyperlink: style.and_then(ElementStyle::hyperlink_paint),
+                    bold: Some(bold),
+                    italic: Some(italic),
+                    underline: label.underline.then_some(Decoration::Ink),
+                    ..Default::default()
                 },
-                |rich| {
-                    self.font.measure_rich_aligned(
-                        rich,
-                        size,
-                        width,
-                        &diagrs_core::rich_text::TextStyle {
-                            font: font_name.map(str::to_owned),
-                            hyperlink: style.and_then(ElementStyle::hyperlink_paint),
-                            bold: Some(bold),
-                            italic: Some(italic),
-                            ..Default::default()
-                        },
-                        &[],
-                        alignment,
-                    )
-                },
+                &[],
+                alignment,
             )
-            .with_foreground_opacity(style.and_then(ElementStyle::text_alpha))
+        } else {
+            let mut plain = self.font.for_run(font_name, &label.text).measure_styled(
+                &label.text,
+                size,
+                width,
+                bold,
+                italic,
+            );
+            plain.align_lines(alignment);
+            plain
+        };
+        measured.with_foreground_opacity(style.and_then(ElementStyle::text_alpha))
     }
 
     fn paint_graph(
         &self,
         view: &Diagram<F::Object>,
-        measured: &MeasuredGraph,
+        measured_graph: &MeasuredGraph,
         placement: &PlacedGraph,
     ) -> Scene {
         let mut scene = Scene {
@@ -279,7 +309,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             .as_ref()
             .map_or(Theme::CANVAS, |color| color.value.into());
         let mut outlines = HashMap::new();
-        for ((id, node), measured) in view.nodes.iter().zip(&measured.nodes) {
+        let mut endpoint_label_bounds: Option<Rect> = None;
+        for ((id, node), measured) in view.nodes.iter().zip(&measured_graph.nodes) {
             let Some(placed) = placement.nodes.get(id) else {
                 continue;
             };
@@ -486,6 +517,39 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 {
                     position.x = bounds.origin.x + (bounds.size.width - text.size.width) / 2.0;
                 }
+                if let Some(spot) = node.spot.as_ref().filter(|_| heading) {
+                    let x = position.x - (SPOT_SIZE + SPOT_GAP) / 2.0;
+                    let y = position.y + (measured.size.height - SPOT_SIZE) / 2.0;
+                    let bounds = Rect {
+                        origin: Point { x, y },
+                        size: Size {
+                            width: SPOT_SIZE,
+                            height: SPOT_SIZE,
+                        },
+                    };
+                    ellipse(&mut scene, *id, bounds, spot.color.into());
+                    let glyph = self.font.measure_styled(
+                        &spot.letter.to_string(),
+                        13.0,
+                        SPOT_SIZE,
+                        true,
+                        false,
+                    );
+                    push(
+                        &mut scene,
+                        *id,
+                        Paint::Text {
+                            origin: Point {
+                                x: x + (SPOT_SIZE - glyph.size.width) / 2.0,
+                                y: y + (SPOT_SIZE - glyph.size.height) / 2.0,
+                            },
+                            text: glyph,
+                            fill: Theme::INK,
+                        },
+                    );
+                    position.x += (SPOT_SIZE + SPOT_GAP) / 2.0;
+                    position.y += (measured.size.height - text.size.height) / 2.0;
+                }
                 if label.divider || heading && node.glyph == Glyph::CompositeState {
                     let y = position.y
                         + if label.divider {
@@ -534,6 +598,29 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 if label.divider {
                     position.y += 6.0;
                 }
+                if let Some(required) = label.entity_field_required {
+                    if required {
+                        let dot = Rect {
+                            origin: position.offset(Point {
+                                x: 0.0,
+                                y: (text.size.height - 6.0) / 2.0,
+                            }),
+                            size: Size {
+                                width: 6.0,
+                                height: 6.0,
+                            },
+                        };
+                        push(
+                            &mut scene,
+                            *band,
+                            Paint::styled_path(symbols::ellipse(dot), Some(ink), None, None, 1.0),
+                        );
+                    }
+                    position.x += FIELD_INSET;
+                }
+                if label.text.is_empty() {
+                    continue;
+                }
                 push(
                     &mut scene,
                     *band,
@@ -551,7 +638,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             .iter()
             .map(|(id, node)| (*id, node.glyph))
             .collect();
-        for ((id, edge), measured) in view.edges.iter().zip(&measured.edges) {
+        for ((id, edge), measured) in view.edges.iter().zip(&measured_graph.edges) {
             let Some(placed) = placement.edges.get(id) else {
                 continue;
             };
@@ -606,7 +693,58 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                         }
                     }
                 }
-                paint_edge(&mut scene, *id, route, edge, &style, canvas);
+                let details = view.class_ends.get(id);
+                if let Some(labels) = measured_graph.endpoint_labels.get(id) {
+                    let positions = placement.endpoint_labels.get(id);
+                    for (end, tip, next) in [(0, 0, 1), (1, last, last - 1)] {
+                        let Some(text) = &labels[end] else { continue };
+                        let ending = if end == 0 {
+                            details.map_or(Ending::None, |details| details.start)
+                        } else {
+                            edge.ending
+                        };
+                        let origin = positions.and_then(|positions| positions[end]).or_else(|| {
+                            fallback_endpoint_label(text.size, [route[tip], route[next]], ending)
+                        });
+                        let Some(origin) = origin else { continue };
+                        let bounds = Rect {
+                            origin,
+                            size: text.size,
+                        };
+                        endpoint_label_bounds =
+                            Some(endpoint_label_bounds.map_or(bounds, |previous| {
+                                let origin = Point {
+                                    x: bounds.origin.x.min(previous.origin.x),
+                                    y: bounds.origin.y.min(previous.origin.y),
+                                };
+                                Rect {
+                                    origin,
+                                    size: Size {
+                                        width: (bounds.origin.x + bounds.size.width)
+                                            .max(previous.origin.x + previous.size.width)
+                                            - origin.x,
+                                        height: (bounds.origin.y + bounds.size.height)
+                                            .max(previous.origin.y + previous.size.height)
+                                            - origin.y,
+                                    },
+                                }
+                            }));
+                        push(
+                            &mut scene,
+                            *id,
+                            Paint::Text {
+                                origin,
+                                text: text.clone(),
+                                fill: style
+                                    .text
+                                    .as_ref()
+                                    .map_or(Theme::INK, |value| value.value.into()),
+                            },
+                        );
+                    }
+                }
+                let start = details.map_or(Ending::None, |details| details.start);
+                paint_edge(&mut scene, *id, route, edge, start, &style, canvas);
             }
             if let (Some(origin), Some(text)) = (placed.label, &measured.label) {
                 if let Some(fill) = &style.fill {
@@ -626,9 +764,45 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 );
             }
         }
+        if let Some(bounds) = endpoint_label_bounds {
+            scene.include_bounds(bounds);
+        }
         Theme::styled_canvas(&mut scene, canvas, &view.source.canvas_decoration);
         scene
     }
+}
+
+// An engine may leave labels on an unranked edge unplaced. Use opposite
+// normals at its two ends so short routes still separate the endpoint text.
+fn fallback_endpoint_label(
+    size: Size,
+    [tip, adjacent]: [Point; 2],
+    ending: Ending,
+) -> Option<Point> {
+    let dx = adjacent.x - tip.x;
+    let dy = adjacent.y - tip.y;
+    let length = dx.hypot(dy);
+    if length == 0.0 {
+        return None;
+    }
+    let axis = Point {
+        x: dx / length,
+        y: dy / length,
+    };
+    let side = Point {
+        x: -axis.y,
+        y: axis.x,
+    };
+    let tangent_half = (axis.x.abs() * size.width + axis.y.abs() * size.height) / 2.0;
+    let normal_half = (side.x.abs() * size.width + side.y.abs() * size.height) / 2.0;
+    let inset = match ending {
+        Ending::Cardinality(_) | Ending::Diamond { .. } => 10.0,
+        _ => 3.0,
+    };
+    Some(tip.offset(Point {
+        x: axis.x * (inset + tangent_half) + side.x * (4.0 + normal_half) - size.width / 2.0,
+        y: axis.y * (inset + tangent_half) + side.y * (4.0 + normal_half) - size.height / 2.0,
+    }))
 }
 
 impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
@@ -742,7 +916,18 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                         let mut band: super::MeasuredLabel =
                             self.text(view, label, font_size, width, role).into();
                         if label.divider {
-                            band.size.height += 6.0;
+                            if label.text.is_empty() {
+                                band.size.height = 6.0;
+                            } else {
+                                band.size.height += 6.0;
+                            }
+                        }
+                        if label.entity_field_required.is_some() {
+                            band.size.width += FIELD_INSET;
+                        }
+                        if index == name_index && node.spot.is_some() {
+                            band.size.width += SPOT_SIZE + SPOT_GAP;
+                            band.size.height = band.size.height.max(SPOT_SIZE);
                         }
                         band
                     })
@@ -889,6 +1074,32 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 }
             })
             .collect();
+        let endpoint_labels = view
+            .edges
+            .iter()
+            .filter_map(|(id, _)| {
+                let details = view.class_ends.get(id)?;
+                let style = view.source.connector_styles.get(&view.origins[id.0]);
+                if style
+                    .and_then(|style| style.hidden.as_ref())
+                    .is_some_and(|value| value.value)
+                    || details.multiplicities.iter().all(Option::is_none)
+                {
+                    return None;
+                }
+                let size = style
+                    .and_then(|style| style.font_size.as_ref())
+                    .map_or(Theme::EDGE_SIZE, |value| value.value);
+                let labels = details.multiplicities.each_ref().map(|text| {
+                    text.as_ref().map(|text| {
+                        self.font
+                            .measure(text, size, 260.0)
+                            .with_foreground_opacity(style.and_then(ElementStyle::text_alpha))
+                    })
+                });
+                Some((*id, labels))
+            })
+            .collect();
         let axis = view.source.sideways.map(|sideways| {
             if sideways {
                 Direction::Right
@@ -899,6 +1110,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
         MeasuredGraph {
             nodes,
             edges,
+            endpoint_labels,
             orientation: axis.zip(view.source.orientation_origin.as_ref()).map(
                 |(value, origin)| Constraint {
                     value,
@@ -1075,10 +1287,10 @@ fn paint_edge(
     id: Id,
     mut route: Vec<Point>,
     edge: &Edge,
+    start: Ending,
     style: &ElementStyle,
     canvas: Color,
 ) {
-    let ending = edge.ending;
     let color = style
         .stroke
         .as_ref()
@@ -1091,52 +1303,24 @@ fn paint_edge(
         .head_color
         .as_ref()
         .map_or(color, |value| value.value.into());
-    let last = route.len() - 1;
-    let tip = route[last];
-    let adjacent = route[last - 1];
-    let dx = adjacent.x - tip.x;
-    let dy = adjacent.y - tip.y;
-    let length = dx.hypot(dy);
     let paint_head = !style.has_transparent_head()
         && (!style.has_transparent_stroke() || style.head_color.is_some());
-    if length > 0.0 && paint_head && !matches!(ending, Ending::None) {
-        let depth = match ending {
-            Ending::Triangle => 12.0_f64,
-            _ => 8.0,
-        }
-        .min(length);
-        let back = tip.offset(Point {
-            x: dx / length * depth,
-            y: dy / length * depth,
-        });
-        let side = Point {
-            x: -dy / length * 4.0,
-            y: dx / length * 4.0,
-        };
-        let mut head = vec![
-            Path::Move(back.offset(side)),
-            Path::Line(tip),
-            Path::Line(back.offset(Point {
-                x: -side.x,
-                y: -side.y,
-            })),
-        ];
-        if matches!(ending, Ending::Triangle) {
-            route[last] = back;
-            head.push(Path::Close);
-            push(
-                scene,
-                id,
-                Paint::styled_path(head, Some(canvas), None, Some(head_color), width)
-                    .with_stroke_opacity(style.head_alpha()),
-            );
-        } else {
-            push(
-                scene,
-                id,
-                Paint::styled_path(head, None, None, Some(head_color), width)
-                    .with_stroke_opacity(style.head_alpha()),
-            );
+    if paint_head {
+        let last = route.len() - 1;
+        for (ending, tip, adjacent) in [(start, 0, 1), (edge.ending, last, last - 1)] {
+            if !matches!(ending, Ending::None) {
+                route[tip] = paint_ending(
+                    scene,
+                    id,
+                    ending,
+                    route[tip],
+                    route[adjacent],
+                    head_color,
+                    canvas,
+                    width,
+                    style.head_alpha(),
+                );
+            }
         }
     }
     let dash = style.dash.as_ref().map_or_else(
@@ -1167,5 +1351,114 @@ fn paint_edge(
             .as_ref()
             .map_or(&[][..], |v| v.value.as_slice());
         super::paint_parallel_shafts(scene, id, &commands, colors, opacities, width, dash);
+    }
+}
+
+fn paint_ending(
+    scene: &mut Scene,
+    id: Id,
+    ending: Ending,
+    tip: Point,
+    adjacent: Point,
+    color: Color,
+    canvas: Color,
+    width: f64,
+    opacity: Option<u8>,
+) -> Point {
+    let dx = adjacent.x - tip.x;
+    let dy = adjacent.y - tip.y;
+    let length = dx.hypot(dy);
+    if length == 0.0 {
+        return tip;
+    }
+    let at = |depth: f64, side: f64| Point {
+        x: tip.x + dx / length * depth.min(length) - dy / length * side,
+        y: tip.y + dy / length * depth.min(length) + dx / length * side,
+    };
+    let mut draw = |path, fill| {
+        push(
+            scene,
+            id,
+            Paint::styled_path(path, fill, None, Some(color), width).with_stroke_opacity(opacity),
+        );
+    };
+    match ending {
+        Ending::None => tip,
+        Ending::Arrow | Ending::Triangle => {
+            let triangle = matches!(ending, Ending::Triangle);
+            let depth = if triangle { 12.0 } else { 8.0 };
+            let mut path = vec![
+                Path::Move(at(depth, 4.0)),
+                Path::Line(tip),
+                Path::Line(at(depth, -4.0)),
+            ];
+            if triangle {
+                path.push(Path::Close);
+            }
+            draw(path, triangle.then_some(canvas));
+            if triangle {
+                at(depth, 0.0)
+            } else {
+                tip
+            }
+        }
+        Ending::Diamond { filled } => {
+            draw(
+                vec![
+                    Path::Move(tip),
+                    Path::Line(at(7.0, 4.0)),
+                    Path::Line(at(14.0, 0.0)),
+                    Path::Line(at(7.0, -4.0)),
+                    Path::Close,
+                ],
+                Some(if filled { color } else { canvas }),
+            );
+            at(14.0, 0.0)
+        }
+        Ending::Cardinality(cardinality) => {
+            use Cardinality::*;
+            let fork = matches!(cardinality, ZeroOrMany | OneOrMany | Many);
+            let circle = matches!(cardinality, ZeroOrOne | ZeroOrMany);
+            let mut path = Vec::new();
+            if fork {
+                for side in [-5.0, 0.0, 5.0] {
+                    path.extend([Path::Move(at(8.0, 0.0)), Path::Line(at(0.0, side))]);
+                }
+            }
+            match cardinality {
+                ExactlyOne => {
+                    for depth in [3.0, 6.0] {
+                        path.extend([Path::Move(at(depth, 4.0)), Path::Line(at(depth, -4.0))]);
+                    }
+                }
+                ZeroOrOne | OneOrMany => {
+                    let depth = if fork { 10.0 } else { 4.0 };
+                    path.extend([Path::Move(at(depth, 4.0)), Path::Line(at(depth, -4.0))]);
+                }
+                _ => {}
+            }
+            if circle {
+                let depth = if fork { 12.0 } else { 10.0 };
+                if !fork {
+                    path.extend([Path::Move(tip), Path::Line(at(depth - 4.0, 0.0))]);
+                }
+                draw(path, None);
+                let center = at(depth, 0.0);
+                draw(
+                    symbols::ellipse(Rect {
+                        origin: center.offset(Point { x: -4.0, y: -4.0 }),
+                        size: Size {
+                            width: 8.0,
+                            height: 8.0,
+                        },
+                    }),
+                    None,
+                );
+                at(depth + 4.0, 0.0)
+            } else {
+                draw(path, None);
+                tip
+            }
+        }
     }
 }

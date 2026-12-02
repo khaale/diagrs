@@ -173,3 +173,264 @@ fn timing_remeasures_labels_at_engine_selected_widths() {
     let constrained = presenter.measure_with_widths(&view, &[(OccurrenceId(0), 32.0)].into());
     assert!(constrained.lanes[0].title.size.height > measured.lanes[0].title.size.height);
 }
+
+#[test]
+fn class_and_er_render_source_linked_endpoint_shapes_and_labels() {
+    use diagrs::{
+        graphics::Color,
+        structural::{
+            presentation::uml::ClassObject,
+            uml::class::{Class, ClassifierKind},
+        },
+    };
+
+    let mut inputs = include_str!("../../plantuml-baseline/cases/class-er/input.puml")
+        .split("@enduml")
+        .map(|block| block.trim().strip_prefix("@startuml").unwrap_or("").trim());
+    let (block, rendered) = render(inputs.next().unwrap());
+    let class = block.model::<Class>().unwrap();
+    let view = rendered.view::<Diagram<ClassObject>>().unwrap();
+    let placement = rendered.placement::<PlacedGraph>().unwrap();
+
+    let spot_owner = ClassObject::Classifier(class.graph().elements()[0].id);
+    let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+    assert!(svg.contains("#58bfa2"));
+    let xml = roxmltree::Document::parse(svg).unwrap();
+    let labels: Vec<_> = xml
+        .descendants()
+        .filter(|node| node.has_tag_name("title"))
+        .filter_map(|node| node.text())
+        .collect();
+    for label in ["Q", "«dispatch»", "0..*", "many", "1"] {
+        assert!(labels.contains(&label), "{labels:?}");
+    }
+    assert!(rendered.scene.items.iter().any(|item| {
+        item.occurrence.and_then(|id| view.object(id)) == Some(&spot_owner)
+            && matches!(item.paint, Paint::StyledPath { .. } | Paint::Path { .. })
+    }));
+    for relation in class.graph().relations() {
+        let text_bounds: Vec<_> = rendered
+            .scene
+            .items
+            .iter()
+            .filter_map(|item| {
+                let association = item.occurrence.and_then(|id| view.object(id));
+                if association != Some(&ClassObject::Relation(relation.id)) {
+                    return None;
+                }
+                let Paint::Text { origin, text, .. } = &item.paint else {
+                    return None;
+                };
+                Some((*origin, text.size))
+            })
+            .collect();
+        let [first, second, main] = text_bounds.as_slice() else {
+            panic!("expected two endpoint labels and a main label");
+        };
+        for (start, size) in [first, second] {
+            let (origin, main_size) = main;
+            assert!(
+                start.x + size.width <= origin.x
+                    || origin.x + main_size.width <= start.x
+                    || start.y + size.height <= origin.y
+                    || origin.y + main_size.height <= start.y,
+                "endpoint and main label overlap"
+            );
+        }
+        let paths = rendered
+            .scene
+            .items
+            .iter()
+            .filter_map(|item| {
+                let id = item.occurrence?;
+                if view.object(id) != Some(&ClassObject::Relation(relation.id)) {
+                    return None;
+                }
+                assert_eq!(view.origin(id), Some(&relation.origin));
+                let Paint::Path {
+                    commands,
+                    fill: Some(fill),
+                    stroke: Some(stroke),
+                } = &item.paint
+                else {
+                    return None;
+                };
+                assert_eq!(fill, stroke);
+                Some((id, commands.as_slice()))
+            })
+            .collect::<Vec<_>>();
+        let [(
+            id,
+            [PathCommand::Move(tip), PathCommand::Line(_), PathCommand::Line(_), PathCommand::Line(_), PathCommand::Close],
+        )] = paths.as_slice()
+        else {
+            panic!("expected one filled diamond for each composition");
+        };
+        assert_eq!(Some(tip), placement.edges[id].route.first());
+    }
+
+    let (block, rendered) = render(inputs.next().unwrap());
+    let entity = block.model::<Class>().unwrap();
+    let view = rendered.view::<Diagram<ClassObject>>().unwrap();
+    assert_eq!(entity.graph().elements()[0].kind, ClassifierKind::Entity);
+    let mandatory = ClassObject::Member(entity.members()[0].id);
+    assert!(rendered.scene.items.iter().any(|item| {
+        item.occurrence.and_then(|id| view.object(id)) == Some(&mandatory)
+            && matches!(&item.paint, Paint::Path { commands, fill: Some(Color(..)), .. }
+                if commands.iter().any(|step| matches!(step, PathCommand::Cubic(..))))
+    }));
+    for (relation, (lines, circles)) in entity.graph().relations().iter().zip([
+        ([2, 3], 1),
+        ([4, 2], 1),
+        ([2, 2], 1),
+        ([3, 4], 1),
+        ([3, 3], 0),
+    ]) {
+        let mut endings = Vec::new();
+        let mut circle_count = 0;
+        let mut dashed = false;
+        for item in &rendered.scene.items {
+            let Some(id) = item.occurrence else { continue };
+            if view.object(id) != Some(&ClassObject::Relation(relation.id)) {
+                continue;
+            }
+            assert_eq!(view.origin(id), Some(&relation.origin));
+            let commands = match &item.paint {
+                Paint::Path { commands, .. } => commands,
+                Paint::StyledPath { commands, dash, .. } => {
+                    dashed |= dash.is_some();
+                    commands
+                }
+                _ => continue,
+            };
+            if commands
+                .iter()
+                .any(|step| matches!(step, PathCommand::Cubic(..)))
+            {
+                circle_count += 1;
+            } else {
+                let moves = commands
+                    .iter()
+                    .filter(|step| matches!(step, PathCommand::Move(_)))
+                    .count();
+                if moves > 1 {
+                    endings.push(moves);
+                }
+            }
+        }
+        assert_eq!(endings, lines);
+        assert_eq!(circle_count, circles);
+        assert_eq!(dashed, relation.label.as_deref() == Some("retries"));
+    }
+}
+
+#[test]
+fn hiding_a_spotted_interfaces_stereotype_keeps_its_spot() {
+    use diagrs::structural::uml::class::Class;
+    let (block, rendered) = render(
+        "hide stereotype\nclass Rack\ninterface Link <<(L,LightBlue) service>>\nRack ..|> Link",
+    );
+    let model = block.model::<Class>().unwrap();
+    let interface = &model.graph().elements()[1];
+    assert_eq!(model.stereotypes(interface.id), ["service"]);
+    assert_eq!(model.spot(interface.id).unwrap().letter, 'L');
+    let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+    let xml = roxmltree::Document::parse(svg).unwrap();
+    let labels: Vec<_> = xml
+        .descendants()
+        .filter(|node| node.has_tag_name("title"))
+        .filter_map(|node| node.text())
+        .collect();
+    assert!(labels.contains(&"Link") && labels.contains(&"L"));
+    assert!(!labels.contains(&"«service»") && !labels.contains(&"«interface»"));
+    assert!(svg.contains("#add8e6"));
+}
+
+#[test]
+fn horizontal_multiplicities_have_measured_clearance() {
+    use diagrs::{
+        graphics::Rect,
+        structural::{presentation::uml::ClassObject, uml::class::Class},
+    };
+    let (block, rendered) = render(
+        "left to right direction\nclass A\nclass B\nA \"one or none\" -- \"one or more\" B : owns",
+    );
+    let model = block.model::<Class>().unwrap();
+    let relation = model.graph().relations()[0].id;
+    let view = rendered.view::<Diagram<ClassObject>>().unwrap();
+    let placement = rendered.placement::<PlacedGraph>().unwrap();
+    let labels: Vec<_> = rendered
+        .scene
+        .items
+        .iter()
+        .filter_map(|item| {
+            let id = item.occurrence?;
+            if view.object(id) != Some(&ClassObject::Relation(relation)) {
+                return None;
+            }
+            let Paint::Text { origin, text, .. } = &item.paint else {
+                return None;
+            };
+            Some((
+                id,
+                Rect {
+                    origin: *origin,
+                    size: text.size,
+                },
+            ))
+        })
+        .collect();
+    let [(id, source), (_, target), (_, main)] = labels.as_slice() else {
+        panic!("expected two endpoints and the main label");
+    };
+    let node_bounds: Vec<_> = placement
+        .nodes
+        .iter()
+        .filter_map(|(&id, node)| {
+            matches!(view.object(id), Some(ClassObject::Classifier(_))).then_some(node.bounds)
+        })
+        .collect();
+    assert_eq!(node_bounds.len(), 2);
+    assert_eq!(
+        placement.endpoint_labels[id],
+        [Some(source.origin), Some(target.origin)]
+    );
+    assert!(source.origin.x < target.origin.x);
+    let overlaps = |a: Rect, b: Rect| {
+        a.origin.x < b.origin.x + b.size.width
+            && b.origin.x < a.origin.x + a.size.width
+            && a.origin.y < b.origin.y + b.size.height
+            && b.origin.y < a.origin.y + a.size.height
+    };
+    for (label, other) in [(source, target), (source, main), (target, main)] {
+        assert!(!overlaps(*label, *other), "{label:?} overlaps {other:?}");
+    }
+    for label in [source, target] {
+        assert!(node_bounds.iter().all(|node| !overlaps(*label, *node)));
+    }
+}
+
+#[test]
+fn implicit_classifiers_use_the_class_cascade_and_authored_package() {
+    use diagrs::{structural::uml::class::Class, UmlPresentation};
+    let body = "skinparam classBackgroundColor #ee1234\npackage Parcel {\n  together {\n    Wrap *-- Tag\n  }\n}";
+    let (block, rendered) = render(body);
+    let class = block.model::<Class>().unwrap();
+    let package = class.packages()[0].id;
+    let ids: Vec<_> = class
+        .graph()
+        .elements()
+        .iter()
+        .map(|node| node.id)
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids.iter().all(|&id| class.package_of(id) == Some(package)));
+    let presentation = block.presentation::<UmlPresentation>().unwrap();
+    assert_eq!(presentation.groups[0].members.len(), 2);
+    let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+    assert_eq!(svg.matches("fill=\"#ee1234\"").count(), 2);
+    assert!(svg.contains("<title>Wrap</title>") && svg.contains("<title>Tag</title>"));
+    let (_, hidden) = render(&format!("{body}\nhide Parcel"));
+    let svg = std::str::from_utf8(&hidden.artifact.bytes).unwrap();
+    assert!(!svg.contains("<title>Wrap</title>") && !svg.contains("<title>Tag</title>"));
+}

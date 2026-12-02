@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for expand-plantuml-class-er-input",
+    "source": "input.puml",
+    "review": "Pinned Java SVGs and the authored declarations establish the visible types, endpoint labels, diamond and cardinality markers, and entity dispatch."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "CLASS"
+      },
+      "facts": {
+        "model": {
+          "kind": "class",
+          "relations": [
+            {
+              "kind": "composition",
+              "from": 0,
+              "to": 1
+            },
+            {
+              "kind": "composition",
+              "from": 2,
+              "to": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "CLASS"
+      },
+      "facts": {
+        "model": {
+          "kind": "class",
+          "elements": [
+            {
+              "kind": "entity",
+              "alias": "Run"
+            },
+            {
+              "kind": "entity",
+              "alias": "Pt"
+            },
+            {
+              "kind": "entity",
+              "name": "Archive"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participant_count": 2,
+          "messages": [
+            {
+              "label": "send sample"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "SEQUENCE"
+      },
+      "facts": {
+        "model": {
+          "participant_count": 2,
+          "messages": [
+            {
+              "label": "send pulse"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "CLASS"
+      },
+      "facts": {
+        "model": {
+          "kind": "class",
+          "relations": [
+            {
+              "kind": "entity_relationship",
+              "from_end": {
+                "cardinality": "exactly_one"
+              },
+              "to_end": {
+                "cardinality": "zero_or_many"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "CLASS"
+      },
+      "facts": {
+        "model": {
+          "kind": "class",
+          "relations": [
+            {
+              "kind": "composition"
+            },
+            {
+              "kind": "aggregation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "java": {
+        "status": "accepted",
+        "type": "CLASS"
+      },
+      "facts": {
+        "model": {
+          "kind": "class",
+          "relations": [
+            {
+              "kind": "directed_association",
+              "from_end": {
+                "multiplicity": "*"
+              },
+              "to_end": {
+                "multiplicity": "1"
+              }
+            },
+            {
+              "kind": "association"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

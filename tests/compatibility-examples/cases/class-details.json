@@ -76,7 +76,7 @@
     {
       "label": "First unsupported signature location",
       "at": "/blocks/2/diagnostics/0/command",
-      "equals": "+find(key : Map<String, Item>) : Item"
+      "equals": "+broken(c : Char = '{')"
     },
     {
       "label": "Interface-first block status",

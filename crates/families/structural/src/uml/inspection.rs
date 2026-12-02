@@ -56,6 +56,7 @@ pub(super) fn class(model: &class::Model, version: InspectionVersion) -> Value {
                 Attribute => "attribute",
                 Operation => "operation",
                 EnumLiteral => "enum_literal",
+                Separator => "separator",
             };
             let mut fact = json!({
                 "id": member.id.0, "owner": member.owner.0, "kind": kind,
@@ -63,6 +64,18 @@ pub(super) fn class(model: &class::Model, version: InspectionVersion) -> Value {
             });
             if let Some(visibility) = member.visibility {
                 fact["visibility"] = json!(visibility.as_str());
+            }
+            if member.details.required {
+                fact["required"] = json!(true);
+            }
+            if !member.details.stereotypes.is_empty() {
+                fact["stereotypes"] = json!(member.details.stereotypes);
+            }
+            if member.details.is_static {
+                fact["is_static"] = json!(true);
+            }
+            if member.details.is_abstract {
+                fact["is_abstract"] = json!(true);
             }
             if !member.parameters.is_empty() {
                 fact["parameters"] = Value::Array(
@@ -75,21 +88,49 @@ pub(super) fn class(model: &class::Model, version: InspectionVersion) -> Value {
             fact
         })
         .collect();
+    let mut classifiers = elements(model.graph(), |kind| match kind {
+        Class => "class",
+        AbstractClass => "abstract_class",
+        Interface => "interface",
+        Enum => "enum",
+        Entity => "entity",
+    });
+    for (fact, classifier) in classifiers.iter_mut().zip(model.graph().elements()) {
+        let roles = model.stereotypes(classifier.id);
+        if !roles.is_empty() {
+            fact["stereotypes"] = json!(roles);
+        }
+        if let Some(spot) = model.spot(classifier.id) {
+            fact["spot"] = json!({"letter": spot.letter, "color": spot.color});
+        }
+    }
+    let mut links = relations(model.graph(), |kind| match kind {
+        Inheritance => "inheritance",
+        Realization => "realization",
+        Association => "association",
+        DirectedAssociation => "directed_association",
+        Composition => "composition",
+        Aggregation => "aggregation",
+        EntityRelationship => "entity_relationship",
+    });
+    for (fact, link) in links.iter_mut().zip(model.graph().relations()) {
+        if let Some(details) = model.relation_details(link.id) {
+            for (key, endpoint) in [("from_end", &details.from), ("to_end", &details.to)] {
+                let mut end = serde_json::Map::new();
+                if let Some(text) = &endpoint.multiplicity {
+                    end.insert("multiplicity".into(), json!(text));
+                }
+                if let Some(cardinality) = endpoint.cardinality {
+                    end.insert("cardinality".into(), json!(cardinality.as_str()));
+                }
+                if !end.is_empty() {
+                    fact[key] = Value::Object(end);
+                }
+            }
+        }
+    }
     let mut payload = json!({
-        "kind": "class",
-        "elements": elements(model.graph(), |kind| match kind {
-            Class => "class",
-            AbstractClass => "abstract_class",
-            Interface => "interface",
-            Enum => "enum",
-        }),
-        "relations": relations(model.graph(), |kind| match kind {
-            Inheritance => "inheritance",
-            Realization => "realization",
-            Association => "association",
-            DirectedAssociation => "directed_association",
-        }),
-        "members": members,
+        "kind": "class", "elements": classifiers, "relations": links, "members": members,
     });
     if version == InspectionVersion::V2 && !model.packages().is_empty() {
         payload["packages"] = json!(model

@@ -217,6 +217,7 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
                     class::ClassifierKind::AbstractClass => "abstract_class",
                     class::ClassifierKind::Enum => "enum",
                     class::ClassifierKind::Interface => "interface",
+                    class::ClassifierKind::Entity => "entity",
                 };
                 let authored = source.slice(&item.origin.authored).unwrap();
                 assert_eq!(portable["kind"], kind);
@@ -248,6 +249,7 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
                 class::MemberKind::EnumLiteral => "enum_literal",
                 class::MemberKind::Attribute => "attribute",
                 class::MemberKind::Operation => "operation",
+                class::MemberKind::Separator => "separator",
             };
             let visibility = member.visibility.map(|value| match value {
                 class::Visibility::Private => "private",
@@ -614,4 +616,158 @@ fn enum_body_keywords_and_invalid_aliases_keep_class_family() {
         diagnostics,
         ["class Broken as [alias]", "class Bare as Alias"]
     );
+}
+
+#[test]
+fn class_and_er_preserve_typed_facts_and_authored_ranges_across_dispatch() {
+    use class::{Cardinality::*, MemberKind};
+    use diagrs::{sequence, Frontend};
+
+    let source = SourceFile::new(
+        "class-er.puml",
+        include_str!("../../plantuml-baseline/cases/class-er/input.puml"),
+    );
+    let app = application(plantuml::PlantUml::default());
+    let blocks = plantuml::PlantUml::default().analyze(&source).unwrap();
+    let portable = inspect(&app, &source, InspectionView::Model);
+    let syntax = inspect(&app, &source, InspectionView::Ast);
+    assert_eq!(blocks.len(), 7);
+    for block in &blocks {
+        block.validate_strict().unwrap();
+    }
+    let schema = jsonschema::draft202012::new(
+        &serde_json::from_str(include_str!(
+            "../../../crates/families/structural/src/uml/class-v2.schema.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let class = blocks[0].model::<class::Class>().unwrap();
+    let entity = blocks[1].model::<class::Class>().unwrap();
+    for index in [0, 1, 4, 5, 6] {
+        let facts = &portable["blocks"][index]["data"]["payload"];
+        schema.validate(facts).unwrap();
+        let typed = blocks[index].model::<class::Class>().unwrap();
+        let nodes = syntax["blocks"][index]["data"]["nodes"].as_array().unwrap();
+        for (key, origins) in [
+            (
+                "elements",
+                typed
+                    .graph()
+                    .elements()
+                    .iter()
+                    .map(|x| &x.origin)
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                "members",
+                typed.members().iter().map(|x| &x.origin).collect(),
+            ),
+            (
+                "relations",
+                typed
+                    .graph()
+                    .relations()
+                    .iter()
+                    .map(|x| &x.origin)
+                    .collect(),
+            ),
+        ] {
+            let facts = facts[key].as_array().unwrap();
+            assert_eq!(facts.len(), origins.len());
+            for (fact, origin) in facts.iter().zip(origins) {
+                let authored = source.slice(&origin.authored).unwrap();
+                assert_eq!(slice(&source, &fact["origin"]["authored"]), authored);
+                assert!(nodes.iter().any(|node| node["origin"] == fact["origin"]));
+            }
+        }
+    }
+    let classifiers = class.graph().elements();
+    let crate_id = classifiers[0].id;
+    let spot = class.spot(crate_id).unwrap();
+    assert_eq!((spot.letter, spot.color), ('Q', [88, 191, 162]));
+    assert_eq!(class.stereotypes(crate_id), ["dispatch"]);
+    let [identifiers, lookup, merge, list, limit, refresh] = class.members() else {
+        panic!("expected all six Class members");
+    };
+    assert_eq!(identifiers.type_name.as_deref(), Some("UUID[]"));
+    assert_eq!(
+        lookup.type_name.as_deref(),
+        Some("Map<String, List<UUID[]>>")
+    );
+    assert_eq!(list.type_name.as_deref(), Some("List<String>"));
+    assert!(limit.details.is_static);
+    assert!(refresh.details.is_abstract);
+    assert_eq!(merge.type_name.as_deref(), Some("Set<UUID[]>"));
+    for (param, (name, ty, authored)) in merge.parameters.iter().zip([
+        (
+            "values",
+            "Map<String, List<UUID[]>>",
+            "values : Map<String, List<UUID[]>>",
+        ),
+        ("fallback", "UUID[]", "UUID[] fallback"),
+    ]) {
+        assert_eq!((param.name.as_str(), param.type_name.as_str()), (name, ty));
+        assert_eq!(source.slice(&param.origin.authored), Some(authored));
+    }
+    assert_eq!(merge.parameters.len(), 2);
+
+    let [holds, contains] = class.graph().relations() else {
+        panic!("expected two compositions")
+    };
+    for (link, whole, part, part_count) in [(holds, 0, 1, "0..*"), (contains, 2, 1, "many")] {
+        assert_eq!(link.kind, class::RelationKind::Composition);
+        assert_eq!(
+            (link.from, link.to),
+            (classifiers[whole].id, classifiers[part].id)
+        );
+        let details = class.relation_details(link.id).unwrap();
+        assert_eq!(details.from.multiplicity.as_deref(), Some("1"));
+        assert_eq!(details.to.multiplicity.as_deref(), Some(part_count));
+    }
+
+    assert!(entity
+        .graph()
+        .elements()
+        .iter()
+        .all(|node| node.kind == class::ClassifierKind::Entity));
+    let members = entity.members();
+    assert_eq!(
+        members.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(),
+        ["code", "", "started", "size", "run_code", "status"]
+    );
+    assert_eq!(members[1].kind, MemberKind::Separator);
+    assert_eq!(members[3].type_name.as_deref(), Some("decimal(10,2)"));
+    assert!(members[0].details.required && members[4].details.required);
+    assert!(!members[2].details.required);
+    assert_eq!(members[0].details.stereotypes, ["PK"]);
+    assert_eq!(members[4].details.stereotypes, ["FK"]);
+    for (relation, (from, to, start, end)) in entity.graph().relations().iter().zip([
+        (0, 1, ExactlyOne, ZeroOrMany),
+        (1, 0, OneOrMany, ZeroOrOne),
+        (0, 2, ZeroOrOne, ExactlyOne),
+        (1, 2, ZeroOrMany, OneOrMany),
+        (0, 1, Many, Many),
+    ]) {
+        assert_eq!(relation.kind, class::RelationKind::EntityRelationship);
+        assert_eq!((relation.from.index(), relation.to.index()), (from, to));
+        let details = entity.relation_details(relation.id).unwrap();
+        assert_eq!(
+            (details.from.cardinality, details.to.cardinality),
+            (Some(start), Some(end))
+        );
+        let projected = &portable["blocks"][1]["data"]["payload"]["relations"][relation.id.index()];
+        assert_eq!(projected["from_end"]["cardinality"], start.as_str());
+        assert_eq!(projected["to_end"]["cardinality"], end.as_str());
+    }
+    assert_eq!(entity.graph().relations().len(), 5);
+    for (index, label) in [(2, "send sample"), (3, "send pulse")] {
+        let block = blocks[index].model::<sequence::Sequence>().unwrap();
+        let (_, participant) = block.participants().next().unwrap();
+        assert_eq!(participant.kind, sequence::ParticipantKind::Entity);
+        let (_, message, _) = block.messages_in(sequence::Model::ROOT).next().unwrap();
+        assert_eq!(message.arrow_details.target_circle, index == 2);
+        let facts = &portable["blocks"][index]["data"];
+        assert_eq!(facts["events"][0]["fact"]["label"], label);
+    }
 }

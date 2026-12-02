@@ -1,0 +1,58 @@
+@startuml
+class "Transit Crate" as Crate <<(Q,#58BFA2) dispatch>>
+class Token {
+  +identifiers : UUID[]
+  -Map<String, List<UUID[]>> lookup
+  #merge(values : Map<String, List<UUID[]>>, UUID[] fallback) : Set<UUID[]>
+  ~ List<String> list()
+  {static} + limit : int
+  {abstract} + refresh()
+}
+class Bundle
+Crate "1" *-- "0..*" Token : holds
+Token "many" --* "1" Bundle : contains
+@enduml
+@startuml
+entity "Sampling Run" as Run {
+  *code : uuid <<PK>>
+  --
+  started : timestamp
+  *size : decimal(10,2)
+}
+entity "Measured Point" as Pt {
+  *run_code : uuid <<FK>>
+  status
+}
+entity Archive
+Run ||--o{ Pt : collects
+Pt }|..o| Run : retries
+Run |o--|| Archive
+Pt }o--|{ Archive
+Run }--{ Pt
+@enduml
+@startuml
+entity "Meter Head" as MH
+participant Store
+MH ->o Store : send sample
+@enduml
+@startuml
+entity "Pulse" as P
+entity Receiver
+P -> Receiver : send pulse
+@enduml
+@startuml
+entity "Sample Lot" as Lot
+entity "Sample Plate" as Plate
+Lot||..o{Plate : plates
+@enduml
+@startuml
+Spindle "one" --* "1" Reel : stores
+Reel o-- Spool : groups
+@enduml
+@startuml
+class Queue
+class Bin
+Queue "1" <-- "*" Bin : dispatch
+Bin -- "Production Bin"
+class "Production Bin"
+@enduml

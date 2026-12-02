@@ -51,9 +51,10 @@ impl CompoundFamily for class::Class {
             let title = &mut labels[0].0;
             title.centered = true;
             title.italic = classifier.kind == AbstractClass;
-            let stereotype = match classifier.kind {
-                Interface => Some("«interface»"),
-                Enum => Some("«enumeration»"),
+            let spot = model.spot(classifier.id);
+            let stereotype = match (classifier.kind, spot) {
+                (Interface, None) => Some("«interface»"),
+                (Enum, None) => Some("«enumeration»"),
                 _ => None,
             };
             if let Some(stereotype) = stereotype {
@@ -61,19 +62,30 @@ impl CompoundFamily for class::Class {
                 label.centered = true;
                 labels.insert(0, (label, association));
             }
-            for kind in [
-                class::MemberKind::EnumLiteral,
-                class::MemberKind::Attribute,
-                class::MemberKind::Operation,
-            ] {
-                for (index, member) in model
-                    .members_of(classifier.id)
-                    .filter(|member| member.kind == kind)
-                    .enumerate()
-                {
-                    let mut label = Label::new(signature(member), &member.origin);
-                    label.divider = index == 0;
+            if classifier.kind == Entity {
+                for (index, member) in model.members_of(classifier.id).enumerate() {
+                    let mut label = member_label(member);
+                    label.divider = index == 0 || member.kind == class::MemberKind::Separator;
+                    if member.kind != class::MemberKind::Separator {
+                        label.entity_field_required = Some(member.details.required);
+                    }
                     labels.push((label, ClassObject::Member(member.id)));
+                }
+            } else {
+                for kind in [
+                    class::MemberKind::EnumLiteral,
+                    class::MemberKind::Attribute,
+                    class::MemberKind::Operation,
+                ] {
+                    for (index, member) in model
+                        .members_of(classifier.id)
+                        .filter(|member| member.kind == kind)
+                        .enumerate()
+                    {
+                        let mut label = member_label(member);
+                        label.divider = index == 0;
+                        labels.push((label, ClassObject::Member(member.id)));
+                    }
                 }
             }
             let id = diagram.node(
@@ -83,6 +95,12 @@ impl CompoundFamily for class::Class {
                 association,
                 labels,
             );
+            diagram.nodes.last_mut().unwrap().1.spot = spot.cloned().or_else(|| {
+                (classifier.kind == Entity).then_some(class::Spot {
+                    letter: 'E',
+                    color: [0xad, 0xd1, 0xb2],
+                })
+            });
             diagram.node_keys.insert(id, classifier.id.into());
             elements.push(id);
         }
@@ -98,6 +116,14 @@ impl CompoundFamily for class::Class {
                     DirectedAssociation => (Ending::Arrow, false),
                     Inheritance => (Ending::Triangle, false),
                     Realization => (Ending::Triangle, true),
+                    Composition | Aggregation => (Ending::None, false),
+                    EntityRelationship => (
+                        model
+                            .relation_details(relation.id)
+                            .and_then(|details| details.to.cardinality)
+                            .map_or(Ending::None, Ending::Cardinality),
+                        false,
+                    ),
                 };
                 (
                     ending,
@@ -107,8 +133,40 @@ impl CompoundFamily for class::Class {
                 )
             },
         );
+        for ((id, _), relation) in diagram.edges.iter().zip(model.graph().relations()) {
+            let details = model.relation_details(relation.id);
+            let start = match relation.kind {
+                class::RelationKind::Composition => Ending::Diamond { filled: true },
+                class::RelationKind::Aggregation => Ending::Diamond { filled: false },
+                _ => details
+                    .and_then(|details| details.from.cardinality)
+                    .map_or(Ending::None, Ending::Cardinality),
+            };
+            let multiplicities = details.map_or([None, None], |details| {
+                [
+                    details.from.multiplicity.clone(),
+                    details.to.multiplicity.clone(),
+                ]
+            });
+            if !matches!(start, Ending::None) || multiplicities.iter().any(Option::is_some) {
+                diagram.class_ends.insert(
+                    *id,
+                    super::ClassEnds {
+                        start,
+                        multiplicities,
+                    },
+                );
+            }
+        }
         diagram
     }
+}
+
+fn member_label(member: &class::Member) -> Label {
+    let mut label = Label::new(signature(member), &member.origin);
+    label.italic = member.details.is_abstract;
+    label.underline = member.details.is_static;
+    label
 }
 
 fn signature(member: &class::Member) -> String {
@@ -134,6 +192,9 @@ fn signature(member: &class::Member) -> String {
     if let Some(ty) = &member.type_name {
         label.push_str(" : ");
         label.push_str(ty);
+    }
+    for role in &member.details.stereotypes {
+        label.push_str(&format!(" «{role}»"));
     }
     label
 }
