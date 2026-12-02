@@ -95,6 +95,8 @@ where
                                 declaration_kind.style_role(),
                                 stereotypes,
                                 color.as_deref(),
+                                alias.as_ref().is_some_and(|alias| alias != name),
+                                *opens_body,
                             ) {
                                 diagnostics.push(diagnostic);
                             }

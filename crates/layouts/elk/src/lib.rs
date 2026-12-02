@@ -719,7 +719,9 @@ impl<'a> Input<'a> {
             // both flow directions. Reserve the label envelope in ELK itself.
             return json!({
                 "id": name(node.id), "width": glyph.width, "height": glyph.height,
-                "labels": [{ "text": "glyph label", "width": label.width, "height": label.height }],
+                "labels": [{
+                    "text": "glyph label", "width": node.external_label_width(), "height": label.height
+                }],
                 "layoutOptions": { "elk.nodeLabels.placement": "[OUTSIDE, V_BOTTOM, H_CENTER]" },
             });
         }
@@ -767,6 +769,18 @@ impl<'a> Input<'a> {
             result["layoutOptions"]["elk.portConstraints"] = json!("FIXED_SIDE");
         }
         if !children.is_empty() {
+            // ELK sizes a compound from its children. Represent the already
+            // measured heading as an inside label so that size participates
+            // in the parent and sibling layout. Vertical space is in padding.
+            if !node.labels.is_empty() {
+                result["labels"] = json!([{
+                    "text": "compound heading", "width": node.size.width, "height": 0.0,
+                }]);
+                result["layoutOptions"]["elk.nodeLabels.placement"] =
+                    json!("[INSIDE, V_TOP, H_CENTER]");
+                result["layoutOptions"]["elk.nodeSize.constraints"] =
+                    json!("[MINIMUM_SIZE, PORTS, PORT_LABELS, NODE_LABELS]");
+            }
             result["children"] = Value::Array(children);
         }
         result
@@ -862,6 +876,7 @@ impl<'a> Geometry<'a> {
             if node.glyph_size().is_some() {
                 cursor = point(&native["labels"][0])?;
                 label_width = node.label_size().width;
+                cursor.x += (node.external_label_width() - label_width) / 2.0;
             }
             let labels = node
                 .labels

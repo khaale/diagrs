@@ -1,6 +1,6 @@
 ## Why
 
-The shared-feature matrix records gaps in Style blocks and precedence, Skin parameters. This change tracks closure against PlantUML 1.2026.2.
+The shared-feature matrix records gaps in Style blocks and precedence, Skin parameters. This change completes a verified implementation stage against PlantUML 1.2026.2. The [compatibility inventory](../../../docs/compatibility/plantuml-style-cascade.md) defines the property and host coverage. Confirmed residual cases transfer to the [style authoring and hosts follow-up](../complete-plantuml-style-authoring-and-hosts/proposal.md).
 
 ## What Changes
 

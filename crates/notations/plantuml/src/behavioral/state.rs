@@ -171,35 +171,39 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             }) => {
                 let key = (parent, alias.as_deref().unwrap_or(name).to_owned());
                 let id = StateId(model.states.len());
-                let fresh = if let std::collections::hash_map::Entry::Vacant(slot) =
-                    names.entry(key)
-                {
-                    slot.insert(id);
-                    presentation.label(&node.span, name, name, false);
-                    if let Err(diagnostic) =
-                        presentation.declaration(&node.span, "state", stereotypes, color.as_deref())
-                    {
-                        diagnostics.push(diagnostic);
-                    }
-                    if presentation.has_inline_fill(origin) {
-                        declaration_fills.insert(id, node.span.bytes().start);
-                    }
-                    model.states.push(State {
-                        name: name.clone(),
-                        alias: alias.clone(),
-                        parent,
-                        implicit: false,
-                        origin: origin.clone(),
-                    });
-                    true
-                } else {
-                    diagnostics.push(located(
-                        origin,
-                        DiagnosticKind::Unsupported,
-                        "Repeated state declaration",
-                    ));
-                    false
-                };
+                let fresh =
+                    if let std::collections::hash_map::Entry::Vacant(slot) = names.entry(key) {
+                        slot.insert(id);
+                        presentation.label(&node.span, name, name, false);
+                        if let Err(diagnostic) = presentation.declaration(
+                            &node.span,
+                            "state",
+                            stereotypes,
+                            color.as_deref(),
+                            false,
+                            *composite,
+                        ) {
+                            diagnostics.push(diagnostic);
+                        }
+                        if presentation.has_inline_fill(origin) {
+                            declaration_fills.insert(id, node.span.bytes().start);
+                        }
+                        model.states.push(State {
+                            name: name.clone(),
+                            alias: alias.clone(),
+                            parent,
+                            implicit: false,
+                            origin: origin.clone(),
+                        });
+                        true
+                    } else {
+                        diagnostics.push(located(
+                            origin,
+                            DiagnosticKind::Unsupported,
+                            "Repeated state declaration",
+                        ));
+                        false
+                    };
                 if *composite {
                     if fresh {
                         scopes.push(id);
@@ -260,6 +264,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         else {
             unreachable!()
         };
+        let state_count = model.states.len();
         let mut resolve = |name: &str, initial| {
             if name == "[*]" {
                 return Some(if initial {
@@ -294,6 +299,11 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         };
         let from = resolve(from, true);
         let to = resolve(to, false);
+        if model.states.len() != state_count {
+            presentation
+                .declaration(span, "state", &[], None, false, false)
+                .expect("an implicit State declaration has no inline color");
+        }
         if let (Some(from), Some(to)) = (from, to) {
             let transition = Transition {
                 from,

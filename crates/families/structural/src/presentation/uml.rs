@@ -674,11 +674,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             .map(|(id, node)| {
                 let origin = &view.origins[id.0];
                 let style = view.source.styles.get(origin);
-                let width = widths.get(id).copied().unwrap_or_else(|| {
-                    style
-                        .and_then(|style| style.wrap_width.as_ref())
-                        .map_or(360.0, |v| v.value)
-                });
+                let width = widths.get(id).copied();
                 let header = view.source.class_headers.get(origin);
                 let name_index = usize::from(view.source.stereotypes.contains_key(origin));
                 let labels: Vec<_> = node
@@ -690,6 +686,12 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                         let font_size = role
                             .and_then(|style| style.font_size.as_ref())
                             .map_or(Theme::LABEL_SIZE, |size| size.value);
+                        let width = width
+                            .or_else(|| {
+                                role.and_then(|style| style.wrap_width.as_ref())
+                                    .map(|value| value.value)
+                            })
+                            .unwrap_or(360.0);
                         let mut band: super::MeasuredLabel =
                             self.text(view, label, font_size, width, role).into();
                         if label.divider {

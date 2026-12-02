@@ -242,6 +242,20 @@ impl MeasuredNode {
         }
     }
 
+    /// Circular symbols reserve the authored minimum independently of the
+    /// diameter used for connector attachment.
+    pub fn external_label_width(&self) -> f64 {
+        let width = self.label_size().width;
+        if self
+            .interface_diameter
+            .is_some_and(|diameter| self.size.width > diameter)
+        {
+            width.max(self.size.width)
+        } else {
+            width
+        }
+    }
+
     pub fn header_height(&self) -> f64 {
         let labels = self.label_size().height;
         let content = self

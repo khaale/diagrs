@@ -2,7 +2,7 @@
 
 ### Requirement: Style selectors and skin parameters
 
-The implementation SHALL provide the following behavior for the pinned compatibility target and preserve authored source locations.
+The implementation SHALL provide the behavior for the source forms, properties and hosts verified in the PlantUML 1.2026.2 compatibility inventory and preserve authored source locations.
 
 #### Scenario: Package shape
 

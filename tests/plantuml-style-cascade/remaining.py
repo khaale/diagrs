@@ -237,7 +237,7 @@ def hyperlink(check, role, content):
 
 
 
-def label_paints(svg):
+def label_text_paint(svg):
     labels = {}
     def visit(node, inherited):
         color = node.get("fill", inherited)
@@ -256,7 +256,7 @@ def typed_bands(check):
 skinparam classFontColor {title}
 {definition}""")
     for svg in check.svgs(legacy):
-        labels = label_paints(svg)
+        labels = label_text_paint(svg)
         assert labels["Relay"] == title, labels
         assert {paint for name, paint in labels.items() if name and
                 (name.startswith("value") or name.startswith("ping"))} == {body}
@@ -268,7 +268,7 @@ header {{
   BackGroundColor {header}
 }}""")
     for svg in check.svgs(modern):
-        assert label_paints(svg)["Relay"] == title
+        assert label_text_paint(svg)["Relay"] == title
         assert any(e.get("fill", "").lower() == header for e in svg.iter())
         separators = [(node, style) for node, style in stroke_shapes(svg, line) if
                       node.tag == SVG + "line" or node.get("d", "").count(" L") == 1]
@@ -278,7 +278,7 @@ header {{
     for source in (legacy, modern):
         inline = source.replace(b"class Relay {", b"class Relay #text:1188aa {")
         for svg in check.svgs(inline):
-            labels = label_paints(svg)
+            labels = label_text_paint(svg)
             assert labels["Relay"] == "#1188aa", labels
             assert {paint for name, paint in labels.items() if name and
                     (name.startswith("value") or name.startswith("ping"))} == {"#1188aa"}
@@ -295,7 +295,7 @@ object Relay {{
   value = Nat
 }}""")
     for svg in check.svgs(obj):
-        labels = label_paints(svg)
+        labels = label_text_paint(svg)
         assert labels["Relay"] == body and labels["value = Nat"] == body
 
 
@@ -424,7 +424,7 @@ def unranked_detour(check):
         detour = block(orient + source + f"\nA -[norank,{ink}]-> C : unranked label")
         oracle, native = check.svgs(detour)
         assert any(e.text == "unranked label" for e in oracle.iter(SVG + "text"))
-        assert "unranked label" in label_paints(native)
+        assert "unranked label" in label_text_paint(native)
         assert cards(native) == cards(check.svgs(ordinary)[1])
         _, (left, top, w, h), _ = cards(native)
         shafts = [e.get("d") for e, _ in stroke_shapes(native, ink)]
@@ -489,7 +489,7 @@ def activity_parallel(check):
         hidden = ";".join(color + ",hidden" for color in colors)
         source = block(f"start\n-[{hidden}]-> label on hidden flow;\n:Relay;\nstop")
         for svg in check.svgs(source):
-            assert "label on hidden flow" in label_paints(svg)
+            assert "label on hidden flow" in label_text_paint(svg)
             assert all(not stroke_shapes(svg, color) for color in colors)
 
 
@@ -556,7 +556,7 @@ stop"""
 
     labeled = commands.format(enter_left=token + " Track text;", enter_right="", leave_left="")
     oracle, native = check.svgs(block(f"skinparam ColorArrowSeparationSpace 12\n{labeled}"))
-    assert "Track text" in label_paints(oracle)
+    assert "Track text" in label_text_paint(oracle)
     ends = [track(native, color)[1][0] for color in colors]
     group = next(e for e in native.iter() if e.get("transform") and
                  "Track text" in [title.text for title in e.iter(SVG + "title")])
@@ -776,12 +776,12 @@ def sequence_decoration(check):
     delay = body + "\n... Pause ...\nB -> A"
     delayed = styled("delay", delay, f"{style}\nFontColor {ink}\nFontSize 18")
     for svg in check.svgs(delayed):
-        assert label_paints(svg)["Pause"] == ink
+        assert label_text_paint(svg)["Pause"] == ink
         assert any(float(attrs["stroke-width"]) == 4 and
                    re.split(r"[, ]+", attrs["stroke-dasharray"]) == ["6", "2"]
                    for _, attrs in stroke_shapes(svg, line))
     legacy_delay = block(f"skinparam SequenceDelayFontColor {ink}\n{delay}")
-    assert all(label_paints(svg)["Pause"] == ink for svg in check.svgs(legacy_delay))
+    assert all(label_text_paint(svg)["Pause"] == ink for svg in check.svgs(legacy_delay))
 
     default_patterns = styled("lifeline", delay, f"LineColor {line}\nLineThickness 4")
     for svg in check.svgs(default_patterns):
@@ -811,7 +811,7 @@ def sequence_decoration(check):
         assert outer[0].get("fill").lower() == fill
         assert float(outer[1]["stroke-width"]) == 4
         assert re.split(r"[, ]+", outer[1]["stroke-dasharray"]) == ["6", "2"]
-        assert label_paints(svg)["Band"] == ink
+        assert label_text_paint(svg)["Band"] == ink
     assert_png(check.png(source), (fill, ink, line), ())
 
     fragment = "participant A\nparticipant B\nalt Ready\nA -> B\nelse Later\nB -> A\nend"
@@ -837,7 +837,7 @@ groupHeader {{
                    for e, attrs in stroke_shapes(svg, line))
         assert list(svg.iter(SVG + "filter"))
         assert any(e.get("fill", "").lower() == tab for e in svg.iter())
-        labels = label_paints(svg)
+        labels = label_text_paint(svg)
         assert labels["[Ready]"] == labels["[Later]"] == ink
         assert labels["alt"] == inline
     assert_png(check.png(source), (fill, line, ink, tab, inline), ())
@@ -856,7 +856,7 @@ groupHeader {{
     transparent = styled("group", fragment, "BackGroundColor transparent")
     native = check.svgs(transparent)[1]
     assert all(e.get("fill") != "#e7f0f9" for e in native.iter(SVG + "rect"))
-    labels = label_paints(native)
+    labels = label_text_paint(native)
     assert "[Ready]" in labels and "[Later]" in labels
 
     phrases = (
@@ -866,7 +866,7 @@ groupHeader {{
     )
     for role, contents, phrase in phrases:
         for svg in check.svgs(styled(role, contents, "MaximumWidth 30")):
-            assert phrase in label_paints(svg)
+            assert phrase in label_text_paint(svg)
 
     multiline = fragment.replace("Ready", "longer signal\\nsmall")
     left = styled("group", multiline, "HorizontalAlignment left")
@@ -1050,7 +1050,7 @@ A -> B : Signal"""
         assert not any(shape.get("fill", "").lower() == fill for shape, _ in stroke_shapes(large, robust))
         metric = lambda svg: float(svg.get("height").removesuffix("px"))
         assert metric(large) > metric(normal) + 10
-        labels = label_paints(large)
+        labels = label_text_paint(large)
         for group, expected in ((("low", "high"), robust_text), (("off", "on"), concise_text),
                                 (("0", "10", "20"), axis_text)):
             assert all(labels[label] == expected for label in group), labels
@@ -1062,18 +1062,18 @@ A -> B : Signal"""
     # Diagram typography is inherited, and the frame uses the enclosing stroke.
     outer = styled("timingDiagram", command, f"LineColor {axis}\nLineThickness 3\nFontColor {axis_text}")
     for svg in check.svgs(outer):
-        labels = label_paints(svg)
+        labels = label_text_paint(svg)
         assert all(labels[name] == axis_text for name in ("Relay A", "Relay B", "Signal", "20"))
         assert any(float(css["stroke-width"]) == 3 for _, css in stroke_shapes(svg, axis))
 
     # The unrelated lifeline selector has no effect on a Timing renderer.
     inert = styled("lifeline", command, f"FontColor {axis_text}\nLineColor {axis}")
     for svg in check.svgs(inert):
-        assert axis_text not in label_paints(svg).values() and not stroke_shapes(svg, axis)
+        assert axis_text not in label_text_paint(svg).values() and not stroke_shapes(svg, axis)
 
     for alias in (f"DefaultFontColor {axis_text}", f"default {{\nFontColor {axis_text}\n}}"):
         for svg in check.svgs(block(f"skinparam {alias}\n{command}")):
-            labels = label_paints(svg)
+            labels = label_text_paint(svg)
             assert all(labels[text] == axis_text for text in ("Relay A", "low", "on", "20"))
     legacy = f"""skinparam RobustFontColor {axis_text}
 skinparam concise {{
@@ -1084,7 +1084,7 @@ skinparam timegrid {{
   LineColor {grid}
 }}"""
     for svg in check.svgs(block(f"{legacy}\n{command}")):
-        assert axis_text not in label_paints(svg).values()
+        assert axis_text not in label_text_paint(svg).values()
         assert not stroke_shapes(svg, axis) and not stroke_shapes(svg, grid)
         assert not any(e.get("fill", "").lower() == fill for e in svg.iter())
 
@@ -1107,7 +1107,7 @@ timingDiagram {
         for svg, data in zip((java, native), (
             run([*check.java[:-1], "-tpng"], source_with_frame), check.png(source_with_frame)
         )):
-            assert "0" in label_paints(svg)
+            assert "0" in label_text_paint(svg)
             assert stroke_shapes(svg, "#ce1284") and stroke_shapes(svg, "#146c81")
             image = Image.open(BytesIO(data)).convert("RGB")
             for shape, _ in stroke_shapes(svg, "#12842e"):
@@ -1135,7 +1135,7 @@ timingDiagram {
     for role in ("robust", "concise", "timingDiagram"):
         for before, after in zip(plain, check.svgs(styled(role, wrapping, "MaximumWidth 23"))):
             assert (before.get("width"), before.get("height")) == (after.get("width"), after.get("height"))
-            assert label_paints(before) == label_paints(after)
+            assert label_text_paint(before) == label_text_paint(after)
 
     # Equal-sized style changes leave model events, endpoints, ticks and origins intact.
     assert check.inspect(source(12), "model") == check.inspect(source(26), "model")
@@ -1255,7 +1255,7 @@ def transparent_connectors(check):
             assert visible_strokes(clear) < visible_strokes(normal), family
             for svg in (clear, headed):
                 assert stroke_shapes(svg, override) and not stroke_shapes(svg, shaft), family
-                assert {"Faint", "Override"} <= label_paints(svg).keys(), family
+                assert {"Faint", "Override"} <= label_text_paint(svg).keys(), family
             assert bool(stroke_shapes(headed, head) or
                         any(e.get("fill", "").lower() == head for e in headed.iter())) == (
                             family not in {"sequence", "timing"}), family
@@ -1429,7 +1429,7 @@ jsonDiagram {{
         return data("json", rules, body)
 
     def labels(svg):
-        return {key.strip('"'): paint for key, paint in label_paints(svg).items() if key}
+        return {key.strip('"'): paint for key, paint in label_text_paint(svg).items() if key}
 
     baseline = json_styles(12)
     styled_json = json_styles(24)
@@ -1721,26 +1721,27 @@ stateDiagram {{
 
 
 
+def text_paint(svg, label):
+    parents = {child: parent for parent in svg.iter() for child in parent}
+    matches = []
+    for element in svg.iter():
+        if element.tag == SVG + "text" and (element.text or "").strip() == label:
+            matches.append(element)
+        if element.tag == SVG + "title" and (element.text or "").strip() == label:
+            parent = parents[element]
+            matches.extend(child for child in parent if child.tag == SVG + "path")
+    values = []
+    for element in matches:
+        css = {}
+        while element is not None:
+            css = styles(element) | css
+            element = parents.get(element)
+        values.append((css.get("fill", "").lower(), float(css.get("fill-opacity", 1))))
+    return values
+
+
 def text_alpha_styles(check):
     ink, link = "#815529", "#a86329"
-
-    def paints(svg, label):
-        parents = {child: parent for parent in svg.iter() for child in parent}
-        matches = []
-        for element in svg.iter():
-            if element.tag == SVG + "text" and (element.text or "").strip() == label:
-                matches.append(element)
-            if element.tag == SVG + "title" and (element.text or "").strip() == label:
-                parent = parents[element]
-                matches.extend(child for child in parent if child.tag == SVG + "path")
-        values = []
-        for element in matches:
-            css = {}
-            while element is not None:
-                css = styles(element) | css
-                element = parents.get(element)
-            values.append((css.get("fill", "").lower(), float(css.get("fill-opacity", 1))))
-        return values
 
     high = 128 / 255
     for role, host, text in (
@@ -1756,26 +1757,26 @@ def text_alpha_styles(check):
         ("robust", 'robust "Lane" as A\n@0\nA is Cedar\n@1\nA is Completion', "Cedar"),
     ):
         for svg in check.svgs(styled(role, host, f"FontColor {ink}80")):
-            matches = paints(svg, text)
+            matches = text_paint(svg, text)
             assert matches and all(color == ink and abs(alpha - high) < 0.0001
                                    for color, alpha in matches), (role, matches)
 
     body = "participant A\nparticipant B\nA -> B : Cedar <color:red>Relay</color> Trail"
     source = styled("arrow", body, f"FontColor {ink}80")
     for svg in check.svgs(source):
-        assert all(abs(paints(svg, label.strip())[0][1] - high) < 0.0001
+        assert all(abs(text_paint(svg, label.strip())[0][1] - high) < 0.0001
                    for label in ("Cedar", "Trail"))
-        assert paints(svg, "Relay") == [("#ff0000", 1.0)]
+        assert text_paint(svg, "Relay") == [("#ff0000", 1.0)]
     for svg in check.svgs(source.replace(b"color:red", b"color:#17744240")):
-        color, opacity = paints(svg, "Relay")[0]
+        color, opacity = text_paint(svg, "Relay")[0]
         assert color == "#177442" and abs(opacity - 64 / 255) < 0.0001
     html = source.replace(b"<color:red>Relay</color>", b'<font color="#17744240">Relay</font>')
     for svg in check.svgs(html):
-        color, opacity = paints(svg, "Relay")[0]
+        color, opacity = text_paint(svg, "Relay")[0]
         assert color == ink and abs(opacity - high) < 0.0001
     oracle, native = check.svgs(html.replace(b"#17744240", b"transparent"))
-    assert not paints(oracle, "Relay")
-    assert paints(native, "Relay") == [("#000000", 0.0)]
+    assert not text_paint(oracle, "Relay")
+    assert text_paint(native, "Relay") == [("#000000", 0.0)]
 
     for alias, color, alpha in (("red", "#ff0000", 1.0), ("#17744240", "#177442", 64 / 255)):
         stereotype = styled(
@@ -1784,10 +1785,10 @@ def text_alpha_styles(check):
             f"FontColor {ink}80",
         )
         for svg in check.svgs(stereotype):
-            assert paints(svg, "«Tree»")[0][0] == color
-            assert abs(paints(svg, "«Tree»")[0][1] - alpha) < 0.0001
-            assert paints(svg, "Cedar")[0][0] == ink
-            assert abs(paints(svg, "Cedar")[0][1] - high) < 0.0001
+            assert text_paint(svg, "«Tree»")[0][0] == color
+            assert abs(text_paint(svg, "«Tree»")[0][1] - alpha) < 0.0001
+            assert text_paint(svg, "Cedar")[0][0] == ink
+            assert abs(text_paint(svg, "Cedar")[0][1] - high) < 0.0001
 
     bands = "rectangle Panel [\n== Heading\nSample row\n]"
     baseline = check.svgs(styled("rectangle", bands, f"FontColor {ink}"))
@@ -1796,14 +1797,14 @@ def text_alpha_styles(check):
         assert before.get("width") == after.get("width")
         assert before.get("height") == after.get("height")
         for label in ("Heading", "Sample row"):
-            assert abs(paints(after, label)[0][1] - high) < 0.0001
+            assert abs(text_paint(after, label)[0][1] - high) < 0.0001
 
     body = "participant A\nparticipant B\nA -> B : [[https://example.test Cedar]]"
     def linked(color):
         return styled("arrow", body, f"HyperLinkColor {color}\nHyperlinkUnderlineThickness 3\nHyperlinkUnderlineStyle 4-2")
     for index, svg in enumerate(check.svgs(linked(link + "80"))):
-        assert paints(svg, "Cedar")[0][0] == link
-        assert abs(paints(svg, "Cedar")[0][1] - high) < 0.0001
+        assert text_paint(svg, "Cedar")[0][0] == link
+        assert abs(text_paint(svg, "Cedar")[0][1] - high) < 0.0001
         if index:
             (_, stroke), = stroke_shapes(svg, link)
             assert abs(float(stroke["stroke-opacity"]) - high) < 0.0001
@@ -1812,8 +1813,8 @@ def text_alpha_styles(check):
         assert any("https://example.test" in e.attrib.values() for e in svg.iter(SVG + "a"))
     clear = linked("transparent")
     oracle, native = check.svgs(clear)
-    assert not paints(oracle, "Cedar")
-    assert paints(native, "Cedar") == [("#000000", 0.0)]
+    assert not text_paint(oracle, "Cedar")
+    assert text_paint(native, "Cedar") == [("#000000", 0.0)]
     assert check.inspect(linked("#a8632900"), "model") == check.inspect(linked("#a8632980"), "model")
 
     source = block(f"""<style>
@@ -1878,6 +1879,124 @@ def transparent_outline_only(check):
                 assert contours and all(css.get("stroke") in {None, "none"} for css in contours)
 
 
+
+def symbol_title_styles(check):
+    ink, border, surface = "#815529", "#a86329", "#bc88d1"
+
+    def rule(roles, properties):
+        return "\n".join(f"{role} {{" for role in roles.split()) + "\n" + properties + "\n" + "}\n" * len(roles.split())
+
+    def decorate(roles, source):
+        properties = f"FontColor {ink}\nFontSize 22\nFontStyle bold\nLineColor {border}\nLineThickness 4\nBackGroundColor {surface}"
+        return block(f"<style>\n{rule(roles, properties)}</style>\n{source}")
+
+    for role, line in (("component", "component"), ("rectangle", "rectangle"),
+                       ("node", "node"), ("usecase", "usecase")):
+        for declaration, has_title_font in ((f"{line} Cedar", True), (f'{line} "Cedar" as C', False)):
+            for svg in check.svgs(decorate(f"{role} title", declaration)):
+                assert stroke_shapes(svg, border)
+                assert any(e.get("fill", "").lower() == surface for e in svg.iter())
+                glyphs = text_paint(svg, "Cedar")
+                assert glyphs and (glyphs[0][0] == ink) == has_title_font, (role, declaration, glyphs)
+
+    for scope, body, title in (
+        ("package title", "package Cedar {\nclass Relay\n}", "Cedar"),
+        ("component composite title", "component Cedar {\ncomponent Relay\n}", "Cedar"),
+    ):
+        for svg in check.svgs(decorate(scope, body)):
+            assert text_paint(svg, title)[0][0] == ink
+            assert text_paint(svg, "Relay")[0][0] != ink
+            assert not stroke_shapes(svg, border)
+            assert all(e.get("fill", "").lower() != surface for e in svg.iter())
+
+    states = "state Cedar {\nstate Relay\n}"
+    for scope, expected in (("state title", True), ("state composite title", False)):
+        for svg in check.svgs(decorate(scope, states)):
+            for label in ("Cedar", "Relay"):
+                assert (text_paint(svg, label)[0][0] == ink) == expected
+            assert not stroke_shapes(svg, border)
+
+    implicit = "[*] --> Cedar\nCedar --> Pine : Open"
+    source = decorate("state title", implicit)
+    for svg in check.svgs(source):
+        assert all(text_paint(svg, label)[0][0] == ink for label in ("Cedar", "Pine"))
+        assert text_paint(svg, "Open")[0][0] != ink
+    assert check.inspect(source, "model") == check.inspect(source.replace(ink.encode(), b"#915021"), "model")
+
+    legacy = block(f"skinparam TitleFontColor {ink}\ncomponent Cedar")
+    for svg in check.svgs(legacy):
+        assert text_paint(svg, "Cedar")[0][0] != ink
+
+
+def header_width_styles(check):
+    name = "Cedar grove staging relay"
+    body = f'class "{name}" as C {{\n  attribute\n}}'
+    def width(value):
+        return block(f"<style>\nclass {{\n  header {{\n    MaximumWidth {value}\n  }}\n}}\n</style>\n{body}")
+    def stays_on_one_line(svg):
+        rows = {}
+        for glyph in svg.iter(SVG + "text"):
+            rows.setdefault(glyph.get("y"), []).append(
+                (float(glyph.get("x")), glyph.text or "")
+            )
+        return bool(text_paint(svg, name)) or any(
+            " ".join(" ".join(part for _, part in sorted(row)).split()) == name
+            for row in rows.values()
+        )
+    for wide, narrow in zip(check.svgs(width(500)), check.svgs(width(46))):
+        assert stays_on_one_line(wide) and not stays_on_one_line(narrow)
+        assert text_paint(wide, "attribute") and text_paint(narrow, "attribute")
+        assert float(wide.get("width").removesuffix("px")) > float(narrow.get("width").removesuffix("px"))
+        assert float(wide.get("height").removesuffix("px")) < float(narrow.get("height").removesuffix("px"))
+
+
+def component_interface_minimum(check):
+    diagram = "component Relay\ninterface Cedar\nRelay -- Cedar"
+    def source(width):
+        return styled("interface", diagram, f"MinimumWidth {width}")
+    biggest = check.svgs(source(250))
+    baseline = check.svgs(source(0))
+    for before, after in zip(baseline, biggest):
+        assert float(after.get("width").removesuffix("px")) > float(before.get("width").removesuffix("px"))
+    def circle_width(svg):
+        ellipse = next(svg.iter(SVG + "ellipse"), None)
+        if ellipse is not None:
+            return 2 * float(ellipse.get("rx"))
+        curve = next(e.get("d") for e in svg.iter(SVG + "path")
+                     if e.get("stroke") == "#465b73" and e.get("d", "").count(" C") == 4)
+        x = tuple(map(float, re.findall(r"-?[\d.]+", curve)[::2]))
+        return max(x) - min(x)
+    for before, after in zip(baseline, biggest):
+        assert abs(circle_width(before) - circle_width(after)) < 0.0001
+    assert check.inspect(source(100), "model") == check.inspect(source(250), "model")
+
+
+def wide_compound_headings(check):
+    for role, parent, child in (
+        ("component composite title", "component", "component"),
+        ("package title", "package", "component"),
+        ("state title", "state", "state"),
+    ):
+        names = role.split()
+        rules = "\n".join(f"{name} {{" for name in names)
+        settings = f"<style>\n{rules}\nFontSize 38\n" + "}\n" * len(names) + "</style>"
+        source = block(f"{settings}\n{parent} Cedarwood {{\n{child} X\n}}\n{child} Harbor")
+        for svg in check.svgs(source):
+            assert text_paint(svg, "Cedarwood") and text_paint(svg, "X")
+            assert text_paint(svg, "Harbor")
+            assert float(svg.get("width").removesuffix("px")) > 200
+        native = check.svgs(source)[1]
+        parents = {child: parent for parent in native.iter() for child in parent}
+        label = next(e for e in native.iter(SVG + "title") if e.text == "Cedarwood")
+        glyph = next(parents[label].iter(SVG + "path"))
+        coords = tuple(map(float, re.findall(r"-?[\d.]+", glyph.get("d"))[::2]))
+        group = parents[parents[label]]
+        while not group.get("transform"):
+            group = parents[group]
+        x = float(re.search(r"translate\((-?[\d.]+)", group.get("transform"))[1])
+        assert 0 <= x + min(coords) < x + max(coords) < float(native.get("width"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -1933,6 +2052,10 @@ def main():
     text_alpha_styles(check)
     minimum_width_styles(check)
     transparent_outline_only(check)
+    symbol_title_styles(check)
+    header_width_styles(check)
+    component_interface_minimum(check)
+    wide_compound_headings(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

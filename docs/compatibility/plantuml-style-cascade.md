@@ -65,6 +65,22 @@ package containment and wrapping on both native and pinned SVG. The
 controls for rejected modifiers and sibling recovery.
 
 
+## Structural heading and interface styles
+
+Description-family leaf surfaces use the symbol's `title` signature.
+An unaliased label also uses its title font. For an aliased label, the
+surface uses the title signature and the visible description uses the
+ordinary symbol font. This is verified in Component, Deployment and Use
+Case. Component container captions and Class package headings use their
+heading roles independently of the surrounding contour. State uses
+`state title` typography on both ordinary and composite declarations, and
+the narrower tested `state composite title` selector leaves those
+labels unchanged. Class `header.MaximumWidth` wraps its heading while
+leaving the member text intact. Component interface sizing uses the
+authored minimum for the label envelope in ELK and keeps the measured
+circle diameter and endpoint associations. Wide compound headings reserve
+space inside the contour and canvas, including in the presence of a sibling.
+
 ## Sequence style hosts
 
 The public fixtures cover separate lifeline and delay strokes, delay text,
@@ -141,4 +157,15 @@ PlantUML commands. Unimplemented annotation syntax belongs to
 [Complete PlantUML Annotations](../../openspec/changes/complete-plantuml-annotations/proposal.md).
 Image fetching and sprite artwork stay under the existing resource changes.
 Existing Creole foreground color tags retain inline glyph opacity.
-Open renderer coverage includes additional glyph geometry and paint.
+The verified stage covers the entries and examples recorded above. The
+[style authoring and hosts follow-up](../../openspec/changes/complete-plantuml-style-authoring-and-hosts/proposal.md)
+holds the confirmed gaps in compact stylesheet statements and variables,
+scoped stereotype typography and State composite body paint. The follow-up
+records original reproductions and visible acceptance criteria.
+
+The prior portable native smoke has stale layout inventory and Class schema
+identifier assertions. With those two assertions updated in a temporary
+test copy, inspection, recovery, strict checks and selected SVG/PNG cases pass.
+The pinned replay retained 135 of 135 prior successes, all 88 checkpoint and
+all 63 historical successes. It rendered 136 of 305 cases in total. Ordered
+batch output matched the corresponding singleton SVG bytes.

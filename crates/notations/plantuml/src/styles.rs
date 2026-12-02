@@ -74,6 +74,71 @@ pub(crate) fn resolve(
     result
 }
 
+/// Description symbols draw their surface from the title signature. An aliased
+/// leaf displays its description in the ordinary symbol font.
+pub(crate) fn description_style(
+    rules: &[StyleProperty],
+    kind: &str,
+    roles: &[String],
+    aliased: bool,
+    compound: bool,
+) -> (ElementStyle, Option<diagrs_structural::LabelAlignment>) {
+    let diagram = "componentdiagram";
+    if kind == "port" {
+        return (
+            resolve(rules, diagram, kind, roles),
+            component_label_alignment(rules, kind, roles),
+        );
+    }
+    let base = resolve(rules, diagram, kind, roles);
+    let symbol = match base.package_shape.as_ref().map(|shape| shape.value) {
+        Some(PackageShape::Frame) => "frame",
+        Some(PackageShape::Rectangle) => "rectangle",
+        Some(PackageShape::Node) => "node",
+        Some(PackageShape::Cloud) => "cloud",
+        Some(PackageShape::Database) => "database",
+        Some(PackageShape::Card) => "card",
+        _ => kind,
+    };
+    let title_role = if compound && symbol != "package" {
+        format!("{symbol} composite title")
+    } else {
+        format!("{symbol} title")
+    };
+    let title = resolve_role(rules, diagram, &title_role, roles);
+    let alignment = component_label_alignment(rules, &title_role, roles);
+    let mut surface = if kind == "package" {
+        base.clone()
+    } else if compound {
+        resolve_role(rules, diagram, &format!("group {kind}"), roles)
+    } else {
+        title.clone()
+    };
+    let label = if aliased && !compound && kind != "package" {
+        &base
+    } else {
+        &title
+    };
+    copy_label_style(&mut surface, label);
+    surface.wrap_width = base.wrap_width.clone();
+    if !compound && kind != "package" {
+        surface.minimum_width = label.minimum_width.clone();
+    }
+    (surface, alignment)
+}
+
+pub(crate) fn copy_label_style(surface: &mut ElementStyle, label: &ElementStyle) {
+    surface.text = label.text.clone();
+    surface.text_opacity = label.text_opacity.clone();
+    surface.font_name = label.font_name.clone();
+    surface.font_size = label.font_size.clone();
+    surface.font_emphasis = label.font_emphasis.clone();
+    surface.hyperlink_color = label.hyperlink_color.clone();
+    surface.hyperlink_opacity = label.hyperlink_opacity.clone();
+    surface.hyperlink_underline_width = label.hyperlink_underline_width.clone();
+    surface.hyperlink_underline_dash = label.hyperlink_underline_dash.clone();
+}
+
 fn resolve_role(
     rules: &[StyleProperty],
     diagram: &str,
@@ -890,19 +955,12 @@ fn matches(
     ) {
         return None;
     }
-    let (parent, leaf) = kind.split_once(' ').unwrap_or_else(|| {
-        if kind == "package" {
-            ("group", kind)
-        } else {
-            ("", kind)
-        }
-    });
     let document = if matches!(diagram, "jsondiagram" | "filesdiagram") {
         ""
     } else {
         "document"
     };
-    let signature = ["root", "element", document, diagram, parent, leaf];
+    let signature = ["root", "element", document, diagram];
     // Java compares ordinary declarations in source order. Stereotype
     // declarations get a separate priority band.
     let mut priority = 0;
@@ -919,7 +977,10 @@ fn matches(
                         weight = 32;
                     } else if !signature
                         .iter()
+                        .copied()
+                        .chain(kind.split_ascii_whitespace())
                         .any(|name| !name.is_empty() && selector.eq_ignore_ascii_case(name))
+                        && !(kind == "package" && selector.eq_ignore_ascii_case("group"))
                     {
                         return None;
                     }
@@ -941,6 +1002,12 @@ fn skin(
 ) -> Option<(usize, String)> {
     let package_group = kind.starts_with("group ");
     let kind = kind.strip_prefix("group ").unwrap_or(kind);
+    // Legacy title aliases address the diagram annotation. The symbol title
+    // inherits the ordinary symbol aliases.
+    let kind = kind
+        .strip_suffix(" composite title")
+        .or_else(|| kind.strip_suffix(" title"))
+        .unwrap_or(kind);
     let (name, role) = name
         .split_once("<<")
         .map_or((name, None), |(name, role)| (name, role.strip_suffix(">>")));

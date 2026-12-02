@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Family, Origin};
 use diagrs_structural::{
@@ -280,13 +280,16 @@ impl<'a> Lowerer<'a> {
                 group.origin.location().clone(),
             ));
         }
-        let style = |kind, roles: &[String]| {
-            crate::styles::resolve(&self.presentation.styles, "componentdiagram", kind, roles)
-        };
         (
             self.presentation.document.canvas,
             self.presentation.document.canvas_decoration,
         ) = crate::styles::canvas(&self.presentation.styles, "componentdiagram");
+        let compounds: HashSet<_> = self
+            .model
+            .elements()
+            .iter()
+            .filter_map(|element| element.parent)
+            .collect();
         for element in self.model.elements() {
             if let Some(label) = crate::shared::label_override(&element.name) {
                 self.presentation.element_labels.insert(element.id, label);
@@ -301,12 +304,18 @@ impl<'a> Lowerer<'a> {
                 ElementKind::Symbol(symbol) => symbol.key(),
                 ElementKind::Port(_) => "port",
             };
-            let alignment = crate::styles::component_label_alignment(
+            let aliased = element
+                .alias
+                .as_deref()
+                .is_some_and(|alias| alias != element.name);
+            let (mut effective, alignment) = crate::styles::description_style(
                 &self.presentation.styles,
                 kind,
                 &element.roles,
-            )
-            .or_else(|| {
+                aliased,
+                compounds.contains(&element.id),
+            );
+            let alignment = alignment.or_else(|| {
                 matches!(
                     element.kind,
                     ElementKind::Component | ElementKind::Rectangle | ElementKind::Symbol(_)
@@ -318,7 +327,6 @@ impl<'a> Lowerer<'a> {
                     .label_alignments
                     .insert(element.id, alignment);
             }
-            let mut effective = style(kind, &element.roles);
             if let Some((token, origin)) = self.inline.remove(&element.id) {
                 if let Err(diagnostic) =
                     crate::styles::inline_colors(&mut effective, &token, &origin)

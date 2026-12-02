@@ -87,9 +87,30 @@ impl<'a, 'text> Source<'a, 'text> {
         role: &str,
         stereotypes: &[String],
         color: Option<&str>,
+        aliased: bool,
+        compound: bool,
     ) -> Result<(), diagrs_core::Diagnostic> {
         let origin = self.ast.expanded.origin(span).unwrap();
-        let mut style = styles::resolve(&self.rules, self.diagram, role, stereotypes);
+        let mut style = if self.diagram == "componentdiagram" {
+            styles::description_style(&self.rules, role, stereotypes, aliased, compound).0
+        } else {
+            let title = if self.diagram == "statediagram" {
+                Some("state title")
+            } else if role == "package" {
+                Some("package title")
+            } else {
+                None
+            };
+            let mut style = styles::resolve(&self.rules, self.diagram, role, stereotypes);
+            if let Some(title) = title {
+                let title = styles::resolve(&self.rules, self.diagram, title, stereotypes);
+                styles::copy_label_style(&mut style, &title);
+                if role == "package" {
+                    style.horizontal_alignment = title.horizontal_alignment;
+                }
+            }
+            style
+        };
         if let Some(color) = color {
             styles::inline_colors(&mut style, color, origin)?;
         }
