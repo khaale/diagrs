@@ -28,6 +28,15 @@ impl DashPattern {
     pub const SEQUENCE: Self = Self { ink: 2.0, gap: 2.0 };
 }
 
+/// One independently styled stroke and head on a parallel Activity arrow.
+#[derive(Clone, Copy, Debug)]
+pub struct ConnectorTrack {
+    pub color: Option<[u8; 3]>,
+    pub dash: Option<Option<DashPattern>>,
+    pub width: Option<f64>,
+    pub hidden: bool,
+}
+
 /// The visible enclosure of a package. Containment belongs to the family model.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PackageShape {
@@ -88,8 +97,11 @@ pub struct ElementStyle {
     /// End color and direction of a gradient whose initial color and origin are in `fill`.
     pub fill_end: Option<GradientStop>,
     pub stroke: Option<Styled<[u8; 3]>>,
+    pub transparent_stroke: Option<Styled<bool>>,
     pub head_color: Option<Styled<[u8; 3]>>,
+    pub transparent_head: Option<Styled<bool>>,
     pub parallel_colors: Option<Styled<Vec<[u8; 3]>>>,
+    pub activity_tracks: Option<Styled<Vec<ConnectorTrack>>>,
     pub stroke_width: Option<Styled<f64>>,
     pub dash: Option<Styled<Option<DashPattern>>>,
     pub hidden: Option<Styled<bool>>,

@@ -98,12 +98,11 @@ pub(super) fn parse(line: &str) -> Option<Command> {
             label: Some(label.to_owned()),
         });
     }
-    if let Some(line) = line.strip_suffix(';') {
-        let (token, label) = crate::styles::connector::token(line);
-        if token.starts_with('-') && token.ends_with('>') {
-            let (shaft, mut style) =
-                crate::styles::connector::ConnectorStyle::from_token(token, None)?;
-            style.current_activity()?;
+    {
+        let ended = line.strip_suffix(';');
+        let (token, label) = crate::styles::connector::token(ended.unwrap_or(line));
+        if token.starts_with('-') && token.ends_with('>') && (ended.is_some() || label.is_empty()) {
+            let (shaft, _) = crate::styles::connector::ConnectorStyle::from_activity_token(token)?;
             if shaft == "->" || shaft == "-->" {
                 return Some(Command::Arrow {
                     token: token.to_owned(),
@@ -353,10 +352,9 @@ impl Lowerer {
             Command::Action { label } => self.action(label, origin, rich(label, false, true)),
             Command::Arrow { token, label } => {
                 let tail = self.tail.as_mut().ok_or("Activity arrow has no source")?;
-                let (_, mut style) =
-                    crate::styles::connector::ConnectorStyle::from_token(token, None)
+                let (_, style) =
+                    crate::styles::connector::ConnectorStyle::from_activity_token(token)
                         .expect("validated Activity connector");
-                style.current_activity().expect("validated Activity stroke");
                 tail.style = Some((style, origin.clone()));
                 if let Some(label) = label {
                     tail.label = Some(label.clone());
@@ -537,6 +535,7 @@ fn presentation(rules: &mut [diagrs_core::StyleProperty]) -> Presentation {
     Presentation {
         canvas,
         canvas_decoration,
+        initial: resolve("circle start"),
         action,
         diamond,
         arrow: resolve("arrow"),

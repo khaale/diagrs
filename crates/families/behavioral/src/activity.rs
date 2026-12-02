@@ -99,6 +99,7 @@ impl Model {
 pub struct Presentation {
     pub canvas: Option<diagrs_core::Styled<[u8; 3]>>,
     pub canvas_decoration: diagrs_core::CanvasDecoration,
+    pub initial: diagrs_core::ElementStyle,
     pub action: diagrs_core::ElementStyle,
     pub diamond: diagrs_core::ElementStyle,
     pub arrow: diagrs_core::ElementStyle,

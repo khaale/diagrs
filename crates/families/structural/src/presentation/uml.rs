@@ -321,12 +321,20 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             },
                             |radius| radius.value,
                         );
-                        let Paint::Path { commands, .. } =
+                        let corner = if glyph == Glyph::Boundary {
+                            style_node.style.diagonal_corner
+                        } else {
+                            0.0
+                        };
+                        let frame = if corner > 0.0 {
+                            Paint::chamfered_frame(bounds, corner, None, stroke_color)
+                        } else {
                             Paint::frame(bounds, radius, None, stroke_color)
-                        else {
+                        };
+                        let Paint::Path { commands, .. } = frame else {
                             unreachable!("frame path")
                         };
-                        if radius > 0.0 {
+                        if radius > 0.0 || corner > 0.0 {
                             outlines.insert(*id, commands.clone());
                         }
                         let fill_header = header.filter(|header| {
@@ -931,7 +939,11 @@ fn paint_edge(
     let dx = adjacent.x - tip.x;
     let dy = adjacent.y - tip.y;
     let length = dx.hypot(dy);
-    if length > 0.0 && !matches!(ending, Ending::None) {
+    let transparent_head = style
+        .transparent_head
+        .as_ref()
+        .is_some_and(|fill| fill.value);
+    if length > 0.0 && !transparent_head && !matches!(ending, Ending::None) {
         let depth = match ending {
             Ending::Triangle => 12.0_f64,
             _ => 8.0,

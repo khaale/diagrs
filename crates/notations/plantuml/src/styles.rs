@@ -58,6 +58,8 @@ pub(crate) fn resolve(
 ) -> ElementStyle {
     let mut result = ElementStyle::default();
     let mut fill = None;
+    let mut head = None;
+    let mut stroke = None;
     let mut priorities = [None; 25];
     for rule in rules {
         let Some((specificity, name)) = matches(rule, diagram, kind, roles) else {
@@ -73,15 +75,30 @@ pub(crate) fn resolve(
                 }
             }),
             "linecolor" | "bordercolor" | "color" if kind == "arrow" || name != "color" => {
-                apply(&mut result.stroke, &mut priorities[1], priority, rule, rgb)
+                apply(&mut stroke, &mut priorities[1], priority, rule, |value| {
+                    if kind == "circle start"
+                        && value
+                            .trim_start_matches('#')
+                            .eq_ignore_ascii_case("transparent")
+                    {
+                        Some(None)
+                    } else {
+                        rgb(value).map(Some)
+                    }
+                })
             }
-            "headcolor" if kind == "arrow" => apply(
-                &mut result.head_color,
-                &mut priorities[14],
-                priority,
-                rule,
-                rgb,
-            ),
+            "headcolor" if kind == "arrow" => {
+                apply(&mut head, &mut priorities[14], priority, rule, |value| {
+                    if value
+                        .trim_start_matches('#')
+                        .eq_ignore_ascii_case("transparent")
+                    {
+                        Some(None)
+                    } else {
+                        rgb(value).map(Some)
+                    }
+                })
+            }
             "linethickness" | "borderthickness" | "thickness" => apply(
                 &mut result.stroke_width,
                 &mut priorities[7],
@@ -338,6 +355,38 @@ pub(crate) fn resolve(
     if let Some(Styled { value, origin }) = fill {
         set_fill(&mut result, value, &origin);
     }
+    if let Some(Styled { value, origin }) = stroke {
+        match value {
+            Some(color) => {
+                result.stroke = Some(Styled {
+                    value: color,
+                    origin,
+                })
+            }
+            None => {
+                result.transparent_stroke = Some(Styled {
+                    value: true,
+                    origin,
+                })
+            }
+        }
+    }
+    if let Some(Styled { value, origin }) = head {
+        match value {
+            Some(color) => {
+                result.head_color = Some(Styled {
+                    value: color,
+                    origin,
+                })
+            }
+            None => {
+                result.transparent_head = Some(Styled {
+                    value: true,
+                    origin,
+                })
+            }
+        }
+    }
     result
 }
 
@@ -460,6 +509,7 @@ pub(crate) fn inline_colors(
                     value: rgb(value).ok_or_else(invalid)?,
                     origin: origin.clone(),
                 });
+                style.transparent_stroke = None;
                 if let Some((_, pattern)) = role.split_once('.') {
                     connector::ConnectorStyle::parse(pattern, false)
                         .ok_or_else(invalid)?
@@ -737,11 +787,23 @@ fn skin(
     if scoped_role.is_some_and(|role| !roles.iter().any(|name| name.eq_ignore_ascii_case(role))) {
         return None;
     }
+    if kind == "port" && (scope == "port" || (scope.is_empty() && name.starts_with("port"))) {
+        return None;
+    }
     if matches!(
         name,
         "hyperlinkunderlinethickness" | "hyperlinkunderlinestyle"
     ) {
         return None;
+    }
+    if diagram == "activitydiagram"
+        && kind == "circle start"
+        && matches!(
+            (scope, name),
+            ("", "activitystartcolor") | ("activity", "startcolor")
+        )
+    {
+        return Some((0, "backgroundcolor".to_owned()));
     }
     let (specificity, property) = if scope.is_empty() {
         if name == "defaulttextalignment" {

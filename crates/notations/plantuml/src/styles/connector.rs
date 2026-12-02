@@ -1,9 +1,10 @@
-use diagrs_core::{DashPattern, ElementStyle, Origin, Styled};
+use diagrs_core::{ConnectorTrack, DashPattern, ElementStyle, Origin, Styled};
 
 #[derive(Debug, Default)]
 pub struct ConnectorStyle {
     pub color: Option<[u8; 3]>,
     parallel_colors: Vec<[u8; 3]>,
+    activity_tracks: Vec<ConnectorTrack>,
     nonvisual_modifier: bool,
     no_rank: bool,
     dash: Option<Option<DashPattern>>,
@@ -86,6 +87,37 @@ impl ConnectorStyle {
     /// Keep the arrow tokenizer's shaft separate from presentation modifiers.
     pub fn from_token(token: &str, periods: Option<DashPattern>) -> Option<(String, Self)> {
         Self::parse_token(token, periods, |value| Self::parse(value, false))
+    }
+
+    pub fn from_activity_token(token: &str) -> Option<(String, Self)> {
+        Self::parse_token(token, None, |value| {
+            let count = value.split(';').count();
+            if count == 1 {
+                let mut style = Self::parse(value, false)?;
+                style.current_activity()?;
+                return Some(style);
+            }
+            let mut tracks = Vec::with_capacity(count);
+            for (index, group) in value.split(';').enumerate() {
+                let mut style = Self::parse(group, false)?;
+                style.current_activity()?;
+                tracks.push(ConnectorTrack {
+                    color: style.color,
+                    dash: style.dash,
+                    width: if style.dash.flatten().is_some() {
+                        Some(if index + 1 == count { 2.0 } else { 3.0 })
+                    } else {
+                        style.width
+                    },
+                    hidden: style.hidden,
+                });
+            }
+            Some(Self {
+                hidden: tracks.iter().all(|track| track.hidden),
+                activity_tracks: tracks,
+                ..Self::default()
+            })
+        })
     }
 
     pub fn from_description_token(token: &str) -> Option<(String, Self)> {
@@ -171,6 +203,7 @@ impl ConnectorStyle {
             || self.hidden
             || self.no_rank
             || !self.parallel_colors.is_empty()
+            || !self.activity_tracks.is_empty()
     }
 
     pub fn current_activity(&mut self) -> Option<()> {
@@ -211,11 +244,19 @@ impl ConnectorStyle {
                 origin: origin.clone(),
             };
             style.stroke = Some(color.clone());
+            style.transparent_stroke = None;
             style.head_color = Some(color);
+            style.transparent_head = None;
         }
         if !self.parallel_colors.is_empty() {
             style.parallel_colors = Some(Styled {
                 value: self.parallel_colors.clone(),
+                origin: origin.clone(),
+            });
+        }
+        if !self.activity_tracks.is_empty() {
+            style.activity_tracks = Some(Styled {
+                value: self.activity_tracks.clone(),
                 origin: origin.clone(),
             });
         }

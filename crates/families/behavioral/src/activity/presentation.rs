@@ -267,15 +267,7 @@ impl Presenter for ActivityPresenter {
                 id: view.flow_occurrence(index),
                 from: flow.from,
                 to: flow.to,
-                label: (!view
-                    .styles
-                    .flows
-                    .get(&index)
-                    .and_then(|style| style.hidden.as_ref())
-                    .is_some_and(|value| value.value))
-                .then_some(flow.label.as_ref())
-                .flatten()
-                .map(|text| {
+                label: flow.label.as_ref().map(|text| {
                     label(
                         view.flow_occurrence(index),
                         text,
@@ -371,7 +363,35 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
                     circle(center, radius * 0.55, Some(ink), None),
                 );
             } else {
-                item(scene, node.id, circle(center, radius, Some(ink), None));
+                let style = &view.styles.initial;
+                let fill = (!style.transparent_fill.as_ref().is_some_and(|v| v.value))
+                    .then(|| style.fill.as_ref().map_or(ink, |v| v.value.into()));
+                let styled = style.fill.is_some()
+                    || style.transparent_fill.is_some()
+                    || style.stroke.is_some()
+                    || style.stroke_width.is_some()
+                    || style.dash.is_some();
+                let stroke = (styled
+                    && !style.transparent_stroke.as_ref().is_some_and(|v| v.value))
+                .then(|| style.stroke.as_ref().map_or(ink, |v| v.value.into()));
+                let Paint::Path { commands, .. } = circle(center, radius, fill, stroke) else {
+                    unreachable!("terminal circle")
+                };
+                let paint = Paint::patterned_path(
+                    commands,
+                    fill,
+                    style.fill_end,
+                    stroke,
+                    style.stroke_width.as_ref().map_or(1.0, |v| v.value),
+                    style.dash.as_ref().and_then(|v| v.value),
+                );
+                scene.items.push(
+                    Item {
+                        occurrence: Some(node.id),
+                        paint,
+                    }
+                    .with_shadow(style.shadow.as_ref().map_or(0.0, |v| v.value)),
+                );
             }
             return;
         }
@@ -474,10 +494,70 @@ fn paint_flow(
         .map_or(LightTheme::LINE, |value| value.value.into());
     let width = style.stroke_width.as_ref().map_or(1.0, |value| value.value);
     let dash = style.dash.as_ref().and_then(|value| value.value);
-    let head_color = style
-        .head_color
+    let head_color = (!style
+        .transparent_head
         .as_ref()
-        .map_or(color, |value| value.value.into());
+        .is_some_and(|fill| fill.value))
+    .then(|| {
+        style
+            .head_color
+            .as_ref()
+            .map_or(color, |value| value.value.into())
+    });
+    if let Some(tracks) = style
+        .activity_tracks
+        .as_ref()
+        .filter(|v| !v.value.is_empty())
+    {
+        let midpoint = ((tracks.value.len() - 1) as f64) / 2.0;
+        for (index, track) in tracks.value.iter().enumerate() {
+            if track.hidden {
+                continue;
+            }
+            let displacement = (index as f64 - midpoint) * 2.0;
+            let points = parallel_flow(route, displacement);
+            let ink = track.color.map_or(color, Into::into);
+            paint_flow_track(
+                scene,
+                id,
+                &points,
+                ink,
+                track.width.unwrap_or(width),
+                track.dash.unwrap_or(dash),
+                Some(ink),
+            );
+        }
+    } else {
+        paint_flow_track(scene, id, route, color, width, dash, head_color);
+    }
+}
+
+fn parallel_flow(route: &[Point], displacement: f64) -> Vec<Point> {
+    route
+        .iter()
+        .enumerate()
+        .map(|(index, &point)| {
+            let next = route.get(index + 1);
+            let previous = index.checked_sub(1).and_then(|i| route.get(i));
+            let vertical = next.into_iter().chain(previous).any(|p| p.y != point.y);
+            let horizontal = next.into_iter().chain(previous).any(|p| p.x != point.x);
+            point.offset(Point {
+                x: if vertical { displacement } else { 0.0 },
+                y: if horizontal { displacement } else { 0.0 },
+            })
+        })
+        .collect()
+}
+
+fn paint_flow_track(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    route: &[Point],
+    color: Color,
+    width: f64,
+    dash: Option<diagrs_core::DashPattern>,
+    head_color: Option<Color>,
+) {
     let [start, rest @ ..] = route else { return };
     let [.., previous, tip] = route else { return };
     let dx = tip.x - previous.x;
@@ -509,22 +589,24 @@ fn paint_flow(
             dash,
         ),
     );
-    item(
-        scene,
-        id,
-        polygon(
-            &[
-                base.offset(wing),
-                *tip,
-                Point {
-                    x: base.x - wing.x,
-                    y: base.y - wing.y,
-                },
-            ],
-            Some(head_color),
-            None,
-        ),
-    );
+    if let Some(head_color) = head_color {
+        item(
+            scene,
+            id,
+            polygon(
+                &[
+                    base.offset(wing),
+                    *tip,
+                    Point {
+                        x: base.x - wing.x,
+                        y: base.y - wing.y,
+                    },
+                ],
+                Some(head_color),
+                None,
+            ),
+        );
+    }
 }
 
 fn polygon(points: &[Point], fill: Option<Color>, stroke: Option<Color>) -> Paint {

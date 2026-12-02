@@ -864,40 +864,32 @@ pub fn annotate_with_note_anchors<'a, Id>(
         }
         for (label, annotation) in items {
             let (padding, margin) = band_insets(annotation);
-            if annotation.style.padding.is_some() || annotation.style.margin.is_some() {
-                if matches!(
-                    annotation.kind,
-                    AnnotationKind::Title | AnnotationKind::Caption | AnnotationKind::Legend
-                ) {
-                    let outer = label.size.width
-                        + padding.left
-                        + padding.right
-                        + margin.left
-                        + margin.right;
-                    let origin = Point {
-                        x: band_x(annotation, width, outer) + margin.left,
-                        y: y + INSET + margin.top,
-                    };
-                    let bounds = Rect {
-                        origin,
-                        size: Size {
-                            width: label.size.width + padding.left + padding.right,
-                            height: label.size.height + padding.top + padding.bottom,
-                        },
-                    };
-                    if let Some(frame) = band_frame(annotation, bounds) {
-                        bands.push(frame);
-                    }
-                    bands.push(label.place(
-                        origin.offset(Point {
-                            x: padding.left,
-                            y: padding.top,
-                        }),
-                        None,
-                    ));
-                    y += bounds.size.height + margin.top + margin.bottom + 2.0 * INSET;
-                    continue;
+            if styled_band(annotation) {
+                let outer =
+                    label.size.width + padding.left + padding.right + margin.left + margin.right;
+                let origin = Point {
+                    x: band_x(annotation, width, outer) + margin.left,
+                    y: y + INSET + margin.top,
+                };
+                let bounds = Rect {
+                    origin,
+                    size: Size {
+                        width: label.size.width + padding.left + padding.right,
+                        height: label.size.height + padding.top + padding.bottom,
+                    },
+                };
+                if let Some(frame) = band_frame(annotation, bounds) {
+                    bands.push(frame);
                 }
+                bands.push(label.place(
+                    origin.offset(Point {
+                        x: padding.left,
+                        y: padding.top,
+                    }),
+                    None,
+                ));
+                y += bounds.size.height + margin.top + margin.bottom + 2.0 * INSET;
+                continue;
             }
             let origin = Point {
                 x: band_x(annotation, width, label.size.width),
@@ -975,17 +967,24 @@ pub fn annotate_with_note_anchors<'a, Id>(
     scene.size = Size { width, height: y };
 }
 
-fn band_insets<Id>(annotation: &Annotation<Id>) -> (Insets, Insets) {
-    if !matches!(
+fn styled_band<Id>(annotation: &Annotation<Id>) -> bool {
+    let style = &annotation.style;
+    matches!(
         annotation.kind,
         AnnotationKind::Title | AnnotationKind::Caption | AnnotationKind::Legend
-    ) {
+    ) && (style.padding.is_some()
+        || style.margin.is_some()
+        || style.corner_radius.is_some()
+        || style.stroke.is_some()
+        || style.stroke_width.is_some()
+        || style.dash.is_some())
+}
+
+fn band_insets<Id>(annotation: &Annotation<Id>) -> (Insets, Insets) {
+    if !styled_band(annotation) {
         return (Insets::default(), Insets::default());
     }
     let style = &annotation.style;
-    if style.padding.is_none() && style.margin.is_none() {
-        return (Insets::default(), Insets::default());
-    }
     let padding = style.padding.as_ref().map_or_else(
         || {
             if annotation.kind == AnnotationKind::Legend {

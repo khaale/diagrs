@@ -110,6 +110,7 @@ pub struct ViewEdge {
     pub rich_label: Option<RichDocument>,
     pub stroke: Color,
     pub head_color: Option<Color>,
+    pub transparent_head: bool,
     pub parallel_colors: Vec<[u8; 3]>,
     pub stroke_width: f64,
     pub dash: Option<diagrs_core::DashPattern>,
@@ -463,6 +464,13 @@ impl StructuralPresenter {
                         style.font_size = value.value;
                     }
                 }
+                if matches!(element.kind, ElementKind::Port(_)) {
+                    style.stroke_width = 1.5;
+                    style.dash = None;
+                    style.shadow = 0.0;
+                    style.corner_radius = 0.0;
+                    style.diagonal_corner = 0.0;
+                }
                 let stereotype_size = properties.and_then(|style| style.stereotype_size.as_ref());
                 let stereotype_text = properties.and_then(|style| style.stereotype_text.as_ref());
                 let show_stereotype = presentation
@@ -572,6 +580,9 @@ impl StructuralPresenter {
                     label_background: relation_style
                         .and_then(|style| style.fill.as_ref())
                         .map(|fill| fill.value.into()),
+                    transparent_head: relation_style
+                        .and_then(|style| style.transparent_head.as_ref())
+                        .is_some_and(|fill| fill.value),
                     head_color: relation_style
                         .and_then(|style| style.head_color.as_ref())
                         .map(|color| color.value.into()),
@@ -1784,13 +1795,15 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
     }
     let parallel_route = (!edge.parallel_colors.is_empty()).then(|| commands.clone());
     let mut heads = Vec::new();
-    if matches!(
-        edge.kind,
-        RelationKind::Dependency | RelationKind::Bidirectional
-    ) {
+    if !edge.transparent_head
+        && matches!(
+            edge.kind,
+            RelationKind::Dependency | RelationKind::Bidirectional
+        )
+    {
         arrow(&mut heads, route.iter().rev().copied());
     }
-    if edge.kind == RelationKind::Bidirectional {
+    if !edge.transparent_head && edge.kind == RelationKind::Bidirectional {
         arrow(&mut heads, route.iter().copied());
     }
     let head_color = edge.head_color.unwrap_or(edge.stroke);

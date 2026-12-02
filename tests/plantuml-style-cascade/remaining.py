@@ -453,6 +453,115 @@ def translucent_canvas(check):
         assert abs(pixel[3] - 128) <= 1 and max(abs(a - b) for a, b in zip(pixel, color)) <= 1, pixel
 
 
+def activity_parallel(check):
+    colors = ("#e13612", "#a71ad1", "#15a427")
+    ordinary = block("start\n:Relay;\nstop")
+    original, = check.inspect(ordinary, "model")
+    for styles in (
+        ("", ",dotted", ""),
+        (",bold", ",bold", ",bold"),
+        (",hidden", ",dotted", ""),
+        (",hidden", ",hidden", ",hidden"),
+    ):
+        token = "-[" + ";".join(color + style for color, style in zip(colors, styles)) + "]->"
+        source = block(f"start\n{token}\n:Relay;\nstop")
+        for svg in check.svgs(source):
+            for color, style in zip(colors, styles):
+                shafts = stroke_shapes(svg, color)
+                head = any(e.get("fill", "").lower() == color for e in svg.iter())
+                assert bool(shafts) == head == (style != ",hidden"), (token, color)
+                if style == ",bold":
+                    assert any(float(attrs.get("stroke-width", 1)) == 2 for _, attrs in shafts)
+                if style == ",dotted":
+                    assert any(re.split(r"[, ]+", attrs["stroke-dasharray"]) == ["1", "3"]
+                               and float(attrs["stroke-width"]) == 3 for _, attrs in shafts)
+        model, = check.inspect(source, "model")
+        def flows(block_):
+            data = block_["data"]
+            return [(flow["from"], flow["to"]) for flow in data.get("payload", data)["flows"]]
+        assert flows(original) == flows(model)
+        assert token in str(check.inspect(source, "ast"))
+        visible = tuple(color for color, style in zip(colors, styles) if style != ",hidden")
+        hidden = tuple(color for color, style in zip(colors, styles) if style == ",hidden")
+        assert_png(check.png(source), visible, hidden)
+
+    for colors in (("#e13612",), ("#e13612", "#a71ad1")):
+        hidden = ";".join(color + ",hidden" for color in colors)
+        source = block(f"start\n-[{hidden}]-> label on hidden flow;\n:Relay;\nstop")
+        for svg in check.svgs(source):
+            assert "label on hidden flow" in label_paints(svg)
+            assert all(not stroke_shapes(svg, color) for color in colors)
+
+
+def transparent_heads(check):
+    shaft, override = "#a86329", "#268260"
+    arrow = f"LineColor {shaft}\nHeadColor transparent"
+    for role in ("component", "class", "state"):
+        diagram = f"{role} A\n{role} B\n{role} C\nA --> B\nB -[{override}]-> C"
+        for svg in check.svgs(styled("arrow", diagram, arrow)):
+            assert stroke_shapes(svg, shaft)
+            assert stroke_shapes(svg, override)
+            assert not any(e.get("fill", "").lower() == shaft for e in svg.iter())
+            assert all(e.get("d", "").count("M") <= 1 for e, _ in stroke_shapes(svg, shaft))
+    activity = styled("arrow", "start\n:Relay;\nstop", arrow + "\nLineThickness 3")
+    for svg in check.svgs(activity):
+        assert len(stroke_shapes(svg, shaft)) == 2
+        assert not any(e.get("fill", "").lower() == shaft for e in svg.iter())
+    assert_png(check.png(activity), (shaft,), ())
+
+
+def port_decoration(check):
+    color = "#a86329"
+    definition = "component Relay {\nportin Signal\n}"
+    modern = styled("port", definition, f"LineColor {color}\nLineThickness 4\nLineStyle 7-7")
+    for svg in check.svgs(modern):
+        port, = stroke_shapes(svg, color)
+        assert float(port[1]["stroke-width"]) == 1.5 and "stroke-dasharray" not in port[1]
+    legacy = block(f"skinparam PortBorderColor {color}\nskinparam PortBorderThickness 4\n{definition}")
+    for svg in check.svgs(legacy):
+        assert not stroke_shapes(svg, color)
+
+
+def host_geometry(check):
+    fill, line = "#bc88d1", "#815529"
+    action = "start\n:Relay;\nstop"
+    source = styled("start", action,
+                    f"BackGroundColor {fill}\nLineColor {line}\nLineThickness 4\nShadowing 6")
+    for svg in check.svgs(source):
+        marker, = stroke_shapes(svg, line)
+        assert marker[0].get("fill").lower() == fill
+        assert float(marker[1]["stroke-width"]) == 4
+        assert list(svg.iter(SVG + "filter"))
+    for setting in (f"skinparam ActivityStartColor {fill}",
+                    f"skinparam activity {{\nStartColor {fill}\n}}"):
+        for svg in check.svgs(block(f"{setting}\n{action}")):
+            assert any(e.get("fill", "").lower() == fill for e in svg.iter())
+
+    for svg in check.svgs(styled("start", action, "BackGroundColor transparent\nLineStyle 4-2")):
+        candidates = [e for e in svg.iter() if e.get("fill") in {"none", "transparent"} and
+                      "4" in (e.get("stroke-dasharray", "") + e.get("style", ""))]
+        assert any(e.tag == SVG + "ellipse" or e.get("d", "").count(" C") == 4 for e in candidates)
+
+    clear_outline = styled("start", action, f"BackGroundColor {fill}\nLineColor transparent")
+    for svg in check.svgs(clear_outline):
+        marker = next(e for e in svg.iter() if e.get("fill", "").lower() == fill)
+        assert marker.get("stroke") in {None, "none"} and "stroke:#" not in marker.get("style", "")
+
+    for role, label in (("title", "title Signal"), ("caption", "caption Signal")):
+        source = styled(role, label + "\ncomponent Relay", f"BackGroundColor {fill}\nRoundCorner 14")
+        oracle, native = check.svgs(source)
+        assert any(e.get("fill", "").lower() == fill and e.get("rx") == "7"
+                   for e in oracle.iter(SVG + "rect"))
+        assert any(e.get("fill", "").lower() == fill and e.get("d").count(" Q") == 4
+                   for e in native.iter(SVG + "path"))
+
+    use_case = "actor A\nrectangle System {\nusecase B\n}\nA --> B"
+    source = styled("rectangle", use_case, f"BackGroundColor {fill}\nDiagonalCorner 8")
+    for svg in check.svgs(source):
+        assert any(e.get("fill", "").lower() == fill and e.get("d").count("L") >= 7
+                   for e in svg.iter(SVG + "path"))
+
+
 def legacy_hyperlink_controls(check):
     content = "participant A\nparticipant B\nA -> B : [[https://example.test linked text]]"
     def source(setting):
@@ -501,6 +610,10 @@ def main():
     translucent_canvas(check)
     extra_connectors(check)
     unranked_detour(check)
+    activity_parallel(check)
+    transparent_heads(check)
+    port_decoration(check)
+    host_geometry(check)
     print("Pinned package and decoration observations passed")
 
 
