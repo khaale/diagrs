@@ -14,7 +14,8 @@ rank opt-out, straight and turning Activity tracks, transparent heads, fixed por
 shape fills and gradient stops. Sequence probes distinguish lifelines, delays,
 activation bars, participant boxes, fragment paint and directional message
 label placement. Timing probes cover grid and ruler strokes, state labels,
-robust traces and concise ribbons.
+robust traces and concise ribbons. The contour and connector probes check
+transparent strokes, independent head ink, inline restoration and note dash.
 
 Use the [digest-pinned PlantUML 1.2026.2 JAR](../plantuml-baseline/README.md),
 OpenJDK 17, Graphviz and Python with Pillow.

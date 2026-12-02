@@ -1171,20 +1171,22 @@ impl Presenter for SequencePresenter {
                 continue;
             }
             let top = branch.bounds.origin;
-            path(
-                &mut scene,
-                id,
-                &[
-                    top,
-                    Point {
-                        x: top.x + branch.bounds.size.width,
-                        y: top.y,
-                    },
-                ],
-                true,
-                false,
-                fragment_border,
-            );
+            if !fragment_style.has_transparent_stroke() {
+                path(
+                    &mut scene,
+                    id,
+                    &[
+                        top,
+                        Point {
+                            x: top.x + branch.bounds.size.width,
+                            y: top.y,
+                        },
+                    ],
+                    true,
+                    false,
+                    fragment_border,
+                );
+            }
         }
         let mut delay_gaps: Vec<_> = placement.delays.values().copied().collect();
         delay_gaps.sort_by(|a, b| a.origin.y.total_cmp(&b.origin.y));
@@ -1318,13 +1320,17 @@ impl Presenter for SequencePresenter {
                     .as_ref()
                     .map_or(LightTheme::LINE, |v| v.value.into());
                 let stroke = color(1, border);
+                let mut style = activation_style.clone();
+                if colors.is_some_and(|colors| colors[1].is_some()) {
+                    style.transparent_stroke = None;
+                }
                 let inline = colors
                     .and_then(|colors| colors[0].as_ref())
                     .map(|v| v.value.into());
                 let paint = |bounds| {
                     Item {
                         occurrence: Some(id),
-                        paint: decorated_box(bounds, fill, stroke, inline, &activation_style),
+                        paint: decorated_box(bounds, fill, stroke, inline, &style),
                     }
                     .with_shadow(activation_style.shadow.as_ref().map_or(0.0, |v| v.value))
                 };
@@ -1393,64 +1399,71 @@ impl Presenter for SequencePresenter {
                 continue;
             }
             let style = &view.presentation.message_style;
-            let stroke = view
-                .presentation
-                .message_strokes
-                .get(&event)
+            let inline = view.presentation.message_strokes.get(&event);
+            let stroke = inline
                 .or(style.stroke.as_ref())
                 .map_or(LightTheme::LINE, |color| color.value.into());
-            let dash = style
-                .dash
-                .as_ref()
-                .or_else(|| local.and_then(|style| style.dash.as_ref()))
-                .map_or_else(
-                    || {
-                        (message.line == LineStyle::Dashed).then(|| {
-                            view.presentation
-                                .message_pattern
-                                .unwrap_or(diagrs_core::DashPattern { ink: 5.0, gap: 4.0 })
-                        })
-                    },
-                    |dash| dash.value,
-                );
-            let width = style.stroke_width.as_ref().map_or(1.0, |width| width.value);
-            if let Some((&start, rest)) = placed.route.split_first() {
-                let commands = std::iter::once(PathCommand::Move(start))
-                    .chain(rest.iter().copied().map(PathCommand::Line))
-                    .collect();
-                scene.items.push(Item {
-                    occurrence: Some(id),
-                    paint: Paint::patterned_path(commands, None, None, Some(stroke), width, dash),
-                });
-            }
-            let details = message.arrow_details;
-            if let [.., previous, tip] = placed.route.as_slice() {
-                let head = details.target.unwrap_or(match message.head {
-                    ArrowHead::Filled => ArrowMark::Filled,
-                    ArrowHead::Open => ArrowMark::Open,
-                });
-                arrowhead(
-                    &mut scene,
-                    id,
-                    *previous,
-                    *tip,
-                    head,
-                    details.part,
-                    details.target_circle,
-                    stroke,
-                );
-            }
-            if let [tip, next, ..] = placed.route.as_slice() {
-                arrowhead(
-                    &mut scene,
-                    id,
-                    *next,
-                    *tip,
-                    details.source,
-                    details.part,
-                    details.source_circle,
-                    stroke,
-                );
+            if inline.is_some() || !style.has_transparent_stroke() {
+                let dash = style
+                    .dash
+                    .as_ref()
+                    .or_else(|| local.and_then(|style| style.dash.as_ref()))
+                    .map_or_else(
+                        || {
+                            (message.line == LineStyle::Dashed).then(|| {
+                                view.presentation
+                                    .message_pattern
+                                    .unwrap_or(diagrs_core::DashPattern { ink: 5.0, gap: 4.0 })
+                            })
+                        },
+                        |dash| dash.value,
+                    );
+                let width = style.stroke_width.as_ref().map_or(1.0, |width| width.value);
+                if let Some((&start, rest)) = placed.route.split_first() {
+                    let commands = std::iter::once(PathCommand::Move(start))
+                        .chain(rest.iter().copied().map(PathCommand::Line))
+                        .collect();
+                    scene.items.push(Item {
+                        occurrence: Some(id),
+                        paint: Paint::patterned_path(
+                            commands,
+                            None,
+                            None,
+                            Some(stroke),
+                            width,
+                            dash,
+                        ),
+                    });
+                }
+                let details = message.arrow_details;
+                if let [.., previous, tip] = placed.route.as_slice() {
+                    let head = details.target.unwrap_or(match message.head {
+                        ArrowHead::Filled => ArrowMark::Filled,
+                        ArrowHead::Open => ArrowMark::Open,
+                    });
+                    arrowhead(
+                        &mut scene,
+                        id,
+                        *previous,
+                        *tip,
+                        head,
+                        details.part,
+                        details.target_circle,
+                        stroke,
+                    );
+                }
+                if let [tip, next, ..] = placed.route.as_slice() {
+                    arrowhead(
+                        &mut scene,
+                        id,
+                        *next,
+                        *tip,
+                        details.source,
+                        details.part,
+                        details.source_circle,
+                        stroke,
+                    );
+                }
             }
             let Some(MeasuredEvent::Message(measured_message)) = measured.events.get(&id) else {
                 continue;
@@ -1521,12 +1534,12 @@ fn paint_operator_tab(
             ],
             surface_fill(style, LightTheme::ELEMENT, inline),
             style.fill_end.filter(|_| inline.is_none()),
-            Some(
+            (!style.has_transparent_stroke()).then(|| {
                 style
                     .stroke
                     .as_ref()
-                    .map_or(LightTheme::LINE, |v| v.value.into()),
-            ),
+                    .map_or(LightTheme::LINE, |v| v.value.into())
+            }),
             style.stroke_width.as_ref().map_or(1.0, |v| v.value),
             style.dash.as_ref().and_then(|v| v.value),
         )
@@ -1639,13 +1652,21 @@ fn decorated_box(
             fill,
             stroke: border,
         }
+        .with_transparent_stroke(style.has_transparent_stroke())
         .with_fill_opacity(opacity);
     }
     let Paint::Path { commands, .. } = Paint::frame(bounds, radius, fill, border) else {
         unreachable!("sequence frame path")
     };
-    Paint::patterned_path(commands, fill, gradient, Some(border), width, dash)
-        .with_fill_opacity(opacity)
+    Paint::patterned_path(
+        commands,
+        fill,
+        gradient,
+        (!style.has_transparent_stroke()).then_some(border),
+        width,
+        dash,
+    )
+    .with_fill_opacity(opacity)
 }
 
 fn lifeline(
@@ -1655,6 +1676,9 @@ fn lifeline(
     delay: bool,
     style: &diagrs_core::ElementStyle,
 ) {
+    if style.has_transparent_stroke() {
+        return;
+    }
     let color = style
         .stroke
         .as_ref()

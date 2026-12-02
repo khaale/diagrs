@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from check import Check, JAR_SHA256, SVG, assert_png, block, run, stroke_shapes
+from check import Check, JAR_SHA256, SVG, assert_png, block, run, stroke_shapes, styles
 
 
 def package(check, family, shape):
@@ -1147,6 +1147,152 @@ timingDiagram {
 
 
 
+def transparent_outlines(check):
+    ink, fill = "#815529", "#bc88d1"
+    for role, command in (
+        ("component", "component Relay"),
+        ("rectangle", "rectangle Relay"),
+        ("package", "package Relay {\ncomponent Inside\n}"),
+        ("port", "component Relay {\nportin Input\n}"),
+        ("class", "class Relay {\n + field\n}"),
+        ("object", "object Relay {\nfield = value\n}"),
+        ("usecase", "usecase Relay"),
+        ("state", "state Relay"),
+        ("activity", "start\n:Relay;\nstop"),
+        ("participant", "participant Relay"),
+        ("activationBox", "participant A\nparticipant B\nA -> B ++\nB --> A --"),
+        ("note", "component Relay\nnote right of Relay : Remark"),
+        ("title", "title Relay\ncomponent Input"),
+        ("caption", "caption Relay\ncomponent Input"),
+        ("legend", "legend\nRelay\nendlegend\ncomponent Input"),
+    ):
+        settings = f"BackGroundColor {fill}\nLineColor {ink}"
+        opaque = styled(role, command, settings)
+        clear = styled(role, command, settings + "\nLineColor transparent")
+        for before, after in zip(check.svgs(opaque), check.svgs(clear)):
+            assert stroke_shapes(before, ink), role
+            assert not stroke_shapes(after, ink), role
+            surfaces = [e for e in after.iter() if e.get("fill", "").lower() == fill]
+            assert surfaces and all(styles(e).get("stroke") in {None, "none"} for e in surfaces), role
+        assert_png(check.png(clear), (fill,), (ink,))
+
+    source = styled("lifeline", "participant A\nparticipant B\nA -> B", f"LineColor {ink}")
+    clear = styled("lifeline", "participant A\nparticipant B\nA -> B",
+                   f"LineColor {ink}\nLineColor transparent")
+    for before, after in zip(check.svgs(source), check.svgs(clear)):
+        assert stroke_shapes(before, ink) and not stroke_shapes(after, ink)
+
+    restore = styled("component", f"component Relay #back:{fill[1:]};line:{ink[1:]}",
+                     "LineColor transparent")
+    clear = styled("component", f"component Relay #back:{fill[1:]};line:transparent",
+                   f"LineColor {ink}")
+    for opaque, clear_shape in zip(check.svgs(restore), check.svgs(clear)):
+        assert stroke_shapes(opaque, ink) and not stroke_shapes(clear_shape, ink)
+        assert any(e.get("fill", "").lower() == fill for e in clear_shape.iter())
+
+    note = styled("note", "component Relay\nnote right of Relay : Remark",
+                  f"LineColor {ink}\nBackGroundColor {fill}\nLineThickness 3\nLineStyle 4-2")
+    for svg in check.svgs(note):
+        paths = [css for e, css in stroke_shapes(svg, ink) if e.tag == SVG + "path"]
+        assert len(paths) >= 2
+        assert all(float(css["stroke-width"]) == 3 and
+                   re.split(r"[, ]+", css["stroke-dasharray"]) == ["4", "2"] for css in paths)
+
+    note_body = f"""<style>
+note {{
+  LineColor {ink}
+}}
+</style>
+component Relay
+note right of Relay : Remark"""
+    no_pattern = """skinparam NoteBorderStyle dashed
+skinparam note {
+  BorderStyle dotted
+}
+skinparam NoteLineStyle 4-2
+skinparam NoteLineThickness 4"""
+    for svg in check.svgs(block(f"{no_pattern}\n{note_body}")):
+        strokes = [css for e, css in stroke_shapes(svg, ink) if e.tag == SVG + "path"]
+        assert strokes and all("stroke-dasharray" not in css and
+                               float(css.get("stroke-width", 1)) != 4 for css in strokes)
+    for svg in check.svgs(block(f"skinparam NoteBorderThickness 4\n{note_body}")):
+        assert any(float(css.get("stroke-width", 1)) == 4 for _, css in stroke_shapes(svg, ink))
+
+    timing = 'robust "A" as A\nconcise "B" as B\n@0\nA is low\nB is off\n@10\nA is high\nB is on'
+    for role in ("robust", "concise", "timeline", "timegrid"):
+        before = styled(role, timing, f"BackGroundColor {fill}\nLineColor {ink}")
+        clear = styled(role, timing, f"BackGroundColor {fill}\nLineColor {ink}\nLineColor transparent")
+        for visible, invisible in zip(check.svgs(before), check.svgs(clear)):
+            assert stroke_shapes(visible, ink) and not stroke_shapes(invisible, ink)
+            if role == "concise":
+                assert any(e.get("fill", "").lower() == fill and styles(e).get("stroke") in {None, "none"}
+                           for e in invisible.iter())
+
+
+def transparent_connectors(check):
+    shaft, head, override = "#815529", "#bc88d1", "#177442"
+    cases = {
+        role: f"{role} A\n{role} B\n{role} C\nA --> B : Faint\nB -[{override}]-> C : Override"
+        for role in ("component", "class", "object", "node", "state")
+    }
+    cases["usecase"] = f"actor A\nusecase B\nactor C\nA --> B : Faint\nB -[{override}]-> C : Override"
+    cases["sequence"] = f"participant A\nparticipant B\nA -> B : Faint\nA -[{override}]-> B : Override"
+    cases["activity"] = f"start\n:Ready;\n-> Faint;\n:Middle;\n-[{override}]-> Override;\n:Last;\nstop"
+    cases["timing"] = (
+        'robust "A" as A\nconcise "B" as B\n@0\nA is low\nB is off\nA -> B : Faint\n'
+        f"@10\nA is high\nB is on\nA -[{override}]> B : Override"
+    )
+    def visible_strokes(svg):
+        return sum(styles(element).get("stroke") not in {None, "none", "transparent"}
+                   for element in svg.iter())
+
+    for family, command in cases.items():
+        before = styled("arrow", command, f"LineColor {shaft}    ")
+        after = styled("arrow", command, "LineColor transparent")
+        explicit = styled("arrow", command, f"LineColor transparent\nHeadColor {head}")
+        for normal, clear, headed in zip(check.svgs(before), check.svgs(after), check.svgs(explicit)):
+            assert stroke_shapes(normal, shaft), family
+            assert visible_strokes(clear) < visible_strokes(normal), family
+            for svg in (clear, headed):
+                assert stroke_shapes(svg, override) and not stroke_shapes(svg, shaft), family
+                assert {"Faint", "Override"} <= label_paints(svg).keys(), family
+            assert bool(stroke_shapes(headed, head) or
+                        any(e.get("fill", "").lower() == head for e in headed.iter())) == (
+                            family not in {"sequence", "timing"}), family
+        assert_png(check.png(after), (override,), (shaft,))
+        assert check.inspect(before, "model") == check.inspect(after, "model"), family
+
+    bundle = """skinparam ColorArrowSeparationSpace 12
+start
+if (Gate) then (yes)
+-[dotted;bold;dashed]-> Track text;
+:Left path;
+else (no)
+:Right path;
+endif
+stop"""
+
+    def guard_position(svg):
+        for text in svg.iter(SVG + "text"):
+            if text.text == "Track text":
+                return text.get("x"), text.get("y")
+        group = next(e for e in svg.iter() if e.get("transform") and
+                     "Track text" in [title.text for title in e.iter(SVG + "title")])
+        return group.get("transform"), svg.get("viewBox")
+
+    opaque = check.svgs(styled("arrow", bundle, f"LineColor {shaft}"))
+    hidden = check.svgs(styled("arrow", bundle, "LineColor transparent"))
+    assert [guard_position(svg) for svg in opaque] == [guard_position(svg) for svg in hidden]
+
+    group_head = "#be6539"
+    for tracks in ("dotted;bold;dashed", "#0a89fc;dotted;#ff7292"):
+        body = f"start\n-[{tracks}]-> guard;\n:Ready;\nstop"
+        for svg in check.svgs(styled("arrow", body, f"LineColor transparent\nHeadColor {group_head}")):
+            assert sum(e.get("fill", "").lower() == group_head for e in svg.iter()) == 1
+            for color in ("#0a89fc", "#ff7292"):
+                assert bool(stroke_shapes(svg, color)) == (color in tracks)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diagrs", required=True, type=Path)
@@ -1192,6 +1338,8 @@ def main():
     sequence_decoration(check)
     sequence_message_alignment(check)
     timing_host_styles(check)
+    transparent_outlines(check)
+    transparent_connectors(check)
     wrap_strategies(check)
     print("Pinned package and decoration observations passed")
 

@@ -522,10 +522,12 @@ impl Presenter for TimingPresenter {
             let (color, width, dash) = outline(Some(frame), Theme::LINE);
             scene.items.push(Item {
                 occurrence: None,
-                paint: Paint::patterned_path(contour, None, None, Some(color), width, dash),
+                paint: Paint::patterned_path(contour, None, None, color, width, dash),
             });
         }
-        let split_grid = has_stroke(&view.styles.timeline) || view.styles.timegrid.stroke.is_some();
+        let split_grid = has_stroke(&view.styles.timeline)
+            || view.styles.timegrid.stroke.is_some()
+            || view.styles.timegrid.has_transparent_stroke();
         let grid = &view.styles.timegrid;
         let timeline = &view.styles.timeline;
         for (tick, &x) in measured.ticks.iter().zip(&placement.ticks) {
@@ -540,7 +542,7 @@ impl Presenter for TimingPresenter {
                         path(&[(x, INSET), (x, placement.axis)]),
                         None,
                         None,
-                        Some(grid_color),
+                        (!grid.has_transparent_stroke()).then_some(grid_color),
                         0.5,
                         Some(DashPattern { ink: 3.0, gap: 5.0 }),
                     ),
@@ -662,63 +664,65 @@ impl Presenter for TimingPresenter {
                 continue;
             };
             let style = view.event_style(event.id);
-            let color = style
-                .and_then(|style| style.stroke.as_ref())
-                .map_or(diagrs_graphics::Color(0, 0, 139), |stroke| {
-                    stroke.value.into()
-                });
-            let width = style
-                .and_then(|style| style.stroke_width.as_ref())
-                .map_or(1.5, |width| width.value);
-            let dash = style.and_then(|style| style.dash.as_ref()?.value);
-            let mut shaft = |points: &[(f64, f64)]| {
-                scene.items.push(Item {
-                    occurrence: Some(event.id),
-                    paint: Paint::patterned_path(
-                        path(points),
-                        None,
-                        None,
-                        Some(color),
+            if !style.is_some_and(ElementStyle::has_transparent_stroke) {
+                let color = style
+                    .and_then(|style| style.stroke.as_ref())
+                    .map_or(diagrs_graphics::Color(0, 0, 139), |stroke| {
+                        stroke.value.into()
+                    });
+                let width = style
+                    .and_then(|style| style.stroke_width.as_ref())
+                    .map_or(1.5, |width| width.value);
+                let dash = style.and_then(|style| style.dash.as_ref()?.value);
+                let mut shaft = |points: &[(f64, f64)]| {
+                    scene.items.push(Item {
+                        occurrence: Some(event.id),
+                        paint: Paint::patterned_path(
+                            path(points),
+                            None,
+                            None,
+                            Some(color),
+                            width,
+                            dash,
+                        ),
+                    });
+                };
+                let Point { x, y: source } = geometry.source;
+                let target = geometry.target;
+                if from == to {
+                    let back = (x - 9.0, source - RAIL);
+                    shaft(&[
+                        (x, source),
+                        (x + 12.0, source - RAIL),
+                        back,
+                        (target.x, target.y),
+                    ]);
+                    stroke(
+                        &mut scene,
+                        event.id,
+                        &[
+                            (target.x - 7.0, target.y - 2.0),
+                            (target.x, target.y),
+                            (target.x - 2.0, target.y - 7.0),
+                        ],
+                        color,
                         width,
-                        dash,
-                    ),
-                });
-            };
-            let Point { x, y: source } = geometry.source;
-            let target = geometry.target;
-            if from == to {
-                let back = (x - 9.0, source - RAIL);
-                shaft(&[
-                    (x, source),
-                    (x + 12.0, source - RAIL),
-                    back,
-                    (target.x, target.y),
-                ]);
-                stroke(
-                    &mut scene,
-                    event.id,
-                    &[
-                        (target.x - 7.0, target.y - 2.0),
-                        (target.x, target.y),
-                        (target.x - 2.0, target.y - 7.0),
-                    ],
-                    color,
-                    width,
-                );
-            } else {
-                shaft(&[(x, source), (target.x, target.y)]);
-                let back = target.y - (target.y - source).signum() * 7.0;
-                stroke(
-                    &mut scene,
-                    event.id,
-                    &[
-                        (target.x - 4.0, back),
-                        (target.x, target.y),
-                        (target.x + 4.0, back),
-                    ],
-                    color,
-                    width,
-                );
+                    );
+                } else {
+                    shaft(&[(x, source), (target.x, target.y)]);
+                    let back = target.y - (target.y - source).signum() * 7.0;
+                    stroke(
+                        &mut scene,
+                        event.id,
+                        &[
+                            (target.x - 4.0, back),
+                            (target.x, target.y),
+                            (target.x + 4.0, back),
+                        ],
+                        color,
+                        width,
+                    );
+                }
             }
             if let (Some(origin), Some(label)) = (geometry.label, &event.label) {
                 Theme::label_backing(&mut scene, event.id, origin, label, canvas);
@@ -765,10 +769,14 @@ fn stroke(
     });
 }
 
-fn outline(style: Option<&ElementStyle>, default: Color) -> (Color, f64, Option<DashPattern>) {
-    style.map_or((default, 1.0, None), |style| {
+fn outline(
+    style: Option<&ElementStyle>,
+    default: Color,
+) -> (Option<Color>, f64, Option<DashPattern>) {
+    style.map_or((Some(default), 1.0, None), |style| {
         (
-            style.stroke.as_ref().map_or(default, |v| v.value.into()),
+            (!style.has_transparent_stroke())
+                .then(|| style.stroke.as_ref().map_or(default, |v| v.value.into())),
             style.stroke_width.as_ref().map_or(1.0, |v| v.value),
             style.dash.as_ref().and_then(|v| v.value),
         )
@@ -785,7 +793,7 @@ fn styled_line(
     let (color, width, dash) = outline(style, color);
     scene.items.push(Item {
         occurrence: Some(id),
-        paint: Paint::patterned_path(path(points), None, None, Some(color), width, dash),
+        paint: Paint::patterned_path(path(points), None, None, color, width, dash),
     });
 }
 
@@ -813,7 +821,7 @@ fn polygon(
             commands,
             color,
             style.and_then(|v| v.fill_end),
-            Some(stroke),
+            stroke,
             width,
             dash,
         )

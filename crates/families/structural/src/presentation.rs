@@ -59,6 +59,7 @@ pub struct Style {
     pub fill_end: Option<diagrs_core::GradientStop>,
     pub fill_opacity: Option<u8>,
     pub transparent_fill: bool,
+    pub transparent_stroke: bool,
     pub stroke: Color,
     pub text: Color,
     pub font_size: f64,
@@ -110,6 +111,7 @@ pub struct ViewEdge {
     pub label: Option<String>,
     pub rich_label: Option<RichDocument>,
     pub stroke: Color,
+    pub transparent_stroke: bool,
     pub head_color: Option<Color>,
     pub transparent_head: bool,
     pub parallel_colors: Vec<[u8; 3]>,
@@ -403,6 +405,7 @@ impl StructuralPresenter {
                     fill_end: None,
                     fill_opacity: None,
                     transparent_fill: false,
+                    transparent_stroke: false,
                     stroke: LightTheme::LINE,
                     text: LightTheme::INK,
                     font_size: if element.kind == ElementKind::Package {
@@ -425,6 +428,7 @@ impl StructuralPresenter {
                 let properties = presentation.and_then(|data| data.elements.get(&element.id));
                 if let Some(properties) = properties {
                     style.hyperlink = properties.hyperlink_paint();
+                    style.transparent_stroke = properties.has_transparent_stroke();
                     style.font_name = properties.font_name.as_ref().map(|name| name.value.clone());
                     style.wrap_width = properties
                         .wrap_width
@@ -585,6 +589,8 @@ impl StructuralPresenter {
                     label_background: relation_style
                         .and_then(|style| style.fill.as_ref())
                         .map(|fill| fill.value.into()),
+                    transparent_stroke: relation_style
+                        .is_some_and(|style| style.has_transparent_stroke()),
                     transparent_head: relation_style
                         .and_then(|style| style.transparent_head.as_ref())
                         .is_some_and(|fill| fill.value),
@@ -774,6 +780,14 @@ impl StructuralPresenter {
                 } else {
                     draw_box(&mut scene, node, geometry.bounds);
                 }
+                if let Some(size) = measured_node.and_then(|measured| measured.component_symbol) {
+                    draw_component_symbol(&mut scene, node, geometry.bounds, size);
+                }
+                if node.style.transparent_stroke {
+                    for item in &mut scene.items[start..] {
+                        item.paint.clear_stroke();
+                    }
+                }
                 let link = view.association(node.id).and_then(|item| match item.model {
                     ModelObject::Element(id) => view.document.object_link(id),
                     _ => None,
@@ -786,9 +800,6 @@ impl StructuralPresenter {
                     } else {
                         node.style.fill
                     };
-                    if let Some(size) = measured.component_symbol {
-                        draw_component_symbol(&mut scene, node, geometry.bounds, size);
-                    }
                     for (index, (&origin, label)) in
                         geometry.labels.iter().zip(&measured.labels).enumerate()
                     {
@@ -1665,6 +1676,7 @@ fn draw_box(scene: &mut Scene, node: &ViewNode, bounds: Rect) {
                     stroke: node.style.stroke,
                 }
             }
+            .with_transparent_stroke(node.style.transparent_stroke)
             .with_fill_opacity(node.style.fill_opacity),
         }
         .with_shadow(node.style.shadow),
@@ -1807,7 +1819,9 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
     }
     let parallel_route = (!edge.parallel_colors.is_empty()).then(|| commands.clone());
     let mut heads = Vec::new();
-    if !edge.transparent_head
+    let paint_head =
+        !edge.transparent_head && (!edge.transparent_stroke || edge.head_color.is_some());
+    if paint_head
         && matches!(
             edge.kind,
             RelationKind::Dependency | RelationKind::Bidirectional
@@ -1815,32 +1829,46 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
     {
         arrow(&mut heads, route.iter().rev().copied());
     }
-    if !edge.transparent_head && edge.kind == RelationKind::Bidirectional {
+    if paint_head && edge.kind == RelationKind::Bidirectional {
         arrow(&mut heads, route.iter().copied());
     }
     let head_color = edge.head_color.unwrap_or(edge.stroke);
-    if edge.dash.is_none() && head_color == edge.stroke {
+    if !edge.transparent_stroke && edge.dash.is_none() && head_color == edge.stroke {
         commands.append(&mut heads);
     }
-    let sockets = from.into_iter().chain(to).flat_map(|(_, arc)| arc);
-    if edge.dash.is_some() {
-        scene.items.push(Item {
-            occurrence: Some(edge.id),
-            paint: Paint::patterned_path(
-                commands,
-                None,
-                None,
-                Some(edge.stroke),
-                edge.stroke_width,
-                edge.dash,
-            ),
-        });
-        let sockets: Vec<_> = sockets.collect();
-        if !sockets.is_empty() {
+    if !edge.transparent_stroke {
+        let sockets = from.into_iter().chain(to).flat_map(|(_, arc)| arc);
+        if edge.dash.is_some() {
+            scene.items.push(Item {
+                occurrence: Some(edge.id),
+                paint: Paint::patterned_path(
+                    commands,
+                    None,
+                    None,
+                    Some(edge.stroke),
+                    edge.stroke_width,
+                    edge.dash,
+                ),
+            });
+            let sockets: Vec<_> = sockets.collect();
+            if !sockets.is_empty() {
+                scene.items.push(Item {
+                    occurrence: Some(edge.id),
+                    paint: Paint::styled_path(
+                        sockets,
+                        None,
+                        None,
+                        Some(edge.stroke),
+                        edge.stroke_width,
+                    ),
+                });
+            }
+        } else {
+            commands.extend(sockets);
             scene.items.push(Item {
                 occurrence: Some(edge.id),
                 paint: Paint::styled_path(
-                    sockets,
+                    commands,
                     None,
                     None,
                     Some(edge.stroke),
@@ -1848,12 +1876,6 @@ fn draw_edge(scene: &mut Scene, edge: &ViewEdge, route: &[Point]) {
                 ),
             });
         }
-    } else {
-        commands.extend(sockets);
-        scene.items.push(Item {
-            occurrence: Some(edge.id),
-            paint: Paint::styled_path(commands, None, None, Some(edge.stroke), edge.stroke_width),
-        });
     }
     if !heads.is_empty() {
         scene.items.push(Item {
@@ -1957,7 +1979,11 @@ fn arrow(commands: &mut Vec<PathCommand>, mut points: impl Iterator<Item = Point
 
 fn draw_port_junctions(scene: &mut Scene, view: &View, placed: &PlacedGraph) {
     let mut stems: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for edge in view.edges.iter().filter(|edge| !edge.hidden) {
+    for edge in view
+        .edges
+        .iter()
+        .filter(|edge| !edge.hidden && !edge.transparent_stroke)
+    {
         let Some(geometry) = placed.edges.get(&edge.id) else {
             continue;
         };

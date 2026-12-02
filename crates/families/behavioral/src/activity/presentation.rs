@@ -540,7 +540,7 @@ fn paint_node(scene: &mut Scene, view: &View, node: &MeasuredNode, placed: &Plac
         commands,
         fill,
         stroke,
-    } = outline
+    } = outline.with_transparent_stroke(style.has_transparent_stroke())
     else {
         unreachable!("activity outline")
     };
@@ -589,16 +589,16 @@ fn paint_flow(
         .map_or(LightTheme::LINE, |value| value.value.into());
     let width = style.stroke_width.as_ref().map_or(1.0, |value| value.value);
     let dash = style.dash.as_ref().and_then(|value| value.value);
-    let head_color = (!style
-        .transparent_head
-        .as_ref()
-        .is_some_and(|fill| fill.value))
-    .then(|| {
+    let shaft = (!style.has_transparent_stroke()).then_some(color);
+    let head_color = if style.transparent_head.as_ref().is_some_and(|v| v.value) {
+        None
+    } else {
         style
             .head_color
             .as_ref()
-            .map_or(color, |value| value.value.into())
-    });
+            .map(|value| value.value.into())
+            .or(shaft)
+    };
     if let Some(tracks) = style
         .activity_tracks
         .as_ref()
@@ -635,7 +635,9 @@ fn paint_flow(
                     })
                 })
                 .collect();
-            let ink = track.color.map_or(color, Into::into);
+            let inline = track.color.map(Into::into);
+            let ink = inline.or(shaft);
+            let head = ink;
             let width = track.width.unwrap_or_else(|| {
                 if track.dash.flatten().is_none() {
                     width
@@ -669,7 +671,7 @@ fn paint_flow(
                 ink,
                 width,
                 track.dash.unwrap_or(dash),
-                Some(ink),
+                head,
             );
         }
         if let (Some(label), Some((left, right))) = (label, ink_range) {
@@ -688,7 +690,7 @@ fn paint_flow(
             }
         }
     } else {
-        paint_flow_track(scene, id, route, color, width, dash, head_color);
+        paint_flow_track(scene, id, route, shaft, width, dash, head_color);
     }
 }
 
@@ -819,7 +821,7 @@ fn paint_flow_track(
     scene: &mut Scene,
     id: OccurrenceId,
     route: &[Point],
-    color: Color,
+    color: Option<Color>,
     width: f64,
     dash: Option<diagrs_core::DashPattern>,
     head_color: Option<Color>,
@@ -841,20 +843,22 @@ fn paint_flow_track(
         x: -dy / length * 3.5,
         y: dx / length * 3.5,
     };
-    item(
-        scene,
-        id,
-        Paint::patterned_path(
-            std::iter::once(PathCommand::Move(*start))
-                .chain(rest.iter().copied().map(PathCommand::Line))
-                .collect(),
-            None,
-            None,
-            Some(color),
-            width,
-            dash,
-        ),
-    );
+    if let Some(color) = color {
+        item(
+            scene,
+            id,
+            Paint::patterned_path(
+                std::iter::once(PathCommand::Move(*start))
+                    .chain(rest.iter().copied().map(PathCommand::Line))
+                    .collect(),
+                None,
+                None,
+                Some(color),
+                width,
+                dash,
+            ),
+        );
+    }
     if let Some(head_color) = head_color {
         item(
             scene,

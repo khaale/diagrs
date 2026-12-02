@@ -168,6 +168,34 @@ impl Paint {
         }
     }
 
+    /// Suppress strokes in a surface without removing its fill or shadow.
+    pub fn clear_stroke(&mut self) {
+        match self {
+            Self::Box { bounds, fill, .. } => {
+                *self = Self::TranslucentBox {
+                    bounds: *bounds,
+                    fill: *fill,
+                    opacity: u8::MAX,
+                };
+            }
+            Self::Path { stroke, .. } => *stroke = None,
+            Self::StyledPath { stroke, .. } => *stroke = None,
+            Self::Shadowed { items, .. } | Self::Group { items, .. } | Self::Link { items, .. } => {
+                for item in items {
+                    item.paint.clear_stroke();
+                }
+            }
+            Self::TranslucentBox { .. } | Self::Text { .. } => {}
+        }
+    }
+
+    pub fn with_transparent_stroke(mut self, transparent: bool) -> Self {
+        if transparent {
+            self.clear_stroke();
+        }
+        self
+    }
+
     /// Change the opacity of a fill independently of its outline.
     pub fn with_fill_opacity(self, opacity: Option<u8>) -> Self {
         let Some(opacity) = opacity else {

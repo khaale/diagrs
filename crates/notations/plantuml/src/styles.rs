@@ -70,10 +70,9 @@ pub(crate) fn resolve(
             "backgroundcolor" => apply(&mut fill, &mut priorities[0], priority, rule, background),
             "linecolor" | "bordercolor" | "color" if kind == "arrow" || name != "color" => {
                 apply(&mut stroke, &mut priorities[1], priority, rule, |value| {
-                    if matches!(kind, "circle start" | "circle stop" | "circle end")
-                        && value
-                            .trim_start_matches('#')
-                            .eq_ignore_ascii_case("transparent")
+                    if value
+                        .trim_start_matches('#')
+                        .eq_ignore_ascii_case("transparent")
                     {
                         Some(None)
                     } else {
@@ -522,11 +521,22 @@ pub(crate) fn inline_colors(
                 })
             }
             "line" | "line.dashed" | "line.dotted" | "line.bold" => {
-                style.stroke = Some(Styled {
-                    value: rgb(value).ok_or_else(invalid)?,
-                    origin: origin.clone(),
-                });
-                style.transparent_stroke = None;
+                if value
+                    .trim_start_matches('#')
+                    .eq_ignore_ascii_case("transparent")
+                {
+                    style.stroke = None;
+                    style.transparent_stroke = Some(Styled {
+                        value: true,
+                        origin: origin.clone(),
+                    });
+                } else {
+                    style.stroke = Some(Styled {
+                        value: rgb(value).ok_or_else(invalid)?,
+                        origin: origin.clone(),
+                    });
+                    style.transparent_stroke = None;
+                }
                 if let Some((_, pattern)) = role.split_once('.') {
                     connector::ConnectorStyle::parse(pattern, false)
                         .ok_or_else(invalid)?
@@ -872,6 +882,17 @@ fn skin(
             _ => return None,
         };
         return Some((0, property.to_owned()));
+    }
+    if kind == "note"
+        && matches!(
+            (scope, name),
+            (
+                "",
+                "noteborderstyle" | "notelinestyle" | "notelinethickness"
+            ) | ("note", "borderstyle" | "linestyle" | "linethickness")
+        )
+    {
+        return None;
     }
     if kind == "port" && (scope == "port" || (scope.is_empty() && name.starts_with("port"))) {
         return None;

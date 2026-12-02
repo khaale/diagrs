@@ -449,8 +449,9 @@ struct NotePaint {
     fill: Option<Color>,
     fill_end: Option<diagrs_core::GradientStop>,
     fill_opacity: Option<u8>,
-    border: Color,
+    border: Option<Color>,
     stroke_width: f64,
+    dash: Option<diagrs_core::DashPattern>,
     folded: bool,
     shadow: f64,
 }
@@ -470,24 +471,32 @@ impl NotePaint {
             }),
             fill_end: style.fill_end,
             fill_opacity: style.fill_opacity.as_ref().map(|opacity| opacity.value),
-            border: style
-                .stroke
-                .as_ref()
-                .map_or(LightTheme::LINE, |value| value.value.into()),
+            border: (!style.has_transparent_stroke()).then(|| {
+                style
+                    .stroke
+                    .as_ref()
+                    .map_or(LightTheme::LINE, |value| value.value.into())
+            }),
             stroke_width: style.stroke_width.as_ref().map_or(1.0, |value| value.value),
+            dash: style.dash.as_ref().and_then(|v| v.value),
             shadow: style.shadow.as_ref().map_or(0.0, |v| v.value),
             folded: style.fill.is_some()
                 || style.transparent_fill.is_some()
                 || style.stroke.is_some()
+                || style.has_transparent_stroke()
                 || style.text.is_some()
                 || style.font_size.is_some()
-                || style.stroke_width.is_some(),
+                || style.stroke_width.is_some()
+                || style.dash.is_some(),
         }
     }
 
     fn draw(self, items: &mut Vec<Item>, id: Option<OccurrenceId>, bounds: Rect) {
-        if let Some(fill) = self.fill.filter(|_| !self.folded && self.shadow <= 0.0) {
-            items.push(box_item(id, bounds, fill, self.border));
+        if let (Some(fill), Some(border)) = (
+            self.fill.filter(|_| !self.folded && self.shadow <= 0.0),
+            self.border,
+        ) {
+            items.push(box_item(id, bounds, fill, border));
             return;
         }
         let Point { x, y } = bounds.origin;
@@ -503,7 +512,7 @@ impl NotePaint {
         items.push(
             Item {
                 occurrence: id,
-                paint: Paint::styled_path(
+                paint: Paint::patterned_path(
                     vec![
                         PathCommand::Move(bounds.origin),
                         PathCommand::Line(top_fold),
@@ -514,8 +523,9 @@ impl NotePaint {
                     ],
                     self.fill,
                     self.fill_end,
-                    Some(self.border),
+                    self.border,
                     self.stroke_width,
+                    self.dash,
                 )
                 .with_fill_opacity(self.fill_opacity),
             }
@@ -523,7 +533,7 @@ impl NotePaint {
         );
         items.push(Item {
             occurrence: id,
-            paint: Paint::styled_path(
+            paint: Paint::patterned_path(
                 vec![
                     PathCommand::Move(top_fold),
                     PathCommand::Line(Point {
@@ -534,8 +544,9 @@ impl NotePaint {
                 ],
                 None,
                 None,
-                Some(self.border),
+                self.border,
                 self.stroke_width,
+                self.dash,
             ),
         });
     }
@@ -783,7 +794,7 @@ pub fn annotate_with_note_anchors<'a, Id>(
             };
             let style = NotePaint::new(&annotation.style, NOTE_FILL);
             if let Some(geometry) = placed(index) {
-                paint_leader(scene, first.occurrence, &geometry.leader, style.border);
+                paint_leader(scene, first.occurrence, &geometry.leader, style);
                 paint_note_body(
                     scene,
                     first.occurrence,
@@ -986,6 +997,7 @@ fn styled_band<Id>(annotation: &Annotation<Id>) -> bool {
         || style.margin.is_some()
         || style.corner_radius.is_some()
         || style.stroke.is_some()
+        || style.has_transparent_stroke()
         || style.stroke_width.is_some()
         || style.dash.is_some()
         || style.fill_opacity.is_some())
@@ -1020,11 +1032,15 @@ fn band_insets<Id>(annotation: &Annotation<Id>) -> (Insets, Insets) {
 fn band_frame<Id>(annotation: &Annotation<Id>, bounds: Rect) -> Option<Item> {
     let style = &annotation.style;
     let fill = style.fill.as_ref().map(|v| v.value.into());
-    let stroke = style
-        .stroke
-        .as_ref()
-        .map(|v| v.value.into())
-        .or_else(|| (annotation.kind == AnnotationKind::Legend).then_some(Color::BLACK));
+    let stroke = if style.has_transparent_stroke() {
+        None
+    } else {
+        style
+            .stroke
+            .as_ref()
+            .map(|v| v.value.into())
+            .or_else(|| (annotation.kind == AnnotationKind::Legend).then_some(Color::BLACK))
+    };
     if fill.is_none() && stroke.is_none() {
         return None;
     }
@@ -1077,12 +1093,7 @@ fn paint_note(
     bounds: Rect,
 ) {
     if side != "over" {
-        paint_leader(
-            scene,
-            id,
-            &note_leader(anchor, side, bounds),
-            appearance.border,
-        );
+        paint_leader(scene, id, &note_leader(anchor, side, bounds), appearance);
     }
     paint_note_body(scene, id, label, appearance, bounds);
 }
@@ -1161,19 +1172,25 @@ fn note_leader(anchor: Rect, side: &str, bounds: Rect) -> [Point; 4] {
     [start, corner, bend, end]
 }
 
-fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], border: Color) {
+fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], style: NotePaint) {
+    let Some(border) = style.border else {
+        return;
+    };
     let Some((&start, rest)) = route.split_first() else {
         return;
     };
     scene.items.push(Item {
         occurrence: Some(id),
-        paint: Paint::Path {
-            commands: std::iter::once(PathCommand::Move(start))
+        paint: Paint::patterned_path(
+            std::iter::once(PathCommand::Move(start))
                 .chain(rest.iter().copied().map(PathCommand::Line))
                 .collect(),
-            fill: None,
-            stroke: Some(border),
-        },
+            None,
+            None,
+            Some(border),
+            style.stroke_width,
+            style.dash,
+        ),
     });
     scene.items.push(box_item(
         Some(id),

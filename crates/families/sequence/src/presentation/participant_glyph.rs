@@ -160,7 +160,9 @@ pub(super) fn paint(
         scene.items.push(
             Item {
                 occurrence: Some(id),
-                paint: paint.with_fill_opacity(opacity),
+                paint: paint
+                    .with_transparent_stroke(style.is_some_and(|s| s.has_transparent_stroke()))
+                    .with_fill_opacity(opacity),
             }
             .with_shadow(if matches!(kind, Participant | Collections) {
                 shadow

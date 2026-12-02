@@ -131,6 +131,10 @@ pub struct ElementStyle {
 }
 
 impl ElementStyle {
+    pub fn has_transparent_stroke(&self) -> bool {
+        self.transparent_stroke.as_ref().is_some_and(|v| v.value)
+    }
+
     pub fn line_alignment(&self) -> Option<crate::rich_text::TextAlign> {
         self.default_alignment
             .as_ref()

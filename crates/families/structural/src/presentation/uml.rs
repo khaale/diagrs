@@ -281,6 +281,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             let name_index = usize::from(view.source.stereotypes.contains_key(&view.origins[id.0]));
             let header = view.source.class_headers.get(&view.origins[id.0]);
             let stroke_color = style_node.style.stroke;
+            let surface_start = scene.items.len();
             match node.glyph {
                 Glyph::Package => {
                     if style_node.style.package_shape == Some(diagrs_core::PackageShape::Unpainted)
@@ -430,6 +431,12 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 }
             }
 
+            if style_node.style.transparent_stroke {
+                for item in &mut scene.items[surface_start..] {
+                    item.paint.clear_stroke();
+                }
+            }
+
             // The common adapter stacks measured bands at the header origin.
             // Center headings independently from left-aligned member rows.
             let package_offset =
@@ -481,7 +488,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             ],
                             None,
                             None,
-                            Some(stroke_color),
+                            (!style_node.style.transparent_stroke).then_some(stroke_color),
                             style_node.style.stroke_width,
                             style_node.style.dash,
                         ),
@@ -858,6 +865,7 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
                 .as_ref()
                 .is_some_and(|fill| fill.value)
                 || (authored.fill.is_none() && authored.package_shape.is_some()),
+            transparent_stroke: authored.has_transparent_stroke(),
             stroke: authored
                 .stroke
                 .as_ref()
@@ -954,7 +962,9 @@ fn paint_edge(
         .transparent_head
         .as_ref()
         .is_some_and(|fill| fill.value);
-    if length > 0.0 && !transparent_head && !matches!(ending, Ending::None) {
+    let paint_head =
+        !transparent_head && (!style.has_transparent_stroke() || style.head_color.is_some());
+    if length > 0.0 && paint_head && !matches!(ending, Ending::None) {
         let depth = match ending {
             Ending::Triangle => 12.0_f64,
             _ => 8.0,
@@ -1006,11 +1016,13 @@ fn paint_edge(
         .parallel_colors
         .as_ref()
         .map(|colors| (commands.clone(), &colors.value));
-    push(
-        scene,
-        id,
-        Paint::patterned_path(commands, None, None, Some(color), width, dash),
-    );
+    if !style.has_transparent_stroke() {
+        push(
+            scene,
+            id,
+            Paint::patterned_path(commands, None, None, Some(color), width, dash),
+        );
+    }
     if let Some((commands, colors)) = parallel {
         super::paint_parallel_shafts(scene, id, &commands, colors, width, dash);
     }

@@ -116,11 +116,12 @@ impl<'a, 'text> Source<'a, 'text> {
         self.style(span, "arrow");
         if let Some(value) = color {
             let origin = self.ast.expanded.origin(span).unwrap();
-            self.data.styles.entry(origin.clone()).or_default().stroke =
-                Some(diagrs_core::Styled {
-                    value,
-                    origin: origin.clone(),
-                });
+            let style = self.data.styles.entry(origin.clone()).or_default();
+            style.stroke = Some(diagrs_core::Styled {
+                value,
+                origin: origin.clone(),
+            });
+            style.transparent_stroke = None;
         }
     }
 

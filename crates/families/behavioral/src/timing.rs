@@ -63,11 +63,15 @@ impl Presentation {
             || self.timeline.font_emphasis.is_some()
             || self.timeline.text.is_some()
             || self.timegrid.stroke.is_some()
+            || self.timegrid.has_transparent_stroke()
     }
 }
 
 pub(crate) fn has_stroke(style: &diagrs_core::ElementStyle) -> bool {
-    style.stroke.is_some() || style.stroke_width.is_some() || style.dash.is_some()
+    style.stroke.is_some()
+        || style.stroke_width.is_some()
+        || style.dash.is_some()
+        || style.has_transparent_stroke()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
