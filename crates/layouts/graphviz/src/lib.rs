@@ -62,6 +62,23 @@ macro_rules! dot_engine {
                 options: LayoutOptions,
             ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
                 options.validate(self.capabilities())?;
+                let options = measured
+                    .conventional_layout
+                    .as_ref()
+                    .map_or(options, |layout| LayoutOptions {
+                        node_spacing: options.node_spacing.or_else(|| {
+                            layout
+                                .node_spacing
+                                .as_ref()
+                                .map(|hint| f64::from(hint.value))
+                        }),
+                        rank_spacing: options.rank_spacing.or_else(|| {
+                            layout
+                                .rank_spacing
+                                .as_ref()
+                                .map(|hint| f64::from(hint.value))
+                        }),
+                    });
                 let input = Input::new(measured, options.node_spacing.unwrap_or(26.0))?;
                 let data = $geometry(&input.dot(options))?;
                 geometry::place(&input, &data, $geometry)
@@ -98,6 +115,7 @@ impl<'a> Input<'a> {
             .or_else(|| {
                 graph
                     .conventional_layout
+                    .as_ref()
                     .map(|layout| layout.default_direction)
             })
             .or_else(|| {
@@ -294,6 +312,7 @@ impl<'a> Input<'a> {
     fn orthogonal(&self) -> bool {
         self.graph
             .conventional_layout
+            .as_ref()
             .is_some_and(|layout| layout.routing == StructuralRouting::Orthogonal)
     }
 
@@ -319,10 +338,16 @@ impl<'a> Input<'a> {
             self.node_spacing / 72.0,
             options.rank_spacing.unwrap_or(42.0) / 72.0,
         );
+        let edges = self.dot_edges();
+        for &(edge, early) in &edges {
+            if early {
+                self.write_edge(&mut dot, edge, true);
+            }
+        }
         self.write_children(&mut dot, None);
-        for edge in &self.graph.edges {
-            if !self.is_compound_loop(edge) {
-                self.write_edge(&mut dot, edge);
+        for (edge, early) in edges {
+            if !early {
+                self.write_edge(&mut dot, edge, false);
             }
         }
         for &(from, to, min_ranks) in &self.graph.placement_links {
@@ -335,6 +360,50 @@ impl<'a> Input<'a> {
         }
         dot.push_str("}\n");
         dot
+    }
+
+    fn shorten_parallel_links(&self) -> bool {
+        self.graph
+            .conventional_layout
+            .as_ref()
+            .is_some_and(|layout| layout.shorten_parallel_links)
+    }
+
+    fn dot_edges(&self) -> Vec<(&MeasuredEdge, bool)> {
+        let edges = self
+            .graph
+            .edges
+            .iter()
+            .filter(|edge| !self.is_compound_loop(edge));
+        if !self.orthogonal() {
+            return edges.map(|edge| (edge, false)).collect();
+        }
+        // Parallel authored links are kept together at the first occurrence
+        // of their endpoint pair, including links with reversed arrowheads.
+        let mut positions = HashMap::new();
+        let mut groups: Vec<Vec<&MeasuredEdge>> = Vec::new();
+        for edge in edges {
+            if edge.track.is_none() {
+                groups.push(vec![edge]);
+                continue;
+            }
+            let pair = (edge.from.min(edge.to), edge.from.max(edge.to));
+            let index = *positions.entry(pair).or_insert(groups.len());
+            if index == groups.len() {
+                groups.push(Vec::new());
+            }
+            groups[index].push(edge);
+        }
+        let short = |edge: &MeasuredEdge| edge.track.is_some_and(|track| track.short);
+        groups
+            .into_iter()
+            .flat_map(|group| {
+                let shorten = self.shorten_parallel_links() && group.iter().any(|edge| short(edge));
+                group
+                    .into_iter()
+                    .map(move |edge| (edge, shorten || short(edge)))
+            })
+            .collect()
     }
 
     fn write_children(&self, dot: &mut String, parent: Option<Id>) {
@@ -452,7 +521,7 @@ impl<'a> Input<'a> {
             .is_some_and(|hint| hint.value == self.direction.reversed())
     }
 
-    fn write_edge(&self, dot: &mut String, edge: &MeasuredEdge) {
+    fn write_edge(&self, dot: &mut String, edge: &MeasuredEdge, early: bool) {
         let reverse = self.reversed(edge);
         let [from, to] = if reverse {
             [edge.to, edge.from]
@@ -467,7 +536,12 @@ impl<'a> Input<'a> {
             dot.push_str(",style=invis");
         }
         if let Some(track) = edge.track {
-            write!(dot, ",minlen={}", track.min_ranks).unwrap();
+            let min_ranks = if early && self.shorten_parallel_links() {
+                0
+            } else {
+                track.min_ranks
+            };
+            write!(dot, ",minlen={min_ranks}").unwrap();
         }
         if edge.no_rank {
             dot.push_str(",constraint=false");

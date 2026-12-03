@@ -879,7 +879,7 @@ fn clear_edge_labels(input: &Input<'_>, placement: &mut PlacedGraph) -> Vec<Rect
         // position within a small neighborhood.
         let origin = bounds.origin;
         let radius_limit = (bounds.size.width.max(bounds.size.height) + 8.0).clamp(48.0, 160.0);
-        let candidate = (0_i32..=(radius_limit / 4.0).ceil() as i32)
+        let mut candidates = (0_i32..=(radius_limit / 4.0).ceil() as i32)
             .flat_map(|radius| {
                 (-radius..=radius).flat_map(move |dx| {
                     let dy = radius - dx.abs();
@@ -891,7 +891,51 @@ fn clear_edge_labels(input: &Input<'_>, placement: &mut PlacedGraph) -> Vec<Rect
                     })
                 })
             })
-            .find(|&origin| clear(origin));
+            .filter(|&origin| clear(origin));
+        let mut candidate = candidates.next();
+        if let (true, Some(first), Some(paths)) = (
+            input.orthogonal(),
+            candidate.filter(|&first| first != origin),
+            placement.edge_curves.get(&id),
+        ) {
+            // Moving away from an obstruction can detach an xlabel from its
+            // own shaft. Favor a closer part of that shaft when the ordinary
+            // clearance move leaves more than one label height between them.
+            let segments: Vec<_> = paths
+                .iter()
+                .flat_map(|path| {
+                    let ends = path.segments.iter().map(|segment| segment.end);
+                    std::iter::once(path.start).chain(ends.clone()).zip(ends)
+                })
+                .map(segment_bounds)
+                .collect();
+            let distance = |origin: Point| {
+                let label = Rect { origin, ..bounds };
+                segments.iter().fold(f64::INFINITY, |distance, &segment| {
+                    let dx = (label.origin.x - right_edge(segment))
+                        .max(segment.origin.x - right_edge(label))
+                        .max(0.0);
+                    let dy = (label.origin.y - bottom_edge(segment))
+                        .max(segment.origin.y - bottom_edge(label))
+                        .max(0.0);
+                    distance.min(dx + dy)
+                })
+            };
+            let first_distance = distance(first);
+            if first_distance > bounds.size.height {
+                let mut best = first_distance;
+                for origin in candidates {
+                    let gap = distance(origin);
+                    if gap < best {
+                        candidate = Some(origin);
+                        best = gap;
+                        if gap <= bounds.size.height {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         if let Some(origin) = candidate {
             bounds.origin = origin;
             labels[index].1 = bounds;

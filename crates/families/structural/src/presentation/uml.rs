@@ -1629,7 +1629,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             placement_links,
             compound_terminals,
             clear_edge_labels: F::CLEAR_EDGE_LABELS,
-            conventional_layout: view.source.conventional_layout,
+            conventional_layout: view.source.conventional_layout.clone(),
             nodes,
             edges,
             annotations,

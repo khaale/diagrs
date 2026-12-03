@@ -1,0 +1,30 @@
+@startuml
+top to bottom direction
+skinparam linetype ortho
+skinparam nodesep 45
+skinparam ranksep 55
+rectangle "Request" as Start
+rectangle "Intake" as Intake
+rectangle "Review" as Review
+rectangle "Delivery" as Delivery
+rectangle "Triage" as Triage
+rectangle "Checklist" as Checklist
+rectangle "Carrier" as Carrier
+rectangle "Completed request" as Done
+rectangle "Archive" as Archive
+Start --> Intake
+Start --> Review
+Start --> Delivery
+Intake --> Triage
+Review --> Checklist
+Delivery --> Carrier
+Review -[hidden]left-> Intake
+Review --[hidden]right-> Delivery
+Triage --> Done
+Checklist ..> Done : reviewed against the checklist
+Carrier ..> Done : received from the carrier
+Done --> Archive
+Intake <-[hidden]up- Start
+Checklist -[hidden]left-> Triage
+Checklist <-[hidden]right- Carrier
+@enduml

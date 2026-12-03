@@ -1096,7 +1096,7 @@ impl StructuralPresenter {
             orientation,
             document,
             default_direction: presentation.and_then(|data| data.default_direction),
-            conventional_layout: presentation.and_then(|data| data.conventional_layout),
+            conventional_layout: presentation.and_then(|data| data.conventional_layout.clone()),
             groups,
             group_base: model.elements().len() + model.relations().len(),
         };
@@ -1702,7 +1702,7 @@ impl Presenter for StructuralPresenter {
         let mut result = MeasuredGraph {
             orientation: view.orientation.clone(),
             default_direction: view.default_direction,
-            conventional_layout: view.conventional_layout,
+            conventional_layout: view.conventional_layout.clone(),
             annotations: view
                 .document
                 .annotations

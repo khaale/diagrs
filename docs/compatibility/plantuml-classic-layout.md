@@ -173,6 +173,42 @@ constraints and can be selected explicitly.
 | Orthogonal routing | The [orthogonal Component fixture](../../tests/pipeline-consumer/fixtures/classic-layout/ortho-routing.puml) uses rectangular routing, exterior relation labels and explicit port anchors on both conventional engines. The adapter keeps port corrections rectilinear and checks the exterior label positions against the placed shapes and shafts. | The label adjustment searches near the position Dot returned. Dense and conflicting layouts can still run out of clear space close to the route. |
 | Actor attachments | The [Use Case fixture](../../tests/pipeline-consumer/fixtures/classic-layout/actor-caption.puml) exercises a downward shaft beginning below the actor caption and an independent lateral shaft at the pictogram in spline and orthogonal mode. | Authored lateral hints follow Dot's placement constraints. Explicit ports retain their measured side anchors. |
 
+### Authored spacing and orthogonal link order
+
+The conventional engines read global `skinparam nodesep` and `ranksep` line
+directives as positive decimal integers in logical pixels and divide by 72
+for DOT. The last directive for each setting wins. Zero, a sign, a fractional
+value or other invalid text leaves the engine default in effect. Explicit
+caller options take precedence independently for each axis. Measured
+clearance can require additional space.
+
+The [branch-order fixture](../../tests/pipeline-consumer/fixtures/classic-layout/ortho-branch-order.puml)
+checks two ordered branch ranks, convergence, hidden links, visible arrow
+orientation and measured labels. Pinned Java DOT groups links between the
+same endpoint pair, including reverse arrows, at the first authored link
+for that pair. The orthogonal diagrs writer applies the same grouping and
+writes one-unit links before regular node declarations. Longer links follow
+the declarations. A lateral direction makes a one-unit link even with a
+longer shaft. In Class and Object, one short link makes its parallel links
+short for orthogonal DOT ranking as well. Visibility does not determine the
+phase. The measured graph
+retains its semantic order and association IDs.
+
+On Graphviz 14.1.5, native and bundled Rust DOT produced identical SVG and
+PNG for the layered comparison, branch-order fixture, port fixture and a
+mixed-direction control with a group, visible and hidden parallel links
+and an explicit port. Orthogonal labels keep their measured text and use
+nearby clear space when the original position is obstructed. Dense routes
+can still leave a long label offset from its shaft. Compound and typed spline
+controls, plus the layered diagram explicitly rendered with ELK, retained
+their starting SVG and PNG bytes.
+
+A 305-input replay from `063212c` retained 287 default, 302 portal, and 303
+C4 successes with unchanged singleton exit statuses. Each profile's ten
+ordered chunks and full batch matched its singleton SVG stream and aggregate
+status. The four changed diagrams kept their ordered text and glyphs and
+their version 2 syntax and semantic inspection output.
+
 To capture the oracle's measured DOT, run each fixture separately in the
 directory where you want Java to write `svek.dot` and `svek.svg`.
 

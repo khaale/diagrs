@@ -1107,6 +1107,171 @@ fn conventional_ortho_routes_keep_port_anchors_and_label_clearance() {
     );
 }
 
+#[test]
+fn conventional_spacing_retains_its_origin_and_yields_to_call_options() {
+    let app = app();
+    let input = "@startuml\nskinparam nodesep 71\nskinparam NODESEP 45\n\
+                 skinparam ranksep 66\nskinparam ranksep 55\nclass A\nclass B\nA --> B\n@enduml";
+    let source = SourceFile::new("authored-spacing.puml", input);
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let prepare_with_spacing = |layout| {
+        app.prepare(
+            &blocks[0],
+            RenderOptions {
+                engine: Some("graphviz-rust"),
+                layout,
+            },
+        )
+        .unwrap()
+    };
+    let authored = prepare_with_spacing(LayoutOptions::default());
+    let measured = compound::<Class>(&authored);
+    let conventional = measured.conventional_layout.as_ref().unwrap();
+    let node = conventional.node_spacing.as_ref().unwrap();
+    let rank = conventional.rank_spacing.as_ref().unwrap();
+    assert_eq!((node.value, rank.value), (45, 55));
+    assert_eq!(
+        source.slice(node.origin.location()),
+        Some("skinparam NODESEP 45")
+    );
+    assert_eq!(
+        source.slice(rank.origin.location()),
+        Some("skinparam ranksep 55")
+    );
+    let gap = |prepared: &Prepared| {
+        let placed = placement(prepared);
+        let edge = &measured.edges[0];
+        let from = placed.nodes[&edge.from].bounds;
+        let to = placed.nodes[&edge.to].bounds;
+        to.origin.y - from.origin.y - from.size.height
+    };
+    assert!((gap(&authored) - 55.0).abs() < 0.1);
+    let overridden = prepare_with_spacing(LayoutOptions {
+        rank_spacing: Some(23.0),
+        node_spacing: None,
+    });
+    assert!((gap(&overridden) - 23.0).abs() < 0.1);
+    for value in ["0", "-4", "+4", "3.5", "bogus", "2147483648"] {
+        let input = input.replace("ranksep 55", &format!("ranksep {value}"));
+        let measured = compound::<Class>(&prepare(&app, &input, Some("graphviz-rust")));
+        assert!(measured.conventional_layout.unwrap().rank_spacing.is_none());
+    }
+}
+
+#[test]
+fn orthogonal_classifier_links_share_the_shortest_parallel_rank() {
+    use diagrs::structural::uml::object::Object;
+
+    let app = app();
+    for kind in ["class", "object"] {
+        let input = format!(
+            "@startuml\nskinparam linetype ortho\n{kind} A\n{kind} B\n{kind} C\n\
+             A --> B : first\nA --> C : rank\nA -right-> B : side\n@enduml"
+        );
+        let prepared = prepare(&app, &input, Some("graphviz-rust"));
+        let graph = if kind == "class" {
+            compound::<Class>(&prepared)
+        } else {
+            compound::<Object>(&prepared)
+        };
+        let [first, rank, side] = graph.edges.as_slice() else {
+            panic!("expected three authored relations");
+        };
+        assert_eq!(first.track.unwrap().min_ranks, 1);
+        assert_eq!(side.track.unwrap().min_ranks, 0);
+        let placed = placement(&prepared);
+        let [a, b, c] = [first.from, first.to, rank.to].map(|id| placed.nodes[&id].bounds);
+        assert!((a.origin.y - b.origin.y).abs() < 0.1);
+        assert!(c.origin.y > a.origin.y + a.size.height);
+    }
+}
+
+fn assert_orthogonal_branch_order(engine: &str) {
+    let input = include_str!("../fixtures/classic-layout/ortho-branch-order.puml");
+    let app = app();
+    let prepared = prepare(&app, input, Some(engine));
+    let graph = structural(&prepared);
+    let placed = placement(&prepared);
+    let id = |label| {
+        graph
+            .nodes
+            .iter()
+            .find(|node| name(&graph, node.id) == label)
+            .unwrap()
+            .id
+    };
+    let node = |label| placed.nodes[&id(label)].bounds;
+    for row in [
+        ["Intake", "Review", "Delivery"],
+        ["Triage", "Checklist", "Carrier"],
+    ] {
+        let [left, middle, right] = row.map(node);
+        for (first, next) in [(left, middle), (middle, right)] {
+            let gap = next.origin.x - first.origin.x - first.size.width;
+            assert!(gap >= 44.5, "{row:?} gap {gap}");
+            assert!((first.origin.y - next.origin.y).abs() < 0.1);
+        }
+    }
+    let source = SourceFile::new("branch-spacing.puml", input);
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let overridden = app
+        .prepare(
+            &blocks[0],
+            RenderOptions {
+                engine: Some(engine),
+                layout: LayoutOptions {
+                    node_spacing: Some(80.0),
+                    rank_spacing: Some(25.0),
+                },
+            },
+        )
+        .unwrap();
+    let overridden = placement(&overridden);
+    let left = overridden.nodes[&id("Intake")].bounds;
+    let middle = overridden.nodes[&id("Review")].bounds;
+    assert!(middle.origin.x - left.origin.x - left.size.width >= 79.5);
+    let top = overridden.nodes[&id("Request")].bounds;
+    assert!((left.origin.y - top.origin.y - top.size.height - 25.0).abs() < 0.1);
+
+    for edge in &graph.edges {
+        if edge.hidden {
+            assert!(prepared
+                .scene
+                .items
+                .iter()
+                .all(|item| item.occurrence != Some(edge.id)));
+            continue;
+        }
+        let route = &placed.edges[&edge.id].route;
+        assert!(contains(placed.nodes[&edge.from].bounds, route[0]));
+        assert!(contains(
+            placed.nodes[&edge.to].bounds,
+            *route.last().unwrap()
+        ));
+        assert!(route[0].y < route.last().unwrap().y);
+        assert_orthogonal_shaft(cubic_shaft(&prepared, edge.id));
+        if let Some(label) = &edge.label {
+            let origin = placed.edges[&edge.id].label.unwrap();
+            assert!(prepared.scene.items.iter().any(|item| {
+                item.occurrence == Some(edge.id)
+                    && matches!(&item.paint, Paint::Text { origin: at, text, .. }
+                        if *at == origin && text.size == label.size)
+            }));
+        }
+    }
+}
+
+#[test]
+fn rust_dot_keeps_authored_orthogonal_branches() {
+    assert_orthogonal_branch_order("graphviz-rust");
+}
+
+#[test]
+#[ignore = "requires native Graphviz"]
+fn native_dot_keeps_authored_orthogonal_branches() {
+    assert_orthogonal_branch_order("graphviz");
+}
+
 fn cubic_shaft(prepared: &Prepared, id: Id) -> &[PathCommand] {
     let commands = prepared
         .scene

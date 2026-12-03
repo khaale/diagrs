@@ -9,7 +9,7 @@ pub struct StyleProperty {
     pub origin: Origin,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Styled<T> {
     pub value: T,
     pub origin: Origin,
@@ -425,11 +425,16 @@ pub enum StructuralRouting {
 }
 
 /// Diagram-wide settings for the conventional structural layout.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConventionalLayout {
     /// Rank direction in the absence of an authored orientation.
     pub default_direction: Direction,
     pub routing: StructuralRouting,
+    /// Authored distances in logical pixels for conventional layout.
+    pub node_spacing: Option<Styled<u32>>,
+    pub rank_spacing: Option<Styled<u32>>,
+    /// Use a one-unit rank length for all parallel links when any is one unit.
+    pub shorten_parallel_links: bool,
 }
 
 /// Conventional constraints in semantic source-to-target order.
@@ -438,6 +443,8 @@ pub struct LinkTrack {
     pub direction: Direction,
     /// Minimum rank separation, including zero for a same-rank link.
     pub min_ranks: usize,
+    /// The authored link occupies one unit in conventional DOT ordering.
+    pub short: bool,
 }
 
 /// A model-local key for applying view directives. Class packages have a

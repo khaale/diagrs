@@ -184,31 +184,49 @@ pub(crate) fn link_track(
     diagrs_core::LinkTrack {
         direction: placement_direction(local, sideways, reverse),
         min_ranks,
+        short: length == 1 || matches!(hint, Some(Left | Right)),
     }
 }
 
 pub(crate) fn conventional_layout(ast: &Ast<'_>) -> diagrs_core::ConventionalLayout {
     use diagrs_core::StructuralRouting::{Orthogonal, Spline};
-    let routing = ast
-        .nodes()
-        .iter()
-        .rev()
-        .find_map(|node| match &node.kind {
+    let setting = |key| {
+        ast.nodes().iter().rev().find_map(|node| match &node.kind {
             NodeKind::Shared(shared::Command::SkinParam { scope, name, value })
-                if scope.is_empty() && name.eq_ignore_ascii_case("linetype") =>
+                if scope.is_empty() && name.eq_ignore_ascii_case(key) =>
             {
-                Some(if value.eq_ignore_ascii_case("ortho") {
-                    Orthogonal
-                } else {
-                    Spline
-                })
+                Some((node, value.as_str()))
             }
             _ => None,
         })
-        .unwrap_or(Spline);
+    };
+    let spacing = |key| {
+        let (node, value) = setting(key)?;
+        // Java accepts unsigned decimal text within the signed integer range.
+        if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        let value: i32 = value.parse().ok()?;
+        (value > 0).then(|| diagrs_core::Styled {
+            value: value as u32,
+            origin: node.origin(ast.expanded).unwrap().clone(),
+        })
+    };
     diagrs_core::ConventionalLayout {
         default_direction: DirectionHint::Down,
-        routing,
+        routing: if setting("linetype")
+            .is_some_and(|(_, value)| value.eq_ignore_ascii_case("ortho"))
+        {
+            Orthogonal
+        } else {
+            Spline
+        },
+        node_spacing: spacing("nodesep"),
+        rank_spacing: spacing("ranksep"),
+        shorten_parallel_links: matches!(
+            ast.diagram_kind(),
+            DiagramKind::Class | DiagramKind::Object
+        ),
     }
 }
 
