@@ -13,7 +13,7 @@ The frontend SHALL accept the verified State form with an identifier followed by
 
 The PlantUML frontend SHALL attach `StateId : description` rows to the resolved State in the current scope in authored order. It SHALL retain each row's text, including subsequent colons, and authored origin separately from the State's identity and title. It SHALL retain explicit transition direction alongside the resolved endpoints and label facts. The State renderer SHALL display description rows and submit authored transition direction to layout as a placement preference.
 
-The State renderer SHALL apply the last `hide empty description` or `show empty description` command within the State block to the empty compartments of its simple states. States, transitions and populated descriptions SHALL remain visible unless a separate directive hides them.
+The State renderer SHALL show an empty lower compartment and divider for explicit and implicit simple states by default. It SHALL apply the last `hide empty description` or `show empty description` command within the State block to those empty compartments. States, transitions and populated descriptions SHALL remain visible unless a separate directive hides them. Composite states SHALL retain their header separator and nested state area under either setting. The presenter SHALL measure the compartment before layout for both conventional Graphviz and authored ELK.
 
 #### Scenario: An accepted State diagram combines descriptions and directions
 
@@ -24,3 +24,8 @@ The State renderer SHALL apply the last `hide empty description` or `show empty 
 
 - **WHEN** a State block uses `hide empty description` beside a valid sibling block
 - **THEN** the empty compartment is hidden, the State title and transition remain visible and the sibling remains independently inspectable and renderable
+
+#### Scenario: An empty State compartment is visible by default
+
+- **WHEN** a State block has implicit and explicit simple states with no description and requests conventional layout or ELK
+- **THEN** each empty simple state has a measured lower band and divider, matching explicit `show empty description`. Populated descriptions and composite headers retain their own visible content

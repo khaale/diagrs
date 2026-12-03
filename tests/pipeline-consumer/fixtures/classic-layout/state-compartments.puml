@@ -1,0 +1,20 @@
+@startuml
+state Explicit
+state Populated
+Populated : duty: calibrate
+Populated : archive receipt
+state Enclosure {
+  state Child
+  [*] --> Child : begin
+}
+state Annotated {
+  [*] --> Nested
+}
+Annotated : observe pressure
+[*] --> Implicit : arrive
+Implicit --> Explicit : confirm
+Explicit --> Populated : process
+Populated --> Enclosure : transfer
+Enclosure --> Annotated : observe
+Annotated --> [*] : finish
+@enduml

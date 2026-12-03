@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use diagrs_core::{Block, ElementStyle, Origin, Styled, UmlNodeKey, UmlPresentation};
+use diagrs_core::{Block, ElementStyle, Styled, UmlNodeKey, UmlPresentation};
 use diagrs_graphics::OccurrenceId;
 use diagrs_structural::presentation::uml::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
 use diagrs_structural::Direction;
@@ -57,12 +57,14 @@ impl CompoundFamily for StateMachine {
     }
 
     fn compound_with_source(model: &Model, block: &Block) -> Diagram<Self::Object> {
-        let show_empty = block
+        let hide_empty_description = block
             .presentation::<Presentation>()
-            .and_then(|view| view.hide_empty_description.as_ref())
-            .filter(|rule| !rule.value)
-            .map(|rule| &rule.origin);
-        Self::compound_diagram(model, Self::authored_presentation(block), show_empty)
+            .and_then(|view| view.hide_empty_description.as_ref());
+        Self::compound_diagram(
+            model,
+            Self::authored_presentation(block),
+            hide_empty_description,
+        )
     }
 }
 
@@ -70,7 +72,7 @@ impl StateMachine {
     fn compound_diagram(
         model: &Model,
         source: Option<&UmlPresentation>,
-        show_empty: Option<&Origin>,
+        hide_empty_description: Option<&Styled<bool>>,
     ) -> Diagram<StateObject> {
         let mut diagram = Diagram::default();
         diagram.direction = Some(Direction::Down);
@@ -116,9 +118,11 @@ impl StateMachine {
                 label.divider = index == 0 && glyph == Glyph::State;
                 bands.push((label, association));
             }
-            if let Some(origin) =
-                show_empty.filter(|_| glyph == Glyph::State && state.descriptions.is_empty())
+            if glyph == Glyph::State
+                && state.descriptions.is_empty()
+                && !hide_empty_description.is_some_and(|rule| rule.value)
             {
+                let origin = hide_empty_description.map_or(&state.origin, |rule| &rule.origin);
                 let mut label = Label::new("", origin);
                 label.divider = true;
                 bands.push((label, association));

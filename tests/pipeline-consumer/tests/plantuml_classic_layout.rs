@@ -788,6 +788,90 @@ fn graphviz_preserves_state_occurrences_and_anchors(engine: &str) {
 }
 
 #[test]
+fn state_description_compartments_are_measured_before_either_layout() {
+    let app = app();
+    let source = include_str!("../fixtures/classic-layout/state-compartments.puml");
+    for (pragma, engine) in [("", "graphviz-rust"), ("!pragma layout elk\n", "elk")] {
+        let measure = |visibility| {
+            let input = source.replacen(
+                "@startuml\n",
+                &format!("@startuml\n{pragma}{visibility}"),
+                1,
+            );
+            let prepared = prepare(&app, &input, None);
+            assert_eq!(prepared.engine, engine);
+            let measured = compound::<StateMachine>(&prepared);
+            (prepared, measured)
+        };
+        let (_, hidden) = measure("show empty description\nhide empty description\n");
+        for directive in ["", "hide empty description\nshow empty description\n"] {
+            let (prepared, measured) = measure(directive);
+            let view = prepared.view::<Diagram<StateObject>>().unwrap();
+            let placed = placement(&prepared);
+            for title in [
+                "Explicit",
+                "Implicit",
+                "Child",
+                "Nested",
+                "Populated",
+                "Enclosure",
+                "Annotated",
+            ] {
+                let node = measured
+                    .nodes
+                    .iter()
+                    .find(|node| name(&measured, node.id) == title)
+                    .unwrap();
+                let hidden = hidden
+                    .nodes
+                    .iter()
+                    .find(|node| name(&hidden, node.id) == title)
+                    .unwrap();
+                let empty = matches!(title, "Explicit" | "Implicit" | "Child" | "Nested");
+                assert_eq!(
+                    node.labels.len(),
+                    hidden.labels.len() + usize::from(empty),
+                    "{title}"
+                );
+                if empty {
+                    let band = &node.labels[1];
+                    assert!(band.size.height > 0.0);
+                    assert_eq!(node.size.height, hidden.size.height + band.size.height);
+                } else {
+                    assert_eq!(node.size, hidden.size);
+                }
+                let bounds = placed.nodes[&node.id].bounds;
+                let dividers = prepared
+                    .scene
+                    .items
+                    .iter()
+                    .filter_map(|item| {
+                        if item.occurrence.and_then(|id| view.object(id)) != view.object(node.id) {
+                            return None;
+                        }
+                        let Paint::Path { commands, .. } = &item.paint else {
+                            return None;
+                        };
+                        let [PathCommand::Move(left), PathCommand::Line(right)] =
+                            commands.as_slice()
+                        else {
+                            return None;
+                        };
+                        (left.y == right.y && left.x != right.x).then_some((*left, *right))
+                    })
+                    .collect::<Vec<_>>();
+                let [(left, right)] = dividers.as_slice() else {
+                    panic!("{engine} {title}: expected one compartment rule");
+                };
+                assert_eq!(left.x, bounds.origin.x);
+                assert_eq!(right.x, bounds.origin.x + bounds.size.width);
+                assert!(left.y > bounds.origin.y && left.y < bounds.origin.y + bounds.size.height);
+            }
+        }
+    }
+}
+
+#[test]
 fn graphviz_keeps_parallel_state_labels_out_of_compound_headers() {
     let source = include_str!("../fixtures/classic-layout/state-parallel.puml");
     let prepared = prepare(&app(), source, Some("graphviz-rust"));
