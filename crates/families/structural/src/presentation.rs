@@ -471,6 +471,10 @@ pub struct MeasuredGraph {
     pub nodes: Vec<MeasuredNode>,
     pub ports: Vec<MeasuredPort>,
     pub edges: Vec<MeasuredEdge>,
+    /// Maximum painted shaft extent from its centerline when it exceeds 1.5 px.
+    pub edge_shaft_extents: BTreeMap<OccurrenceId, f64>,
+    /// Container titles drawn at the layout engine's measured label origins.
+    pub unshifted_headings: HashSet<OccurrenceId>,
     /// Optional edge labels in semantic source/target order.
     pub endpoint_labels: BTreeMap<OccurrenceId, [Option<MeasuredText>; 2]>,
     /// Row attachments in semantic source/target order. Edges retain their card identities.
@@ -726,8 +730,10 @@ impl PlacedGraph {
     }
 }
 
+const PARALLEL_SHAFT_OFFSET: f64 = 2.0;
 pub const LABEL_INSET: f64 = 10.0;
 pub const INTERFACE_LABEL_GAP: f64 = 5.0;
+pub const MAX_SOCKET_RADIUS: f64 = 8.0;
 const ACTOR_ARM_LEVEL: f64 = 24.0 / 58.0;
 
 pub struct StructuralPresenter {
@@ -1699,6 +1705,7 @@ impl Presenter for StructuralPresenter {
         view: &View,
         widths: &BTreeMap<OccurrenceId, f64>,
     ) -> MeasuredGraph {
+        let parents: HashSet<_> = view.nodes.iter().filter_map(|node| node.parent).collect();
         let mut result = MeasuredGraph {
             orientation: view.orientation.clone(),
             default_direction: view.default_direction,
@@ -1991,10 +1998,37 @@ impl Presenter for StructuralPresenter {
                 }
                 symbols::package_padding(node.style.package_shape, &mut measured.size);
                 measured.size.width = measured.size.width.max(node.style.minimum_width);
+                let tab = node.package_tab.is_some()
+                    || node.style.package_shape.is_some_and(diagrs_core::PackageShape::has_tab);
+                if parents.contains(&node.id)
+                    && !matches!(node.kind, ElementKind::Symbol(_))
+                    && !matches!(
+                        node.style.package_shape,
+                        Some(
+                            diagrs_core::PackageShape::Node
+                                | diagrs_core::PackageShape::Cloud
+                                | diagrs_core::PackageShape::Database
+                        )
+                    )
+                    && (!tab
+                        || (measured.label_left_inset == LABEL_INSET
+                            && measured.label_alignment == LabelAlignment::Left))
+                {
+                    result.unshifted_headings.insert(node.id);
+                }
                 result.nodes.push(measured);
             }
         }
         group_nodes(&mut result.nodes, view.group_base, &view.groups);
+        result.edge_shaft_extents = view
+            .edges
+            .iter()
+            .filter_map(|edge| {
+                let extent = edge.stroke_width / 2.0
+                    + PARALLEL_SHAFT_OFFSET * edge.parallel_colors.len() as f64;
+                (extent > 1.5).then_some((edge.id, extent))
+            })
+            .collect();
         result.edges = view
             .edges
             .iter()
@@ -2515,7 +2549,7 @@ fn paint_parallel_shafts(
     dash: Option<diagrs_core::DashPattern>,
 ) {
     for (index, &color) in colors.iter().enumerate() {
-        let shift = 2.0 * (index + 1) as f64;
+        let shift = PARALLEL_SHAFT_OFFSET * (index + 1) as f64;
         scene.items.push(Item {
             occurrence: Some(occurrence),
             paint: Paint::Group {
@@ -2547,7 +2581,7 @@ fn socket(mut points: impl Iterator<Item = Point>) -> Option<(Point, [PathComman
     let length = dx.hypot(dy);
     let u = dx / length;
     let v = dy / length;
-    let radius = 8.0_f64.min(length);
+    let radius = MAX_SOCKET_RADIUS.min(length);
     let p = |along: f64, across: f64| Point {
         x: tip.x + radius * (along * u - across * v),
         y: tip.y + radius * (along * v + across * u),

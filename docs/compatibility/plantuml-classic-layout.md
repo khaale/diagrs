@@ -79,21 +79,11 @@ its existing polylines to the same SVG and PNG exporters.
 
 ## Explicit PlantUML Component ELK
 
-The `improve-plantuml-elk-fidelity` change qualifies a compact profile when
-a source pragma or render override selects built-in ELK for a vertical
-PlantUML Component graph. It tries standard Layered placement, free implicit
-attachment sides and compounds sized from their contents. It keeps measured
-edge labels and reserves the heading height in the compound padding. If a
-heading needs more width, ELK lays out the graph again with that extra
-horizontal reserve. Clear native shafts are retained. The candidate must
-pass clearance and containment checks and retain authored directional
-constraints.
-
-The profile is limited to 16 measured nodes and 16 links, with at least one
-compound and a labeled link. Explicit ports, hidden or unranked links,
-notes, member-row and endpoint-label attachments, and source spacing settings
-use the established placement. The default engine and other dialects retain
-their layout behavior. [Synthetic inputs](../../tests/pipeline-consumer/fixtures/plantuml-elk) · [Geometry and selection tests](../../tests/pipeline-consumer/tests/plantuml_elk_fidelity.rs)
+A source pragma or render override that explicitly selects built-in ELK for
+a PlantUML Component diagram uses the [common preparation](#common-graph-preparation-and-heading-clearance)
+below. The initial evaluation qualified standard Layered placement, free
+implicit attachment sides, natural compound sizes and measured relationship
+labels on small vertical graphs. [Synthetic inputs](../../tests/pipeline-consumer/fixtures/plantuml-elk) · [Geometry and selection tests](../../tests/pipeline-consumer/tests/plantuml_elk_fidelity.rs)
 
 The Java 1.2026.2 oracle passes measured link labels and sets compound top
 padding from heading height. Its cluster label is a traversal placeholder.
@@ -159,6 +149,56 @@ Activity, explicit ports, standalone side notes and the compact-profile controls
 pipeline and adapter tests check reverse-arrow decoration order, semantic
 endpoint label placement and measured line breaks. The packed browser smoke
 checks the compact, ranking, width and State controls across both formats.
+
+### Common graph preparation and heading clearance
+
+The explicit built-in adapter now prepares every PlantUML Component graph
+with standard Layered placement and stable source ordering. Compounds grow
+from their contents with 15 px side and bottom padding and top padding of
+15 px plus the greater of 25 px and the measured heading height. A width
+deficit triggers a retry that reserves the missing title space. The request
+uses measured card and relationship geometry, including the reference
+adapter's 1 px relationship-label margin. Single-target side notes enter the
+ranked request with measured bodies and attachment links. The adapter checks
+their sides and can reposition a note and its leader against the placed graph.
+An authored axis and spacing, fixed ports, ranking-only edges and semantic
+attachments remain in force. In note-only graphs without an authored
+orientation, compatible note sides can guide the axis.
+
+After strict clearance, the adapter can restore a native section or take a
+shorter local route for an individual relation blocked by a heading. It
+requires at least two fewer bends and preserves endpoint positions, terminal
+directions and marker geometry. It checks for increases in contacts or
+crossings with each neighboring shaft or note leader. It can use part of the
+routing margin of a single heading while keeping measured text and stroke
+clearance. Cards, ports,
+note bodies and other relationship labels retain their clearance. The
+relationship's own label can move to a clear position beside the improved
+route. A geometry failure can trigger a diagnostic and compatibility
+recovery. The request uses the common preparation before such a recovery.
+
+| Case | diagrs SVG at `4220112` → updated | Verified behavior |
+|---|---:|---|
+| Spring Boot | 1515×1624 → 1809×1557 | All four notes retain their sides and targets. “Sends notifications” goes from two bends to zero and the payment route from six to two. The heading pass removes two further bends from the DTO route. The repository route retains six visible bends. The 36 shafts have 90 bends and 18 proper crossings, compared with 94 bends and 13 crossings at baseline. |
+| Enterprise | 7545×3134 → 7545×3134 | The common request includes the four notes. Shaft clearance triggers compatibility recovery and both final export hashes match. The engines still differ on identical captured Java input. |
+| #001, #002, #023 | 2410×374 → 2410×374, 440×655 → 446×649, 1008×573 → 1016×567 | #001 retains the authored horizontal orientation and both export hashes. Both #002 rank pairs and all five #023 layers still match the Java ranks. #002 retains 19 bends and zero proper crossings. |
+| #098 | 713×534 → 721×544 | Seven single-line defaults and the seven authored width-60 wrap counts match Java. The default retains 12 bends, no proper crossings and a readable heading beside the badge. |
+| Explicit ports | 586×479 → 586×479 | Common preparation reaches clearance recovery. The final images retain their port attachments and match both baseline hashes. |
+
+The Spring Boot comparison uses pinned PlantUML 1.2026.2 and the same input
+bytes for each renderer. Natural sizing reduced the raw request height
+independently of ordering. Default order and seed then changed the fan-out.
+Replaying Java's larger card and label measurements did not improve the
+targeted routes, so placement retains the presentation's own font and glyph
+metrics. The Java export has a 2073×1649 SVG viewport and different shaft
+geometry. Java and diagrs encode six interface links at different levels in
+their requests. Spring Boot renders with no recovery warning.
+
+The evaluation compared byte-identical SVG and native PNG in all three DOT
+modes across 17 inputs, and in 18 additional family and port exports.
+The [adapter and pipeline tests](../../tests/pipeline-consumer/tests/plantuml_elk_fidelity.rs)
+exercise large and small graphs, authored spacing and ports, hidden ranking
+links, note attachments, label widths and caller engine replacement.
 
 ## Portable backend qualification
 

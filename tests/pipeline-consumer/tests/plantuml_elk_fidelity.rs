@@ -136,48 +136,128 @@ fn explicit_elk_keeps_compounds_readable_and_attached() {
 }
 
 #[test]
-fn explicit_elk_keeps_the_existing_profile_for_authored_ports_and_horizontal_flow() {
+fn explicit_elk_keeps_authored_port_faces_and_horizontal_flow() {
     let (app, presenter) = app_with_elk(false);
     let component_with_port =
         COMPOUND.replace("component \"Receiver\" as Receiver", "portin Receiver");
     let horizontal = COMPOUND.replace("top to bottom direction", "left to right direction");
-    for (input, ports) in [(component_with_port, 1), (horizontal, 0)] {
-        let explicit = prepare(&app, &input, None);
-        let source = input.replace("!pragma layout elk\n", "");
-        let regular = prepare(&app, &source, None);
+    for input in [component_with_port, horizontal] {
+        let explicit = prepare_with_warnings(&app, &input, None);
         let measured = presenter.measure(explicit.view::<View>().unwrap());
         let placed = explicit.placement::<PlacedGraph>().unwrap();
-        let original = regular.placement::<PlacedGraph>().unwrap();
-        assert_eq!(placed.size, original.size);
-        assert_eq!(placed.ports.len(), ports);
+        assert_eq!(placed.ports.len(), measured.ports.len());
         for port in &measured.ports {
             let anchor = placed.ports[&port.id].anchor;
             let owner = placed.nodes[&port.owner].bounds;
+            assert!(on_border(owner, anchor));
             assert!((anchor.x - owner.origin.x).abs() < 0.001);
-            assert_eq!(anchor, original.ports[&port.id].anchor);
         }
         for edge in &measured.edges {
-            assert_eq!(placed.edges[&edge.id].route, original.edges[&edge.id].route);
+            let route = &placed.edges[&edge.id].route;
+            for (endpoint, tip) in [(edge.from, route[0]), (edge.to, *route.last().unwrap())] {
+                if let Some(port) = placed.ports.get(&endpoint) {
+                    assert_eq!(tip, port.anchor);
+                } else {
+                    assert!(on_border(placed.nodes[&endpoint].bounds, tip));
+                }
+            }
         }
     }
 }
 
 #[test]
 fn explicit_elk_preserves_same_side_notes_without_relationships() {
-    let (app, _) = app_with_elk(false);
+    let (app, presenter) = app_with_elk(false);
     for side in ["left", "right"] {
         let input = format!(
             "@startuml\ncomponent Alpha as A\ncomponent Bravo as B\nnote {side} of A: Alpha note\nnote {side} of B: Bravo note\n@enduml"
         );
         let explicit = prepare(&app, &input, Some("elk"));
-        let generic = prepare(&app, &input, None);
-        let explicit = explicit.placement::<PlacedGraph>().unwrap();
-        let generic = generic.placement::<PlacedGraph>().unwrap();
-        assert_eq!(explicit.size, generic.size);
-        assert_eq!(explicit.notes.len(), 2);
-        for (id, note) in &explicit.notes {
-            assert_eq!(note.bounds, generic.notes[id].bounds);
-            assert_eq!(note.leader, generic.notes[id].leader);
+        let measured = presenter.measure(explicit.view::<View>().unwrap());
+        let placed = explicit.placement::<PlacedGraph>().unwrap();
+        assert_eq!(placed.notes.len(), 2);
+        for note in &measured.notes {
+            let geometry = &placed.notes[&note.annotation];
+            let target = placed.nodes[&note.target].bounds;
+            assert!(on_border(target, geometry.leader[0]));
+            assert!(on_border(geometry.bounds, *geometry.leader.last().unwrap()));
+            if side == "left" {
+                assert!(geometry.bounds.origin.x + geometry.bounds.size.width < target.origin.x);
+            } else {
+                assert!(target.origin.x + target.size.width < geometry.bounds.origin.x);
+            }
+        }
+    }
+}
+
+#[test]
+fn explicit_elk_corrects_a_native_note_that_ranks_above_its_target() {
+    let (app, presenter) = app_with_elk(false);
+    let source = "@startuml\n!pragma layout elk\ncomponent A\ncomponent B\nA --> B\nnote left of B: EXAMPLE\n@enduml";
+    let explicit = prepare(&app, source, None);
+    let measured = presenter.measure(explicit.view::<View>().unwrap());
+    let placed = explicit.placement::<PlacedGraph>().unwrap();
+    let note = &measured.notes[0];
+    let geometry = &placed.notes[&note.annotation];
+    let target = placed.nodes[&note.target].bounds;
+    assert!(geometry.bounds.origin.x + geometry.bounds.size.width < target.origin.x);
+    assert!(on_border(target, geometry.leader[0]));
+    assert!((geometry.leader[0].x - target.origin.x).abs() < 0.001);
+    assert!(on_border(geometry.bounds, *geometry.leader.last().unwrap()));
+}
+
+#[test]
+fn explicit_elk_uses_authored_rank_spacing_and_hidden_constraints() {
+    let (app, presenter) = app_with_elk(false);
+    let source = "@startuml\n!pragma layout elk\npackage Outer {\ncomponent A\ninterface B\ncomponent C\nA -[hidden]down-> B\nB --> C : uses\n}\n@enduml";
+    let spaced = source.replace("package Outer", "skinparam ranksep 80\npackage Outer");
+    let gap = |input| {
+        let explicit = prepare(&app, input, None);
+        let placed = explicit.placement::<PlacedGraph>().unwrap();
+        let measured = presenter.measure(explicit.view::<View>().unwrap());
+        let [hidden, visible] = measured.edges.as_slice() else {
+            panic!("expected both authored relationships");
+        };
+        assert!(hidden.hidden);
+        assert!(!placed.edges.contains_key(&hidden.id));
+        assert!(placed.edges.contains_key(&visible.id));
+        let a = placed.nodes[&hidden.from].bounds;
+        let b = placed.nodes[&hidden.to].bounds;
+        b.origin.y - (a.origin.y + a.size.height)
+    };
+    assert!(gap(source) > 0.0);
+    assert!(gap(&spaced) > gap(source) + 35.0);
+}
+
+#[test]
+fn explicit_elk_prepares_large_compounds_with_and_without_notes() {
+    use std::fmt::Write;
+
+    let (app, presenter) = app_with_elk(false);
+    let mut source = String::from("@startuml\n!pragma layout elk\npackage Pipeline {\n");
+    for id in 0..24 {
+        writeln!(source, "component Stage{id}").unwrap();
+    }
+    for id in 0..23 {
+        writeln!(source, "Stage{id} --> Stage{} : passes result", id + 1).unwrap();
+    }
+    source.push_str("}\n");
+    for suffix in ["@enduml", "note bottom of Stage23: result\n@enduml"] {
+        let explicit = prepare(&app, &format!("{source}{suffix}"), None);
+        let placed = explicit.placement::<PlacedGraph>().unwrap();
+        let measured = presenter.measure(explicit.view::<View>().unwrap());
+        assert_eq!(placed.nodes.len(), 25);
+        assert_eq!(placed.edges.len(), 23);
+        assert_eq!(placed.notes.len(), measured.notes.len());
+        for note in &measured.notes {
+            let placed_note = &placed.notes[&note.annotation];
+            let target = placed.nodes[&note.target].bounds;
+            assert!(placed_note.bounds.origin.y > target.origin.y + target.size.height);
+            assert!(on_border(target, placed_note.leader[0]));
+            assert!(on_border(
+                placed_note.bounds,
+                *placed_note.leader.last().unwrap()
+            ));
         }
     }
 }

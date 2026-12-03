@@ -75,6 +75,49 @@ fn side_axis(side: Side) -> (Axis, bool) {
     }
 }
 
+/// Native note edges can rank toward the requested side but arrive on another
+/// face. Require actual body separation and a leader on the authored side.
+pub(crate) fn native_sides_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
+    graph.notes.iter().all(|note| {
+        let Some((geometry, node)) = placed
+            .notes
+            .get(&note.annotation)
+            .zip(placed.nodes.get(&note.target))
+        else {
+            return false;
+        };
+        let target = node.bounds;
+        let body = geometry.bounds;
+        let separated = match note.side {
+            Side::West => right(body) <= target.origin.x,
+            Side::East => right(target) <= body.origin.x,
+            Side::North => bottom(body) <= target.origin.y,
+            Side::South => bottom(target) <= body.origin.y,
+        };
+        let Some(&anchor) = geometry.leader.first() else {
+            return false;
+        };
+        separated
+            && (crate::on_side(anchor, target, note.side) || {
+                // A circle's contact can sit inside the enclosing rectangle.
+                let (axis, after) = side_axis(note.side);
+                let outward = geometry
+                    .leader
+                    .iter()
+                    .find(|&&point| point != anchor)
+                    .is_some_and(|&next| {
+                        crate::close(axis.across(anchor), axis.across(next))
+                            && (axis.along(anchor) < axis.along(next)) == after
+                    });
+                outward
+                    && graph
+                        .nodes
+                        .iter()
+                        .any(|node| node.id == note.target && node.interface_diameter.is_some())
+            })
+    })
+}
+
 fn cross_axis_centered(note: &MeasuredNote, target: Rect, body: Rect) -> bool {
     let (axis, _) = side_axis(note.side);
     (axis.along(center(target)) - axis.along(center(body))).abs() < 1.0

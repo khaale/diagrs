@@ -75,7 +75,10 @@ impl Elk {
         options: LayoutOptions,
         mode: LayoutMode,
     ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
-        let options = self.with_spacing_defaults(options);
+        let options = match mode {
+            LayoutMode::Generic => self.with_spacing_defaults(options),
+            LayoutMode::PlantUmlComponent => options,
+        };
         options.validate(self.capabilities())?;
         if graph.edges.iter().any(|edge| edge.no_rank) {
             let mut ranked = graph.clone();
@@ -96,24 +99,49 @@ impl Elk {
             return Ok(result);
         }
         let input = Input::new(graph, mode.axis(graph), mode);
-        let best = match place_graph(&input, input.graph(options, PlacementProfile::Primary)) {
+        if mode == LayoutMode::PlantUmlComponent {
+            match plantuml::place(&input, options) {
+                Ok(mut selected) => {
+                    graph.clear_diamond_labels(&mut selected.placement);
+                    return Ok(selected);
+                }
+                Err(reason) => {
+                    let mut selected = self.place_fallback(&input, options)?;
+                    selected.warnings.push(LayoutIssue::new(format!(
+                        "ELK Component placement recovered with compatibility routing: {reason}"
+                    )));
+                    return Ok(selected);
+                }
+            }
+        }
+        self.place_fallback(&input, options)
+    }
+
+    fn place_fallback(
+        &self,
+        input: &Input<'_>,
+        options: LayoutOptions,
+    ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+        let options = self.with_spacing_defaults(options);
+        let graph = input.graph;
+        let best = match place_graph(input, input.graph(options, PlacementProfile::Primary)) {
             Ok(placement) => placement,
             Err(error) if hierarchy_port_mismatch(&error) => {
                 let mut request = input.graph(options, PlacementProfile::Primary);
                 update_layout_options(&mut request, &|options| {
                     options["elk.layered.crossingMinimization.strategy"] = json!("NONE");
                 });
-                let mut recovered = place_graph(&input, request).map_err(|_| error)?;
+                let mut recovered = place_graph(input, request).map_err(|_| error)?;
                 recovered.warnings.push(LayoutIssue::new(
                     "ELK Layer Sweep could not order hierarchical ports. Placement used ELK without crossing minimization.",
                 ));
-                let mut selected = try_compact_placement(graph, &input, options, recovered);
+                let mut selected = try_compact_placement(graph, input, options, recovered);
                 if selected.warnings.is_empty() {
                     selected.warnings.push(LayoutIssue::new(
                         "ELK Layer Sweep could not order hierarchical ports. Placement retried with flexible implicit sides.",
                     ));
                 }
-                let mut selected = try_note_placement(graph, &input, options, selected);
+                let mut selected = try_note_placement(graph, input, options, selected);
                 graph.clear_diamond_labels(&mut selected.placement);
                 return Ok(selected);
             }
@@ -128,13 +156,13 @@ impl Elk {
             && graph.edges.iter().all(|edge| edge.direction.is_none())
             && graph.nodes.iter().all(|node| node.glyph_size().is_none())
         {
-            retry_compound_placement(graph, &input, options, best)
+            retry_compound_placement(graph, input, options, best)
         } else {
             best
         };
-        let best = try_compact_placement(graph, &input, options, best);
-        let best = try_dense_placement(graph, &input, options, best);
-        let mut selected = try_note_placement(graph, &input, options, best);
+        let best = try_compact_placement(graph, input, options, best);
+        let best = try_dense_placement(graph, input, options, best);
+        let mut selected = try_note_placement(graph, input, options, best);
         graph.clear_diamond_labels(&mut selected.placement);
         Ok(selected)
     }
@@ -400,20 +428,7 @@ fn try_note_placement(
     {
         return baseline;
     }
-    let note_axis = |side| match side {
-        Side::East | Side::West => Axis::Horizontal,
-        Side::North | Side::South => Axis::Vertical,
-    };
-    let axis = if graph.edges.is_empty() && graph.orientation.is_none() {
-        let first = note_axis(graph.notes[0].side);
-        if graph.notes.iter().all(|note| note_axis(note.side) == first) {
-            first
-        } else {
-            previous_input.axis
-        }
-    } else {
-        previous_input.axis
-    };
+    let axis = previous_input.axis.for_notes(graph);
     let input = Input::new(graph, axis, previous_input.mode);
     let mut request = input.graph(options, PlacementProfile::FreeStandard);
     add_reference_notes(graph, &mut request);
@@ -422,7 +437,10 @@ fn try_note_placement(
     let maximum_area = size.width * size.height * 1.35;
     // Cross-axis sides depend on the layer order. Try the ordinary order and
     // an alternate start that favors the authored node order.
-    let cross_axis = graph.notes.iter().any(|note| note_axis(note.side) != axis);
+    let cross_axis = graph
+        .notes
+        .iter()
+        .any(|note| Axis::of_note(note.side) != axis);
     for alternate in [false, true] {
         if alternate && !cross_axis {
             break;
@@ -614,6 +632,30 @@ impl Axis {
             .map_or(Self::Horizontal, Self::of)
     }
 
+    fn of_note(side: Side) -> Self {
+        match side {
+            Side::East | Side::West => Self::Horizontal,
+            Side::North | Side::South => Self::Vertical,
+        }
+    }
+
+    fn for_notes(self, graph: &MeasuredGraph) -> Self {
+        // With only note leaders, a common authored note axis can guide ranks.
+        if graph.edges.is_empty() && graph.orientation.is_none() {
+            if let Some(first) = graph.notes.first() {
+                let axis = Self::of_note(first.side);
+                if graph
+                    .notes
+                    .iter()
+                    .all(|note| Self::of_note(note.side) == axis)
+                {
+                    return axis;
+                }
+            }
+        }
+        self
+    }
+
     fn of(direction: Direction) -> Self {
         match direction {
             Direction::Left | Direction::Right => Self::Horizontal,
@@ -642,7 +684,8 @@ impl LayoutMode {
             Self::PlantUmlComponent => graph
                 .orientation
                 .as_ref()
-                .map_or(Axis::Vertical, |hint| Axis::of(hint.value)),
+                .map_or(Axis::Vertical, |hint| Axis::of(hint.value))
+                .for_notes(graph),
         }
     }
 
@@ -808,7 +851,7 @@ impl<'a> Input<'a> {
             },
             "children": self.children(None, profile),
             "edges": self.edges.iter()
-                .map(|edge| self.edge(edge))
+                .map(|edge| self.edge(edge, profile))
                 .collect::<Vec<_>>(),
         });
         // Simple placement aligns successive compound ranks in the vertical
@@ -866,8 +909,12 @@ impl<'a> Input<'a> {
         } else {
             LABEL_INSET
         };
-        let top = header + LABEL_INSET + route_inset;
-        let padding = format!("[top={top},left=10,bottom=10,right=10]");
+        let padding = if profile == PlacementProfile::PlantUml && !children.is_empty() {
+            plantuml::group_padding(header, 0.0)
+        } else {
+            let top = header + LABEL_INSET + route_inset;
+            format!("[top={top},left=10,bottom=10,right=10]")
+        };
         let owners_ports = self.ports.get(&node.id).into_iter().flatten();
         let mut ports = owners_ports
             .map(|port| {
@@ -912,7 +959,7 @@ impl<'a> Input<'a> {
             // ELK sizes a compound from its children. Represent the already
             // measured heading as an inside label so that size participates
             // in the parent and sibling layout. Vertical space is in padding.
-            if profile == PlacementProfile::PlantUml {
+            if profile == PlacementProfile::PlantUml && ports.is_empty() {
                 let options = result["layoutOptions"]
                     .as_object_mut()
                     .expect("layout options");
@@ -936,7 +983,7 @@ impl<'a> Input<'a> {
         self.mode.reverses(self.graph, self.axis, edge)
     }
 
-    fn edge(&self, edge: &MeasuredEdge) -> Value {
+    fn edge(&self, edge: &MeasuredEdge, profile: PlacementProfile) -> Value {
         let reversed = self.reverses(edge);
         let endpoint = |end: usize, owner| {
             self.row_anchors
@@ -953,7 +1000,18 @@ impl<'a> Input<'a> {
         }
         let mut result =
             json!({ "id": name(edge.id), "sources": [endpoints[0]], "targets": [endpoints[1]] });
-        let mut labels: Vec<_> = edge.label.iter().map(label).collect();
+        let mut labels: Vec<_> = edge
+            .label
+            .iter()
+            .map(|text| {
+                let mut measured = label(text);
+                if profile == PlacementProfile::PlantUml {
+                    measured["width"] = json!(text.size.width + 2.0 * plantuml::LABEL_MARGIN);
+                    measured["height"] = json!(text.size.height + 2.0 * plantuml::LABEL_MARGIN);
+                }
+                measured
+            })
+            .collect();
         if let Some(ends) = self.endpoint_labels.get(&edge.id).filter(|_| !edge.hidden) {
             for (end, text) in ends.iter().enumerate() {
                 if let Some(text) = text {
@@ -980,9 +1038,12 @@ fn configure_nodes(
     simple_placement: bool,
     profile: PlacementProfile,
 ) {
-    graph["layoutOptions"]["elk.layered.spacing.nodeNodeBetweenLayers"] =
-        json!(options.rank_spacing);
-    graph["layoutOptions"]["elk.spacing.nodeNode"] = json!(options.node_spacing);
+    if let Some(spacing) = options.rank_spacing {
+        graph["layoutOptions"]["elk.layered.spacing.nodeNodeBetweenLayers"] = json!(spacing);
+    }
+    if let Some(spacing) = options.node_spacing {
+        graph["layoutOptions"]["elk.spacing.nodeNode"] = json!(spacing);
+    }
     graph["layoutOptions"]["elk.spacing.labelPortHorizontal"] = json!(port_label_gap.width);
     graph["layoutOptions"]["elk.spacing.labelPortVertical"] = json!(port_label_gap.height);
     if simple_placement {

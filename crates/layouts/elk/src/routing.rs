@@ -9,6 +9,7 @@ use diagrs_graphics::{OccurrenceId as Id, Point, Rect, Size};
 use diagrs_structural::{
     presentation::{
         MeasuredEdge, MeasuredGraph, MeasuredPort, PlacedEdge, PlacedGraph, Side, LABEL_INSET,
+        MAX_SOCKET_RADIUS,
     },
     Direction,
 };
@@ -42,6 +43,7 @@ enum ObstacleKind {
     /// Only endpoint shapes may be crossed by their own terminal stub.
     Shape(Id),
     GlyphLabel(Id),
+    Heading,
     Note(usize),
     EdgeLabel(Id),
 }
@@ -151,6 +153,8 @@ fn obstacles(graph: &MeasuredGraph, placed: &PlacedGraph) -> Vec<Obstacle> {
                         ),
                         kind: if node.glyph_size().is_some() {
                             ObstacleKind::GlyphLabel(node.id)
+                        } else if graph.unshifted_headings.contains(&node.id) {
+                            ObstacleKind::Heading
                         } else {
                             ObstacleKind::Solid
                         },
@@ -611,7 +615,10 @@ pub(super) fn detour_endpoint_labels(
             .filter(|edge| edge.from == node.id || edge.to == node.id)
         {
             let from = edge.from == node.id;
-            let route = &placed.edges[&edge.id].route;
+            let Some(shaft) = placed.edges.get(&edge.id) else {
+                continue;
+            };
+            let route = &shaft.route;
             let points = |index: usize| route[if from { index } else { route.len() - 1 - index }];
             let Some(stub) = (1..route.len())
                 .map(points)
@@ -881,15 +888,14 @@ fn repair_shaft_clearance(
         .filter(|n| n.interface_diameter.is_some())
         .map(|n| n.id)
         .collect();
-    let preserved: BTreeSet<_> = graph
-        .edges
-        .iter()
+    let visible = || graph.edges.iter().filter(|edge| !edge.hidden);
+    let preserved: BTreeSet<_> = visible()
         .filter(|edge| {
             native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes, &interfaces)
         })
         .map(|edge| edge.id)
         .collect();
-    let repairs = graph.edges.len() - preserved.len();
+    let repairs = visible().count() - preserved.len();
     if repairs == 0 {
         return true;
     }
@@ -898,7 +904,7 @@ fn repair_shaft_clearance(
     }
 
     let repaired = |placed: &PlacedGraph| {
-        graph.edges.iter().all(|edge| {
+        visible().all(|edge| {
             preserved.contains(&edge.id)
                 || native_shaft_clear(edge, &placed.edges[&edge.id].route, &shapes, &interfaces)
         })
@@ -940,6 +946,192 @@ fn repair_shaft_clearance(
         free_actor_sides,
     );
     repaired(placed)
+}
+
+/// Keep a simpler section when the native route was blocked by one heading.
+/// Reserve the measured title plus two pixels for its stroke and keep every
+/// other obstacle, neighboring connection and endpoint fixed.
+pub(super) fn restore_heading_routes(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+    native: &PlacedGraph,
+) {
+    let mut shapes = obstacles(graph, placed);
+    if !shapes.iter().any(|item| item.kind == ObstacleKind::Heading) {
+        return;
+    }
+    let interfaces = graph
+        .nodes
+        .iter()
+        .filter(|node| node.interface_diameter.is_some())
+        .map(|node| node.id)
+        .collect();
+    let containers: BTreeSet<_> = graph.nodes.iter().filter_map(|node| node.parent).collect();
+    let borders: Vec<_> = containers
+        .iter()
+        .map(|id| placed.nodes[id].bounds)
+        .collect();
+    for edge in &graph.edges {
+        shapes.extend(label_obstacle(edge, placed));
+        if let Some((positions, labels)) = placed
+            .endpoint_labels
+            .get(&edge.id)
+            .zip(graph.endpoint_labels.get(&edge.id))
+        {
+            shapes.extend(positions.iter().zip(labels).filter_map(|(origin, label)| {
+                Some(Obstacle {
+                    bounds: padded(
+                        Rect {
+                            origin: (*origin)?,
+                            size: label.as_ref()?.size,
+                        },
+                        CLEARANCE,
+                    ),
+                    kind: ObstacleKind::Solid,
+                })
+            }));
+        }
+    }
+
+    for edge in &graph.edges {
+        let Some((raw, current)) = native.edges.get(&edge.id).zip(placed.edges.get(&edge.id))
+        else {
+            continue;
+        };
+        let raw = simplify(raw.route.iter().copied());
+        let current = simplify(current.route.iter().copied());
+        if raw.len() + 2 > current.len() || !same_terminals(&raw, &current) {
+            continue;
+        }
+        let own_label = |item: &Obstacle| item.kind == ObstacleKind::EdgeLabel(edge.id);
+        let mut blockers = shapes.iter().enumerate().filter(|(_, item)| {
+            !own_label(item)
+                && !native_shaft_clear(edge, &raw, std::slice::from_ref(item), &interfaces)
+        });
+        let Some((index, heading)) = blockers.next() else {
+            continue;
+        };
+        if heading.kind != ObstacleKind::Heading || blockers.next().is_some() {
+            continue;
+        }
+
+        let neighbors = placed
+            .edges
+            .iter()
+            .filter(|(id, _)| **id != edge.id)
+            .map(|(_, geometry)| &geometry.route)
+            .chain(placed.notes.values().map(|note| &note.leader))
+            .map(|route| {
+                simplify(route.iter().copied())
+                    .windows(2)
+                    .map(|pair| (pair[0], pair[1]))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let clearance = graph.edge_shaft_extents.get(&edge.id).copied().unwrap_or(1.5) + 0.5;
+        if clearance >= CLEARANCE {
+            continue;
+        }
+        let mut occupied = shapes.clone();
+        occupied[index].bounds = padded(heading.bounds, clearance - CLEARANCE);
+        occupied.retain(|item| !own_label(item));
+
+        let clear = |route: &[Point]| {
+            route.len() + 2 <= current.len()
+                && same_terminals(route, &current)
+                && native_shaft_clear(edge, route, &occupied, &interfaces)
+                && neighbors.iter().all(|neighbor| {
+                    let before = lane_interaction(&current, neighbor);
+                    let after = lane_interaction(route, neighbor);
+                    after.crossings <= before.crossings && after.contacts <= before.contacts
+                })
+        };
+        let route = if clear(&raw) {
+            raw
+        } else {
+            let start = terminal(edge.from, raw[0], raw[1], &graph.ports, placed, &occupied);
+            let len = raw.len();
+            let end = terminal(
+                edge.to,
+                raw[len - 1],
+                raw[len - 2],
+                &graph.ports,
+                placed,
+                &occupied,
+            );
+            let Some((start, end)) = start.zip(end) else {
+                continue;
+            };
+            let used: Vec<_> = neighbors.iter().flatten().copied().collect();
+            let Some(route) = Grid::new(placed.size, &occupied, start, end, &used, false)
+                .and_then(|grid| grid.route(start, end))
+                .filter(|route| clear(route))
+            else {
+                continue;
+            };
+            route
+        };
+
+        let mut label = placed.edges[&edge.id].label;
+        if shapes
+            .iter()
+            .any(|item| own_label(item) && route.windows(2).any(|p| hits(p[0], p[1], item.bounds)))
+        {
+            let Some(origin) = locate_label(
+                &route,
+                edge.label
+                    .as_ref()
+                    .expect("edge label obstacle has measured text")
+                    .size,
+                placed,
+                edge.id,
+                LabelLanes {
+                    obstacles: &shapes
+                        .iter()
+                        .copied()
+                        .filter(|item| !own_label(item))
+                        .collect::<Vec<_>>(),
+                    borders: &borders,
+                    gaps: &[EDGE_LABEL_GAP, 8.0, 12.0, 20.0],
+                },
+                Some(placed.size),
+                &[0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875],
+            ) else {
+                continue;
+            };
+            label = Some(origin);
+        }
+        placed.edges.insert(edge.id, PlacedEdge { route, label });
+        if let Some(updated) = label_obstacle(edge, placed) {
+            if let Some(original) = shapes.iter_mut().find(|item| own_label(item)) {
+                *original = updated;
+            }
+        }
+    }
+}
+
+fn same_terminals(a: &[Point], b: &[Point]) -> bool {
+    let heading = |from: Point, to: Point| {
+        (
+            (to.x - from.x > EPSILON, from.x - to.x > EPSILON),
+            (to.y - from.y > EPSILON, from.y - to.y > EPSILON),
+        )
+    };
+    let same_leg = |tip: Point, a: Point, b: Point| {
+        // Decoration geometry can depend on the terminal leg up to the
+        // socket's maximum radius.
+        heading(tip, a) == heading(tip, b)
+            && close(
+                distance(tip, a).min(MAX_SOCKET_RADIUS),
+                distance(tip, b).min(MAX_SOCKET_RADIUS),
+            )
+    };
+    a.len() >= 2
+        && b.len() >= 2
+        && a.first() == b.first()
+        && a.last() == b.last()
+        && same_leg(a[0], a[1], b[1])
+        && same_leg(a[a.len() - 1], a[a.len() - 2], b[b.len() - 2])
 }
 
 pub(super) fn note_leaders_clear(graph: &MeasuredGraph, placed: &PlacedGraph) -> bool {
@@ -2054,6 +2246,16 @@ mod tests {
     }
 
     #[test]
+    fn shorter_terminal_leg_cannot_resize_a_socket() {
+        let p = |x, y| Point { x, y };
+        let original = [p(0.0, 0.0), p(10.0, 0.0), p(10.0, 20.0), p(40.0, 20.0)];
+        let shorter = [p(0.0, 0.0), p(3.0, 0.0), p(3.0, 20.0), p(40.0, 20.0)];
+        let full_radius = [p(0.0, 0.0), p(8.0, 0.0), p(8.0, 20.0), p(40.0, 20.0)];
+        assert!(!same_terminals(&original, &shorter));
+        assert!(same_terminals(&original, &full_radius));
+    }
+
+    #[test]
     fn native_clearance_keeps_clear_shafts_and_repairs_a_heading_intrusion() {
         use diagrs_structural::presentation::{
             LabelContent, MeasuredLabel, MeasuredNode, PlacedEdge, PlacedNode,
@@ -2101,6 +2303,7 @@ mod tests {
         add_node(3, None, 110.0, 70.0, 20.0, 20.0);
         add_node(4, None, 50.0, 15.0, 40.0, 80.0);
         add_node(5, Some(4), 60.0, 56.0, 20.0, 10.0);
+        graph.unshifted_headings.insert(Id(4));
         graph.nodes[4].labels.push(MeasuredLabel {
             size: Size {
                 width: 24.0,
@@ -2136,6 +2339,12 @@ mod tests {
                 },
             );
         }
+        // A ranked hidden link has no shaft to reserve during the repair.
+        graph.edges.push(MeasuredEdge {
+            id: Id(8),
+            hidden: true,
+            ..graph.edges[0].clone()
+        });
         let shapes = obstacles(&graph, &placed);
         assert!(!native_shaft_clear(
             &graph.edges[0],
@@ -2155,6 +2364,29 @@ mod tests {
             &shapes,
             &BTreeSet::new()
         ));
+
+        // The narrow gap crosses heading clearance but leaves the measured
+        // text intact. A smaller gap still needs the original detour.
+        for (top, extent, should_restore) in
+            [(32.5, 1.5, true), (31.0, 1.5, false), (32.5, 2.5, false)]
+        {
+            graph.edge_shaft_extents.insert(Id(6), extent);
+            placed.nodes.get_mut(&Id(4)).unwrap().labels[0].y = top;
+            placed.edges.get_mut(&Id(6)).unwrap().route = obstructed.clone();
+            let native = placed.clone();
+            assert!(repair_native_shaft_clearance(&graph, &mut placed));
+            let detour = placed.edges[&Id(6)].route.clone();
+            assert!(detour.len() >= obstructed.len() + 2);
+            restore_heading_routes(&graph, &mut placed, &native);
+            let restored = &placed.edges[&Id(6)].route;
+            if should_restore {
+                assert_eq!(*restored, obstructed);
+            } else {
+                assert!(restored.len() >= obstructed.len() + 2);
+            }
+            assert!(same_terminals(restored, &obstructed));
+            assert_eq!(placed.edges[&Id(7)].route, clear);
+        }
         assert!(!quality(&placed).contacts);
     }
 
