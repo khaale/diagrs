@@ -44,10 +44,10 @@ When a PlantUML Component diagram explicitly selects built-in ELK, graph prepara
 - **THEN** ELK receives measured layout geometry and the note relationships in its initial ranked graph
 - **AND** the placed diagram preserves containment, readable measured titles and labels, and authored note sides and anchors
 
-#### Scenario: Heading clearance would introduce avoidable turns
+#### Scenario: A native route intersects a package heading
 
-- **WHEN** routing around a package heading adds avoidable turns to a relation in the prepared placement
-- **THEN** routing can keep a simpler path by relaxing heading clearance when the heading remains readable and the path preserves authored attachments and avoids protected content
+- **WHEN** a native relation route in the prepared placement intersects a package heading or its title decoration
+- **THEN** the heading and decoration do not require a shaft detour, while measured title containment, authored attachments, and clearance for protected content are retained
 
 #### Scenario: An explicitly selected Component graph carries authored constraints
 

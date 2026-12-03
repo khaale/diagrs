@@ -165,17 +165,10 @@ An authored axis and spacing, fixed ports, ranking-only edges and semantic
 attachments remain in force. In note-only graphs without an authored
 orientation, compatible note sides can guide the axis.
 
-After strict clearance, the adapter can restore a native section or take a
-shorter local route for an individual relation blocked by a heading. It
-requires at least two fewer bends and preserves endpoint positions, terminal
-directions and marker geometry. It checks for increases in contacts or
-crossings with each neighboring shaft or note leader. It can use part of the
-routing margin of a single heading while keeping measured text and stroke
-clearance. Cards, ports,
-note bodies and other relationship labels retain their clearance. The
-relationship's own label can move to a clear position beside the improved
-route. A geometry failure can trigger a diagnostic and compatibility
-recovery. The request uses the common preparation before such a recovery.
+The initial implementation tried a per-relation shortcut through the
+clearance margin of a heading after obstacle routing. The table records the
+results of that implementation. The heading policy was subsequently aligned
+with Java as described below.
 
 | Case | diagrs SVG at `4220112` → updated | Verified behavior |
 |---|---:|---|
@@ -199,6 +192,37 @@ modes across 17 inputs, and in 18 additional family and port exports.
 The [adapter and pipeline tests](../../tests/pipeline-consumer/tests/plantuml_elk_fidelity.rs)
 exercise large and small graphs, authored spacing and ports, hidden ranking
 links, note attachments, label widths and caller engine replacement.
+
+### Package headings and relation shafts
+
+The explicit built-in PlantUML Component adapter preserves native shafts
+through package titles and their decorations, including where crossing the
+title changes the shaft's approach without reducing bends. The measured
+container space, card and port clearance, glyph captions, note bodies and
+relation label placement still apply. Notes and relation labels continue to
+reserve the heading area. If the common placement cannot clear protected
+geometry, the adapter reports the reason and uses compatibility routing.
+
+The following observations compare with diagrs `e5c6630`. Proper crossings
+count intersections in the interior of both painted shaft segments.
+Bend and crossing totals exclude markers, note leaders and frame outlines.
+
+| Case | Verified behavior |
+|---|---|
+| Spring Boot | Both two-bend approaches now cross the title ink and tab on entry to Data Access Layer and External Integration Layer. Java also crosses both titles, with a different repository target in Data Access Layer. Across 36 visible shafts, bends drop from 100 to 98 and proper crossings from 20 to 14. Attachment points and marker geometry match. The four notes retain their placement and leaders. SVG and native PNG viewports retain their sizes. |
+| Enterprise | The same common graph now completes without the previous shaft-clearance recovery. The four notes retain their authored sides. The SVG viewport grows from 7545×3134 to 7977×3178. The 141 relation shafts have 534 bends and 605 proper crossings, compared with 546 bends and 569 crossings in the previous compatibility result. |
+| Explicit ports | Shaft-clearance recovery still reports the reason. Attachments and the exact SVG and native PNG bytes match the baseline. |
+| Prior controls | #001, #023 and #098 retain their previous SVG and native PNG bytes. #002 retains its ranks, multiline labels and diagnostic positions. The changed actor route clears its caption and crosses a package title. |
+
+All 108 exports across three DOT selections and 16 exports of generic ELK
+and other family controls match the baseline bytes.
+
+The full Spring Boot shaft count includes the later dashed relations and
+excludes their separately painted arrowheads. The isolated two-route
+experiment used a shorter SVG path slice and reported 18 to 14 crossings.
+The full experiment counts the entire rendered graph. See the
+[pinned adapter audit](plantuml-elk-java-audit.md) for controlled replays
+and presentation differences.
 
 ## Portable backend qualification
 

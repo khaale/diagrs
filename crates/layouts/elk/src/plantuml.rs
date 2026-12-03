@@ -93,7 +93,6 @@ pub(super) fn place(
     }
 
     routing::detour_endpoint_labels(graph, placed, true);
-    let native = placed.clone();
     if !routing::repair_plantuml_shaft_clearance(graph, placed) {
         return Err("a relation could not clear its obstacles".into());
     }
@@ -103,7 +102,6 @@ pub(super) fn place(
     {
         return Err("a route or relation label could not fit".into());
     }
-    routing::restore_heading_routes(graph, placed, &native);
     if !routing::notes::native_sides_clear(graph, placed)
         || !routing::note_leaders_clear(graph, placed)
     {
