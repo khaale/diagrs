@@ -9,7 +9,7 @@ The bounded presentation projections are appended after those lines.
 
 | Resource | Retained upstream lines | Scope |
 |---|---|---|
-| `C4/C4_Container` | 1, 11–13, 71–73 | Transitive include, default container colors and `Container` procedure |
+| `C4/C4_Container` | 1, 11–13, 19–21, 71–73, 83–85 | Transitive include, default internal and external container colors, `Container` and `Container_Ext` |
 | `C4/C4_Context` | 1, 11–13, 108, 114, 163–181 | Transitive include, default person colors and settings, `$getPerson` and `Person` |
 | `C4/C4` | 58, 60–61, 122, 124, 126, 146–147, 171, 185–187, 201–205, 310–432, 687–696, 1137–1243, 1249–1255, 1276–1312, 1380–1389, 1727–1770, 1779–1781 | Scalar defaults, rectangle and arrow appearance, and the original element, stereotype, label and relationship helpers including `Rel` |
 
@@ -29,7 +29,7 @@ Definition navigation uses these snapshots. Call navigation uses the
 original user's file.
 
 The appended rectangle `skinparam` blocks retain the visible color properties
-emitted by `UpdateElementStyle` at line 52 of `C4_Context` and line 33 of
+emitted by `UpdateElementStyle` at line 52 of `C4_Context` and lines 33–34 of
 `C4_Container`. They use the original color variables. The upstream function
 creates additional shape, corner and legend settings outside this snapshot.
 
@@ -40,7 +40,7 @@ sprite. To obtain it from the pinned JAR, read
 `StdlibSprite` data. Each byte packs two vertically adjacent pixels, with the
 high nibble for the even row. The same [MIT license](LICENSE) covers the mask.
 
-The verified scope covers the default person and container rectangles and the
-labeled arrow in the unchanged example. See the [rendering evidence and
+The verified scope covers default person, internal container and external
+container rectangles and labeled arrows. See the [rendering evidence and
 limits](../../../../../docs/compatibility/plantuml.md#c4-container-scope) and
 the [M5 conformance evidence](../../../../../docs/compatibility/plantuml-m5.md).

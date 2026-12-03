@@ -10,7 +10,7 @@ use diagrs::{
     },
     png::Png,
     structural::{
-        presentation::{LabelContent, PlacedGraph, View},
+        presentation::{LabelContent, ModelObject, PlacedGraph, View},
         Structural,
     },
     svg::Svg,
@@ -19,6 +19,22 @@ use diagrs::{
 
 const C4: &str = include_str!("../../plantuml-baseline/cases/c4-container/input.puml");
 const CONTEXT: &str = include_str!("../../../crates/notations/plantuml/stdlib/c4/C4_Context.puml");
+
+const EXTERNAL: &str =
+    include_str!("../../plantuml-baseline/cases/c4-external-containers/input.puml");
+const CONTAINER_LIBRARY: &str =
+    include_str!("../../../crates/notations/plantuml/stdlib/c4/C4_Container.puml");
+
+fn c4_permissions() -> InputPermissions {
+    InputPermissions {
+        bundled_libraries: true,
+        macros_and_procedures: true,
+        functions_and_expressions: true,
+        conditionals: true,
+        loops: true,
+        ..Default::default()
+    }
+}
 
 fn analyze(input: &str, resolver: &impl IncludeResolver, permissions: InputPermissions) -> Block {
     let source = SourceFile::new("input.puml", input);
@@ -70,18 +86,7 @@ fn card(prepared: &Prepared, fill: Color) -> Rect {
 
 #[test]
 fn unchanged_c4_exports_library_styles_and_measured_sprite() {
-    let block = analyze(
-        C4,
-        &BundledLibraries,
-        InputPermissions {
-            bundled_libraries: true,
-            macros_and_procedures: true,
-            functions_and_expressions: true,
-            conditionals: true,
-            loops: true,
-            ..InputPermissions::default()
-        },
-    );
+    let block = analyze(C4, &BundledLibraries, c4_permissions());
     let model = block.model::<Structural>().unwrap();
     let [user, api] = model.elements() else {
         panic!("expected two elements")
@@ -279,4 +284,283 @@ fn same_name_procedure_has_its_authored_presentation() {
         .iter()
         .any(|item| matches!(item.paint, Paint::Group { .. })));
     assert!(!svg.contains("#08427b"));
+}
+
+#[test]
+fn external_container_keeps_roles_origins_and_presentation() {
+    let source = SourceFile::new("input.puml", EXTERNAL);
+    let expanded = Document::scan(&source)
+        .expand_with_options(
+            0,
+            &BundledLibraries,
+            InputOptions {
+                permissions: c4_permissions(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let block = expanded.analyze();
+    block.validate_strict().unwrap();
+
+    let model = block.model::<Structural>().unwrap();
+    let [external, internal] = model.elements() else {
+        panic!("expected two declared containers");
+    };
+    for (element, role, alias, name, call, definition_line) in [
+        (
+            external,
+            "external_container",
+            "gateway",
+            "Customer gateway",
+            r#"Container_Ext(gateway, "Customer gateway", "HTTPS", "Outside the system")"#,
+            84,
+        ),
+        (
+            internal,
+            "container",
+            "ledger",
+            "Ledger service",
+            r#"Container(ledger, "Ledger service", "Rust")"#,
+            72,
+        ),
+    ] {
+        assert_eq!(element.kind, diagrs::structural::ElementKind::Rectangle);
+        assert!(!element.implicit);
+        assert_eq!(element.roles, [role]);
+        assert_eq!(element.alias.as_deref(), Some(alias));
+        assert_eq!(element.name, name);
+        assert_eq!(source.slice(element.origin.location()), Some(call));
+        let invocation = &element.origin.invocations[0];
+        let definition = &invocation.definition;
+        assert!(definition.path().ends_with("C4/C4_Container.puml"));
+        assert_eq!(
+            CONTAINER_LIBRARY[..definition.bytes().start]
+                .lines()
+                .count(),
+            definition_line
+        );
+        assert_eq!(
+            expanded.authored_slice(definition),
+            Some(
+                CONTAINER_LIBRARY
+                    .lines()
+                    .nth(definition_line - 1)
+                    .unwrap()
+                    .trim()
+            )
+        );
+        assert_eq!(
+            source.slice(&element.origin.includes[0]),
+            Some("!include <C4/C4_Container>")
+        );
+    }
+
+    let [relation] = model.relations() else {
+        panic!("expected one relation");
+    };
+    assert_eq!((relation.from, relation.to), (external.id, internal.id));
+    assert_eq!(relation.label.as_deref(), Some("Submits entries"));
+    assert_eq!(
+        source.slice(relation.origin.location()),
+        Some(r#"Rel(gateway, ledger, "Submits entries")"#)
+    );
+
+    let app = application();
+    let rendered = app.render(&block, None, &Svg).unwrap();
+    let view: &View = rendered.prepared.view().unwrap();
+    let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+    let xml = roxmltree::Document::parse(svg).unwrap();
+    let labels: Vec<_> = xml
+        .descendants()
+        .filter(|node| node.has_tag_name("title"))
+        .filter_map(|node| node.text())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "«external_container»",
+            "Customer gateway",
+            "[HTTPS]",
+            "Outside the system",
+            "«container»",
+            "Ledger service",
+            "[Rust]",
+            "Submits entries",
+        ]
+    );
+
+    let png = app.render(&block, None, &Png::default()).unwrap().artifact;
+    let mut decoder = png::Decoder::new(Cursor::new(png.bytes))
+        .read_info()
+        .unwrap();
+    let mut raster = vec![0; decoder.output_buffer_size().unwrap()];
+    let info = decoder.next_frame(&mut raster).unwrap();
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    for (element, expected_fill, expected_stroke, svg_fill, svg_stroke) in [
+        (
+            external,
+            Color(179, 179, 179),
+            Color(166, 166, 166),
+            "#b3b3b3",
+            "#a6a6a6",
+        ),
+        (
+            internal,
+            Color(67, 141, 213),
+            Color(60, 127, 192),
+            "#438dd5",
+            "#3c7fc0",
+        ),
+    ] {
+        let (occurrence, _) = view
+            .occurrences()
+            .find(|(_, association)| association.model == ModelObject::Element(element.id))
+            .unwrap();
+        let card_items = || {
+            rendered
+                .prepared
+                .scene
+                .items
+                .iter()
+                .filter(|item| item.occurrence == Some(occurrence))
+        };
+        let (bounds, fill, stroke) = card_items()
+            .find_map(|item| match item.paint {
+                Paint::Box {
+                    bounds,
+                    fill,
+                    stroke,
+                } => Some((bounds, fill, stroke)),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!((fill, stroke), (expected_fill, expected_stroke));
+        let label_fills: Vec<_> = card_items()
+            .filter_map(|item| match &item.paint {
+                Paint::Text { fill, .. } => Some(*fill),
+                _ => None,
+            })
+            .collect();
+        assert!(!label_fills.is_empty());
+        assert!(label_fills.iter().all(|fill| *fill == Color::WHITE));
+
+        assert!(xml.descendants().any(|node| {
+            node.has_tag_name("rect")
+                && node.attribute("fill") == Some(svg_fill)
+                && node.attribute("stroke") == Some(svg_stroke)
+                && node.attribute("x").and_then(|x| x.parse::<f64>().ok()) == Some(bounds.origin.x)
+                && node.attribute("y").and_then(|y| y.parse::<f64>().ok()) == Some(bounds.origin.y)
+        }));
+
+        let interior = bounds.origin.offset(Point { x: 4.0, y: 4.0 });
+        let index = (interior.y as usize * info.width as usize + interior.x as usize) * 4;
+        assert_eq!(
+            raster[index..index + 4],
+            [expected_fill.0, expected_fill.1, expected_fill.2, 255]
+        );
+    }
+
+    let linked = EXTERNAL.replace(
+        r#""Outside the system")"#,
+        r#""Outside the system", $link="https://example.com/gateway")"#,
+    );
+    let linked = analyze(&linked, &BundledLibraries, c4_permissions());
+    let rendered = app.render(&linked, None, &Svg).unwrap();
+    let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+    let xml = roxmltree::Document::parse(svg).unwrap();
+    assert!(xml.descendants().any(|node| {
+        node.has_tag_name("a") && node.attribute("href") == Some("https://example.com/gateway")
+    }));
+}
+
+#[test]
+fn external_container_grant_denials_keep_diagnostic_sources_and_recover_sibling() {
+    let source = SourceFile::new(
+        "input.puml",
+        format!("{EXTERNAL}\n@startuml\ncomponent Recovered\n@enduml\n"),
+    );
+    let app = application();
+    let allowed = c4_permissions();
+    for (permission, denied, path) in [
+        (
+            "bundled_libraries",
+            InputPermissions {
+                bundled_libraries: false,
+                ..allowed
+            },
+            "input.puml",
+        ),
+        (
+            "macros_and_procedures",
+            InputPermissions {
+                macros_and_procedures: false,
+                ..allowed
+            },
+            "<stdlib>/C4/C4_Container.puml",
+        ),
+        (
+            "functions_and_expressions",
+            InputPermissions {
+                functions_and_expressions: false,
+                ..allowed
+            },
+            "<stdlib>/C4/C4_Container.puml",
+        ),
+        (
+            "conditionals",
+            InputPermissions {
+                conditionals: false,
+                ..allowed
+            },
+            "<stdlib>/C4/C4.puml",
+        ),
+        (
+            "loops",
+            InputPermissions {
+                loops: false,
+                ..allowed
+            },
+            "<stdlib>/C4/C4.puml",
+        ),
+    ] {
+        let document = Document::scan(&source);
+        let options = InputOptions {
+            permissions: denied,
+            ..Default::default()
+        };
+        let expanded = document
+            .expand_with_options(0, &BundledLibraries, options)
+            .unwrap();
+        let rejected = expanded.analyze();
+        let diagnostics = rejected.validate_strict().unwrap_err();
+        let denied_site = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.kind == diagrs::DiagnosticKind::PolicyDenied
+                    && diagnostic.message.ends_with(permission)
+            })
+            .filter_map(|diagnostic| diagnostic.source.as_ref())
+            .find(|span| span.path() == std::path::Path::new(path));
+        assert!(
+            denied_site
+                .and_then(|span| expanded.authored_slice(span))
+                .is_some(),
+            "expected authored source for {permission}: {diagnostics:?}"
+        );
+
+        let recovered = document
+            .expand_with_options(1, &BundledLibraries, options)
+            .unwrap()
+            .analyze();
+        recovered.validate_strict().unwrap();
+        let [element] = recovered.model::<Structural>().unwrap().elements() else {
+            panic!("expected the sibling's component");
+        };
+        assert_eq!(element.name, "Recovered");
+        assert_eq!(
+            source.slice(element.origin.location()),
+            Some("component Recovered")
+        );
+        app.render(&recovered, None, &Svg).unwrap();
+    }
 }

@@ -1,0 +1,6 @@
+@startuml
+!include <C4/C4_Container>
+Container_Ext(gateway, "Customer gateway", "HTTPS", "Outside the system")
+Container(ledger, "Ledger service", "Rust")
+Rel(gateway, ledger, "Submits entries")
+@enduml

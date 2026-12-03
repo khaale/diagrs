@@ -74,6 +74,7 @@ authored source for use by stage-specific comparisons.
 |---|---|---|
 | [`multi-block`](cases/multi-block/expected.json) | Three `SEQUENCE` blocks | Block order, two block-local participants per block, and three distinct messages |
 | [`c4-container`](cases/c4-container/expected.json) | `DESCRIPTION` | Bundled include, C4 aliases, titles and roles, resolved relation and its label, and authored macro call spans |
+| [`c4-external-containers`](cases/c4-external-containers/expected.json) | `DESCRIPTION` | External and internal rectangle roles, directed relation and authored macro call spans. The [Java SVG](cases/c4-external-containers/java.svg) records the distinct default colors and visible text. |
 | [`class-object-residual`](cases/class-object-residual/expected.json) | Eight `CLASS` blocks and five syntax rejections | Abstract classifier and Entity rows, database scope, compact crow’s-foot arrow, implicit classifiers, scoped Object endpoints and marker ownership, and recovery after a malformed qualifier |
 | [`state-residual`](cases/state-residual/expected.json) | Ten `STATE` blocks, one `SEQUENCE` block and two syntax rejections | Ordered descriptions, alias and implicit state binding, leftward and plain transitions, empty-description compartments and sibling recovery |
 | [`activity-style`](cases/activity-style/expected.json) | `ACTIVITY` | Nested selectors, color declarations and the fill of each action |

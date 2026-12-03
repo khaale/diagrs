@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "diagrs reference audit, locally authored synthetic fixture",
+    "source": "input.puml",
+    "review": "Check the external and internal rectangle roles and the directed relationship. Locations select the full authored invocations without line endings."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {
+        "status": "accepted",
+        "type": "DESCRIPTION"
+      },
+      "facts": {
+        "expansion": {
+          "includes": {
+            "C4/C4_Container": {
+              "kind": "standard_library",
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 10,
+                "end_byte": 36
+              }
+            }
+          }
+        },
+        "model": {
+          "elements": {
+            "gateway": {
+              "alias": "gateway",
+              "name": "Customer gateway",
+              "role": "external_container",
+              "count": 1,
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 37,
+                "end_byte": 110
+              }
+            },
+            "ledger": {
+              "alias": "ledger",
+              "name": "Ledger service",
+              "role": "container",
+              "count": 1,
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 111,
+                "end_byte": 154
+              }
+            }
+          },
+          "edges": {
+            "gateway -> ledger": {
+              "source": "gateway",
+              "target": "ledger",
+              "label": "Submits entries",
+              "source_span": {
+                "file": "input.puml",
+                "start_byte": 155,
+                "end_byte": 194
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

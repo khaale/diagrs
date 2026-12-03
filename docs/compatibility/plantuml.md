@@ -348,6 +348,7 @@ of all three authored calls. [Gallery example](examples/c4-container.md) ·
 |---|---|
 | Person | Dark blue `#08427B` with border `#073B6F`, white italic «person», white pictogram and bold User |
 | Container | Blue `#438DD5` with border `#3C7FC0`, white italic «container», bold API and italic [Rust] |
+| External container | Gray `#B3B3B3` with border `#A6A6A6`, white italic «external_container», bold Customer gateway, italic [HTTPS] and the description Outside the system |
 | Relationship | Gray `#666666` arrow from User to API and bold calls |
 
 The pinned JAR's `-preproc` output identifies the rectangle stereotype
@@ -363,8 +364,23 @@ renders its own rectangle. [Consumer tests](../../tests/pipeline-consumer/tests/
 Diagrs and the pinned Java references place the two cards vertically. Diagrs
 uses Golos Text and an open arrowhead; the default Java reference uses a filled arrowhead.
 Font metrics, padding, stroke widths and sprite rasterization can differ.
-Alternate C4 shapes, extended arguments, tags, legends and other macros
-remain outside this verified scope.
+
+`support-plantuml-c4-external-containers` adds the original `Container_Ext`
+procedure from C4-PlantUML 2.13.0. The synthetic case checks the external and
+internal rectangle roles, the directed `Submits entries` relation and authored
+invocation spans. SVG checks cover fill, border and labels, and decoded PNG
+checks cover both card fills. A variant with `$link` preserves the gateway's
+URL in SVG. Omitting any of the five grants produces a located policy
+diagnostic and the following independent block still renders.
+[Synthetic input](../../tests/plantuml-baseline/cases/c4-external-containers/input.puml) ·
+[Pinned Java SVG](../../tests/plantuml-baseline/cases/c4-external-containers/java.svg) ·
+[Consumer tests](../../tests/pipeline-consumer/tests/c4_presentation.rs)
+
+The five grants are `bundled_libraries`, `macros_and_procedures`,
+`functions_and_expressions`, `conditionals` and `loops`. The two-grant
+portal profile enables only the first two. Alternate shapes, sprite and tag
+arguments, legends, other C4 macros and exact geometry remain outside the
+verified scope.
 
 [Default-off bundled include](examples/c4-include-denied.md) ·
 [Independent macro grant](examples/c4-macros-denied.md)
