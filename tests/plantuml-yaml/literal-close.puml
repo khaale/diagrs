@@ -1,0 +1,5 @@
+@startyaml
+content: |
+  @enduml
+  retained
+@endyaml

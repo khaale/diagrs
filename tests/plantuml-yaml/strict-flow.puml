@@ -1,0 +1,4 @@
+@startyaml
+list: [west, east]
+map: {"[a]": check}
+@endyaml

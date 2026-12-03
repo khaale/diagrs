@@ -1,12 +1,17 @@
-use std::str::Chars;
+mod compatibility;
+
+use std::ops::Range;
 
 use diagrs_core::{Diagnostic, DiagnosticKind, Origin, SourceFile, SourceSpan};
 use diagrs_data::{Data, Member, Value, ValueId, ValueKind};
 use saphyr_parser::{BufferedInput, Event, Marker, Parser, ScalarStyle, ScanError, Span};
 
+type FrameEvents<'a> = Parser<'a, BufferedInput<Box<dyn Iterator<Item = char> + 'a>>>;
+
 /// Checks successive physical lines against YAML's quoted and block scalar spans.
 pub(crate) struct LiteralFrames<'a> {
-    events: Parser<'a, BufferedInput<Chars<'a>>>,
+    events: FrameEvents<'a>,
+    retry_body: Option<&'a str>,
     line: usize,
     quote_at_eof: Option<bool>,
 }
@@ -14,7 +19,8 @@ pub(crate) struct LiteralFrames<'a> {
 impl<'a> LiteralFrames<'a> {
     pub(crate) fn new(body: &'a str) -> Self {
         Self {
-            events: Parser::new_from_iter(body.chars()),
+            events: Parser::new_from_iter(Box::new(body.chars())),
+            retry_body: Some(body),
             line: 0,
             quote_at_eof: None,
         }
@@ -37,6 +43,13 @@ impl<'a> LiteralFrames<'a> {
                     // before its quote closes.
                     let quote_at_eof = error.info()
                         == "while scanning a quoted scalar, found unexpected end of stream";
+                    if !quote_at_eof {
+                        if let Some(body) = self.retry_body.take() {
+                            self.events =
+                                Parser::new_from_iter(Box::new(compatibility::framing_chars(body)));
+                            continue;
+                        }
+                    }
                     self.quote_at_eof = Some(quote_at_eof);
                     return incomplete_input && quote_at_eof;
                 }
@@ -74,10 +87,11 @@ pub(super) fn parse(
             source.span(start..start + body.len()).unwrap(),
         ));
     }
-    let input = Input {
+    let mut input = Input {
         source,
         start,
         body,
+        extensions: Vec::new(),
         offsets: (!body.is_ascii()).then(|| {
             body.char_indices()
                 .map(|(byte, _)| byte)
@@ -85,6 +99,22 @@ pub(super) fn parse(
                 .collect()
         }),
     };
+    let result = parse_input(&input, body);
+    if !matches!(
+        &result,
+        Err(error) if matches!(error.kind, DiagnosticKind::Syntax | DiagnosticKind::Unsupported)
+    ) {
+        return result;
+    }
+    input.extensions = compatibility::confirm(&input);
+    if input.extensions.is_empty() {
+        return result;
+    }
+    let normalized = compatibility::normalize(body, &input.extensions);
+    parse_input(&input, &normalized)
+}
+
+fn parse_input(input: &Input<'_>, body: &str) -> Result<Data, Diagnostic> {
     // Pull events to apply the depth limit before requesting deeper nodes.
     // The character iterator keeps marker units consistent for UTF-8 input.
     let mut parser = Lowering {
@@ -132,6 +162,7 @@ struct Input<'a> {
     start: usize,
     body: &'a str,
     offsets: Option<Vec<usize>>,
+    extensions: Vec<Range<usize>>,
 }
 
 impl Input<'_> {
@@ -156,6 +187,16 @@ impl Input<'_> {
         self.source
             .span(self.start + start..self.start + end)
             .unwrap()
+    }
+
+    fn extension(&self, span: Span) -> Option<&str> {
+        let start = self.offset(span.start);
+        let index = self
+            .extensions
+            .binary_search_by_key(&start, |range| range.start)
+            .ok()?;
+        let range = &self.extensions[index];
+        (range.end == self.offset(span.end)).then(|| &self.body[range.clone()])
     }
 
     fn sequence_start(&self, span: Span, first_item: Span) -> usize {
@@ -197,7 +238,7 @@ fn block_entry(text: &str) -> bool {
 }
 
 struct Lowering<'a, E> {
-    input: Input<'a>,
+    input: &'a Input<'a>,
     events: E,
     values: Vec<Value>,
 }
@@ -231,7 +272,10 @@ impl<'a, E: Iterator<Item = Result<(Event<'a>, Span), ScanError>>> Lowering<'a, 
         }
         let mut start = self.input.offset(span.start);
         let kind = match event {
-            Event::Scalar(text, style, 0, None) => scalar(text.into_owned(), style),
+            Event::Scalar(text, style, 0, None) => match self.input.extension(span) {
+                Some(authored) => ValueKind::String(authored.to_owned()),
+                None => scalar(text.into_owned(), style),
+            },
             Event::SequenceStart(0, None) => {
                 let mut items = Vec::new();
                 loop {
@@ -264,7 +308,10 @@ impl<'a, E: Iterator<Item = Result<(Event<'a>, Span), ScanError>>> Lowering<'a, 
                     };
                     let (event, value_span) = self.next()?;
                     members.push(Member {
-                        key: key.into_owned(),
+                        key: self
+                            .input
+                            .extension(key_span)
+                            .map_or_else(|| key.into_owned(), str::to_owned),
                         key_origin: Origin::direct(self.input.location(key_span)),
                         value: self.value(event, value_span, depth + 1)?,
                     });

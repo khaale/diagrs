@@ -1,0 +1,4 @@
+@startyaml
+reading: %
+decoded: "% ready"
+@endyaml

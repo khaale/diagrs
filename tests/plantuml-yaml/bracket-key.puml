@@ -1,0 +1,7 @@
+@startyaml
+[west] region:
+  - [v2] task: ready
+  - [v3] queued, north
+  -	[v4] ready
+[north]region [v5]: present
+@endyaml

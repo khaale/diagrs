@@ -567,3 +567,109 @@ fn both_presenters_link_scene_occurrences_to_authored_tokens() {
         .unwrap();
     assert_eq!(shifted.scene.size.width, standard.scene.size.width + 20.0);
 }
+
+#[test]
+fn yaml_extensions_keep_authored_crlf_ranges_and_literal_payloads() {
+    let source = SourceFile::new(
+        "compatibility.puml",
+        concat!(
+            "@startyaml\n",
+            "# édition 🚀\n",
+            "[ouest] région  :\n",
+            "  - [v2] tâche: % # authored percent\n",
+            "  - [v3] préparé # authored item\n",
+            "flow: [west,\n",
+            "  [east], {\"[a]\": check}\n",
+            "]\n",
+            "literal: |-\n",
+            "  [v2] tâche: %\n",
+            "  @enduml\n",
+            "quoted: \"start\n",
+            "  [v2] tâche: %\n",
+            "  @enduml\n",
+            "  end\"\n",
+            "  @enduml\n",
+            "\n",
+            "' trailing comment\n",
+            "  @endyaml\n",
+            "@startuml\nRook -> Finch : ping\n@enduml\n",
+        )
+        .replace('\n', "\r\n"),
+    );
+    let doc = Document::scan(&source);
+    assert!(doc.diagnostics().is_empty());
+    assert_eq!(doc.blocks().len(), 2);
+    assert!(source
+        .slice(&doc.blocks()[0].body)
+        .unwrap()
+        .ends_with("  end\"\r\n"));
+
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    for block in &blocks {
+        block.validate_strict().unwrap();
+    }
+    let data = blocks[0].model::<StructuredData>().unwrap();
+    let ValueKind::Object(fields) = &data.values[data.root.0].kind else {
+        panic!("expected a mapping");
+    };
+    assert_eq!(
+        fields
+            .iter()
+            .map(|field| field.key.as_str())
+            .collect::<Vec<_>>(),
+        ["[ouest] région", "flow", "literal", "quoted"]
+    );
+    assert_eq!(
+        source.slice(&fields[0].key_origin.authored),
+        Some("[ouest] région")
+    );
+    let ValueKind::Array(items) = &data.values[fields[0].value.0].kind else {
+        panic!("expected a sequence");
+    };
+    let item = &data.values[items[1].0];
+    assert!(matches!(&item.kind, ValueKind::String(value) if value == "[v3] préparé"));
+    assert_eq!(source.slice(&item.origin.authored), Some("[v3] préparé"));
+    let ValueKind::Object(row) = &data.values[items[0].0].kind else {
+        panic!("expected a mapping");
+    };
+    assert_eq!(row[0].key, "[v2] tâche");
+    assert_eq!(
+        source.slice(&row[0].key_origin.authored),
+        Some("[v2] tâche")
+    );
+    let percent = &data.values[row[0].value.0];
+    assert_eq!(source.slice(&percent.origin.authored), Some("%"));
+    assert!(matches!(&percent.kind, ValueKind::String(value) if value == "%"));
+    assert!(
+        matches!(&data.values[fields[1].value.0].kind, ValueKind::Array(items) if items.len() == 3)
+    );
+    assert!(
+        matches!(&data.values[fields[2].value.0].kind, ValueKind::String(value) if value == "[v2] tâche: %\n@enduml")
+    );
+    let quote = &data.values[fields[3].value.0];
+    assert!(
+        matches!(&quote.kind, ValueKind::String(value) if value == "start [v2] tâche: % @enduml end")
+    );
+    assert_eq!(
+        source.slice(&quote.origin.authored),
+        Some("\"start\r\n  [v2] tâche: %\r\n  @enduml\r\n  end\"")
+    );
+    assert!(blocks[1].model::<diagrs::sequence::Sequence>().is_some());
+}
+
+#[test]
+fn yaml_legacy_close_preserves_recovery_and_rejects_flow_extensions() {
+    for body in ["known: %\ninvalid: [broken", "invalid: {value: %\n}"] {
+        let source = SourceFile::new(
+            "malformed-compatibility.puml",
+            format!("@startyaml\n{body}\n@enduml\n@endyaml\n{FILES}"),
+        );
+        let blocks = app().analyze(NOTATION, &source).unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert!(blocks[0].validate_strict().is_err());
+        assert_eq!(blocks[0].diagnostics()[0].kind, DiagnosticKind::Syntax);
+        assert!(blocks[0].diagnostics()[0].source.is_some());
+        blocks[1].validate_strict().unwrap();
+        assert!(blocks[1].model::<Files>().is_some());
+    }
+}

@@ -51,6 +51,17 @@ YAML_FIXTURES = DATA.with_name("plantuml-yaml")
 YAML_BLOCK = (YAML_FIXTURES / "nested.puml").read_bytes()
 YAML_MIXED = (YAML_FIXTURES / "mixed.puml").read_bytes()
 YAML_RECOVERY = (YAML_FIXTURES / "recovery.puml").read_bytes()
+YAML_COMPAT = tuple(
+    (name, (YAML_FIXTURES / f"{name}.puml").read_bytes(), labels)
+    for name, labels in (
+        ("percent", (("reading", "%", "% ready"),)),
+        ("bracket-key", (("[west] region", "[v2] task", "ready", "[v3] queued, north",
+                         "[v4] ready", "[north]region [v5]", "present"),)),
+        ("legacy-terminator", (("Juniper",), ("Rook", "Finch", "ping"))),
+        ("strict-flow", (("list", "map", "west", "east", "[a]", "check"),)),
+        ("literal-close", (("content",),)),
+    )
+)
 EMPTY_COMMENT = b"@startuml\n/' hello '/\n@enduml\n"
 
 
@@ -210,6 +221,17 @@ def oracle_cases():
         Case("data-syntax", ("-syntax",), stdin=FILES_BLOCK + JSON_BLOCK,
              stdout=b"FILES\n(Files)\nOTHER\n(Json)\n"),
     ]
+    for name, text, labels in YAML_COMPAT:
+        data.extend((
+            Case(f"yaml-{name}-svg", ("-tsvg", "-pipe"), stdin=text, stdout=("svg", *labels)),
+            Case(f"yaml-{name}-png", ("-tpng", "-pipe"), stdin=text, stdout=("png", len(labels))),
+        ))
+    data.append(Case(
+        "yaml-legacy-terminator-with-trivia", ("-tsvg", "-pipe"),
+        stdin=(YAML_FIXTURES / "legacy-terminator.puml").read_bytes()
+              .replace(b"@endyaml", b"\n' trailing comment\n@endyaml"),
+        stdout=("svg", ("Juniper",), ("Rook", "Finch", "ping")),
+    ))
     src = {"src/flow file.puml": GOOD}
     return data + [
         Case("default-file-png", ("src/flow file.puml",), inputs=src, outputs={"src/flow file.png": ()}),
@@ -451,6 +473,12 @@ def rust_cases():
     yield Case("yaml-quoted-frame-marker-pipe", ("-tsvg", "-pipe"),
                stdin=b'@startyaml\nvalue: "before\n  @endyaml\n  @startuml\n  after"\n@endyaml\n' + GOOD,
                stdout=("svg", ("before @endyaml @startuml after",), SEQUENCE), rust_only=True)
+    yield Case("yaml-legacy-without-redundant-close", ("-tsvg", "-pipe"),
+               stdin=(YAML_FIXTURES / "legacy-terminator.puml").read_bytes().replace(b"@endyaml\n", b""),
+               stdout=("svg", ("Juniper",), ("Rook", "Finch", "ping")), rust_only=True)
+    yield Case("yaml-percent-before-quoted-legacy-frame", ("-tsvg", "-pipe"),
+               stdin=b'@startyaml\nreading: %\nquoted: "before\n  @enduml\n  after"\n@enduml\n' + GOOD,
+               stdout=("svg", ("%", "before @enduml after"), SEQUENCE), rust_only=True)
     yield Case("malformed-json-valid-files-pipe", ("-tsvg", "-pipe"), 200, stdin=DATA_RECOVERY,
                stdout=("svg", ("Expected a JSON value",), ("recovered", "next.txt")), rust_only=True,
                stderr=b"ERROR\n1\nExpected a JSON value\n")

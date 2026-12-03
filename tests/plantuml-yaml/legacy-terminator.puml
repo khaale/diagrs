@@ -1,0 +1,7 @@
+@startyaml
+name: Juniper
+@enduml
+@endyaml
+@startuml
+Rook -> Finch : ping
+@enduml

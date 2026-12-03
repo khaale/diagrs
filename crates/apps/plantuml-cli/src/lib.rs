@@ -14,7 +14,7 @@ use std::{
 
 use diagrs::{
     graphics::Font,
-    plantuml::{Document, InputOptions, NOTATION},
+    plantuml::{Dialect, Document, InputOptions, NOTATION},
     Application, Block, DiagnosticKind, SourceFile,
 };
 
@@ -77,6 +77,7 @@ fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
     let mut seen = false;
     let mut failed = false;
     let mut unavailable = false;
+    let mut yaml_redundant_end = false;
 
     // Both upstream stdin modes deliver each explicit block before EOF.
     // Ask the frontend's document scanner to distinguish closing delimiters
@@ -87,6 +88,19 @@ fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
             break;
         }
         let line = &buffer[start..];
+        let tag = line.split_whitespace().next();
+        // The YAML block has already been delivered. Its optional second
+        // close belongs to that block, even across a pipe flush.
+        if yaml_redundant_end && tag == Some("@endyaml") {
+            yaml_redundant_end = false;
+            line_offset += buffer.lines().count();
+            buffer.clear();
+            continue;
+        }
+        if tag.is_some_and(|tag| !tag.starts_with('\'')) {
+            yaml_redundant_end = false;
+        }
+        let legacy_yaml_close = tag == Some("@enduml");
         let possible_end = ["@enduml", "@endfiles", "@endjson", "@endyaml"]
             .into_iter()
             .any(|tag| line.contains(tag));
@@ -98,7 +112,8 @@ fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
         }
         let source = SourceFile::new(&path, buffer.as_str());
         let doc = Document::scan_prefix(&source);
-        if doc.blocks().last().is_some_and(|last| last.is_closed()) {
+        if let Some(last) = doc.blocks().last().filter(|last| last.is_closed()) {
+            yaml_redundant_end = legacy_yaml_close && last.dialect == Dialect::Yaml;
             unavailable |= report_unsupported(&source, line_offset);
             failed |= process_stdin(
                 &source,

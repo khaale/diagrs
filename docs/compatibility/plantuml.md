@@ -182,7 +182,7 @@ are skipped until a new explicit timestamp establishes the time.
 |---|---|---|
 | Files | A slash-prefixed path per line. A trailing slash declares a directory. Directories merge by parent and name in first appearance order. Each file declaration has its own identity and authored segment location. Paths are literal diagram data. | Files notes and label markup. |
 | JSON | Strict JSON objects and arrays at the root, ordered members and items, typed scalars and empty containers. Repeated keys keep distinct occurrences. Number values retain their authored token and key/value locations use UTF-8 bytes. Nesting is limited to 128 value levels. | Highlights, styles and preprocessing. |
-| YAML | Standalone `@startyaml` / `@endyaml` with a single mapping or sequence, block and flow collections, scalar keys, YAML 1.2 Core Schema scalars and UTF-8 byte ranges. Keys and items retain authored order, including repeated keys. Quoted and block scalars retain decoded text. Values are limited to 128 levels and the configured input byte budget. | Anchors, aliases, tags, complex keys, multiple documents, preprocessing, highlights and PlantUML style commands. |
+| YAML | `@startyaml` with `@endyaml` or a physical `@enduml`, optionally followed by a redundant `@endyaml` after blank lines or line comments. A single mapping or sequence supports block and flow collections, scalar keys, YAML 1.2 Core Schema scalars and UTF-8 byte ranges. Block data also accepts standalone bare `%` values and bracket-prefixed text in keys and list items. Keys and items retain authored order, including repeated keys. Quoted and block scalars retain decoded text. Values are limited to 128 levels and the configured input byte budget. | Anchors, aliases, tags, complex keys, multiple documents, preprocessing, highlights and PlantUML style commands. |
 
 The facade's typed models are available in graphics-free builds. Portable v2
 adds model payloads for both families. V1 retains the block envelope and
@@ -209,6 +209,28 @@ retains comments, quoting, backslashes and indented block scalar content for
 the parser. Invalid data produces a located diagnostic and valid siblings
 can still render. The pinned Java syntax mode can classify an invalid data
 body by dialect while rendering an error card.
+
+The pinned PlantUML 1.2026.2 process comparison exercises SVG labels and
+decodes PNG frames for [bare percent](../../tests/plantuml-yaml/percent.puml),
+[bracket-prefixed text](../../tests/plantuml-yaml/bracket-key.puml),
+[legacy close and UML sibling](../../tests/plantuml-yaml/legacy-terminator.puml),
+[standard flow](../../tests/plantuml-yaml/strict-flow.puml) and an
+[indented literal marker](../../tests/plantuml-yaml/literal-close.puml).
+The bracket extension covers plain labels without quote characters or nested
+collection delimiters. The suffix starts with text, which can include internal
+punctuation. A flow separator, closing delimiter or mapping colon immediately
+after the bracket remains on the standard YAML path.
+The Rust inspection tests check CRLF input, UTF-8 key and value spans, exact
+quoted and block scalar content, and malformed sibling recovery. Diagrs
+keeps flow maps structured and displays block scalar text. Java can display
+an inline map as text and omit the indented literal body from the table.
+
+The 305-input regression replay gained exactly four successful YAML inputs
+under each profile. The default profile went from 282 to 286 successes, the
+two-grant portal profile from 297 to 301, and the five-grant C4-capable portal
+profile from 298 to 302. All previously successful SVGs stayed byte-identical,
+including the C4 case in the five-grant profile. Ordered 32-input chunks and the
+full batch matched the singleton SVG sequence and aggregate exit status.
 
 ## Sequence scope
 

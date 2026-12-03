@@ -52,7 +52,9 @@ impl Dialect {
     }
 
     pub(crate) fn closes(self, tag: &str) -> bool {
-        tag == self.closing() || self == Self::Uml && matches!(tag, "@end" | "@endyml")
+        tag == self.closing()
+            || self == Self::Uml && matches!(tag, "@end" | "@endyml")
+            || self == Self::Yaml && tag == "@enduml"
     }
 
     pub(crate) fn is_data(self) -> bool {
@@ -118,11 +120,20 @@ impl Document {
         let mut input = source.text().split_inclusive('\n').peekable();
         let mut comment_open = None;
         let mut redundant_end = None;
+        let mut yaml_redundant_end = false;
         let mut yaml_frames: Option<crate::data::LiteralFrames<'_>> = None;
         while let Some(raw) = input.next() {
             let start_offset = next;
             let raw_opening = physical_opening(raw);
             let (_, raw_tag) = frame_tags(raw);
+            if yaml_redundant_end && raw_tag == "@endyaml" {
+                yaml_redundant_end = false;
+                next += raw.len();
+                continue;
+            }
+            if !raw_tag.is_empty() && !raw_tag.starts_with('\'') {
+                yaml_redundant_end = false;
+            }
             let at_frame = raw_opening.is_some()
                 || start.is_some_and(|(_, _, dialect)| {
                     dialect.closes(raw_tag)
@@ -224,8 +235,10 @@ impl Document {
                 start = None;
                 scanner.jaws = JawsNote::default();
                 yaml_frames = None;
-                redundant_end =
-                    (raw_tag != tag || tag != dialect.closing()).then_some(dialect.closing());
+                yaml_redundant_end = dialect == Dialect::Yaml && tag == "@enduml";
+                redundant_end = (dialect != Dialect::Yaml
+                    && (raw_tag != tag || tag != dialect.closing()))
+                .then_some(dialect.closing());
                 document.blocks.push(AuthoredBlock {
                     span: source.span(opening..span.bytes().end).unwrap(),
                     body: source.span(body..body_end).unwrap(),
