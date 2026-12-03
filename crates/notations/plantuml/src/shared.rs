@@ -39,6 +39,7 @@ pub(crate) fn collect<Id>(
                 } => {
                     let family = ast.diagram_kind();
                     let valid = match binding {
+                        NoteBinding::CompactSide => family == DiagramKind::Sequence,
                         NoteBinding::BareParticipant => {
                             family == DiagramKind::Sequence && targets.len() == 1
                         }
@@ -117,7 +118,9 @@ pub(crate) fn collect<Id>(
                     if !text.is_empty() {
                         source.append(text, &node.span, !matches!(binding, NoteBinding::Alias(_)));
                     }
-                    sources.push((source, false));
+                    let compact_opening =
+                        (*binding == NoteBinding::CompactSide).then_some(&node.span);
+                    sources.push((source, false, compact_opening));
                     payload = Some(Payload::Annotation(presentation.annotations.len()));
                     let mut style = crate::styles::resolve(
                         styles,
@@ -173,12 +176,23 @@ pub(crate) fn collect<Id>(
                         image: None,
                     });
                 }
-                Command::EndText => payload = None,
+                Command::EndText => {
+                    if let Some(Payload::Annotation(index)) = payload.take() {
+                        let (source, _, compact_opening) = &mut sources[index];
+                        if let Some(opening) = compact_opening {
+                            source.finish_note(opening, &node.span);
+                        }
+                    }
+                }
                 Command::TextLine(line) => {
                     let text = match payload {
                         Some(Payload::Annotation(index)) => {
-                            let (source, literal) = &mut sources[index];
-                            source.append_payload_line(line, &node.span);
+                            let (source, literal, compact_opening) = &mut sources[index];
+                            if let Some(opening) = compact_opening {
+                                source.append_note_line(line, &node.span, opening);
+                            } else {
+                                source.append_payload_line(line, &node.span);
+                            }
                             *literal |= jaws_payload;
                             &mut presentation.annotations[index].text
                         }
@@ -242,20 +256,38 @@ pub(crate) fn collect<Id>(
             });
         }
     }
-    for (annotation, (source, literal)) in presentation.annotations.iter_mut().zip(sources) {
+    for (annotation, (source, literal, compact_opening)) in
+        presentation.annotations.iter_mut().zip(sources)
+    {
         if literal {
             annotation.display.clone_from(&annotation.text);
             annotation.rich = Some(source.parse_literal());
             continue;
         }
+        let compact_side = compact_opening.is_some();
+        let rich = if compact_side {
+            annotation.text.clone_from(&source.text);
+            source.parse_multiline_note()
+        } else {
+            source.parse(true)
+        };
+        let compact_display;
+        let label = if compact_side {
+            compact_display = crate::creole::note_lines(&annotation.text)
+                .collect::<Vec<_>>()
+                .join("\n");
+            &compact_display
+        } else {
+            &annotation.text
+        };
         annotation.display = display_with_references(
-            &annotation.text,
+            label,
+            !compact_side,
             |_, _| {},
             |range, link| {
                 annotation.links.push(InlineLink { range, link });
             },
         );
-        let rich = source.parse(true);
         if crate::creole::styled(&rich, &annotation.text) {
             annotation.rich = Some(rich);
         }
@@ -505,11 +537,12 @@ fn references(line: &str) -> impl Iterator<Item = (usize, usize, TextReferenceKi
 
 /// Plain-text display for the supported PlantUML text constructs.
 pub(crate) fn display_text(label: &str) -> String {
-    display_with_references(label, |_, _| {}, |_, _| {})
+    display_with_references(label, true, |_, _| {}, |_, _| {})
 }
 
 fn display_with_references(
     label: &str,
+    backslash_breaks: bool,
     mut sprite: impl FnMut(&str, std::ops::Range<usize>),
     mut emit: impl FnMut(std::ops::Range<usize>, Hyperlink),
 ) -> String {
@@ -541,10 +574,11 @@ fn display_with_references(
                 sprite(name, start..result.len());
             }
             input = tail;
-        } else if let Some(tail) = input
-            .strip_prefix(r"\n")
-            .or_else(|| input.strip_prefix("<br>"))
-        {
+        } else if let Some(tail) = input.strip_prefix("<br>").or_else(|| {
+            backslash_breaks
+                .then(|| input.strip_prefix(r"\n"))
+                .flatten()
+        }) {
             result.push('\n');
             input = tail;
         } else if let Some((body, tail)) = ["**", "//", "__", "~~"]
@@ -616,6 +650,7 @@ pub(crate) fn label_bands(
             let mut sprites = Vec::new();
             let text = display_with_references(
                 line,
+                true,
                 |name, range| {
                     sprites.push(InlineSprite {
                         name: name.to_owned(),

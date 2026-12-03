@@ -170,6 +170,27 @@ impl<'a> LabelSource<'a> {
         self.append_payload_fragment(label, command, false, true);
     }
 
+    pub fn append_note_line(
+        &mut self,
+        label: &str,
+        command: &ExpansionSpan,
+        opening: &ExpansionSpan,
+    ) {
+        let previous = self.pieces.last().map_or(opening, |(_, span)| span);
+        let rows = self.blank_note_rows(previous, command);
+        self.text.extend(std::iter::repeat_n('\n', rows));
+        self.push(label, command, false, true);
+    }
+
+    pub fn finish_note(&mut self, opening: &ExpansionSpan, closing: &ExpansionSpan) {
+        let rows = if let Some((_, last)) = self.pieces.last() {
+            self.blank_note_rows(last, closing)
+        } else {
+            self.blank_note_rows(opening, closing).saturating_sub(1)
+        };
+        self.text.extend(std::iter::repeat_n('\n', rows));
+    }
+
     pub fn append_payload_fragment(
         &mut self,
         label: &str,
@@ -178,35 +199,49 @@ impl<'a> LabelSource<'a> {
         preserve_indent: bool,
     ) {
         if let Some((_, previous)) = self.pieces.last() {
-            if let (Some(previous), Some(current)) = (
-                self.expanded.origin(previous),
-                self.expanded.origin(command),
-            ) {
-                if previous.invocations == current.invocations
-                    && previous.includes == current.includes
-                {
-                    if let Some(file) = self.expanded.files().iter().find(|file| {
-                        file.slice(&previous.authored).is_some()
-                            && file.slice(&current.authored).is_some()
-                    }) {
-                        let gap = previous.authored.bytes().end..current.authored.bytes().start;
-                        if let Some(gap) = file
-                            .text()
-                            .get(gap)
-                            .filter(|gap| gap.chars().all(char::is_whitespace))
-                        {
-                            let skipped = gap
-                                .bytes()
-                                .filter(|&ch| ch == b'\n')
-                                .count()
-                                .saturating_sub(1);
-                            self.text.extend(std::iter::repeat_n('\n', skipped));
-                        }
-                    }
-                }
+            if let Some(gap) = self
+                .authored_gap(previous, command)
+                .filter(|gap| gap.chars().all(char::is_whitespace))
+            {
+                let rows = gap
+                    .bytes()
+                    .filter(|&ch| ch == b'\n')
+                    .count()
+                    .saturating_sub(1);
+                self.text.extend(std::iter::repeat_n('\n', rows));
             }
         }
         self.push(label, command, from_end, preserve_indent);
+    }
+
+    fn authored_gap(&self, before: &ExpansionSpan, after: &ExpansionSpan) -> Option<&str> {
+        let before = self.expanded.origin(before)?;
+        let after = self.expanded.origin(after)?;
+        if before.invocations != after.invocations || before.includes != after.includes {
+            return None;
+        }
+        let file = self.expanded.files().iter().find(|file| {
+            file.slice(&before.authored).is_some() && file.slice(&after.authored).is_some()
+        })?;
+        file.text()
+            .get(before.authored.bytes().end..after.authored.bytes().start)
+    }
+
+    fn blank_note_rows(&self, before: &ExpansionSpan, after: &ExpansionSpan) -> usize {
+        let Some(gap) = self.authored_gap(before, after) else {
+            return 0;
+        };
+        // Exclude the two partial lines. Comment lines may sit next to whole
+        // blank lines and must not hide those rows from the note.
+        let mut lines = gap.split('\n');
+        lines.next();
+        lines.next_back();
+        let mut comments = crate::document::CommentScanner::default();
+        lines
+            .filter(|line| {
+                comments.scan_inner(line, false, |_| {}).is_some() && line.trim().is_empty()
+            })
+            .count()
     }
 
     fn push(
@@ -310,8 +345,18 @@ impl<'a> LabelSource<'a> {
         Parser {
             input: self,
             literal_underline: false,
+            multiline_note: false,
         }
         .document(blocks)
+    }
+
+    pub fn parse_multiline_note(&self) -> RichDocument {
+        Parser {
+            input: self,
+            literal_underline: false,
+            multiline_note: true,
+        }
+        .document(true)
     }
 
     pub fn parse_literal(&self) -> RichDocument {
@@ -381,6 +426,7 @@ pub(crate) fn relation_label(
     Parser {
         input: &source,
         literal_underline: true,
+        multiline_note: false,
     }
     .document(false)
 }
@@ -396,6 +442,23 @@ pub(crate) fn styled(document: &RichDocument, raw: &str) -> bool {
 struct Parser<'a> {
     input: &'a LabelSource<'a>,
     literal_underline: bool,
+    multiline_note: bool,
+}
+
+pub(crate) fn note_lines(text: &str) -> impl Iterator<Item = &str> {
+    let indent = |line: &str| {
+        line.bytes()
+            .take_while(|ch| matches!(ch, b' ' | b'\t'))
+            .count()
+    };
+    let columns = text
+        .lines()
+        .map(|line| (indent(line), line.len()))
+        .filter_map(|(indent, length)| (indent < length).then_some(indent))
+        .min()
+        .unwrap_or(0);
+    text.split('\n')
+        .map(move |line| &line[indent(line).min(columns)..])
 }
 
 impl Parser<'_> {
@@ -408,7 +471,16 @@ impl Parser<'_> {
                     .located(text, RichBlock::Paragraph(self.inlines(text, 0)))],
             };
         }
-        let mut lines = block_lines(text).peekable();
+        let mut physical_note_lines = note_lines(if self.multiline_note { text } else { "" });
+        let mut creole_lines = block_lines(text);
+        let mut lines = std::iter::from_fn(|| {
+            if self.multiline_note {
+                physical_note_lines.next()
+            } else {
+                creole_lines.next()
+            }
+        })
+        .peekable();
         let mut output = Vec::new();
         while let Some(line) = lines.next() {
             let trimmed = line.trim();
@@ -504,7 +576,12 @@ impl Parser<'_> {
                     .collect();
                 RichBlock::Table(rows)
             } else {
-                RichBlock::Paragraph(self.inlines(line.trim_start(), 0))
+                let paragraph = if self.multiline_note {
+                    line
+                } else {
+                    line.trim_start()
+                };
+                RichBlock::Paragraph(self.inlines(paragraph, 0))
             };
             // Include the complete construct, including all of its rows/items.
             let end = lines.peek().map_or(text.len(), |line| {
@@ -603,7 +680,7 @@ impl Parser<'_> {
     fn token(&self, input: &str, depth: usize, preceded_by_colon: bool) -> Option<(usize, Inline)> {
         if let Some(token) = [r"\n", "<br/>", "<br>", "\n"]
             .into_iter()
-            .find(|token| input.starts_with(token))
+            .find(|&token| (token != r"\n" || !self.multiline_note) && input.starts_with(token))
         {
             return Some((token.len(), Inline::Break));
         }

@@ -702,3 +702,133 @@ fn activity_final_and_implicit_classifiers_can_host_following_notes() {
         assert!(text_rect(&prepared.scene.items, label).is_some());
     }
 }
+
+#[test]
+fn compact_sequence_side_notes_keep_host_text_and_source_boundaries() {
+    use diagrs::{plantuml::Document, sequence::Model};
+
+    let app = app();
+    let (source, blocks) = analyze(
+        &app,
+        include_str!("../../plantuml-baseline/cases/sequence-statement-gaps/input.puml"),
+    );
+    assert_eq!(blocks.len(), 7);
+
+    for (index, labels, host, header, side, fill) in [
+        (
+            0,
+            &["Request", "Reply"][..],
+            0,
+            "noteleft #PaleGreen",
+            "left",
+            Some([152, 251, 152]),
+        ),
+        (
+            1,
+            &["Offer", "Receipt", "File"][..],
+            1,
+            "noteright #LightBlue",
+            "right",
+            Some([173, 216, 230]),
+        ),
+        (2, &["Open", "Closed"][..], 0, "noteleft", "left", None),
+    ] {
+        let block = &blocks[index];
+        block.validate_strict().unwrap();
+        let model = block.model::<Sequence>().unwrap();
+        let presentation = block.presentation::<Presentation>().unwrap();
+        assert_eq!(model.participants.len(), 2);
+        let messages: Vec<_> = model.messages_in(Model::ROOT).collect();
+        assert_eq!(
+            messages
+                .iter()
+                .map(|(_, m, _)| m.label.as_deref().unwrap())
+                .collect::<Vec<_>>(),
+            labels
+        );
+        let [note] = presentation.document.annotations.as_slice() else {
+            panic!("expected one side note");
+        };
+        assert_eq!(note.placement, side);
+        assert!(note.targets.is_empty());
+        assert_eq!(source.slice(&note.origin.authored), Some(header));
+        assert_eq!(note.style.fill.as_ref().map(|fill| fill.value), fill);
+        assert_eq!(presentation.message_notes[&0], messages[host].0);
+
+        let expected_lines = [
+            &[
+                "First feather",
+                r"  Second \n literal",
+                "Finch -> Wren : Inscription",
+            ][..],
+            &["  Ledger checked", "    Mark water proof"][..],
+            &["", "Warm lamp", "", "Spare wick", ""][..],
+        ][index];
+        let rich = note.rich.as_ref().unwrap();
+        assert_eq!(rich.plain_text(), expected_lines.join("\n"));
+        assert_eq!(note.display, expected_lines.join("\n"));
+        if index == 0 {
+            assert_eq!(
+                note.text,
+                "    First **feather**\n      Second \\n literal\n    Finch -> Wren : Inscription"
+            );
+            let authored = rich.blocks[1].origins[0].source.as_ref().unwrap();
+            assert_eq!(source.slice(authored), Some(r"Second \n literal"));
+        }
+        let prepared = app.prepare(block, RenderOptions::default()).unwrap();
+        let scene = &prepared.scene.items;
+        let first_visible = expected_lines.iter().find(|line| !line.is_empty()).unwrap();
+        let note_rect = text_rect(scene, first_visible).unwrap();
+        let host_rect = text_rect(scene, labels[host]).unwrap();
+        let next_rect = text_rect(scene, labels[host + 1]).unwrap();
+        assert!(bottom(note_rect) < next_rect.origin.y);
+        if side == "left" {
+            assert!(right(note_rect) < host_rect.origin.x);
+        } else {
+            assert!(note_rect.origin.x > right(host_rect));
+        }
+    }
+
+    let scanned = Document::scan(&source);
+    let expanded = scanned
+        .expand(1, &|_: &std::path::Path, _: &std::path::Path| None)
+        .unwrap();
+    let continued = expanded
+        .origin_map()
+        .iter()
+        .find(|entry| expanded.text().slice(&entry.expanded) == Some("Mark **water proof**"))
+        .unwrap();
+    assert_eq!(
+        expanded
+            .authored_fragments(&continued.expanded)
+            .unwrap()
+            .iter()
+            .map(|span| source.slice(span).unwrap())
+            .collect::<Vec<_>>(),
+        ["Mark **water", " proof**"]
+    );
+
+    blocks[3].validate_strict().unwrap();
+    assert!(blocks[3]
+        .presentation::<Presentation>()
+        .unwrap()
+        .document
+        .annotations
+        .is_empty());
+    for (index, expected) in [(4, "notelef #PaleGreen"), (5, "noteright #LightBlue")] {
+        let diagnostics = blocks[index].validate_strict().unwrap_err();
+        assert_eq!(
+            source.slice(diagnostics[0].source.as_ref().unwrap()),
+            Some(expected)
+        );
+    }
+    let sibling = &blocks[6];
+    sibling.validate_strict().unwrap();
+    let scene = app
+        .prepare(sibling, RenderOptions::default())
+        .unwrap()
+        .scene;
+    assert!(text_rect(&scene.items, "Sibling recovered").is_some());
+    assert!(text_rect(&scene.items, "Acknowledged").is_some());
+    assert!(text_rect(&scene.items, "noteright #LightBlue").is_some());
+}

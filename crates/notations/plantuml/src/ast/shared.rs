@@ -8,6 +8,7 @@ use super::{name_token, Failure, NodeKind, Syntax, Unsupported};
 pub enum NoteBinding {
     #[default]
     Default,
+    CompactSide,
     BareParticipant,
     BracedEntity,
     Member,
@@ -65,6 +66,7 @@ pub enum Command {
 struct TextBlock {
     ending: &'static str,
     sprite: bool,
+    compact_side: bool,
 }
 
 #[derive(Clone, Default)]
@@ -81,7 +83,7 @@ impl Parser {
     pub(crate) fn in_side_note(&self) -> bool {
         self.text
             .as_ref()
-            .is_some_and(|text| text.ending == "end note")
+            .is_some_and(|text| text.ending == "end note" && !text.compact_side)
     }
 
     pub(crate) fn needs_legend_end(&self, line: &str) -> bool {
@@ -111,8 +113,10 @@ impl Parser {
                 }
                 return Some(Ok(TextLine(line.to_owned())));
             }
-            return Some(Ok(
-                if line.eq_ignore_ascii_case(block.ending)
+            let ends = if block.compact_side {
+                line.eq_ignore_ascii_case("endnote") || line.eq_ignore_ascii_case("end note")
+            } else {
+                line.eq_ignore_ascii_case(block.ending)
                     || matches!(block.ending, "end note" | "end hnote" | "end rnote")
                         && note_end(line)
                     || block.sprite
@@ -127,13 +131,12 @@ impl Parser {
                                 .trim_start()
                                 .eq_ignore_ascii_case(expected.trim_start())
                         })
-                {
-                    self.text = None;
-                    EndText
-                } else {
-                    TextLine(line.to_owned())
-                },
-            ));
+            };
+            if ends {
+                self.text = None;
+                return Some(Ok(EndText));
+            }
+            return Some(Ok(TextLine(line.to_owned())));
         }
         if let Some(scope) = &self.skin {
             return Some(if line == "}" {
@@ -178,6 +181,26 @@ impl Parser {
         let lower = lower.strip_suffix(':').unwrap_or(&lower);
         if super::arrow_token(tail).is_some() {
             return None;
+        }
+        if matches!(lower, "noteleft" | "noteright") && !keyword.ends_with(':') {
+            let (remainder, color) = ending_color(tail);
+            if !remainder.is_empty() {
+                return None;
+            }
+            self.text = Some(TextBlock {
+                ending: "end note",
+                sprite: false,
+                compact_side: true,
+            });
+            return Some(Ok(Annotation {
+                kind: AnnotationKind::Note,
+                binding: NoteBinding::CompactSide,
+                note_shape: NoteShape::Default,
+                placement: lower["note".len()..].to_owned(),
+                targets: Vec::new(),
+                color,
+                text: String::new(),
+            }));
         }
         let annotation = match lower {
             "title" => Some((AnnotationKind::Title, "end title")),
@@ -240,6 +263,7 @@ impl Parser {
                 self.text = Some(TextBlock {
                     ending,
                     sprite: false,
+                    compact_side: false,
                 });
             }
             let note_shape = match lower {
@@ -353,6 +377,7 @@ impl Parser {
         self.text = ending.map(|ending| TextBlock {
             ending,
             sprite: true,
+            compact_side: false,
         });
         Ok(Command::Sprite {
             name: name.to_owned(),

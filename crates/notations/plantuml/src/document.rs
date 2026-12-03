@@ -626,7 +626,7 @@ impl CommentScanner {
         self.scan_inner(raw, true, comment)
     }
 
-    fn scan_inner<'a>(
+    pub(crate) fn scan_inner<'a>(
         &mut self,
         raw: &'a str,
         trim: bool,

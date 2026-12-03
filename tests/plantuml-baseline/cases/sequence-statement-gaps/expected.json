@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Independently authored for close-plantuml-sequence-statement-gaps",
+    "source": "input.puml",
+    "review": "Java 1.2026.2 in SANDBOX. The SVGs show side, fill, ordered note lines, leading, interior and trailing blank rows, a literal backslash-n, a command-like line inside a note and visible text joined across a physical continuation."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"scene": {"labels": ["Request", "First feather", "Second \\n literal", "Finch -> Wren : Inscription", "Reply"]}}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"scene": {"labels": ["Offer", "Receipt", "\u2002\u2002Ledger checked", "Mark water proof", "File"]}}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"scene": {"labels": ["Open", "Warm lamp", "Spare wick", "Closed"]}}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"scene": {"labels": ["Request", "Reply"]}}},
+    {"java": {"status": "rejected", "line": 3, "message": "Syntax Error? (Assumed diagram type: component)"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 3, "message": "Syntax Error? (Assumed diagram type: component)"}, "facts": {}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"scene": {"labels": ["Sibling recovered", "noteright #LightBlue", "Acknowledged"]}}}
+  ]
+}

@@ -369,6 +369,15 @@ impl ExpandedBlock {
                     evidence.sequence_command = true;
                     evidence.explicit_sequence = true;
                 }
+                if matches!(
+                    &command,
+                    Ok(NodeKind::Shared(shared::Command::Annotation {
+                        binding: shared::NoteBinding::CompactSide,
+                        ..
+                    }))
+                ) {
+                    evidence.sequence_command = true;
+                }
                 command
             } else if line == "<style>" {
                 style = Some(Vec::new());

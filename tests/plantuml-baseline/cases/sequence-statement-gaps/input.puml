@@ -1,0 +1,68 @@
+@startuml
+Finch -> Wren : Request
+noteleft #PaleGreen
+    First **feather**
+      Second \n literal
+    Finch -> Wren : Inscription
+endnote
+Wren --> Finch : Reply
+@enduml
+
+@startuml
+Lark -> Heron : Offer
+Heron --> Lark : Receipt
+noteright #LightBlue
+  Ledger /'''splice'''/checked
+    Mark **water\
+ proof**
+end note
+Lark -> Heron : File
+@enduml
+
+@startuml
+Crane -> Owl ++ : Open
+Owl --
+noteleft
+
+    Warm **lamp**
+
+' wick inventory
+/'
+    inventory code
+
+'/
+    Spare wick
+
+endnote
+Owl --> Crane : Closed
+@enduml
+
+@startuml
+Finch -> Wren : Request
+Wren --> Finch : Reply
+@enduml
+
+@startuml
+Finch -> Wren : Request
+notelef #PaleGreen
+    First feather
+endnote
+Wren --> Finch : Reply
+@enduml
+
+@startuml
+Lark -> Heron : Offer
+noteright #LightBlue
+    Ledger checked
+endhnote
+Heron --> Lark : Filed
+@enduml
+
+@startuml
+participant noteleft
+noteleft -> Jay : Sibling recovered
+note right
+    noteright #LightBlue
+endnote
+Jay --> noteleft : Acknowledged
+@enduml
