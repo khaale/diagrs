@@ -10,7 +10,7 @@ use diagrs::{
     structural::{
         presentation::{
             uml::{CompoundFamily, CompoundPresenter, Diagram},
-            MeasuredGraph, PlacedGraph, Side, StructuralPresenter, View,
+            LabelContent, MeasuredGraph, PlacedGraph, Side, StructuralPresenter, View,
         },
         uml::{class::Class, deployment::Deployment, use_case::UseCase},
         Direction,
@@ -983,4 +983,213 @@ fn conventional_ortho_can_enter_an_actor_from_above() {
             .unwrap();
         assert!(arrow.iter().all(|wing| wing.y < end.y - 5.0));
     }
+}
+
+#[test]
+fn rust_graphviz_paints_measured_note_callouts() {
+    structural_note_callouts("graphviz-rust");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+#[ignore = "requires a host Graphviz 13+ installation and plugins"]
+fn native_graphviz_paints_measured_note_callouts() {
+    structural_note_callouts("graphviz");
+}
+
+#[test]
+fn elk_paints_measured_note_callouts() {
+    structural_note_callouts("elk");
+}
+
+fn structural_note_callouts(engine: &str) {
+    use diagrs::{
+        graphics::{Color, Item},
+        structural::presentation::uml::ClassObject,
+    };
+
+    fn paths(items: &[Item], offset: Point) -> Vec<(&Item, Point)> {
+        let mut found = Vec::new();
+        for item in items {
+            match &item.paint {
+                Paint::Group {
+                    items,
+                    offset: local,
+                    ..
+                } => found.extend(paths(items, offset.offset(*local))),
+                Paint::Path { .. } | Paint::StyledPath { .. } => found.push((item, offset)),
+                _ => {}
+            }
+        }
+        found
+    }
+
+    let app = app();
+    let prepared = prepare(
+        &app,
+        include_str!("../fixtures/annotations/callouts/class.puml"),
+        Some(engine),
+    );
+    let view = prepared.view::<Diagram<ClassObject>>().unwrap();
+    let placement = prepared.placement::<PlacedGraph>().unwrap();
+    let note_paths = paths(&prepared.scene.items, Point::default());
+
+    let (member_shift, points) = note_paths
+        .iter()
+        .find_map(|(item, shift)| {
+            let Paint::Path {
+                commands,
+                fill: Some(Color(255, 249, 218)),
+                ..
+            } = &item.paint
+            else {
+                return None;
+            };
+            let id = item.occurrence?;
+            matches!(view.object(id), Some(ClassObject::Member(_))).then_some((*shift, commands))
+        })
+        .expect("member note outline and association");
+    let (owner, row, row_height) = compound::<Class>(&prepared)
+        .nodes
+        .iter()
+        .find_map(|node| {
+            node.labels
+                .iter()
+                .position(|label| {
+                    matches!(&label.content, LabelContent::Text(text, _) if text.lines[0].text == "dispatch()")
+                })
+                .map(|index| (node.id, index, node.labels[index].size.height))
+        })
+        .unwrap();
+    let target = &placement.nodes[&owner];
+    let [.., PathCommand::Line(base_a), PathCommand::Line(tip), PathCommand::Line(base_b), PathCommand::Close] =
+        points.as_slice()
+    else {
+        panic!("right-side member note needs an integrated wedge");
+    };
+    assert_eq!(points.len(), 9);
+    assert_eq!(tip.x, target.bounds.origin.x + target.bounds.size.width);
+    assert_eq!(tip.y, target.labels[row].y + row_height / 2.0);
+    assert!(base_a.x > tip.x);
+    assert_eq!(base_a.x, base_b.x);
+    assert!(base_a.y > base_b.y);
+
+    let colored = note_paths.iter().find_map(|(item, shift)| {
+        let Paint::Path {
+            commands,
+            fill: Some(Color(255, 228, 225)),
+            ..
+        } = &item.paint
+        else {
+            return None;
+        };
+        let [.., PathCommand::Line(a), PathCommand::Line(tip), PathCommand::Line(b), PathCommand::Close] =
+            commands.as_slice()
+        else {
+            return None;
+        };
+        assert_eq!(commands.len(), 9);
+        assert!(tip.x < a.x && a.x == b.x);
+        Some([a.offset(*shift), tip.offset(*shift), b.offset(*shift)])
+    }).expect("authored MistyRose wedge");
+    let mut dashed = 0;
+    let mut relation_notes = 0;
+    for (item, _) in &note_paths {
+        match &item.paint {
+            Paint::Path {
+                commands,
+                fill: Some(Color(173, 216, 230)),
+                ..
+            } => {
+                assert_eq!(
+                    commands.len(),
+                    6,
+                    "on-link note keeps its independent leader"
+                );
+                assert!(matches!(
+                    view.object(item.occurrence.unwrap()),
+                    Some(ClassObject::Relation(_))
+                ));
+                relation_notes += 1;
+            }
+            Paint::StyledPath {
+                dash: Some(_),
+                fill: None,
+                ..
+            } => dashed += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(dashed, 2);
+    assert_eq!(relation_notes, 1);
+    for command in points {
+        if let PathCommand::Move(point) | PathCommand::Line(point) = command {
+            let p = point.offset(member_shift);
+            assert!((0.0..prepared.scene.size.width).contains(&p.x));
+            assert!((0.0..prepared.scene.size.height).contains(&p.y));
+        }
+    }
+
+    let options = ExportOptions::default();
+    let svg = Svg.export(&prepared.scene, &options).unwrap();
+    assert!(std::str::from_utf8(&svg.bytes)
+        .unwrap()
+        .contains("fill=\"#ffe4e1\""));
+    let png = Png::default().export(&prepared.scene, &options).unwrap();
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png.bytes))
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    let [a, tip, b] = colored;
+    // Sample the projected interior just outside the body. A single rounded
+    // centroid can land on the antialiased border of a steep pointer.
+    let filled = (1..=4).any(|inset| {
+        let column = a.x.floor() as usize - inset;
+        let fraction = (column as f64 + 0.5 - tip.x) / (a.x - tip.x);
+        let y = tip.y + fraction * ((a.y + b.y) / 2.0 - tip.y);
+        let center = y.floor() as usize;
+        (center - 1..=center + 1).any(|row| {
+            let at = row * info.line_size + column * 4;
+            pixels[at..at + 4] == [255, 228, 225, 255]
+        })
+    });
+    assert!(filled, "authored fill is missing from the raster pointer");
+
+    let repeated = prepare(
+        &app,
+        concat!(
+            "@startuml\nclass Parcel\n",
+            "note right of Parcel #PaleGreen : Weigh\n",
+            "note right of Parcel #MistyRose : Seal\n",
+            "note right of Parcel #LightBlue : Dispatch\n@enduml\n"
+        ),
+        Some(engine),
+    );
+    let repeated_paths = paths(&repeated.scene.items, Point::default());
+    let tops = [
+        Color(152, 251, 152),
+        Color(255, 228, 225),
+        Color(173, 216, 230),
+    ]
+    .map(|color| {
+        repeated_paths
+            .iter()
+            .find_map(|(item, _)| match &item.paint {
+                Paint::Path {
+                    commands,
+                    fill: Some(fill),
+                    ..
+                } if *fill == color => {
+                    let PathCommand::Move(top) = commands[0] else {
+                        return None;
+                    };
+                    assert_eq!(commands.len(), 9);
+                    Some(top.y)
+                }
+                _ => None,
+            })
+            .expect("repeated note keeps its tapered pointer")
+    });
+    assert!(tops[0] < tops[1] && tops[1] < tops[2], "{tops:?}");
 }

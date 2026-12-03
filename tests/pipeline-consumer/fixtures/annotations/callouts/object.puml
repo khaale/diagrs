@@ -1,0 +1,8 @@
+@startuml
+object "Parcel 12" as Parcel
+object "Slot 4" as Slot
+Parcel --> Slot : assigned
+note top of Parcel #PaleGreen : Ready for loading
+note left of Slot #MistyRose : Reserved slot
+note right of Slot : Check the manifest
+@enduml

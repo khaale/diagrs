@@ -1,0 +1,22 @@
+@startuml
+class Parcel {
+  + weight : int
+  + dispatch()
+}
+class Depot
+class Ledger
+Parcel --> Depot : arrives
+note right on link #LightBlue : Arrival record
+Parcel -right-> Ledger : records
+note left of Parcel #PaleGreen : Weigh before dispatch
+note right of Parcel #MistyRose : Keep the seal intact
+note right of Parcel::"dispatch()"
+The dispatch operation is audited
+end note
+note bottom of Depot
+Leave a signed copy
+end note
+note "Shared policy" as Policy
+Policy .. Depot
+Policy .. Ledger
+@enduml

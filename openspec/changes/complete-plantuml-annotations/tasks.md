@@ -10,3 +10,10 @@
 - [x] 5. Publish executable examples and update the support matrix with the verified scope; compare actual images for visible behavior. Obtain Luna High verification, strict validation and Astra High final review before the local commit.
 
 The [annotation inventory](../../../docs/compatibility/plantuml-annotations.md) records the verified host behavior and remaining syntax variants.
+
+## Structural note placement and pointers
+
+- [x] 6. Reproduce object-target, member-target and relationship-target notes against pinned Java. Identify which styles use a filled tapered pointer and which use an independent leader.
+- [x] 7. Preserve the target and authored side. Paint folded note callout pointers with the note's effective fill where verified, keeping the body border, tip, target and scene bounds consistent. Verify dense and linked notes in native SVG and PNG, retain sibling behavior and publish paired synthetic acceptance with Luna High and Sol High.
+
+The [structural callout examples](../../../docs/compatibility/plantuml-note-callouts.md) record the pinned comparison and the verified renderer scope.

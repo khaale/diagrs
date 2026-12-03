@@ -10,8 +10,8 @@ use diagrs_core::{
 };
 use diagrs_graphics::{
     annotate_with_note_anchors, AnnotationLabel, Color, Font, Item, LightTheme as Theme,
-    MeasuredText, NoteTarget, OccurrenceId as Id, Paint, PathCommand as Path, Point, Presenter,
-    Rect, Scene, Size, Strength,
+    MeasuredText, NoteAnchor, NoteTarget, OccurrenceId as Id, Paint, PathCommand as Path, Point,
+    Presenter, Rect, Scene, Size, Strength,
 };
 
 use super::{
@@ -19,7 +19,10 @@ use super::{
     Style, ViewNode, LABEL_INSET,
 };
 use crate::{
-    uml::class::{Cardinality, Spot},
+    uml::{
+        class::{Cardinality, Class, Spot},
+        object::Object,
+    },
     Direction, ElementKind, LabelAlignment, Symbol,
 };
 
@@ -1019,7 +1022,17 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             Some(anchor.into())
                         }));
                     }
-                    NoteTarget::from_targets(annotation, |id| targets.get(&id).copied())
+                    NoteTarget::from_targets(annotation, |id| targets.get(&id).copied()).map(
+                        |anchor| {
+                            if matches!(F::KEY, Class::KEY | Object::KEY)
+                                && annotation.targets.len() == 1
+                            {
+                                anchor.map(NoteAnchor::with_tapered_callout)
+                            } else {
+                                anchor
+                            }
+                        },
+                    )
                 },
             );
         }

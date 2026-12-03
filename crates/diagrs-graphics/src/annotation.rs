@@ -25,6 +25,7 @@ pub struct NoteTarget {
 pub struct NoteAnchor {
     primary: NoteTarget,
     additional: Vec<NoteTarget>,
+    tapered: bool,
 }
 
 impl From<NoteTarget> for NoteAnchor {
@@ -32,7 +33,16 @@ impl From<NoteTarget> for NoteAnchor {
         Self {
             primary,
             additional: Vec::new(),
+            tapered: false,
         }
+    }
+}
+
+impl NoteAnchor {
+    /// Use a tapered section of the note outline for a single attachment.
+    pub fn with_tapered_callout(mut self) -> Self {
+        self.tapered = self.additional.is_empty();
+        self
     }
 }
 
@@ -48,6 +58,7 @@ impl NoteTarget {
                 Some(NoteAnchor {
                     primary: first,
                     additional: placed.collect(),
+                    tapered: false,
                 })
             } else {
                 Some(
@@ -395,7 +406,7 @@ impl AnnotationLabel {
             x: anchor.size.width / 2.0,
             y: anchor.size.height / 2.0,
         });
-        let mut bounds = Rect {
+        let bounds = Rect {
             size,
             origin: match side {
                 "left" => Point {
@@ -426,15 +437,7 @@ impl AnnotationLabel {
             .copied()
             .filter(|&rect| !contains(rect, anchor))
             .chain(earlier_notes.iter().copied());
-        while let Some(obstacle) = obstacles.clone().find(|&rect| overlaps(rect, bounds)) {
-            if vertical {
-                bounds.origin.y = bottom(obstacle) + 5.0;
-            } else {
-                bounds.origin.x = right(obstacle) + 5.0;
-            }
-        }
-
-        bounds
+        slide_past_obstacles(bounds, vertical, obstacles)
     }
 
     fn place(mut self, origin: Point, occurrence: Option<OccurrenceId>) -> Item {
@@ -488,6 +491,21 @@ fn overlaps(first: Rect, second: Rect) -> bool {
         && right(first) + 4.0 > second.origin.x
         && first.origin.y < bottom(second) + 4.0
         && bottom(first) + 4.0 > second.origin.y
+}
+
+fn slide_past_obstacles(
+    mut bounds: Rect,
+    vertical: bool,
+    obstacles: impl Iterator<Item = Rect> + Clone,
+) -> Rect {
+    while let Some(obstacle) = obstacles.clone().find(|&rect| overlaps(rect, bounds)) {
+        if vertical {
+            bounds.origin.y = bottom(obstacle) + 5.0;
+        } else {
+            bounds.origin.x = right(obstacle) + 5.0;
+        }
+    }
+    bounds
 }
 
 fn contains(outer: Rect, inner: Rect) -> bool {
@@ -592,9 +610,23 @@ impl NotePaint {
     }
 
     fn draw(self, items: &mut Vec<Item>, id: Option<OccurrenceId>, bounds: Rect) {
+        self.draw_with_tip(items, id, bounds, None);
+    }
+
+    fn draw_with_tip(
+        self,
+        items: &mut Vec<Item>,
+        id: Option<OccurrenceId>,
+        bounds: Rect,
+        pointer: Option<NotePointer>,
+    ) {
         if let (Some(fill), Some(border)) = (
-            self.fill
-                .filter(|_| !self.folded && self.shape == NoteShape::Default && self.shadow <= 0.0),
+            self.fill.filter(|_| {
+                pointer.is_none()
+                    && !self.folded
+                    && self.shape == NoteShape::Default
+                    && self.shadow <= 0.0
+            }),
             self.border,
         ) {
             items.push(box_item(id, bounds, fill, border));
@@ -651,9 +683,7 @@ impl NotePaint {
             );
             return;
         }
-        let fold = 9.0_f64
-            .min(bounds.size.width / 2.0)
-            .min(bounds.size.height / 2.0);
+        let fold = note_fold(bounds);
         let top_fold = Point { x: right - fold, y };
         let tip = Point {
             x: right,
@@ -663,14 +693,7 @@ impl NotePaint {
             Item {
                 occurrence: id,
                 paint: Paint::patterned_path(
-                    vec![
-                        PathCommand::Move(bounds.origin),
-                        PathCommand::Line(top_fold),
-                        PathCommand::Line(tip),
-                        PathCommand::Line(Point { x: right, y: lower }),
-                        PathCommand::Line(Point { x, y: lower }),
-                        PathCommand::Close,
-                    ],
+                    folded_outline(bounds, top_fold, tip, pointer),
                     self.fill,
                     self.fill_end,
                     self.border,
@@ -702,6 +725,197 @@ impl NotePaint {
             .with_stroke_opacity(self.stroke_opacity),
         });
     }
+}
+
+// The pointer replaces part of one straight edge of the folded outline.
+fn folded_outline(
+    bounds: Rect,
+    top_fold: Point,
+    fold_tip: Point,
+    pointer: Option<NotePointer>,
+) -> Vec<PathCommand> {
+    let corners = [
+        bounds.origin,
+        top_fold,
+        fold_tip,
+        Point {
+            x: right(bounds),
+            y: bottom(bounds),
+        },
+        Point {
+            x: bounds.origin.x,
+            y: bottom(bounds),
+        },
+    ];
+    let mut outline = vec![PathCommand::Move(corners[0])];
+    for (edge, end) in corners.into_iter().skip(1).chain([corners[0]]).enumerate() {
+        if let Some(pointer) = pointer.filter(|pointer| pointer.edge == edge) {
+            outline.extend(pointer.points.map(PathCommand::Line));
+        }
+        if edge < 4 {
+            outline.push(PathCommand::Line(end));
+        }
+    }
+    outline.push(PathCommand::Close);
+    outline
+}
+
+#[derive(Clone, Copy)]
+struct NotePointer {
+    edge: usize,
+    points: [Point; 3],
+}
+
+impl NotePointer {
+    fn new(anchor: Rect, side: &str, body: Rect) -> Self {
+        let [tip, _, _, base] = note_leader(anchor, side, body);
+        let fold = note_fold(body);
+        let (edge, start, end) = match side {
+            "left" => (2, body.origin.y + fold, bottom(body)),
+            "bottom" => (0, body.origin.x, right(body) - fold),
+            "top" => (3, right(body), body.origin.x),
+            _ => (4, bottom(body), body.origin.y),
+        };
+        let direction = (end - start).signum();
+        let vertical = matches!(edge, 2 | 4);
+        let axis = |point: Point| if vertical { point.y } else { point.x };
+        let length = (end - start).abs();
+        let half_base = 4.0_f64.min(length / 4.0);
+        let inset = half_base + 1.0_f64.min(length / 4.0);
+        let offset = ((axis(base) - start) * direction).clamp(inset, length - inset);
+        let center = start + direction * offset;
+        let at = |along| {
+            if vertical {
+                Point { y: along, ..base }
+            } else {
+                Point { x: along, ..base }
+            }
+        };
+        Self {
+            edge,
+            points: [
+                at(center - direction * half_base),
+                tip,
+                at(center + direction * half_base),
+            ],
+        }
+    }
+
+    fn crosses(self, rect: Rect) -> bool {
+        let corners = [
+            rect.origin,
+            Point {
+                x: right(rect),
+                y: rect.origin.y,
+            },
+            Point {
+                x: right(rect),
+                y: bottom(rect),
+            },
+            Point {
+                x: rect.origin.x,
+                y: bottom(rect),
+            },
+        ];
+        // Separating axes for the rectangle and the three sides of the wedge.
+        let normals = [(1.0, 0.0), (0.0, 1.0)].into_iter().chain((0..3).map(|i| {
+            let a = self.points[i];
+            let b = self.points[(i + 1) % 3];
+            (b.y - a.y, a.x - b.x)
+        }));
+        normals.into_iter().all(|(x, y)| {
+            let limits = |points: &[Point]| {
+                points
+                    .iter()
+                    .map(|p| p.x * x + p.y * y)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), value| {
+                        (min.min(value), max.max(value))
+                    })
+            };
+            let (a, b) = limits(&self.points);
+            let (c, d) = limits(&corners);
+            a < d && c < b
+        })
+    }
+}
+
+fn note_fold(bounds: Rect) -> f64 {
+    9.0_f64
+        .min(bounds.size.width / 2.0)
+        .min(bounds.size.height / 2.0)
+}
+
+fn callout_bounds(
+    label: &AnnotationLabel,
+    anchor: Rect,
+    side: &str,
+    obstacles: &[Rect],
+    notes: &[Rect],
+    previous: Option<Rect>,
+) -> Rect {
+    let vertical = matches!(side, "left" | "right");
+    let axis = |bounds: Rect| {
+        if vertical {
+            bounds.origin.y
+        } else {
+            bounds.origin.x
+        }
+    };
+    let earliest = previous.map(|bounds| {
+        (if vertical {
+            bottom(bounds)
+        } else {
+            right(bounds)
+        }) + 5.0
+    });
+    let mut ideal = label.note_bounds(anchor, side, &[], &[]);
+    if let Some(earliest) = earliest {
+        if vertical {
+            ideal.origin.y = ideal.origin.y.max(earliest);
+        } else {
+            ideal.origin.x = ideal.origin.x.max(earliest);
+        }
+    }
+    let bodies = obstacles
+        .iter()
+        .copied()
+        .filter(|&body| !contains(body, anchor))
+        .chain(notes.iter().copied());
+    let clear = |bounds| {
+        let pointer = NotePointer::new(anchor, side, bounds);
+        earliest.is_none_or(|limit| axis(bounds) >= limit)
+            && !bodies
+                .clone()
+                .any(|body| overlaps(body, bounds) || pointer.crosses(body))
+    };
+    if clear(ideal) {
+        return ideal;
+    }
+
+    // Try nearby rows or columns before accepting crossings in a crowded graph.
+    let baseline = slide_past_obstacles(ideal, vertical, bodies.clone());
+    let mut best = clear(baseline).then_some((axis(baseline) - axis(ideal), baseline));
+    for step in 1..=12 {
+        let distance = f64::from(step) * 8.0;
+        if best.is_some_and(|(cost, _)| cost <= distance) {
+            break;
+        }
+        for shift in [-distance, distance] {
+            let candidate = Rect {
+                origin: ideal.origin.offset(if vertical {
+                    Point { x: 0.0, y: shift }
+                } else {
+                    Point { x: shift, y: 0.0 }
+                }),
+                ..ideal
+            };
+            if clear(candidate) {
+                best = Some((distance, candidate));
+                break;
+            }
+        }
+    }
+    best.map_or(baseline, |(_, bounds)| bounds)
 }
 
 /// Height to reserve for one note row when no sprite catalog is supplied.
@@ -920,6 +1134,7 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
     let mut notes: Vec<_> = (0..annotations.len())
         .filter_map(|index| placed(index).map(|note| note.bounds))
         .collect();
+    let mut previous_callouts = std::collections::HashMap::new();
     let mut above = Vec::new();
     let mut below = Vec::new();
     let mut extent = Rect {
@@ -951,6 +1166,7 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
             let NoteAnchor {
                 primary: first,
                 additional,
+                tapered,
             } = target.into();
             let style = NotePaint::new(&annotation.style, NOTE_FILL, annotation.note_shape);
             if let Some(geometry) = placed(index) {
@@ -965,17 +1181,32 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                 continue;
             }
             let anchor = first.bounds;
-            let bounds = note_bounds_avoiding(
-                label,
-                anchor,
-                &annotation.placement,
-                obstacles,
-                &notes,
-                shafts,
-            );
-            if !annotation.without_leader
-                && !matches!(annotation.placement.as_str(), "over" | "across")
-            {
+            let side = annotation.placement.as_str();
+            let with_leader = !annotation.without_leader && !matches!(side, "over" | "across");
+            let tapered = tapered && with_leader && style.shape == NoteShape::Default;
+            let (bounds, pointer) = if tapered {
+                let side = match side {
+                    "left" | "top" | "bottom" => side,
+                    _ => "right",
+                };
+                let key = (first.occurrence, side);
+                let bounds = callout_bounds(
+                    label,
+                    anchor,
+                    side,
+                    obstacles,
+                    &notes,
+                    previous_callouts.get(&key).copied(),
+                );
+                previous_callouts.insert(key, bounds);
+                (bounds, Some(NotePointer::new(anchor, side, bounds)))
+            } else {
+                (
+                    note_bounds_avoiding(label, anchor, side, obstacles, &notes, shafts),
+                    None,
+                )
+            };
+            if with_leader && pointer.is_none() {
                 let mut leader_style = style;
                 if annotation.note_alias.is_some() {
                     leader_style.dash = Some(diagrs_core::DashPattern::DASHED);
@@ -996,7 +1227,14 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                     );
                 }
             }
-            paint_note_body(scene, first.occurrence, label.clone(), style, bounds);
+            paint_note_body_with_tip(
+                scene,
+                first.occurrence,
+                label.clone(),
+                style,
+                bounds,
+                pointer,
+            );
             notes.push(bounds);
             extent = envelope(
                 extent,
@@ -1421,7 +1659,18 @@ fn paint_note_body(
     appearance: NotePaint,
     bounds: Rect,
 ) {
-    appearance.draw(&mut scene.items, Some(id), bounds);
+    paint_note_body_with_tip(scene, id, label, appearance, bounds, None);
+}
+
+fn paint_note_body_with_tip(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    label: AnnotationLabel,
+    appearance: NotePaint,
+    bounds: Rect,
+    pointer: Option<NotePointer>,
+) {
+    appearance.draw_with_tip(&mut scene.items, Some(id), bounds, pointer);
     scene
         .items
         .push(label.place(bounds.origin.offset(Point { x: 8.0, y: 6.0 }), Some(id)));
