@@ -4,7 +4,9 @@ mod inspection;
 #[cfg(feature = "presentation")]
 pub mod presentation;
 
-use diagrs_core::{inspection::Projection, Family, Origin};
+use std::collections::HashMap;
+
+use diagrs_core::{inspection::Projection, Family, Origin, Styled};
 
 /// Source-authored appearance for file and structured data outlines.
 #[derive(Clone, Debug, Default)]
@@ -17,6 +19,23 @@ pub struct Presentation {
     pub header: diagrs_core::ElementStyle,
     pub separator: diagrs_core::ElementStyle,
     pub arrow: diagrs_core::ElementStyle,
+    /// Paint for the parent row that displays each selected value.
+    pub row_highlights: HashMap<ValueId, RowHighlight>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RowHighlight {
+    pub origin: Origin,
+    pub fill: Styled<[u8; 3]>,
+    pub fill_opacity: Option<Styled<u8>>,
+    pub key_ink: RowInk,
+    pub value_ink: RowInk,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RowInk {
+    pub color: Option<Styled<[u8; 3]>>,
+    pub opacity: Option<Styled<u8>>,
 }
 
 pub struct Files;

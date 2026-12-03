@@ -195,8 +195,8 @@ are skipped until a new explicit timestamp establishes the time.
 | Type | Verified subset | Open input gaps |
 |---|---|---|
 | Files | A slash-prefixed path per line. A trailing slash declares a directory. Directories merge by parent and name in first appearance order. Each file declaration has its own identity and authored segment location. Paths are literal diagram data. | Files notes and label markup. |
-| JSON | Strict JSON objects and arrays at the root, ordered members and items, typed scalars and empty containers. Repeated keys keep distinct occurrences. Number values retain their authored token and key/value locations use UTF-8 bytes. Nesting is limited to 128 value levels. | Highlights, styles and preprocessing. |
-| YAML | `@startyaml` with `@endyaml` or a physical `@enduml`, optionally followed by a redundant `@endyaml` after blank lines or line comments. A single mapping or sequence supports block and flow collections, scalar keys, YAML 1.2 Core Schema scalars and UTF-8 byte ranges. Block data also accepts standalone bare `%` values and bracket-prefixed text in keys and list items. Keys and items retain authored order, including repeated keys. Quoted and block scalars retain decoded text. Values are limited to 128 levels and the configured input byte budget. | Anchors, aliases, tags, complex keys, multiple documents, preprocessing, highlights and PlantUML style commands. |
+| JSON | Strict JSON objects and arrays at the root, ordered members and items, typed scalars and empty containers. Repeated keys keep distinct occurrences. Number values retain their authored token and key/value locations use UTF-8 bytes. Nesting is limited to 128 value levels. Supports the row highlights described below. | Wildcard highlights, additional styles and preprocessing. |
+| YAML | `@startyaml` with `@endyaml` or a physical `@enduml`, optionally followed by a redundant `@endyaml` after blank lines or line comments. A single mapping or sequence supports block and flow collections, scalar keys, YAML 1.2 Core Schema scalars and UTF-8 byte ranges. Block data also accepts standalone bare `%` values and bracket-prefixed text in keys and list items. Keys and items retain authored order, including repeated keys. Quoted and block scalars retain decoded text. Values are limited to 128 levels and the configured input byte budget. Supports the row highlights described below. | Anchors, aliases, tags, complex keys, multiple documents, preprocessing, wildcard highlights and additional style commands. |
 
 The facade's typed models are available in graphics-free builds. Portable v2
 adds model payloads for both families. V1 retains the block envelope and
@@ -245,6 +245,35 @@ two-grant portal profile from 297 to 301, and the five-grant C4-capable portal
 profile from 298 to 302. All previously successful SVGs stayed byte-identical,
 including the C4 case in the five-grant profile. Ordered 32-input chunks and the
 full batch matched the singleton SVG sequence and aggregate exit status.
+
+### JSON and YAML row highlights
+
+Column-zero `#highlight` directives address rows by case-sensitive key or
+zero-based decimal index, with `/` between path segments. Straight double
+quotes, curly double quotes and guillemets can delimit a segment with spaces
+and punctuation. A slash remains a separator
+inside quotes, trailing separators are ignored, and backslashes are literal.
+Pinned Java 1.2026.2 paints matching rows lime (`#CCFF02`) and
+uses the first directive when several target the same row. Unmatched paths
+leave the table unchanged.
+
+Authored `node highlight` styles can override the solid background and value ink.
+`node header highlight` can set key ink. A directive with `<<name>>` can select
+a matching `.name` style, with stereotype precedence over the unqualified
+rule. The verified color syntax includes eight-digit RGBA hex. Table
+separators retain their own line style, including solid separator colors in
+YAML. YAML highlight styles use a
+column-zero `<style>` block before the data payload.
+
+The [synthetic fixtures](../../tests/plantuml-data-highlights) cover the default
+palette, nested mappings, root and nested arrays, quoted keys, unused styles
+and translucent paint in the pinned SVG and PNG comparison. The pipeline
+tests compare typed payloads, authored byte spans and view occurrences with a
+same-length unhighlighted control. The 305-input replay retained all
+287 default, 302 two-grant and 303 five-grant successes with ordered singleton
+and batch parity. Three YAML renderings changed, with three, two and one
+highlighted rows. The fourth restored YAML input and other successful SVGs
+remained byte-identical.
 
 ## Sequence scope
 

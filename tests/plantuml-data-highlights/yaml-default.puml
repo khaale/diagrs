@@ -1,0 +1,8 @@
+@startyaml
+#highlight "item"
+#highlight "limits" / "upper"
+item: Cedar
+limits:
+  lower: 10
+  upper: 50
+@endyaml

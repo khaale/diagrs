@@ -1,9 +1,12 @@
+mod highlights;
 mod yaml;
 pub(crate) use yaml::LiteralFrames;
 
 use std::{borrow::Cow, collections::HashMap};
 
-use diagrs_core::{Block, Diagnostic, DiagnosticKind, Family, Origin, SourceFile, StyleProperty};
+use diagrs_core::{
+    Block, Diagnostic, DiagnosticKind, ElementStyle, Family, Origin, SourceFile, StyleProperty,
+};
 use diagrs_data::{
     Data, Entry, EntryId, EntryKind, FileTree, Files, Member, Presentation, StructuredData, Value,
     ValueId, ValueKind,
@@ -19,22 +22,60 @@ pub(crate) fn analyze(
     block: &AuthoredBlock,
     limits: ExpansionLimits,
 ) -> Block {
-    if block.dialect == Dialect::Yaml {
-        let body = source.slice(&block.body).unwrap();
-        let data = yaml::parse(
-            source,
-            block.body.bytes().start,
-            body,
-            limits.max_output_bytes,
-        );
-        return data_block(block, data).with_presentation(Presentation {
-            yaml_scalars: true,
-            ..Presentation::default()
-        });
-    }
     let body = source.slice(&block.body).unwrap();
     let start = block.body.bytes().start;
-    let (body, rules, diagnostics) = style_lines(source, body, start);
+    let mut highlights = highlights::Paths::default();
+    if block.dialect == Dialect::Yaml {
+        if body.len() > limits.max_output_bytes {
+            return data_block(
+                block,
+                yaml::parse(source, start, body, limits.max_output_bytes),
+            );
+        }
+        let preamble = yaml::style_preamble(body);
+        let (header, rules, diagnostics) = style_lines(
+            source,
+            &body[..preamble],
+            start,
+            block.dialect,
+            &mut highlights,
+        );
+        let normalized = match header {
+            Cow::Borrowed(_) => Cow::Borrowed(body),
+            Cow::Owned(mut header) => {
+                header.push_str(&body[preamble..]);
+                Cow::Owned(header)
+            }
+        };
+        let data = yaml::parse(source, start, &normalized, limits.max_output_bytes);
+        let row_highlights = if let Ok(data) = &data {
+            let mut frames = LiteralFrames::new(body);
+            let mut offset = start;
+            for raw in normalized.split_inclusive('\n') {
+                let directive = raw.starts_with(highlights::PREFIX);
+                if !frames.advance(directive.then_some(0), false) && directive {
+                    highlights.add(raw, source, offset);
+                }
+                offset += raw.len();
+            }
+            highlights.resolve(data, &rules, "yamldiagram")
+        } else {
+            HashMap::new()
+        };
+        return data_block(block, data)
+            .with_diagnostics(diagnostics)
+            .with_presentation(Presentation {
+                yaml_scalars: true,
+                row_highlights,
+                separator: ElementStyle {
+                    stroke: styles::resolve(&rules, "yamldiagram", "node separator", &[]).stroke,
+                    ..ElementStyle::default()
+                },
+                ..Presentation::default()
+            });
+    }
+    let (body, rules, diagnostics) =
+        style_lines(source, body, start, block.dialect, &mut highlights);
     let analyzed = match block.dialect {
         Dialect::Files => files(source, block, &body, start),
         Dialect::Json => {
@@ -50,7 +91,7 @@ pub(crate) fn analyze(
         _ => unreachable!("only standalone data reaches this parser"),
     }
     .with_diagnostics(diagnostics);
-    if rules.is_empty() {
+    if rules.is_empty() && highlights.is_empty() {
         return analyzed;
     }
     let json = block.dialect == Dialect::Json;
@@ -72,6 +113,9 @@ pub(crate) fn analyze(
         .collect();
     let (canvas, canvas_decoration) = styles::canvas(&canvas_rules, kind);
     let resolve = |role| styles::resolve(&rules, kind, role, &[]);
+    let row_highlights = analyzed
+        .model::<StructuredData>()
+        .map_or_else(HashMap::new, |data| highlights.resolve(data, &rules, kind));
     analyzed.with_presentation(Presentation {
         yaml_scalars: false,
         canvas,
@@ -84,6 +128,7 @@ pub(crate) fn analyze(
         } else {
             Default::default()
         },
+        row_highlights,
     })
 }
 
@@ -97,11 +142,13 @@ fn data_block(block: &AuthoredBlock, data: Result<Data, Diagnostic>) -> Block {
     .with_diagnostics(block.diagnostics().iter().cloned())
 }
 
-/// Blank style commands before parsing data without changing authored byte offsets.
+/// Blank presentation commands before parsing data without changing authored byte offsets.
 fn style_lines<'a>(
     source: &SourceFile,
     body: &'a str,
     start: usize,
+    dialect: Dialect,
+    highlights: &mut highlights::Paths<'a>,
 ) -> (Cow<'a, str>, Vec<StyleProperty>, Vec<Diagnostic>) {
     let mut buffer: Option<Vec<u8>> = None;
     let mut rules = Vec::new();
@@ -134,7 +181,9 @@ fn style_lines<'a>(
                 }
                 Some(result)
             }
-        } else if skin.unfinished() || !saw_data && line.starts_with("skinparam ") {
+        } else if dialect != Dialect::Yaml
+            && (skin.unfinished() || !saw_data && line.starts_with("skinparam "))
+        {
             if line.is_empty() || line.starts_with('\'') {
                 Some(Ok(NodeKind::StyleStart))
             } else {
@@ -146,6 +195,9 @@ fn style_lines<'a>(
                 }
                 result
             }
+        } else if dialect == Dialect::Json && raw.starts_with(highlights::PREFIX) {
+            highlights.add(raw, source, start + offset);
+            Some(Ok(NodeKind::StyleStart))
         } else {
             None
         };

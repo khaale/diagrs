@@ -7,7 +7,7 @@ use diagrs_graphics::{
 };
 
 use super::{fill_color, styled_path, text_color, text_item, OutlineElement, OutlineOccurrence};
-use crate::{Data, Presentation, StructuredData, ValueId, ValueKind};
+use crate::{Data, Presentation, RowInk, StructuredData, ValueId, ValueKind};
 
 const MARGIN: f64 = 10.0;
 const COLUMN_GAP: f64 = 40.0;
@@ -64,6 +64,7 @@ struct Table {
 
 struct Row {
     occurrence: OccurrenceId,
+    value_id: ValueId,
     key: Option<(String, OccurrenceId)>,
     value: Cell,
 }
@@ -110,6 +111,7 @@ fn table_view(data: &Data) -> Tables {
             };
             table.rows.push(Row {
                 occurrence,
+                value_id: child,
                 key,
                 value,
             });
@@ -315,10 +317,13 @@ impl Presenter for TablePresenter {
                     .rows
                     .iter()
                     .map(|row| {
+                        let highlight = style.row_highlights.get(&row.value_id);
+                        let header = with_ink(&style.header, highlight.map(|row| &row.key_ink));
+                        let node = with_ink(&style.node, highlight.map(|row| &row.value_ink));
                         let key = row
                             .key
                             .as_ref()
-                            .map(|(key, _)| self.text(key, &style.header, true, 1.0));
+                            .map(|(key, _)| self.text(key, &header, true, 1.0));
                         let null_marker = matches!(row.value, Cell::Null) && !style.yaml_scalars;
                         let (text, checkbox) = match &row.value {
                             Cell::Text(text) => (Some(text.as_str()), None),
@@ -332,12 +337,8 @@ impl Presenter for TablePresenter {
                             Cell::Child => (None, None),
                         };
                         let value = text.map(|text| {
-                            let mut label = self.text(
-                                text,
-                                &style.node,
-                                false,
-                                if null_marker { 0.6 } else { 1.0 },
-                            );
+                            let mut label =
+                                self.text(text, &node, false, if null_marker { 0.6 } else { 1.0 });
                             if null_marker {
                                 // The bundled font lacks the control-picture glyph.
                                 // Paint its readable abbreviation at symbol size.
@@ -453,22 +454,38 @@ impl Presenter for TablePresenter {
                         height: row_measure.height,
                     },
                 };
+                let highlight = style.row_highlights.get(&row.value_id);
+                if let Some(highlight) = highlight {
+                    let mut inset = row_bounds;
+                    inset.origin.x += 1.0;
+                    inset.size.width -= 2.0;
+                    let color = Color::from(highlight.fill.value);
+                    scene.items.push(Item {
+                        occurrence: Some(row.occurrence),
+                        paint: Paint::frame(inset, 2.0, Some(color), color)
+                            .with_transparent_stroke(true)
+                            .with_fill_opacity(
+                                highlight.fill_opacity.as_ref().map(|alpha| alpha.value),
+                            ),
+                    });
+                }
                 if let (Some((_, id)), Some(key)) = (&row.key, &row_measure.key) {
+                    let header = with_ink(&style.header, highlight.map(|row| &row.key_ink));
                     scene.items.push(cell_text(
                         *id,
                         row_bounds,
                         left + PAD,
                         measured.key_width - PAD * 2.0,
                         key,
-                        &style.header,
+                        &header,
                     ));
                 }
                 if let Some(value) = &row_measure.value {
+                    let node = with_ink(&style.node, highlight.map(|row| &row.value_ink));
                     let checkbox_space = row_measure.checkbox.map_or(0.0, |_| 15.0);
                     let x = divider_x + PAD;
                     let width = right - x - PAD - checkbox_space;
-                    let offset = style
-                        .node
+                    let offset = node
                         .horizontal_alignment
                         .as_ref()
                         .map_or(0.0, |align| align.value.offset(width, value.size.width));
@@ -481,7 +498,7 @@ impl Presenter for TablePresenter {
                                 y: y + row_measure.height / 2.0,
                             },
                             checked,
-                            &style.node,
+                            &node,
                         );
                     }
                     scene.items.push(cell_text(
@@ -490,7 +507,7 @@ impl Presenter for TablePresenter {
                         x + checkbox_space,
                         width,
                         value,
-                        &style.node,
+                        &node,
                     ));
                 }
             }
@@ -561,6 +578,16 @@ impl TablePresenter {
         }
         measured.with_foreground_opacity(style.text_alpha())
     }
+}
+
+fn with_ink<'a>(style: &'a ElementStyle, ink: Option<&RowInk>) -> Cow<'a, ElementStyle> {
+    let Some(ink) = ink.filter(|ink| ink.color.is_some() || ink.opacity.is_some()) else {
+        return Cow::Borrowed(style);
+    };
+    let mut style = style.clone();
+    style.text = ink.color.clone();
+    style.text_opacity = ink.opacity.clone();
+    Cow::Owned(style)
 }
 
 fn cell_text(

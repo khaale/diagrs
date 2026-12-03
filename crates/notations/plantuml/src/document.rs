@@ -143,8 +143,9 @@ impl Document {
                                 .scan(raw, |_| {})
                                 .is_some_and(|line| dialect.closes(frame_tags(&line).1))
                 });
-            let frame_column =
-                at_frame.then(|| raw.len() - raw.trim_start_matches([' ', '\t']).len());
+            let frame_column = at_frame
+                .then(|| raw.len() - raw.trim_start_matches([' ', '\t']).len())
+                .filter(|&column| column > 0);
             if yaml_frames
                 .as_mut()
                 .is_some_and(|frames| frames.advance(frame_column, incomplete_input))

@@ -1,0 +1,5 @@
+@startjson
+#highlight 0
+#highlight 2 / nest
+[null, 2, {"nest": 3, "other": 4}]
+@endjson

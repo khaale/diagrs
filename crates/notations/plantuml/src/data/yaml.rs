@@ -1,6 +1,6 @@
 mod compatibility;
 
-use std::ops::Range;
+use std::{iter, ops::Range};
 
 use diagrs_core::{Diagnostic, DiagnosticKind, Origin, SourceFile, SourceSpan};
 use diagrs_data::{Data, Member, Value, ValueId, ValueKind};
@@ -13,22 +13,28 @@ pub(crate) struct LiteralFrames<'a> {
     events: FrameEvents<'a>,
     retry_body: Option<&'a str>,
     line: usize,
+    leading_lines: usize,
     quote_at_eof: Option<bool>,
 }
 
 impl<'a> LiteralFrames<'a> {
     pub(crate) fn new(body: &'a str) -> Self {
+        let preamble = &body[..style_preamble(body)];
+        let lines = preamble.split_inclusive('\n').count();
+        let body = &body[preamble.len()..];
+        let starting_lines = move || iter::repeat_n('\n', lines);
         Self {
-            events: Parser::new_from_iter(Box::new(body.chars())),
+            events: Parser::new_from_iter(Box::new(starting_lines().chain(body.chars()))),
             retry_body: Some(body),
             line: 0,
+            leading_lines: lines,
             quote_at_eof: None,
         }
     }
 
     pub(crate) fn advance(&mut self, frame_column: Option<usize>, incomplete_input: bool) -> bool {
         self.line += 1;
-        let Some(column) = frame_column.filter(|&column| column > 0) else {
+        let Some(column) = frame_column else {
             return false;
         };
         if let Some(quote_at_eof) = self.quote_at_eof {
@@ -45,8 +51,10 @@ impl<'a> LiteralFrames<'a> {
                         == "while scanning a quoted scalar, found unexpected end of stream";
                     if !quote_at_eof {
                         if let Some(body) = self.retry_body.take() {
-                            self.events =
-                                Parser::new_from_iter(Box::new(compatibility::framing_chars(body)));
+                            self.events = Parser::new_from_iter(Box::new(
+                                iter::repeat_n('\n', self.leading_lines)
+                                    .chain(compatibility::framing_chars(body)),
+                            ));
                             continue;
                         }
                     }
@@ -72,6 +80,28 @@ impl<'a> LiteralFrames<'a> {
         }
         false
     }
+}
+
+/// Styles are recognized in the preamble before the first YAML data line.
+/// Column-zero tags distinguish authored style commands from scalar text.
+pub(super) fn style_preamble(body: &str) -> usize {
+    let mut in_style = false;
+    let mut offset = 0;
+    let mut end = 0;
+    for raw in body.split_inclusive('\n') {
+        offset += raw.len();
+        if in_style {
+            in_style = raw.trim() != "</style>";
+        } else if raw.trim_end() == "<style>" {
+            in_style = true;
+        } else if raw.trim().is_empty() || raw.trim_start().starts_with('#') {
+            continue;
+        } else {
+            break;
+        }
+        end = offset;
+    }
+    end
 }
 
 pub(super) fn parse(

@@ -1,0 +1,45 @@
+@startjson
+<style>
+jsonDiagram {
+  node {
+    highlight {
+      BackGroundColor #EAB47C
+      FontColor #195AB2
+      LineColor #FA1188
+      .accent {
+        BackGroundColor #20558380
+        FontColor #234C91
+      }
+      .unused {
+        BackGroundColor #CC11EE
+      }
+    }
+    header {
+      highlight {
+        FontColor #176926
+        BackGroundColor #AA0F77
+      }
+    }
+  }
+}
+</style>
+#highlight "Top Key"/
+#highlight "items" / "0"
+#highlight "items" / "1" / "é [v2] #key" <<accent>>
+#highlight "items" / "1" / "é [v2] #key" <<unused>>
+#highlight "items" / "01"
+#highlight "items" / "9"
+#highlight "missing" / "other"
+#highlight "absent/key"
+#highlight "MiXeD"
+#highlight "say "hi""
+#highlight mark\"up
+#highlight “curly”
+#highlight nbsp 
+{
+ "Top Key": true, "MiXeD": 5, "mixed": 6,
+ "items": [false, {"é [v2] #key": 12, "other": null}],
+ "absent/key": 2, "say \"hi\"": 7, "mark\\\"up": 8, "mark\"up": 9,
+ "curly": 10, "“curly”": 11, "nbsp\u00a0": 13, "nbsp": 14
+}
+@endjson

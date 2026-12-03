@@ -673,3 +673,191 @@ fn yaml_legacy_close_preserves_recovery_and_rejects_flow_extensions() {
         assert!(blocks[1].model::<Files>().is_some());
     }
 }
+
+#[test]
+fn yaml_highlight_commands_preserve_comments_literals_and_recovery() {
+    use diagrs::data::Presentation;
+
+    let text = concat!(
+        "@startyaml\n",
+        "#highlight target\n",
+        "<style>\n",
+        "  ' A comment in the style block\n",
+        "  node {\n",
+        "    highlight {\n",
+        "      BackgroundColor #EAB47C\n",
+        "    }\n",
+        "  }\n",
+        "</style>\n",
+        "# Ordinary YAML comment\n",
+        "target: true # authored inline comment\n",
+        "literal: |-\n",
+        "  #highlight literal\n",
+        "  <style>\n",
+        "  @endyaml\n",
+        "  !include raw.puml\n",
+        "quoted: \"start\n",
+        "  #highlight quoted\n",
+        "  end\"\n",
+        "  @endyaml\n",
+        "@startjson\n",
+        "#highlight broken\n",
+        "{\"broken\": ]}\n",
+        "@endjson\n",
+        "@startuml\n",
+        "Alice -> Bob : sibling\n",
+        "@enduml\n",
+    )
+    .replace('\n', "\r\n");
+    let source = SourceFile::new("highlight-literals.puml", text);
+    let blocks = app().analyze(NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 3);
+    blocks[0].validate_strict().unwrap();
+    assert!(!blocks[1].has_model());
+    assert_eq!(blocks[1].diagnostics()[0].kind, DiagnosticKind::Syntax);
+    assert!(blocks[2].model::<diagrs::sequence::Sequence>().is_some());
+
+    let data = blocks[0].model::<StructuredData>().unwrap();
+    assert!(matches!(data.values[0].kind, ValueKind::Boolean(true)));
+    assert!(matches!(&data.values[1].kind, ValueKind::String(text)
+        if text == "#highlight literal\n<style>\n@endyaml\n!include raw.puml"));
+    let quote = &data.values[2];
+    assert!(
+        matches!(&quote.kind, ValueKind::String(text) if text == "start #highlight quoted end")
+    );
+    assert_eq!(
+        source.slice(&quote.origin.authored),
+        Some("\"start\r\n  #highlight quoted\r\n  end\"")
+    );
+    let presentation = blocks[0].presentation::<Presentation>().unwrap();
+    assert_eq!(presentation.row_highlights.len(), 1);
+    let paint = &presentation.row_highlights[&diagrs::data::ValueId(0)];
+    assert_eq!(
+        source.slice(&paint.origin.authored),
+        Some("#highlight target")
+    );
+    assert_eq!(
+        source.slice(&paint.fill.origin.authored),
+        Some("BackgroundColor #EAB47C")
+    );
+}
+
+#[cfg(feature = "data-render")]
+#[test]
+fn highlighted_rows_keep_view_occurrences_and_portable_facts() {
+    use diagrs::{
+        data::presentation::Tables,
+        graphics::{Color, Font, Paint, PathFill},
+        RenderOptions,
+    };
+
+    let mut app = app();
+    app.register_data_pipelines(
+        Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap(),
+    )
+    .unwrap();
+    let lime = Color(204, 255, 2);
+    let peach = Color(234, 180, 124);
+    let blue = Color(32, 85, 131);
+    let cases: [(&str, &[(&str, Color, u8)]); 5] = [
+        (
+            include_str!("../../plantuml-data-highlights/yaml-default.puml"),
+            &[("Cedar", lime, 255), ("50", lime, 255)],
+        ),
+        (
+            include_str!("../../plantuml-data-highlights/json-styled.puml"),
+            &[
+                ("true", peach, 255),
+                ("5", peach, 255),
+                ("7", peach, 255),
+                ("8", peach, 255),
+                ("10", peach, 255),
+                ("13", peach, 255),
+                ("false", peach, 255),
+                ("12", blue, 128),
+            ],
+        ),
+        (
+            include_str!("../../plantuml-data-highlights/yaml-styled.puml"),
+            &[
+                ("true", peach, 255),
+                ("5", peach, 255),
+                ("false", peach, 255),
+                ("12", blue, 128),
+            ],
+        ),
+        (
+            include_str!("../../plantuml-data-highlights/json-root-array.puml"),
+            &[("null", lime, 255), ("3", lime, 255)],
+        ),
+        (
+            include_str!("../../plantuml-data-highlights/yaml-root-array.puml"),
+            &[("null", lime, 255), ("3", lime, 255)],
+        ),
+    ];
+    for (text, expected) in cases {
+        let mut in_style = false;
+        let control: String = text
+            .split_inclusive('\n')
+            .map(|line| {
+                in_style |= line.trim() == "<style>";
+                let blank = in_style || line.starts_with("#highlight ");
+                in_style &= line.trim() != "</style>";
+                if blank {
+                    format!("{}\n", " ".repeat(line.len() - 1))
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect();
+        let source = SourceFile::new("compare.puml", text);
+        let control = SourceFile::new("compare.puml", control);
+        for view in [InspectionView::Ast, InspectionView::Model] {
+            let facts = |input| {
+                serde_json::to_value(
+                    app.inspect_versioned(NOTATION, input, view, InspectionVersion::V2)
+                        .unwrap(),
+                )
+                .unwrap()
+            };
+            assert_eq!(facts(&source), facts(&control));
+        }
+        let prepare = |input| {
+            let blocks = app.analyze(NOTATION, input).unwrap();
+            blocks[0].validate_strict().unwrap();
+            app.prepare(&blocks[0], RenderOptions::default()).unwrap()
+        };
+        let prepared = prepare(&source);
+        let control = prepare(&control);
+        assert_eq!(prepared.scene.size, control.scene.size);
+        let tables = prepared.view::<Tables>().unwrap();
+        let mut highlighted = Vec::new();
+        let mut plain_items = control.scene.items.iter();
+        for item in &prepared.scene.items {
+            let paint = match item.paint {
+                Paint::Path {
+                    fill: Some(color),
+                    stroke: None,
+                    ..
+                } if [lime, peach].contains(&color) => Some((color, 255)),
+                Paint::StyledPath {
+                    fill: Some(PathFill::SolidAlpha { color, opacity }),
+                    ..
+                } => Some((color, opacity)),
+                _ => None,
+            };
+            if let Some((color, opacity)) = paint {
+                let occurrence = tables.occurrence(item.occurrence.unwrap()).unwrap();
+                highlighted.push((
+                    source.slice(&occurrence.origin.authored).unwrap(),
+                    color,
+                    opacity,
+                ));
+            } else {
+                assert_eq!(item.occurrence, plain_items.next().unwrap().occurrence);
+            }
+        }
+        assert!(plain_items.next().is_none());
+        assert_eq!(highlighted, expected);
+    }
+}
