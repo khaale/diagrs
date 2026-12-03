@@ -1232,7 +1232,8 @@ fn structural_note_callouts(engine: &str) {
     };
     assert_eq!(points.len(), 9);
     assert_eq!(tip.x, target.bounds.origin.x + target.bounds.size.width);
-    assert_eq!(tip.y, target.labels[row].y + row_height / 2.0);
+    // The operation divider adds six pixels above the visible text band.
+    assert_eq!(tip.y, target.labels[row].y + (row_height + 6.0) / 2.0);
     assert!(base_a.x > tip.x);
     assert_eq!(base_a.x, base_b.x);
     assert!(base_a.y > base_b.y);
@@ -1696,5 +1697,172 @@ fn parallel_lateral_diamonds_keep_distinct_routes() {
             placed.edges[&first.id].route[0], placed.edges[&second.id].route[0],
             "{engine}"
         );
+    }
+}
+
+#[test]
+fn component_package_headers_keep_their_roles_in_each_engine() {
+    use diagrs::structural::ElementKind;
+
+    let app = app();
+    let mut engines = vec!["graphviz-rust", "elk"];
+    if std::env::var_os("DIAGRS_TEST_NATIVE_GRAPHVIZ").is_some() {
+        engines.push("graphviz");
+    }
+    for engine in engines {
+        for (input, group, leaf, folder, rectangle) in [
+            (include_str!("../fixtures/annotations/packages/default.puml"),
+             "Dispatch hub", "Vacant", "Job archive", false),
+            (include_str!("../fixtures/annotations/packages/rectangle.puml"),
+             "Supply depot", "Queue", "Audit cabinet", true),
+        ] {
+            let prepared = prepare(&app, input, Some(engine));
+            let view = prepared.view::<View>().unwrap();
+            let measured = structural(&prepared);
+            let graph = placement(&prepared);
+            let occurrence = |title| measured.nodes.iter().find(|node| name(&measured, node.id) == title).unwrap();
+            let parent = occurrence(group);
+            let child = occurrence(leaf);
+            let folder = occurrence(folder);
+            assert_eq!(child.parent, Some(parent.id));
+            assert_eq!(child.labels.len(), 2, "alias tab and description");
+            assert!(view.nodes.iter().any(|node| {
+                node.id == folder.id && node.kind == ElementKind::Symbol(diagrs::structural::Symbol::Folder)
+            }));
+            assert!(graph.nodes[&child.id].bounds.origin.y > graph.nodes[&parent.id].labels[0].y);
+            let items = annotation_scene_items(&prepared.scene.items);
+            let has_tab = |id| items.iter().any(|item| {
+                item.occurrence == Some(id)
+                    && matches!(&item.paint, Paint::Path { commands, .. }
+                        | Paint::StyledPath { commands, .. } if commands.len() == 7)
+            });
+            assert_eq!(has_tab(parent.id), !rectangle, "{engine} {group}");
+            assert!(has_tab(child.id), "{engine} {leaf}");
+            assert!(has_tab(folder.id), "{engine} folder");
+            for edge in &measured.edges {
+                let route = &graph.edges[&edge.id].route;
+                assert!(!route.is_empty());
+            }
+            let svg = Svg.export(&prepared.scene, &ExportOptions::default()).unwrap();
+            let svg = roxmltree::Document::parse(str::from_utf8(&svg.bytes).unwrap()).unwrap();
+            assert!(svg.descendants().any(|item| item.attribute("stroke-dasharray").is_some()));
+        }
+    }
+}
+
+fn annotation_scene_items(items: &[diagrs::graphics::Item]) -> Vec<&diagrs::graphics::Item> {
+    let mut result = Vec::new();
+    for item in items {
+        if let Paint::Group { items, .. } = &item.paint {
+            result.extend(annotation_scene_items(items));
+        }
+        result.push(item);
+    }
+    result
+}
+
+#[test]
+fn quoted_member_notes_land_on_the_measured_rows() {
+    use diagrs::graphics::Color;
+    use diagrs::structural::presentation::uml::ClassObject;
+
+    let app = app();
+    let source = include_str!("../fixtures/annotations/packages/member-rows.puml");
+    let mut engines = vec!["graphviz-rust", "elk"];
+    if std::env::var_os("DIAGRS_TEST_NATIVE_GRAPHVIZ").is_some() {
+        engines.push("graphviz");
+    }
+    for engine in engines {
+        let prepared = prepare(&app, source, Some(engine));
+        let view = prepared.view::<Diagram<ClassObject>>().unwrap();
+        let measured = compound::<Class>(&prepared);
+        let placement = placement(&prepared);
+        let (&card, lanes) = measured.note_lanes.iter().next().unwrap();
+        assert_eq!(lanes.len(), 1);
+        assert_eq!(lanes[0].rows.len(), 3);
+        if engine != "elk" {
+            assert_eq!(placement.notes.len(), 3);
+        }
+        let bounds = placement.nodes[&card].bounds;
+        let notes = annotation_scene_items(&prepared.scene.items);
+        for (color, expected, left) in [
+            (Color(173, 216, 230), "Pickup window extension", true),
+            (Color(255, 192, 203), "Seal number", true),
+            (Color(144, 238, 144), "routeCode", true),
+            (Color(240, 230, 140), "recalculate", false),
+        ] {
+            let (id, commands) = notes.iter().find_map(|item| {
+                let Paint::Path { fill: Some(fill), commands, .. } = &item.paint else { return None };
+                (*fill == color && commands.len() == 9).then_some((item.occurrence.unwrap(), commands))
+            }).expect("folded note and pointer");
+            assert!(matches!(view.object(id), Some(ClassObject::Member(_))));
+            let row = notes.iter().find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } if item.occurrence == Some(id) => {
+                    let display = text.lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join(" ");
+                    display.starts_with(expected).then_some(origin.y + text.size.height / 2.0)
+                }
+                _ => None,
+            }).expect("measured text of the targeted row");
+            let tip_x = bounds.origin.x + if left { 0.0 } else { bounds.size.width };
+            assert!(commands.iter().any(|p| {
+                matches!(p, PathCommand::Line(tip) if (tip.x - tip_x).abs() < 1e-5 && (tip.y - row).abs() < 1e-5)
+            }), "{engine} {expected}");
+        }
+        let png = Png::default().export(&prepared.scene, &ExportOptions::default()).unwrap();
+        assert!(png.bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+}
+
+#[test]
+fn one_target_named_notes_keep_their_folded_pointer() {
+    use diagrs::graphics::Color;
+
+    let app = app();
+    for kind in ["class", "object", "component"] {
+        let source = include_str!("../fixtures/annotations/packages/named-leaf.puml")
+            .replace("component Ticket", &format!("{kind} Ticket"));
+        let prepared = prepare(&app, &source, Some("graphviz-rust"));
+        let items = annotation_scene_items(&prepared.scene.items);
+        assert!(items.iter().any(|item| matches!(&item.paint,
+            Paint::Path { fill: Some(Color(255, 249, 218)), commands, .. }
+                if commands.len() == 9
+        )), "{kind}");
+    }
+}
+
+#[test]
+fn class_group_note_leader_reaches_the_painted_package_shelf() {
+    use diagrs::structural::presentation::uml::ClassObject;
+
+    let app = app();
+    let source = include_str!("../fixtures/annotations/packages/class-group-note.puml");
+    for engine in ["graphviz-rust", "elk"] {
+        let prepared = prepare(&app, source, Some(engine));
+        let view = prepared.view::<Diagram<ClassObject>>().unwrap();
+        let items = annotation_scene_items(&prepared.scene.items);
+        let mut shelf = None;
+        let mut tip = None;
+        for item in items {
+            let Some(id) = item.occurrence else { continue };
+            if !matches!(view.object(id), Some(ClassObject::Package(_))) {
+                continue;
+            }
+            match &item.paint {
+                Paint::Path { commands, .. } if commands.len() == 7 => {
+                    if let [PathCommand::Move(_), PathCommand::Line(_), PathCommand::Line(point), .., PathCommand::Close] = commands.as_slice() {
+                        shelf = Some(point.y);
+                    }
+                }
+                Paint::StyledPath { commands, dash: Some(_), fill: None, .. } => {
+                    if let Some(PathCommand::Move(point)) = commands.first() {
+                        tip = Some(point.y);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let shelf = shelf.expect("package shelf");
+        let tip = tip.expect("dashed group leader");
+        assert!((shelf - tip).abs() < 1e-5, "{engine}: {shelf} != {tip}");
     }
 }

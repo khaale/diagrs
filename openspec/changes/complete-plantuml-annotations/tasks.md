@@ -17,3 +17,9 @@ The [annotation inventory](../../../docs/compatibility/plantuml-annotations.md) 
 - [x] 7. Preserve the target and authored side. Paint folded note callout pointers with the note's effective fill where verified, keeping the body border, tip, target and scene bounds consistent. Verify dense and linked notes in native SVG and PNG, retain sibling behavior and publish paired synthetic acceptance with Luna High and Sol High.
 
 The [structural callout examples](../../../docs/compatibility/plantuml-note-callouts.md) record the pinned comparison and the verified renderer scope.
+
+## Package shapes and remaining structural notes
+
+- [x] 8. Inventory default Component package tabs, explicit `packageStyle` variants and folder headers in pinned Java. Keep empty packages distinguishable from ordinary boxes, and preserve nesting, connected container anchors and authored shapes.
+- [x] 9. Resolve quoted or styled Class member note targets to measured rows. Verify densely repeated member notes, separate structural notes on groups, and same-fill pointers on verified single-target Component notes. Preserve dashed leaders for the verified separate or multi-target forms.
+- [x] 10. Compare before, after and Java at a common scale. Check rotated and nested groups, relation and note clearance, output bounds, SVG and PNG, replay parity, and document remaining syntax separately. Obtain Luna High verification and Sol High review before a scoped commit.

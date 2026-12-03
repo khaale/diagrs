@@ -1,0 +1,16 @@
+@startuml
+skinparam packageStyle rectangle
+package "Supply depot" as Depot {
+  package "Parts queue" as Queue
+  component Intake
+}
+package "Transfer yard" as Yard
+folder "Audit cabinet" as Cabinet <<records>> #LightGreen {
+  component History
+}
+Intake --> Yard
+Yard --> History
+note right of Intake #Pink : direct intake note
+note bottom of Depot : depot group note
+note left of Yard : yard package note
+@enduml

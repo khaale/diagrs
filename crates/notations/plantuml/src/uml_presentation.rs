@@ -73,14 +73,24 @@ impl<'a, 'text> Source<'a, 'text> {
         resolve: impl Fn(&crate::ast::Node, &str) -> Option<diagrs_core::UmlNodeKey>,
         diagnostics: &mut Vec<diagrs_core::Diagnostic>,
     ) {
+        self.annotations_with_labels(|_, node, name| resolve(node, name), diagnostics);
+    }
+
+    pub fn annotations_with_labels(
+        &mut self,
+        resolve: impl Fn(&UmlPresentation, &crate::ast::Node, &str) -> Option<diagrs_core::UmlNodeKey>,
+        diagnostics: &mut Vec<diagrs_core::Diagnostic>,
+    ) {
+        let mut document = std::mem::take(&mut self.data.document);
         crate::shared::collect(
             self.ast,
-            &mut self.data.document,
-            resolve,
+            &mut document,
+            |node, name| resolve(&self.data, node, name),
             diagnostics,
             &self.rules,
             self.diagram,
         );
+        self.data.document = document;
     }
 
     pub fn sideways(&self) -> bool {

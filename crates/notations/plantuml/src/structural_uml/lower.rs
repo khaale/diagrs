@@ -696,8 +696,8 @@ where
         }
         presentation.connector_at(origin, style);
     }
-    presentation.annotations(
-        |node, name| {
+    presentation.annotations_with_labels(
+        |labels, node, name| {
             let at = node.span.bytes().start;
             let scope = annotation_scopes.get(&at).copied().flatten();
             let available = |id| {
@@ -714,7 +714,7 @@ where
             ) {
                 if let Some((owner, member)) = name.split_once("::") {
                     let owner = names.resolve_available(scope, owner, available)?;
-                    return model.note_member(owner, member);
+                    return model.note_member(owner, member, labels);
                 }
             }
             names
@@ -1351,7 +1351,12 @@ trait UmlModel: Default {
 
     fn add_member(&mut self, _owner: Self::Id, _command: &Command, _origin: &Origin) {}
 
-    fn note_member(&self, _owner: Self::Id, _member: &str) -> Option<UmlNodeKey> {
+    fn note_member(
+        &self,
+        _owner: Self::Id,
+        _member: &str,
+        _labels: &diagrs_core::UmlPresentation,
+    ) -> Option<UmlNodeKey> {
         None
     }
 
@@ -1611,37 +1616,58 @@ impl UmlModel for class::Model {
         }
     }
 
-    fn note_member(&self, owner: Self::Id, target: &str) -> Option<UmlNodeKey> {
+    fn note_member(
+        &self,
+        owner: Self::Id,
+        target: &str,
+        labels: &diagrs_core::UmlPresentation,
+    ) -> Option<UmlNodeKey> {
         let ClassItem::Classifier(owner) = owner else {
             return None;
         };
         let signature = target
             .split_once('(')
             .and_then(|(name, params)| Some((name.trim(), params.strip_suffix(')')?)));
-        let member = self.members_of(owner).find(|member| {
-            let Some((name, params)) = signature else {
-                return member.name == target;
-            };
-            if member.kind != class::MemberKind::Operation || member.name != name {
-                return false;
-            }
-            let mut authored = params
-                .split(',')
-                .map(str::trim)
-                .filter(|param| !param.is_empty());
-            member.parameters.iter().all(|parameter| {
-                authored.next().is_some_and(|param| {
-                    let mut parts = param.split_whitespace();
-                    param == parameter.type_name
-                        || parts.next() == Some(parameter.type_name.as_str())
-                            && parts.next() == Some(parameter.name.as_str())
-                            && parts.next().is_none()
-                        || param.split_once(':').is_some_and(|(name, ty)| {
-                            name.trim() == parameter.name && ty.trim() == parameter.type_name
-                        })
-                })
-            }) && authored.next().is_none()
-        })?;
+        let member = self
+            .members_of(owner)
+            .find(|member| {
+                let Some((name, params)) = signature else {
+                    return member.name == target;
+                };
+                if member.kind != class::MemberKind::Operation || member.name != name {
+                    return false;
+                }
+                let mut authored = params
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|param| !param.is_empty());
+                member.parameters.iter().all(|parameter| {
+                    authored.next().is_some_and(|param| {
+                        let mut parts = param.split_whitespace();
+                        param == parameter.type_name
+                            || parts.next() == Some(parameter.type_name.as_str())
+                                && parts.next() == Some(parameter.name.as_str())
+                                && parts.next().is_none()
+                            || param.split_once(':').is_some_and(|(name, ty)| {
+                                name.trim() == parameter.name && ty.trim() == parameter.type_name
+                            })
+                    })
+                }) && authored.next().is_none()
+            })
+            .or_else(|| {
+                // Prose member notes use the last matching display prefix in
+                // PlantUML, including rows whose prefix is styled with Creole.
+                self.members_of(owner)
+                    .filter(|member| member.kind == class::MemberKind::TextRow)
+                    .filter(|member| {
+                        let matches_prefix = |row: &str| row.starts_with(target);
+                        matches_prefix(&member.name)
+                            || labels
+                                .label(&member.origin, &member.name)
+                                .is_some_and(|label| matches_prefix(&label.plain_text()))
+                    })
+                    .last()
+            })?;
         Some(UmlNodeKey::Member(member.id.index()))
     }
 

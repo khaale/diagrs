@@ -1,0 +1,5 @@
+@startuml
+component Ticket
+note "Memo" as N
+N .. Ticket
+@enduml

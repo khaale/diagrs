@@ -1,0 +1,25 @@
+@startuml
+package Shipping {
+  class "Parcel manifest" as Manifest {
+    **Pickup window** celebrates //early loading//
+    **Pickup window extension** requires approval
+    **Seal number** recorded after loading
+    routeCode : String
+    recalculate(priority: int)
+  }
+  note left of Manifest::"Pickup window" #LightBlue
+    Check booking
+  end note
+  note left of Manifest::"**Seal number**" #Pink
+    Read seal
+  end note
+  note left of Manifest::routeCode #LightGreen
+    Record route
+  end note
+  note right of Manifest::"recalculate(priority: int)" #Khaki
+    Recheck priority
+  end note
+}
+class Handoff
+Shipping.Manifest --> Handoff : forwards
+@enduml

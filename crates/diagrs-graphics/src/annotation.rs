@@ -26,6 +26,8 @@ pub struct NoteAnchor {
     primary: NoteTarget,
     additional: Vec<NoteTarget>,
     tapered: bool,
+    dashed: bool,
+    leader_tip: Option<Point>,
 }
 
 impl From<NoteTarget> for NoteAnchor {
@@ -34,6 +36,8 @@ impl From<NoteTarget> for NoteAnchor {
             primary,
             additional: Vec::new(),
             tapered: false,
+            dashed: false,
+            leader_tip: None,
         }
     }
 }
@@ -44,12 +48,24 @@ impl NoteAnchor {
         self.tapered = self.additional.is_empty();
         self
     }
+
+    /// Keep a separate dashed leader between the body and its target.
+    pub fn with_dashed_leader(mut self) -> Self {
+        self.dashed = true;
+        self
+    }
+
+    /// Project the start of an independent leader onto the painted outline.
+    pub fn with_leader_tip(mut self, tip: Point) -> Self {
+        self.leader_tip = Some(tip);
+        self
+    }
 }
 
 impl NoteTarget {
     pub fn from_targets<Id: Copy>(
         annotation: &Annotation<Id>,
-        target: impl Fn(Id) -> Option<Self>,
+        target: impl FnMut(Id) -> Option<Self>,
     ) -> Option<Option<NoteAnchor>> {
         (!annotation.targets.is_empty()).then(|| {
             let mut placed = annotation.targets.iter().copied().filter_map(target);
@@ -59,6 +75,8 @@ impl NoteTarget {
                     primary: first,
                     additional: placed.collect(),
                     tapered: false,
+                    dashed: false,
+                    leader_tip: None,
                 })
             } else {
                 Some(
@@ -850,6 +868,7 @@ fn callout_bounds(
     anchor: Rect,
     side: &str,
     obstacles: &[Rect],
+    shafts: &[Rect],
     notes: &[Rect],
     previous: Option<Rect>,
 ) -> Rect {
@@ -881,19 +900,19 @@ fn callout_bounds(
         .copied()
         .filter(|&body| !contains(body, anchor))
         .chain(notes.iter().copied());
+    let body_obstacles = bodies.clone().chain(shafts.iter().copied());
     let clear = |bounds| {
         let pointer = NotePointer::new(anchor, side, bounds);
         earliest.is_none_or(|limit| axis(bounds) >= limit)
-            && !bodies
-                .clone()
-                .any(|body| overlaps(body, bounds) || pointer.crosses(body))
+            && !body_obstacles.clone().any(|body| overlaps(body, bounds))
+            && !bodies.clone().any(|body| pointer.crosses(body))
     };
     if clear(ideal) {
         return ideal;
     }
 
     // Try nearby rows or columns before accepting crossings in a crowded graph.
-    let baseline = slide_past_obstacles(ideal, vertical, bodies.clone());
+    let baseline = slide_past_obstacles(ideal, vertical, body_obstacles.clone());
     let mut best = clear(baseline).then_some((axis(baseline) - axis(ideal), baseline));
     for step in 1..=12 {
         let distance = f64::from(step) * 8.0;
@@ -1167,23 +1186,44 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                 primary: first,
                 additional,
                 tapered,
+                dashed,
+                leader_tip,
             } = target.into();
             let style = NotePaint::new(&annotation.style, NOTE_FILL, annotation.note_shape);
-            if let Some(geometry) = placed(index) {
-                paint_leader(scene, first.occurrence, &geometry.leader, style);
-                paint_note_body(
+            let side = annotation.placement.as_str();
+            let with_leader = !annotation.without_leader && !matches!(side, "over" | "across");
+            let tapered = tapered && with_leader && style.shape == NoteShape::Default;
+            let mut leader_style = style;
+            let geometry = placed(index);
+            if dashed || annotation.note_alias.is_some() && geometry.is_none() {
+                leader_style.dash = Some(diagrs_core::DashPattern::DASHED);
+            }
+            if let Some(geometry) = geometry {
+                let pointer = geometry.leader.first().filter(|_| tapered).map(|&tip| {
+                    let mut pointer = NotePointer::new(first.bounds, side, geometry.bounds);
+                    pointer.points[1] = tip;
+                    pointer
+                });
+                if with_leader && pointer.is_none() {
+                    paint_leader(
+                        scene,
+                        first.occurrence,
+                        &geometry.leader,
+                        leader_style,
+                        !dashed,
+                    );
+                }
+                paint_note_body_with_tip(
                     scene,
                     first.occurrence,
                     label.clone(),
                     style,
                     geometry.bounds,
+                    pointer,
                 );
                 continue;
             }
             let anchor = first.bounds;
-            let side = annotation.placement.as_str();
-            let with_leader = !annotation.without_leader && !matches!(side, "over" | "across");
-            let tapered = tapered && with_leader && style.shape == NoteShape::Default;
             let (bounds, pointer) = if tapered {
                 let side = match side {
                     "left" | "top" | "bottom" => side,
@@ -1195,6 +1235,7 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                     anchor,
                     side,
                     obstacles,
+                    shafts,
                     &notes,
                     previous_callouts.get(&key).copied(),
                 );
@@ -1207,16 +1248,11 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                 )
             };
             if with_leader && pointer.is_none() {
-                let mut leader_style = style;
-                if annotation.note_alias.is_some() {
-                    leader_style.dash = Some(diagrs_core::DashPattern::DASHED);
+                let mut leader = note_leader(anchor, &annotation.placement, bounds);
+                if let Some(tip) = leader_tip {
+                    leader[0] = tip;
                 }
-                paint_leader(
-                    scene,
-                    first.occurrence,
-                    &note_leader(anchor, &annotation.placement, bounds),
-                    leader_style,
-                );
+                paint_leader(scene, first.occurrence, &leader, leader_style, !dashed);
                 for target in additional {
                     let side = note_side_towards(target.bounds, bounds);
                     paint_leader(
@@ -1224,6 +1260,7 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                         target.occurrence,
                         &note_leader(target.bounds, side, bounds),
                         leader_style,
+                        !dashed,
                     );
                 }
             }
@@ -1610,7 +1647,13 @@ fn note_leader(anchor: Rect, side: &str, bounds: Rect) -> [Point; 4] {
     [start, corner, bend, end]
 }
 
-fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], style: NotePaint) {
+fn paint_leader(
+    scene: &mut Scene,
+    id: OccurrenceId,
+    route: &[Point],
+    style: NotePaint,
+    mark_target: bool,
+) {
     let Some(border) = style.border else {
         return;
     };
@@ -1631,6 +1674,9 @@ fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], style: Not
         )
         .with_stroke_opacity(style.stroke_opacity),
     });
+    if !mark_target {
+        return;
+    }
     let marker = box_item(
         Some(id),
         Rect {
@@ -1650,16 +1696,6 @@ fn paint_leader(scene: &mut Scene, id: OccurrenceId, route: &[Point], style: Not
             .with_fill_opacity(style.stroke_opacity),
         ..marker
     });
-}
-
-fn paint_note_body(
-    scene: &mut Scene,
-    id: OccurrenceId,
-    label: AnnotationLabel,
-    appearance: NotePaint,
-    bounds: Rect,
-) {
-    paint_note_body_with_tip(scene, id, label, appearance, bounds, None);
 }
 
 fn paint_note_body_with_tip(

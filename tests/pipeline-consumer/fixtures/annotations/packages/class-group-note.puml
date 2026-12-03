@@ -1,0 +1,8 @@
+@startuml
+package Shipping {
+  class "Parcel manifest for the local distribution center" as Manifest
+}
+class Handoff
+Shipping.Manifest --> Handoff
+note top of Shipping #LightGreen : Manifest group
+@enduml

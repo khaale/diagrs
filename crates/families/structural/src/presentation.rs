@@ -13,11 +13,11 @@ use diagrs_core::{
     rich_text::{Inline, Inlines, RichBlock, RichDocument, TextAlign, TextAsset, TextStyle},
     AnnotationKind, Block, Origin, SpritePixels,
 };
-pub use diagrs_core::{ConventionalLayout, LinkTrack, StructuralRouting};
+pub use diagrs_core::{ConventionalLayout, Insets, LinkTrack, StructuralRouting};
 use diagrs_graphics::{
     annotate_with_note_anchors, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
-    MeasuredText, NoteTarget, OccurrenceId, Paint, PathCommand, PlacedNote, Point, Presenter, Rect,
-    Scene, Size, Strength,
+    MeasuredText, NoteAnchor, NoteTarget, OccurrenceId, Paint, PathCommand, PlacedNote, Point,
+    Presenter, Rect, Scene, Size, Strength,
 };
 
 use crate::{
@@ -375,6 +375,90 @@ pub struct MeasuredRowAnchor {
     pub offset_y: f64,
 }
 
+/// A stack of same-side member notes that reserves space beside a card.
+#[derive(Clone, Debug)]
+pub struct MeasuredNoteLane {
+    pub side: Side,
+    pub rows: Vec<MeasuredNoteRow>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MeasuredNoteRow {
+    pub annotation: usize,
+    pub offset_y: f64,
+    pub size: Size,
+}
+
+impl MeasuredNoteLane {
+    const GAP: f64 = 8.0;
+    const POINTER_GAP: f64 = 26.0;
+
+    fn size(&self) -> Size {
+        Size {
+            width: self
+                .rows
+                .iter()
+                .map(|row| row.size.width)
+                .fold(0.0, f64::max),
+            height: self.rows.iter().map(|row| row.size.height).sum::<f64>()
+                + Self::GAP * self.rows.len().saturating_sub(1) as f64,
+        }
+    }
+
+    pub fn reserve(&self, card: Size, insets: &mut Insets) {
+        let size = self.size();
+        let vertical = ((size.height - card.height) / 2.0).max(0.0).ceil();
+        insets.top = insets.top.max(vertical);
+        insets.bottom = insets.bottom.max(vertical);
+        let width = (size.width + Self::POINTER_GAP).ceil();
+        match self.side {
+            Side::West => insets.left = width,
+            Side::East => insets.right = width,
+            _ => {}
+        }
+    }
+
+    pub fn place(&self, card: Rect) -> impl Iterator<Item = (usize, PlacedNote)> + '_ {
+        let mut y = card.origin.y + (card.size.height - self.size().height) / 2.0;
+        let left = self.side == Side::West;
+        let face = card.origin.x + if left { 0.0 } else { card.size.width };
+        self.rows.iter().map(
+            move |&MeasuredNoteRow {
+                      annotation,
+                      offset_y,
+                      size,
+                  }| {
+                let x = if left {
+                    face - Self::POINTER_GAP - size.width
+                } else {
+                    face + Self::POINTER_GAP
+                };
+                let bounds = Rect {
+                    origin: Point { x, y },
+                    size,
+                };
+                y += size.height + Self::GAP;
+                (
+                    annotation,
+                    PlacedNote {
+                        bounds,
+                        leader: vec![
+                            Point {
+                                x: face,
+                                y: card.origin.y + offset_y,
+                            },
+                            Point {
+                                x: x + if left { size.width } else { 0.0 },
+                                y: bounds.origin.y + size.height / 2.0,
+                            },
+                        ],
+                    },
+                )
+            },
+        )
+    }
+}
+
 /// Clearance needed by an Object link with a diamond at its source.
 #[derive(Clone, Copy, Debug)]
 pub struct DiamondLabelClearance {
@@ -396,6 +480,8 @@ pub struct MeasuredGraph {
     pub orientation: Option<Constraint<Direction>>,
     pub annotations: Vec<AnnotationLabel>,
     pub notes: Vec<MeasuredNote>,
+    /// External space for dense member annotations, keyed by their owning card.
+    pub note_lanes: BTreeMap<OccurrenceId, Vec<MeasuredNoteLane>>,
     pub default_direction: Option<Direction>,
     pub conventional_layout: Option<ConventionalLayout>,
     /// Internal entry and exit occurrences that guide external compound routes.
@@ -435,6 +521,22 @@ fn group_nodes(nodes: &mut Vec<MeasuredNode>, base: usize, groups: &[Vec<Occurre
             caption_anchor: false,
         });
     }
+}
+
+// Pack unconnected siblings into a compact grid with layout-only rank constraints.
+fn pack_islands(
+    islands: BTreeMap<Option<OccurrenceId>, Vec<OccurrenceId>>,
+) -> Vec<(OccurrenceId, OccurrenceId, usize)> {
+    let mut links = Vec::new();
+    for siblings in islands.values().filter(|group| group.len() >= 3) {
+        let lanes = (siblings.len() as f64).sqrt().ceil() as usize;
+        for (index, &target) in siblings.iter().enumerate().skip(1) {
+            let new_rank = index % lanes == 0;
+            let source = if new_rank { index - lanes } else { index - 1 };
+            links.push((siblings[source], target, usize::from(new_rank)));
+        }
+    }
+    links
 }
 
 #[derive(Clone, Debug)]
@@ -674,7 +776,7 @@ impl StructuralPresenter {
                 };
                 let mut style = Style {
                     fill: match element.kind {
-                        ElementKind::Package => LightTheme::GROUP,
+                        ElementKind::Package if parents.contains(&element.id) => LightTheme::GROUP,
                         ElementKind::Port(_) => LightTheme::ACCENT,
                         _ => LightTheme::ELEMENT,
                     },
@@ -731,7 +833,9 @@ impl StructuralPresenter {
                         .transparent_fill
                         .as_ref()
                         .is_some_and(|fill| fill.value)
-                        || (style.package_shape.is_some() && properties.fill.is_none());
+                        || (style.package_shape.is_some()
+                            && parents.contains(&element.id)
+                            && properties.fill.is_none());
                     if let Some(value) = &properties.fill {
                         let [r, g, b] = value.value;
                         style.fill = Color(r, g, b);
@@ -1062,7 +1166,9 @@ impl StructuralPresenter {
             .nodes
             .iter()
             .filter_map(|node| match node.kind {
-                ElementKind::Symbol(symbol) => Some((node.id, symbol)),
+                ElementKind::Symbol(symbol) if node.style.package_shape.is_none() => {
+                    Some((node.id, symbol))
+                }
                 _ => None,
             })
             .collect();
@@ -1199,29 +1305,7 @@ impl StructuralPresenter {
                     }
                 }
                 if avoid_note_shafts {
-                    let padding = edge.stroke_width / 2.0 + 1.0;
-                    let mut add_shafts = |points: &[Point]| {
-                        note_shafts.extend(points.windows(2).filter_map(|pair| {
-                            let [a, b] = [pair[0], pair[1]];
-                            (a.x == b.x || a.y == b.y).then_some(Rect {
-                                origin: Point {
-                                    x: a.x.min(b.x) - padding,
-                                    y: a.y.min(b.y) - padding,
-                                },
-                                size: Size {
-                                    width: (a.x - b.x).abs() + 2.0 * padding,
-                                    height: (a.y - b.y).abs() + 2.0 * padding,
-                                },
-                            })
-                        }))
-                    };
-                    if curves.len() > 1 {
-                        for path in curves {
-                            add_shafts(&path.sample());
-                        }
-                    } else {
-                        add_shafts(&route);
-                    }
+                    note_route_obstacles(&mut note_shafts, &route, curves, edge.stroke_width);
                 }
                 draw_edge(&mut scene, edge, &route, curves);
                 if let (Some(origin), Some(text)) = (geometry.label, edge_labels.get(&edge.id)) {
@@ -1361,6 +1445,8 @@ impl StructuralPresenter {
                             placed.relationship_note(occurrence, label).map(Into::into)
                         }));
                     }
+                    let mut separate = annotation.targets.len() > 1;
+                    let mut tapered = false;
                     NoteTarget::from_targets(annotation, |id| {
                         let occurrence =
                             view.occurrences().find_map(|(occurrence, association)| {
@@ -1368,14 +1454,21 @@ impl StructuralPresenter {
                                     .then_some(occurrence)
                             })?;
                         let mut bounds = occupied_bounds(occurrence)?;
-                        if let (Some(&symbol), Some(outline), Some(node)) = (
-                            symbols.get(&occurrence),
+                        separate |= note_heading_ids.contains(&occurrence);
+                        tapered = view.nodes.iter().any(|node| {
+                            node.id == occurrence
+                                && matches!(
+                                    node.kind,
+                                    ElementKind::Component | ElementKind::Package
+                                )
+                        });
+                        if let (Some(outline), Some(node)) = (
                             symbol_outlines.get(&occurrence),
                             placed.nodes.get(&occurrence),
                         ) {
                             if bounds == node.bounds {
                                 bounds = symbols::note_anchor(
-                                    symbol,
+                                    symbols.get(&occurrence).copied(),
                                     bounds,
                                     outline,
                                     &annotation.placement,
@@ -1384,11 +1477,69 @@ impl StructuralPresenter {
                         }
                         Some(NoteTarget { occurrence, bounds })
                     })
+                    .map(|anchor| {
+                        anchor.map(|anchor| {
+                            if separate {
+                                NoteAnchor::with_dashed_leader(anchor)
+                            } else if tapered {
+                                NoteAnchor::with_tapered_callout(anchor)
+                            } else {
+                                anchor
+                            }
+                        })
+                    })
                 },
             );
         }
         LightTheme::styled_canvas(&mut scene, view.canvas, &view.document.canvas_decoration);
         scene
+    }
+}
+
+fn note_route_obstacles(
+    obstacles: &mut Vec<Rect>,
+    route: &[Point],
+    curves: &[CubicPath],
+    stroke: f64,
+) {
+    let padding = stroke / 2.0 + 1.0;
+    let mut add_shafts = |points: &[Point]| {
+        for pair in points.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            // Subdivide long diagonals so their bounds leave room on either side.
+            let steps = if a.x == b.x || a.y == b.y {
+                1
+            } else {
+                ((a.x - b.x).abs().max((a.y - b.y).abs()) / 12.0).ceil() as usize
+            };
+            for step in 0..steps {
+                let at = |i| {
+                    let fraction = i as f64 / steps as f64;
+                    Point {
+                        x: a.x + (b.x - a.x) * fraction,
+                        y: a.y + (b.y - a.y) * fraction,
+                    }
+                };
+                let [a, b] = [at(step), at(step + 1)];
+                obstacles.push(Rect {
+                    origin: Point {
+                        x: a.x.min(b.x) - padding,
+                        y: a.y.min(b.y) - padding,
+                    },
+                    size: Size {
+                        width: (a.x - b.x).abs() + 2.0 * padding,
+                        height: (a.y - b.y).abs() + 2.0 * padding,
+                    },
+                });
+            }
+        }
+    };
+    if curves.is_empty() {
+        add_shafts(route);
+    } else {
+        for path in curves {
+            add_shafts(&path.sample());
+        }
     }
 }
 
@@ -1612,6 +1763,7 @@ impl Presenter for StructuralPresenter {
                 .get(&node.id)
                 .copied()
                 .unwrap_or(node.style.wrap_width);
+            let bold_name = node.style.package_shape.is_some() && node.package_tab.is_none();
             let measure_text = |text: &str, size, bold, italic| {
                 let mut measured = self
                     .font
@@ -1620,7 +1772,7 @@ impl Presenter for StructuralPresenter {
                         text,
                         size,
                         width,
-                        bold || node.style.package_shape.is_some() || node.style.font_emphasis.0,
+                        bold || node.style.font_emphasis.0,
                         italic || node.style.font_emphasis.1,
                     );
                 measured.align_lines(node.label_alignment);
@@ -1650,7 +1802,7 @@ impl Presenter for StructuralPresenter {
                         &TextStyle {
                             font: node.style.font_name.clone(),
                             hyperlink: node.style.hyperlink,
-                            bold: Some(node.style.font_emphasis.0),
+                            bold: Some(bold_name || node.style.font_emphasis.0),
                             italic: Some(node.style.font_emphasis.1),
                             ..TextStyle::default()
                         },
@@ -1683,7 +1835,13 @@ impl Presenter for StructuralPresenter {
                             }) => {
                                 let size = size.unwrap_or(node.style.font_size);
                                 if sprites.is_empty() {
-                                    measure_text(text, size, *bold, *italic).into()
+                                    measure_text(
+                                        text,
+                                        size,
+                                        *bold || bold_name && index == 0,
+                                        *italic,
+                                    )
+                                    .into()
                                 } else {
                                     inline_sprite::measure(
                                         text,
@@ -1693,7 +1851,13 @@ impl Presenter for StructuralPresenter {
                                         node.label_alignment,
                                         |run, width| {
                                             self.font
-                                                .measure_styled(run, size, width, *bold, *italic)
+                                                .measure_styled(
+                                                    run,
+                                                    size,
+                                                    width,
+                                                    *bold || bold_name && index == 0,
+                                                    *italic,
+                                                )
                                                 .with_foreground_opacity(node.style.text_opacity)
                                         },
                                     )
@@ -1722,7 +1886,13 @@ impl Presenter for StructuralPresenter {
                                         }
                                     },
                                 ),
-                            None => measure_text(text, node.style.font_size, false, false).into(),
+                            None => measure_text(
+                                text,
+                                node.style.font_size,
+                                bold_name && index == 0,
+                                false,
+                            )
+                            .into(),
                         }
                     })
                     .collect()
@@ -1731,7 +1901,7 @@ impl Presenter for StructuralPresenter {
                 let text = measure_text(text, *size, false, true)
                     .with_foreground_opacity(node.stereotype_opacity);
                 labels.insert(
-                    0,
+                    usize::from(bold_name && !labels.is_empty()),
                     MeasuredLabel {
                         size: text.size,
                         content: LabelContent::Text(text, Some(*color)),
@@ -1811,10 +1981,12 @@ impl Presenter for StructuralPresenter {
                         height: measured.header_height() + 2.0 * LABEL_INSET,
                     }
                 };
-                if let ElementKind::Symbol(symbol) = node.kind {
-                    symbols::padding(symbol, &mut measured.size);
+                if node.style.package_shape.is_none() {
+                    if let ElementKind::Symbol(symbol) = node.kind {
+                        symbols::padding(symbol, &mut measured.size);
+                    }
                 }
-                if node.package_tab.is_some() {
+                if node.package_tab.is_some() && node.style.package_shape.is_none() {
                     measured.size.width += 8.0;
                 }
                 symbols::package_padding(node.style.package_shape, &mut measured.size);
@@ -1869,6 +2041,31 @@ impl Presenter for StructuralPresenter {
                     .flatten(),
             })
             .collect();
+        if view.conventional_layout.is_some() {
+            let connected: HashSet<_> = result
+                .edges
+                .iter()
+                .flat_map(|edge| [edge.from, edge.to])
+                .collect();
+            let parents: HashSet<_> = result.nodes.iter().filter_map(|node| node.parent).collect();
+            let packages: HashSet<_> = view
+                .nodes
+                .iter()
+                .filter(|node| node.kind == ElementKind::Package)
+                .map(|node| node.id)
+                .collect();
+            let mut islands: BTreeMap<_, Vec<_>> = BTreeMap::new();
+            for node in &result.nodes {
+                if node.parent.is_some()
+                    && !connected.contains(&node.id)
+                    && !parents.contains(&node.id)
+                    && packages.contains(&node.id)
+                {
+                    islands.entry(node.parent).or_default().push(node.id);
+                }
+            }
+            result.placement_links = pack_islands(islands);
+        }
         result
     }
 

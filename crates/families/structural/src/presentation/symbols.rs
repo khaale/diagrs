@@ -158,7 +158,16 @@ pub(super) fn paint_package(
     }
     let point = |x, y| bounds.origin.offset(Point { x, y });
     let Size { width, height } = bounds.size;
-    let tab_height = (label.height + LABEL_INSET - 2.0).min(height);
+    let tab_inset = if shape == PackageShape::Folder
+        && matches!(
+            node.kind,
+            crate::ElementKind::Package | crate::ElementKind::Symbol(Symbol::Folder)
+        ) {
+        LABEL_INSET
+    } else {
+        LABEL_INSET - 2.0
+    };
+    let tab_height = (label.height + tab_inset).min(height);
     let tab_width = (label.width + 2.0 * LABEL_INSET).min(width - 8.0);
     if matches!(
         shape,
@@ -244,14 +253,17 @@ pub(super) fn paint_package(
     );
     scene.items.push(Item {
         occurrence: Some(node.id),
-        paint: Paint::Path {
-            commands: vec![
+        paint: Paint::patterned_path(
+            vec![
                 Path::Move(point(0.0, tab_height)),
                 Path::Line(point(tab_width + 7.0, tab_height)),
             ],
-            fill: None,
-            stroke: Some(node.style.stroke),
-        },
+            None,
+            None,
+            Some(node.style.stroke),
+            node.style.stroke_width,
+            node.style.dash,
+        ),
     });
     outline
 }
@@ -706,22 +718,18 @@ pub(super) fn attachment(
     bounds.origin.offset(Point { x, y })
 }
 
-pub(super) fn note_anchor(symbol: Symbol, bounds: Rect, outline: &[Path], side: &str) -> Rect {
-    let Size { width, height } = bounds.size;
-    let (x, y, dx, dy) = match side {
-        "left" => (0.0, height / 2.0, -1.0, 0.0),
-        "right" => (width, height / 2.0, 1.0, 0.0),
-        "top" => (width / 2.0, 0.0, 0.0, -1.0),
-        "bottom" => (width / 2.0, height, 0.0, 1.0),
-        _ => return bounds,
+pub(super) fn note_anchor(
+    symbol: Option<Symbol>,
+    bounds: Rect,
+    outline: &[Path],
+    side: &str,
+) -> Rect {
+    let Some((tip, adjacent)) = note_ray(bounds, side) else {
+        return bounds;
     };
-    let tip = bounds.origin.offset(Point { x, y });
-    let edge = attachment(
-        symbol,
-        bounds,
-        outline,
-        tip,
-        tip.offset(Point { x: dx, y: dy }),
+    let edge = symbol.map_or_else(
+        || outline_intersection(outline, tip, adjacent).unwrap_or(tip),
+        |symbol| attachment(symbol, bounds, outline, tip, adjacent),
     );
     Rect {
         origin: bounds.origin.offset(Point {
@@ -730,6 +738,23 @@ pub(super) fn note_anchor(symbol: Symbol, bounds: Rect, outline: &[Path], side: 
         }),
         size: bounds.size,
     }
+}
+
+pub(super) fn note_ray(bounds: Rect, side: &str) -> Option<(Point, Point)> {
+    let Size { width, height } = bounds.size;
+    let (x, y, dx, dy) = match side {
+        "left" => (0.0, height / 2.0, -1.0, 0.0),
+        "right" => (width, height / 2.0, 1.0, 0.0),
+        "top" => (width / 2.0, 0.0, 0.0, -1.0),
+        "bottom" => (width / 2.0, height, 0.0, 1.0),
+        _ => return None,
+    };
+    let tip = bounds.origin.offset(Point { x, y });
+    let adjacent = tip.offset(Point {
+        x: 16.0 * dx,
+        y: 16.0 * dy,
+    });
+    Some((tip, adjacent))
 }
 
 // Rectangular placement can meet a clipped corner or an inset cap. Sample

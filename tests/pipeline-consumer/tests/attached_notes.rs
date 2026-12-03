@@ -65,7 +65,8 @@ fn prepare_with_resolver(
         .unwrap();
     let blocks = app.analyze(NOTATION, &source).unwrap();
     blocks[0].validate_strict().unwrap();
-    app.prepare(&blocks[0], RenderOptions::default()).unwrap()
+    let engine = blocks[0].model::<diagrs::structural::Structural>().is_some().then_some("elk");
+    app.prepare(&blocks[0], RenderOptions { engine, ..RenderOptions::default() }).unwrap()
 }
 
 fn items(scene: &Prepared) -> Vec<&Item> {
@@ -118,6 +119,17 @@ fn structural_note_leader(prepared: &Prepared, id: OccurrenceId) -> &[PathComman
         .expect("note leader followed by its endpoint marker")
 }
 
+fn filled_callout(prepared: &Prepared, id: OccurrenceId) -> &[PathCommand] {
+    items(prepared)
+        .into_iter()
+        .find_map(|item| match &item.paint {
+            Paint::Path { commands, fill: Some(NOTE), .. }
+                if item.occurrence == Some(id) && commands.len() == 9 => Some(commands.as_slice()),
+            _ => None,
+        })
+        .expect("note body and pointer share one outline")
+}
+
 fn pointer(prepared: &Prepared, id: OccurrenceId) -> Option<(Point, Point)> {
     items(prepared).iter().find_map(|item| match &item.paint {
         Paint::Path { commands, .. } if item.occurrence == Some(id) => {
@@ -151,15 +163,14 @@ fn structural_callout_moves_to_the_requested_side_and_target() {
         let prepared = prepare(&format!(
             "component First\ncomponent Last\nnote {side} of {name} : Picked"
         ));
-        let (id, rect) = note(&prepared);
-        assert_eq!(id, OccurrenceId(index));
+        let id = OccurrenceId(index);
         let placed = prepared.placement::<PlacedGraph>().unwrap();
         let target = placed.nodes[&id].bounds;
         let geometry = placed
             .notes
             .get(&0)
             .expect("ELK should place the attached note");
-        assert_eq!(rect, geometry.bounds);
+        let rect = geometry.bounds;
         let start = geometry.leader[0];
         let end = *geometry.leader.last().unwrap();
         if side == "right" {
@@ -178,46 +189,33 @@ fn structural_callout_moves_to_the_requested_side_and_target() {
         let svg = roxmltree::Document::parse(str::from_utf8(&svg.bytes).unwrap()).unwrap();
         assert!(svg
             .descendants()
-            .any(|node| node.has_tag_name("rect") && node.attribute("fill") == Some("#fff9da")));
-        let commands = structural_note_leader(&prepared, id);
-        assert!(matches!(commands.first(), Some(PathCommand::Move(point)) if *point == start));
-        assert!(matches!(commands.last(), Some(PathCommand::Line(point)) if *point == end));
+            .any(|node| node.has_tag_name("path") && node.attribute("fill") == Some("#fff9da")));
+        assert!(filled_callout(&prepared, id).contains(&PathCommand::Line(start)));
         assert!(png_contains(&prepared, [255, 249, 218, 255]));
     }
 }
 
 #[test]
 fn structural_callout_terminates_on_the_painted_symbol() {
-    for (source, along_x, minimum_inset) in [
-        (
-            "cloud \"Long enough name to see\" as X\nnote right of X : Footnote",
-            true,
-            5.0,
-        ),
-        (
-            "package \"Long enough to extend span to the right\" as X\nnote top of X : Footnote",
-            false,
-            20.0,
-        ),
-    ] {
-        let prepared = prepare(source);
-        let placement = prepared.placement::<PlacedGraph>().unwrap();
-        let geometry = &placement.notes[&0];
-        let (id, _) = note(&prepared);
-        let PathCommand::Move(rendered) = structural_note_leader(&prepared, id)[0] else {
-            panic!("expected leader departure");
-        };
-        let raw = geometry.leader[0];
-        let inset = if along_x {
-            raw.x - rendered.x
-        } else {
-            rendered.y - raw.y
-        };
-        assert!(
-            inset > minimum_inset,
-            "{source}: raw={raw:?}, painted={rendered:?}"
-        );
-    }
+    let prepared = prepare("cloud \"Long enough name to see\" as X\nnote right of X : Footnote");
+    let placement = prepared.placement::<PlacedGraph>().unwrap();
+    let raw = placement.notes[&0].leader[0];
+    let (id, _) = note(&prepared);
+    let PathCommand::Move(rendered) = structural_note_leader(&prepared, id)[0] else {
+        panic!("expected leader departure");
+    };
+    assert!(raw.x - rendered.x > 5.0);
+
+    let prepared = prepare(
+        "package \"Long enough to extend span to the right\" as X\nnote top of X : Footnote",
+    );
+    let id = OccurrenceId(0);
+    let card = prepared.placement::<PlacedGraph>().unwrap().nodes[&id].bounds;
+    let PathCommand::Line(tip) = filled_callout(&prepared, id)[5] else {
+        panic!("expected top note pointer");
+    };
+    assert!((tip.x - card.origin.x - card.size.width / 2.0).abs() < 1e-5);
+    assert!(tip.y - card.origin.y > 15.0);
 }
 
 #[test]

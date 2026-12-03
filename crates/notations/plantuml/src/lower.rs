@@ -381,19 +381,42 @@ impl<'a> Lowerer<'a> {
                 .alias
                 .as_deref()
                 .is_some_and(|alias| alias != element.name);
+            let compound = compounds.contains(&element.id);
             let (mut effective, alignment) = crate::styles::description_style(
                 &self.presentation.styles,
                 kind,
                 &element.roles,
                 aliased,
-                compounds.contains(&element.id),
+                compound,
             );
+            if element.kind == ElementKind::Package
+                || element.kind == ElementKind::Symbol(Symbol::Folder) && compound
+            {
+                let folder = diagrs_core::Styled {
+                    value: diagrs_core::PackageShape::Folder,
+                    origin: element.origin.clone(),
+                };
+                if element.kind == ElementKind::Package && !compound {
+                    effective.package_shape = Some(folder);
+                } else {
+                    effective.package_shape.get_or_insert(folder);
+                }
+            }
             let alignment = alignment.or_else(|| {
                 matches!(
                     element.kind,
                     ElementKind::Component | ElementKind::Rectangle | ElementKind::Symbol(_)
                 )
                 .then_some(LabelAlignment::Center)
+                .or_else(|| {
+                    (compound
+                        && element.kind == ElementKind::Package
+                        && effective
+                            .package_shape
+                            .as_ref()
+                            .is_some_and(|shape| !shape.value.has_tab()))
+                    .then_some(LabelAlignment::Center)
+                })
             });
             if let Some(alignment) = alignment {
                 self.presentation

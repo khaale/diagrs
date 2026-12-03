@@ -11,13 +11,14 @@ use diagrs_core::{
 };
 use diagrs_graphics::{
     annotate_with_note_anchors, AnnotationLabel, Color, Font, Item, LightTheme as Theme,
-    MeasuredText, NoteAnchor, NoteTarget, OccurrenceId as Id, Paint, PathCommand as Path, Point,
+    MeasuredText, NoteTarget, OccurrenceId as Id, Paint, PathCommand as Path, Point,
     Presenter, Rect, Scene, Size, Strength,
 };
 
 use super::{
-    group_nodes, symbols, Constraint, DiamondLabelClearance, MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredRowAnchor,
-    PlacedGraph, Style, ViewNode, LABEL_INSET,
+    group_nodes, symbols, Constraint, DiamondLabelClearance, MeasuredEdge, MeasuredGraph,
+    MeasuredNode, MeasuredNoteLane, MeasuredNoteRow, MeasuredRowAnchor, PlacedGraph, Side, Style,
+    ViewNode, LABEL_INSET,
 };
 use crate::{
     uml::{
@@ -632,26 +633,6 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     continue;
                 };
                 let mut position = position.offset(symbol_offset).offset(package_offset);
-                if !measured_graph.annotations.is_empty() {
-                    if let Some(key) = view.object(*band).and_then(F::member_key) {
-                        member_targets.insert(
-                            key,
-                            NoteTarget {
-                                occurrence: *band,
-                                bounds: Rect {
-                                    origin: Point {
-                                        x: bounds.origin.x,
-                                        y: position.y,
-                                    },
-                                    size: Size {
-                                        width: bounds.size.width,
-                                        height: row.size.height,
-                                    },
-                                },
-                            },
-                        );
-                    }
-                }
                 let heading = node
                     .bands
                     .get(name_index)
@@ -806,6 +787,26 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 if label.text.is_empty() {
                     continue;
                 }
+                if !measured_graph.annotations.is_empty() {
+                    if let Some(key) = view.object(*band).and_then(F::member_key) {
+                        member_targets.insert(
+                            key,
+                            NoteTarget {
+                                occurrence: *band,
+                                bounds: Rect {
+                                    origin: Point {
+                                        x: bounds.origin.x,
+                                        y: position.y,
+                                    },
+                                    size: Size {
+                                        width: bounds.size.width,
+                                        height: text.size.height,
+                                    },
+                                },
+                            },
+                        );
+                    }
+                }
                 push(
                     &mut scene,
                     *band,
@@ -828,6 +829,13 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             .iter()
             .map(|node| (node.id, node))
             .collect();
+        let avoid_note_shafts = matches!(F::KEY, Class::KEY | Object::KEY)
+            && view.source.document.annotations.iter().any(|annotation| {
+                annotation.kind == diagrs_core::AnnotationKind::Note
+                    && !annotation.targets.is_empty()
+            });
+        let mut note_shafts = Vec::new();
+        let mut note_endpoint_labels = Vec::new();
         for ((id, edge), measured) in view.edges.iter().zip(&measured_graph.edges) {
             let Some(placed) = placement.edges.get(id) else {
                 continue;
@@ -912,6 +920,9 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             origin,
                             size: text.size,
                         };
+                        if avoid_note_shafts {
+                            note_endpoint_labels.push(bounds);
+                        }
                         endpoint_label_bounds =
                             Some(endpoint_label_bounds.map_or(bounds, |previous| {
                                 let origin = Point {
@@ -945,6 +956,10 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     }
                 }
                 let start = details.map_or(Ending::None, |details| details.start);
+                if avoid_note_shafts && !measured.hidden {
+                    let width = style.stroke_width.as_ref().map_or(1.0, |width| width.value);
+                    super::note_route_obstacles(&mut note_shafts, &route, curves, width);
+                }
                 paint_edge(&mut scene, *id, route, curves, edge, start, &style, canvas);
             }
             if let (Some(origin), Some(text)) = (placed.label, &measured.label) {
@@ -986,12 +1001,24 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 origin: bounds.origin.offset(origin_shift),
                 ..bounds
             };
-            let obstacles: Vec<_> = placement
+            let frames: HashSet<_> = measured_graph
                 .nodes
-                .values()
-                .map(|node| shift(node.bounds))
-                .chain(relation_labels.values().copied().map(shift))
+                .iter()
+                .filter_map(|node| node.parent)
                 .collect();
+            let occupied: Vec<_> = placement
+                .nodes
+                .iter()
+                .map(|(id, node)| (shift(node.bounds), frames.contains(id)))
+                .chain(
+                    relation_labels
+                        .values()
+                        .copied()
+                        .chain(note_endpoint_labels)
+                        .map(|bounds| (shift(bounds), false)),
+                )
+                .collect();
+            let obstacles: Vec<_> = occupied.iter().map(|&(bounds, _)| bounds).collect();
             let targets: HashMap<_, _> = view
                 .node_keys
                 .iter()
@@ -1005,13 +1032,36 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     (key, anchor)
                 })
                 .collect();
+            note_shafts
+                .iter_mut()
+                .for_each(|bounds| *bounds = shift(*bounds));
+            let placed_notes: BTreeMap<_, _> = placement
+                .notes
+                .iter()
+                .filter_map(|(&index, note)| {
+                    let mut note = note.clone();
+                    note.bounds = shift(note.bounds);
+                    if occupied
+                        .iter()
+                        .copied()
+                        .chain(note_shafts.iter().map(|&shaft| (shaft, false)))
+                        .any(|(obstacle, frame)| note_body_blocked(obstacle, note.bounds, frame))
+                    {
+                        return None;
+                    }
+                    for point in &mut note.leader {
+                        *point = point.offset(origin_shift);
+                    }
+                    Some((index, note))
+                })
+                .collect();
             annotate_with_note_anchors(
                 &mut scene,
                 &view.source.document.annotations,
                 &measured_graph.annotations,
                 &obstacles,
-                &[],
-                |_| None,
+                &note_shafts,
+                |index| placed_notes.get(&index),
                 |index, annotation| {
                     if let Some(&id) = view.source.document.relationship_notes.get(&index) {
                         return Some(view.relation_keys.iter().find_map(|(&occurrence, &key)| {
@@ -1028,13 +1078,34 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     }
                     NoteTarget::from_targets(annotation, |id| targets.get(&id).copied()).map(
                         |anchor| {
-                            if matches!(F::KEY, Class::KEY | Object::KEY)
-                                && annotation.targets.len() == 1
-                            {
-                                anchor.map(NoteAnchor::with_tapered_callout)
-                            } else {
-                                anchor
-                            }
+                            anchor.map(|anchor| {
+                                if !matches!(F::KEY, Class::KEY | Object::KEY) {
+                                    return anchor;
+                                }
+                                if let (Class::KEY, [key @ UmlNodeKey::Package(_)]) =
+                                    (F::KEY, annotation.targets.as_slice())
+                                {
+                                    let anchor = anchor.with_dashed_leader();
+                                    let tip = targets.get(key).and_then(|target| {
+                                        let bounds =
+                                            placement.nodes.get(&target.occurrence)?.bounds;
+                                        let outline = outlines.get(&target.occurrence)?;
+                                        let (tip, adjacent) =
+                                            symbols::note_ray(bounds, &annotation.placement)?;
+                                        symbols::outline_intersection(outline, tip, adjacent)
+                                    });
+                                    return if let Some(tip) = tip {
+                                        anchor.with_leader_tip(tip.offset(origin_shift))
+                                    } else {
+                                        anchor
+                                    };
+                                }
+                                if annotation.targets.len() == 1 {
+                                    anchor.with_tapered_callout()
+                                } else {
+                                    anchor.with_dashed_leader()
+                                }
+                            })
                         },
                     )
                 },
@@ -1494,18 +1565,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     islands.entry(measured.parent).or_default().push(*id);
                 }
             }
-            for siblings in islands.values().filter(|group| group.len() >= 3) {
-                let lanes = (siblings.len() as f64).sqrt().ceil() as usize;
-                for (index, &target) in siblings.iter().enumerate().skip(1) {
-                    let separation = usize::from(index % lanes == 0);
-                    let source = if separation == 1 {
-                        index - lanes
-                    } else {
-                        index - 1
-                    };
-                    placement_links.push((siblings[source], target, separation));
-                }
-            }
+            placement_links = super::pack_islands(islands);
         }
         let mut compound_terminals = BTreeMap::<Id, [Option<Id>; 2]>::new();
         for ((_, node), measured) in view.nodes.iter().zip(&nodes) {
@@ -1518,6 +1578,25 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 compound_terminals.entry(parent).or_default()[index] = Some(measured.id);
             }
         }
+        let annotations: Vec<_> = view
+            .source
+            .document
+            .annotations
+            .iter()
+            .map(|annotation| {
+                AnnotationLabel::measure(
+                    annotation,
+                    &self.font,
+                    &view.source.document.sprites,
+                    None,
+                )
+            })
+            .collect();
+        let note_lanes = if F::KEY == Class::KEY && !annotations.is_empty() {
+            measure_note_lanes::<F>(view, &nodes, &annotations)
+        } else {
+            BTreeMap::new()
+        };
         MeasuredGraph {
             placement_links,
             compound_terminals,
@@ -1525,20 +1604,8 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             conventional_layout: view.source.conventional_layout,
             nodes,
             edges,
-            annotations: view
-                .source
-                .document
-                .annotations
-                .iter()
-                .map(|annotation| {
-                    AnnotationLabel::measure(
-                        annotation,
-                        &self.font,
-                        &view.source.document.sprites,
-                        None,
-                    )
-                })
-                .collect(),
+            annotations,
+            note_lanes,
             endpoint_labels,
             row_anchors,
             diamond_labels,
@@ -1568,6 +1635,78 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
     ) -> Scene {
         self.paint_graph(view, measured, placement)
     }
+}
+
+fn note_body_blocked(obstacle: Rect, body: Rect, frame: bool) -> bool {
+    let right = |rect: Rect| rect.origin.x + rect.size.width;
+    let bottom = |rect: Rect| rect.origin.y + rect.size.height;
+    let overlaps = obstacle.origin.x < right(body)
+        && body.origin.x < right(obstacle)
+        && obstacle.origin.y < bottom(body)
+        && body.origin.y < bottom(obstacle);
+    // A group frame can contain the entire lane.
+    let contains = frame
+        && obstacle.origin.x <= body.origin.x
+        && obstacle.origin.y <= body.origin.y
+        && right(body) <= right(obstacle)
+        && bottom(body) <= bottom(obstacle);
+    overlaps && !contains
+}
+
+fn measure_note_lanes<F: CompoundFamily>(
+    view: &Diagram<F::Object>,
+    nodes: &[MeasuredNode],
+    labels: &[AnnotationLabel],
+) -> BTreeMap<Id, Vec<MeasuredNoteLane>> {
+    let mut anchors = HashMap::new();
+    for ((id, node), measured) in view.nodes.iter().zip(nodes) {
+        if node.glyph != Glyph::Classifier {
+            continue;
+        }
+        let mut y = LABEL_INSET;
+        for ((band, label), row) in node.bands.iter().zip(&measured.labels) {
+            if !label.text.is_empty() {
+                if let Some(key) = view.object(*band).and_then(F::member_key) {
+                    let divider = if label.divider { 6.0 } else { 0.0 };
+                    anchors.insert(key, (*id, y + (row.size.height + divider) / 2.0));
+                }
+            }
+            y += row.size.height;
+        }
+    }
+    let mut lanes: BTreeMap<Id, [Vec<MeasuredNoteRow>; 2]> = BTreeMap::new();
+    for (index, note) in view.source.document.annotations.iter().enumerate() {
+        if note.suppressed || note.without_leader || note.note_alias.is_some() {
+            continue;
+        }
+        if let [target] = note.targets.as_slice() {
+            if let Some(&(owner, y)) = anchors.get(target) {
+                let side = match note.placement.as_str() {
+                    "left" => 0,
+                    "right" => 1,
+                    _ => continue,
+                };
+                lanes.entry(owner).or_default()[side].push(MeasuredNoteRow {
+                    annotation: index,
+                    offset_y: y,
+                    size: labels[index].note_size(),
+                });
+            }
+        }
+    }
+    let mut result = BTreeMap::<_, Vec<_>>::new();
+    for (owner, sides) in lanes {
+        for (mut rows, side) in sides.into_iter().zip([Side::West, Side::East]) {
+            if rows.len() >= 2 {
+                rows.sort_by(|a, b| a.offset_y.total_cmp(&b.offset_y));
+                result
+                    .entry(owner)
+                    .or_default()
+                    .push(MeasuredNoteLane { side, rows });
+            }
+        }
+    }
+    result
 }
 
 fn paint_section_rule(

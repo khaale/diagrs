@@ -1,0 +1,25 @@
+@startuml
+left to right direction
+package "Dispatch hub" as Hub {
+  package "Sorting room" as Sort {
+    component Scanner
+  }
+  package "Vacant bay" as Vacant
+}
+package "Spare parts" as Spare
+package Standby {
+}
+folder "Job archive" as Archive <<records>> #LightGreen {
+  component Ledger
+}
+rectangle "Plain control" as Control
+Scanner --> Ledger
+Hub --> Control
+Vacant --> Spare
+note top of Scanner #LightBlue : direct scanner note
+note bottom of Hub : hub group note
+note left of Spare : spare package note
+note "Shared inventory" as Inventory
+Inventory .. Scanner
+Inventory .. Ledger
+@enduml

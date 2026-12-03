@@ -27,3 +27,27 @@ The structural presenter SHALL retain the attachment of each supported note and 
 
 - **WHEN** a relationship note or a named note linked to multiple targets is rendered
 - **THEN** the note retains its measured relationship or node attachments and uses independent leaders where routed.
+
+#### Scenario: Quoted Class member notes in a dense stack
+
+- **WHEN** accepted multiline Class notes name styled or multiword member rows
+- **THEN** each folded pointer reaches the visible measured row from its authored side, with room for the note bodies beside the owning card.
+
+#### Scenario: Component notes on leaves and containers
+
+- **WHEN** a Component diagram attaches a direct note to a leaf component or empty package, and attaches a separate note to a populated container
+- **THEN** each note preserves its authored side, the direct callout shares its effective fill with its pointer, and the container note uses an independent dashed leader.
+
+### Requirement: Preserve Component package and folder glyphs
+
+The Component presenter SHALL distinguish the verified package and folder glyphs while retaining semantic containment and link endpoints.
+
+#### Scenario: Default and explicit package enclosures
+
+- **WHEN** a Component diagram mixes default packages, supported explicit package styles, empty packages, and authored folders
+- **THEN** the loaded package style controls the populated package enclosure, empty aliased packages retain distinct tab and description labels, and authored folders retain a measured tab, their stereotype and their fill.
+
+#### Scenario: Nested packages with relations and notes
+
+- **WHEN** package enclosures participate in a nested or rotated Component graph
+- **THEN** the layout preserves child membership and attachment to the painted outline, including when it adds constraints to pack disconnected siblings.

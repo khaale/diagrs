@@ -87,7 +87,14 @@ fn assert_source(prepared: &Prepared, source: &SourceFile, block: &Block) {
         .scene
         .items
         .iter()
-        .find(|item| matches!(item.paint, Paint::Path { .. }))
+        .find(|item| {
+            matches!(item.paint, Paint::Path { .. })
+                && item.occurrence.is_some_and(|id| {
+                    view.association(id).is_some_and(|association| {
+                        matches!(association.model, ModelObject::Relation(_))
+                    })
+                })
+        })
         .unwrap();
     let relation = view.association(item.occurrence.unwrap()).unwrap();
     let ModelObject::Relation(id) = relation.model else {
@@ -781,11 +788,10 @@ fn external_engine_and_presenter_share_the_production_exporters() {
         .unwrap();
     assert_eq!(svg.media_type, "image/svg+xml");
     let xml = roxmltree::Document::parse(std::str::from_utf8(&svg.bytes).unwrap()).unwrap();
-    let path = xml
-        .descendants()
-        .find(|item| item.attribute("fill") == Some("none"))
-        .unwrap();
-    assert!(path.attribute("d").unwrap().starts_with("M140 80 L320 80 "));
+    assert!(xml.descendants().any(|item| {
+        item.attribute("d")
+            .is_some_and(|path| path.starts_with("M140 80 L320 80 "))
+    }));
     let extra_band = xml
         .descendants()
         .find(|item| item.has_tag_name("title") && item.text() == Some("ID"))
@@ -837,7 +843,14 @@ fn external_engine_and_presenter_share_the_production_exporters() {
             .scene
             .items
             .iter()
-            .find(|item| matches!(item.paint, Paint::Path { .. }))
+            .find(|item| {
+                matches!(item.paint, Paint::Path { .. })
+                    && item.occurrence.is_some_and(|id| {
+                        view.association(id).is_some_and(|association| {
+                            matches!(association.model, ModelObject::Relation(_))
+                        })
+                    })
+            })
             .unwrap();
         let related = view.association(stroke.occurrence.unwrap()).unwrap();
         let ModelObject::Relation(id) = related.model else {
@@ -1122,7 +1135,7 @@ A --> [Implicit service]
                 _ => None,
             })
             .collect();
-        if node.kind == ElementKind::Interface {
+        if matches!(node.kind, ElementKind::Interface | ElementKind::Package) {
             assert!(boxes.is_empty());
             assert!(measurement.component_symbol.is_none());
             continue;

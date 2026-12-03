@@ -50,15 +50,32 @@ pub(super) fn place(
                 height: number(&object["height"])? * 72.0,
             };
             let envelope = centered(frame.position(&object["pos"])?, size);
-            node.glyph_size()
-                .map(|glyph| Rect {
+            if let Some(insets) = input.note_insets(node.id) {
+                let card = Rect {
                     origin: envelope.origin.offset(Point {
-                        x: (size.width - glyph.width) / 2.0,
-                        y: 0.0,
+                        x: insets.left,
+                        y: insets.top,
                     }),
-                    size: glyph,
-                })
-                .unwrap_or(envelope)
+                    size: Size {
+                        width: node.size.width.ceil(),
+                        height: node.size.height.ceil(),
+                    },
+                };
+                for lane in &input.graph.note_lanes[&node.id] {
+                    placement.notes.extend(lane.place(card));
+                }
+                card
+            } else {
+                node.glyph_size()
+                    .map(|glyph| Rect {
+                        origin: envelope.origin.offset(Point {
+                            x: (size.width - glyph.width) / 2.0,
+                            y: 0.0,
+                        }),
+                        size: glyph,
+                    })
+                    .unwrap_or(envelope)
+            }
         };
         placement.nodes.insert(
             node.id,
@@ -575,7 +592,7 @@ fn anchor(
         return None;
     }
     let node = input.nodes[&id];
-    if !input.is_cluster(id) && node.glyph_size().is_none() {
+    if !input.is_cluster(id) && node.glyph_size().is_none() && input.note_insets(id).is_none() {
         return None;
     }
     let bounds = placement.nodes[&id].bounds;

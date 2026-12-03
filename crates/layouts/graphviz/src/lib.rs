@@ -18,8 +18,8 @@ use diagrs_graphics::{
 };
 use diagrs_structural::{
     presentation::{
-        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, MeasuredRowAnchor, PlacedGraph,
-        StructuralRouting, INTERFACE_LABEL_GAP, LABEL_INSET,
+        Insets, MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, MeasuredRowAnchor,
+        PlacedGraph, StructuralRouting, INTERFACE_LABEL_GAP, LABEL_INSET,
     },
     Direction,
 };
@@ -278,6 +278,15 @@ impl<'a> Input<'a> {
         self.children.contains_key(&Some(id)) || self.owner_ports.contains_key(&id)
     }
 
+    fn note_insets(&self, id: Id) -> Option<Insets> {
+        let lanes = self.graph.note_lanes.get(&id)?;
+        let mut insets = Insets::default();
+        for lane in lanes {
+            lane.reserve(self.nodes[&id].size, &mut insets);
+        }
+        Some(insets)
+    }
+
     fn is_compound_loop(&self, edge: &MeasuredEdge) -> bool {
         edge.from == edge.to && self.is_cluster(edge.from)
     }
@@ -407,6 +416,9 @@ impl<'a> Input<'a> {
                     "",
                 ),
             ]);
+            writeln!(dot, "n{id} [shape=plain, fixedsize=false, label={label}];").unwrap();
+        } else if let Some(insets) = self.note_insets(node.id) {
+            let label = note_lane_table(node.size, insets);
             writeln!(dot, "n{id} [shape=plain, fixedsize=false, label={label}];").unwrap();
         } else if let Some(rows) = self.card_rows.get(&node.id) {
             let label = row_table(node.size, rows);
@@ -590,6 +602,9 @@ impl<'a> Input<'a> {
         if self.ports.contains_key(&id) {
             return format!("p{}", id.0);
         }
+        if self.graph.note_lanes.contains_key(&id) && !self.is_cluster(id) {
+            return format!("n{}:card", id.0);
+        }
         if self.nodes[&id].glyph_size().is_some() && !self.is_cluster(id) {
             if self.below_caption(id, departure) {
                 return format!("n{}:s", id.0);
@@ -698,9 +713,49 @@ fn blank_table(rows: &[String]) -> String {
 }
 
 fn cell(size: Size, attrs: &str) -> String {
+    format!("<TR>{}</TR>", table_cell(size, attrs))
+}
+
+fn table_cell(size: Size, attrs: &str) -> String {
     format!(
-        "<TR><TD{attrs} WIDTH=\"{:.0}\" HEIGHT=\"{:.0}\" FIXEDSIZE=\"TRUE\"></TD></TR>",
+        "<TD{attrs} WIDTH=\"{:.0}\" HEIGHT=\"{:.0}\" FIXEDSIZE=\"TRUE\"></TD>",
         size.width.ceil().max(1.0),
         size.height.ceil().max(1.0),
     )
+}
+
+fn note_lane_table(card: Size, insets: Insets) -> String {
+    let columns = 1 + usize::from(insets.left > 0.0) + usize::from(insets.right > 0.0);
+    let width = card.width.ceil() + insets.left + insets.right;
+    let spacer = |height| cell(Size { width, height }, &format!(" COLSPAN=\"{columns}\""));
+    let mut rows = Vec::new();
+    if insets.top > 0.0 {
+        rows.push(spacer(insets.top));
+    }
+    let mut row = "<TR>".to_owned();
+    if insets.left > 0.0 {
+        row.push_str(&table_cell(
+            Size {
+                width: insets.left,
+                ..card
+            },
+            "",
+        ));
+    }
+    row.push_str(&table_cell(card, " PORT=\"card\""));
+    if insets.right > 0.0 {
+        row.push_str(&table_cell(
+            Size {
+                width: insets.right,
+                ..card
+            },
+            "",
+        ));
+    }
+    row.push_str("</TR>");
+    rows.push(row);
+    if insets.bottom > 0.0 {
+        rows.push(spacer(insets.bottom));
+    }
+    blank_table(&rows)
 }

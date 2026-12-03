@@ -90,7 +90,13 @@ pub(crate) fn description_style(
             component_label_alignment(rules, kind, roles),
         );
     }
-    let base = resolve(rules, diagram, kind, roles);
+    // Empty packages are description symbols in Java. The packageStyle
+    // setting selects the enclosure of a populated package only.
+    let base = if kind == "package" && !compound {
+        resolve_role(rules, diagram, kind, roles)
+    } else {
+        resolve(rules, diagram, kind, roles)
+    };
     let symbol = match base.package_shape.as_ref().map(|shape| shape.value) {
         Some(PackageShape::Frame) => "frame",
         Some(PackageShape::Rectangle) => "rectangle",
