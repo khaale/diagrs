@@ -11,3 +11,15 @@ Verify the existing checkout Use Case fixture after its frontend and view direct
 Register the Rust backend through the existing pipeline. The initial release qualified a simple-graph profile and used ELK for other graphs. Replace that graph-based selection with a fixed PlantUML default on hosts that ship Rust Graphviz, for Component, Class, Object, Use Case and Deployment. Preserve precedence for one-call overrides, authored pragmas and application settings. Within these pipelines, select ELK only when configured explicitly on such hosts. Graphviz errors remain associated with the selected engine. Preserve defaults for other notations, State and other diagram families. Document library builds that do not include the Rust backend.
 
 Qualify the new default on nested, cyclic, ported and annotated graphs and run both portal replays. Use the existing oversized PNG example to verify raster-limit handling without an engine substitution. Compare intended changes from Graphviz with pinned Java and record any remaining limitations.
+
+## Direction, packing and routing fidelity
+
+Pinned Java PlantUML 1.2026.2 trace output keeps the default top-to-bottom axis on mixed-direction Class and Component diagrams. In the verified cases it encodes horizontal arrows with zero minimum rank separation and longer arrows with greater separation. An explicit diagram direction changes the axis. The first local hint in the current adapter can select the global axis, and perpendicular hints and arrow lengths can lose their intended ranking. Treat the diagram orientation, edge rank constraint and painted endpoint direction as separate inputs. Keep the existing explicit engine priority.
+
+For disconnected classifiers, compare native grid packing and the invisible placement constraints emitted by the oracle. These constraints belong in measured layout and must stay out of portable semantic relations and exported routes. For orthogonal routes, the oracle's conventional engine uses DOT `splines=ortho`; verify the resulting route from each backend, including labels and authored anchors.
+
+Compare vertical and lateral actor links independently. A generated port on the side of the pictogram can bend an otherwise vertical link around the caption. Measure the caption and provide a lower anchor for vertical attachments; respect explicit left/right directions and existing explicit ports.
+
+## Visual acceptance
+
+Compare Java PlantUML, the starting diagrs revision and the candidate at a common scale. Inspect native SVG and decoded PNG for the intended ranks and group containment, edge sides and arrowheads, readable labels, and accidental overlap or clipping. Record dimensions, bends and crossings where they help explain a change. Judge the final composition by ranks, spacing and route readability. Exact coordinates and pixel agreement are outside this acceptance target.

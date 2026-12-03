@@ -444,8 +444,15 @@ fn graphviz_preserves_placement_and_exports_curves(engine: &str) {
                     if let Some(port) = placed.ports.get(&id) {
                         assert_eq!(point, port.anchor);
                     } else {
+                        let measured = graph.nodes.iter().find(|node| node.id == id).unwrap();
+                        let node = &placed.nodes[&id];
+                        let below_caption =
+                            measured.caption_anchor
+                                && node.labels.iter().zip(&measured.labels).all(
+                                    |(origin, label)| point.y + 0.1 >= origin.y + label.size.height,
+                                );
                         assert!(
-                            contains(placed.nodes[&id].bounds, point),
+                            contains(node.bounds, point) || below_caption,
                             "edge {:?} does not touch node {id:?} at {point:?}",
                             edge.id
                         );
@@ -663,4 +670,317 @@ fn application_default_is_below_the_authored_request() {
         prepare(&app, &authored, Some("local-default")).engine,
         "local-default"
     );
+}
+
+#[test]
+fn conventional_tracks_keep_rank_axis_order_and_semantic_direction() {
+    let source = include_str!("../fixtures/classic-layout/rank-tracks.puml");
+    let app = app();
+    for sideways in [false, true] {
+        let input = if sideways {
+            source.replacen("@startuml\n", "@startuml\nleft to right direction\n", 1)
+        } else {
+            source.to_owned()
+        };
+        let prepared = prepare(&app, &input, None);
+        let graph = compound::<Class>(&prepared);
+        let placed = placement(&prepared);
+        let bounds = |label| {
+            let node = graph
+                .nodes
+                .iter()
+                .find(|node| name(&graph, node.id) == label)
+                .unwrap();
+            placed.nodes[&node.id].bounds
+        };
+        let center = |label| {
+            let center = bounds(label);
+            let x = center.origin.x + center.size.width / 2.0;
+            let y = center.origin.y + center.size.height / 2.0;
+            if sideways {
+                (y, x)
+            } else {
+                (x, y)
+            }
+        };
+        let (mould_lane, mould_rank) = center("Mould");
+        let (kiln_lane, kiln_rank) = center("Kiln");
+        assert!((mould_rank - kiln_rank).abs() < 0.1);
+        // The pinned conventional engine reverses this lane order when
+        // the nested fixture is rotated, while retaining the shared rank.
+        assert_eq!(mould_lane > kiln_lane, sideways);
+        let ordinary_gap = center("Sample").1 - mould_rank;
+        let longer_gap = center("Sample").1 - center("Gauge").1;
+        assert!(ordinary_gap > 0.0);
+        assert!(longer_gap > ordinary_gap);
+        let outer = bounds("Workshop");
+        let inner = bounds("Assembly");
+        assert!(contains(outer, inner.origin));
+        for label in ["Mould", "Kiln", "Sample", "Gauge"] {
+            let classifier = bounds(label);
+            assert!(contains(inner, classifier.origin));
+            assert!(contains(
+                inner,
+                classifier.origin.offset(Point {
+                    x: classifier.size.width,
+                    y: classifier.size.height,
+                })
+            ));
+        }
+
+        let tracks: Vec<_> = graph
+            .edges
+            .iter()
+            .map(|edge| edge.track.unwrap().min_ranks)
+            .collect();
+        assert_eq!(tracks, [0, 1, 2]);
+        let reversed = &graph.edges[2];
+        assert_eq!(
+            [name(&graph, reversed.from), name(&graph, reversed.to)],
+            ["Sample", "Gauge"]
+        );
+        let route = &placed.edges[&reversed.id].route;
+        assert!(contains(bounds("Sample"), route[0]));
+        assert!(contains(bounds("Gauge"), *route.last().unwrap()));
+    }
+}
+
+#[test]
+fn disconnected_classifiers_use_scoped_layout_only_links() {
+    let input = include_str!("../fixtures/classic-layout/classifier-islands.puml");
+    let prepared = prepare(&app(), input, None);
+    let graph = compound::<Class>(&prepared);
+    let placed = placement(&prepared);
+    assert_eq!(graph.edges.len(), 1);
+    assert_eq!(placed.edges.len(), 1);
+    assert_eq!(graph.placement_links.len(), 5);
+    let bounds = |label| {
+        let node = graph
+            .nodes
+            .iter()
+             .find(|node| node.labels.iter().any(|band| {
+                use diagrs::structural::presentation::LabelContent;
+                matches!(&band.content, LabelContent::Text(text, _) if text.lines.iter().any(|line| line.text == label))
+            }))
+            .unwrap();
+        placed.nodes[&node.id].bounds
+    };
+    let center_x = |label| {
+        let node = bounds(label);
+        node.origin.x + node.size.width / 2.0
+    };
+    for row in [["Clover", "Daisy", "Iris"], ["Lotus", "Lilac", "Poppy"]] {
+        assert!((center_x(row[0]) - center_x(row[1])).abs() < 0.1);
+        assert!((center_x(row[1]) - center_x(row[2])).abs() < 0.1);
+        assert!(bounds(row[0]).origin.y > bounds(row[1]).origin.y);
+        assert!(bounds(row[1]).origin.y > bounds(row[2]).origin.y);
+    }
+    assert!(bounds("Clover").origin.x + bounds("Clover").size.width < bounds("Lotus").origin.x);
+}
+
+#[test]
+fn conventional_ortho_routes_keep_port_anchors_and_label_clearance() {
+    let input = include_str!("../fixtures/classic-layout/ortho-routing.puml");
+    let prepared = prepare(&app(), input, None);
+    let graph = structural(&prepared);
+    let placed = placement(&prepared);
+    let studio = graph
+        .nodes
+        .iter()
+        .find(|node| name(&graph, node.id) == "Studio")
+        .unwrap();
+    let frame = placed.nodes[&studio.id].bounds;
+    let mut bent = false;
+    for edge in &graph.edges {
+        let placed_edge = &placed.edges[&edge.id];
+        let path = &placed.edge_curves[&edge.id][0];
+        let mut start = path.start;
+        let mut first_axis = None;
+        let label = Rect {
+            origin: placed_edge.label.unwrap(),
+            size: edge.label.as_ref().unwrap().size,
+        };
+        let label_right = label.origin.x + label.size.width;
+        let label_bottom = label.origin.y + label.size.height;
+        let frame_right = frame.origin.x + frame.size.width;
+        let frame_bottom = frame.origin.y + frame.size.height;
+        let inside = contains(frame, label.origin)
+            && contains(
+                frame,
+                Point {
+                    x: label_right,
+                    y: label_bottom,
+                },
+            );
+        let outside = label_right < frame.origin.x
+            || label_bottom < frame.origin.y
+            || label.origin.x > frame_right
+            || label.origin.y > frame_bottom;
+        assert!(
+            inside || outside,
+            "relation label crosses the Studio border"
+        );
+        for segment in &path.segments {
+            let points = [segment.control1, segment.control2, segment.end];
+            let vertical = points.iter().all(|point| (point.x - start.x).abs() < 0.05);
+            let horizontal = points.iter().all(|point| (point.y - start.y).abs() < 0.05);
+            assert!(vertical || horizontal);
+            if vertical != horizontal {
+                let first = first_axis.get_or_insert(vertical);
+                bent |= *first != vertical;
+            }
+            start = segment.end;
+        }
+        // Graphviz's exterior label box may touch the shaft. Check that the
+        // samples never cross the interior of the text box.
+        let interior = Rect {
+            origin: label.origin.offset(Point { x: 1.0, y: 1.0 }),
+            size: diagrs::graphics::Size {
+                width: label.size.width - 2.0,
+                height: label.size.height - 2.0,
+            },
+        };
+        assert!(!placed_edge
+            .route
+            .iter()
+            .any(|&point| contains(interior, point)));
+        for (endpoint, anchor) in [(edge.from, path.start), (edge.to, path.end())] {
+            if let Some(port) = placed.ports.get(&endpoint) {
+                assert_eq!(anchor, port.anchor);
+            }
+        }
+    }
+    assert!(bent);
+    let elk = input.replacen("@startuml\n", "@startuml\n!pragma layout elk\n", 1);
+    let app = app();
+    assert_eq!(prepare(&app, &elk, None).engine, "elk");
+    assert_eq!(
+        prepare(&app, &elk, Some("graphviz-rust")).engine,
+        "graphviz-rust"
+    );
+}
+
+fn cubic_shaft(prepared: &Prepared, id: Id) -> &[PathCommand] {
+    let commands = prepared
+        .scene
+        .items
+        .iter()
+        .filter(|item| item.occurrence == Some(id))
+        .filter_map(|item| match &item.paint {
+            Paint::Path { commands, .. } | Paint::StyledPath { commands, .. } => {
+                Some(commands.as_slice())
+            }
+            _ => None,
+        })
+        .find(|commands| matches!(commands, [PathCommand::Move(_), PathCommand::Cubic(..), ..]))
+        .unwrap();
+    // Component painting can append the arrowhead as a separate subpath.
+    let length = commands[1..]
+        .iter()
+        .position(|command| matches!(command, PathCommand::Move(_)))
+        .map_or(commands.len(), |index| index + 1);
+    &commands[..length]
+}
+
+fn assert_orthogonal_shaft(commands: &[PathCommand]) {
+    let mut previous = Point::default();
+    for &command in commands {
+        match command {
+            PathCommand::Move(point) => previous = point,
+            PathCommand::Cubic(a, b, point) => {
+                let same_x = [a, b, point]
+                    .iter()
+                    .all(|p| (p.x - previous.x).abs() < 0.05);
+                let same_y = [a, b, point]
+                    .iter()
+                    .all(|p| (p.y - previous.y).abs() < 0.05);
+                assert!(
+                    same_x || same_y,
+                    "shaft segment: {previous:?} through {a:?}, {b:?} to {point:?}"
+                );
+                previous = point;
+            }
+            _ => panic!("unexpected orthogonal shaft command {command:?}"),
+        }
+    }
+}
+
+#[test]
+fn conventional_actor_shafts_clear_caption_and_keep_lateral_side() {
+    let fixture = include_str!("../fixtures/classic-layout/actor-caption.puml");
+    let ortho = fixture.replacen("@startuml\n", "@startuml\nskinparam linetype ortho\n", 1);
+    let app = app();
+    for input in [fixture, ortho.as_str()] {
+        let prepared = prepare(&app, input, None);
+        let graph = compound::<UseCase>(&prepared);
+        let placed = placement(&prepared);
+        let actor = graph.nodes.iter().find(|node| node.caption_anchor).unwrap();
+        let node = &placed.nodes[&actor.id];
+        let starts: Vec<_> = graph
+            .edges
+            .iter()
+            .map(|edge| {
+                let commands = cubic_shaft(&prepared, edge.id);
+                if input == ortho {
+                    assert_orthogonal_shaft(commands);
+                }
+                let PathCommand::Move(start) = commands[0] else {
+                    unreachable!()
+                };
+                start
+            })
+            .collect();
+
+        let caption_bottom = node.labels[0].y + actor.labels[0].size.height;
+        assert!(starts[0].y + 0.1 >= caption_bottom);
+        assert!((starts[0].x - (node.bounds.origin.x + node.bounds.size.width / 2.0)).abs() < 0.1);
+        assert!((starts[1].x - node.bounds.origin.x).abs() < 0.1);
+        assert!(starts[1].y < node.labels[0].y);
+    }
+}
+
+#[test]
+fn conventional_ortho_can_enter_an_actor_from_above() {
+    let app = app();
+    for endpoint in ["usecase", "component"] {
+        let input = format!(
+            "@startuml\nskinparam linetype ortho\nactor \"Reader at the gallery\" as Reader\n{endpoint} Portal\nPortal --> Reader\n@enduml"
+        );
+        let prepared = prepare(&app, &input, None);
+        let graph = if endpoint == "usecase" {
+            compound::<UseCase>(&prepared)
+        } else {
+            structural(&prepared)
+        };
+        let actor = graph.nodes.iter().find(|node| node.caption_anchor).unwrap();
+        let node = &placement(&prepared).nodes[&actor.id];
+        let shaft = cubic_shaft(&prepared, graph.edges[0].id);
+        assert_orthogonal_shaft(shaft);
+        let PathCommand::Cubic(_, _, end) = *shaft.last().unwrap() else {
+            unreachable!()
+        };
+        assert!((end.x - (node.bounds.origin.x + node.bounds.size.width / 2.0)).abs() < 0.1);
+        assert!((end.y - node.bounds.origin.y).abs() < 0.1);
+        let arrow = prepared
+            .scene
+            .items
+            .iter()
+            .filter(|item| item.occurrence == Some(graph.edges[0].id))
+            .find_map(|item| {
+                let commands = match &item.paint {
+                    Paint::Path { commands, .. } | Paint::StyledPath { commands, .. } => commands,
+                    _ => return None,
+                };
+                commands.windows(3).find_map(|part| match part {
+                    [PathCommand::Move(left), PathCommand::Line(tip), PathCommand::Line(right)]
+                        if *tip == end =>
+                    {
+                        Some([left, right])
+                    }
+                    _ => None,
+                })
+            })
+            .unwrap();
+        assert!(arrow.iter().all(|wing| wing.y < end.y - 5.0));
+    }
 }

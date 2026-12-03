@@ -3,7 +3,7 @@ use std::{
     fmt::Write,
 };
 
-use diagrs_graphics::{LayoutIssue, LayoutOutput, OccurrenceId as Id, Point, Rect, Size, Strength};
+use diagrs_graphics::{LayoutIssue, LayoutOutput, Point, Rect, Size, Strength};
 use diagrs_structural::{
     presentation::{
         CubicPath, CubicSegment, MeasuredEdge, MeasuredNode, PlacedEdge, PlacedGraph, PlacedNode,
@@ -201,18 +201,26 @@ pub(super) fn place(
             }
         } else {
             let first = paths.first_mut().expect("validated cubic path");
-            if let Some(anchor) = anchor(input, &placement, edge.from, first.start) {
-                if let Some(bridge) = bridge(anchor, first.start) {
-                    first.segments.insert(0, bridge);
+            if let Some(anchor) = anchor(input, &placement, edge, true, first.start) {
+                let segments = endpoint_bridge(input, edge, anchor, first.start, true);
+                if input.orthogonal() && segments.is_empty() {
+                    let segment = first.segments.first_mut().unwrap();
+                    snap_coincident_controls(segment, first.start, anchor);
                 }
+                first.segments.splice(0..0, segments);
                 first.start = anchor;
             }
             let last = paths.last_mut().expect("validated cubic path");
-            if let Some(anchor) = anchor(input, &placement, edge.to, last.end()) {
-                if let Some(bridge) = bridge(last.end(), anchor) {
-                    last.segments.push(bridge);
-                } else if let Some(segment) = last.segments.last_mut() {
+            if let Some(anchor) = anchor(input, &placement, edge, false, last.end()) {
+                let segments = endpoint_bridge(input, edge, last.end(), anchor, false);
+                if segments.is_empty() {
+                    let segment = last.segments.last_mut().unwrap();
+                    if input.orthogonal() {
+                        snap_coincident_controls(segment, segment.end, anchor);
+                    }
                     segment.end = anchor;
+                } else {
+                    last.segments.extend(segments);
                 }
             }
         }
@@ -223,10 +231,11 @@ pub(super) fn place(
             }
             Ok::<_, LayoutIssue>(origin)
         };
+        let label_key = if input.orthogonal() { "xlp" } else { "lp" };
         let label = edge
             .label
             .as_ref()
-            .map(|label| label_position("lp", label.size))
+            .map(|label| label_position(label_key, label.size))
             .transpose()?;
         if let Some(labels) = input.graph.endpoint_labels.get(&edge.id) {
             let keys = if input.reversed(edge) {
@@ -249,6 +258,9 @@ pub(super) fn place(
         placement.edge_curves.insert(edge.id, paths);
     }
 
+    if input.orthogonal() {
+        exterior.extend(clear_ortho_labels(input, &mut placement));
+    }
     fit_exterior(input, &mut placement, exterior);
     Ok(LayoutOutput {
         placement,
@@ -273,8 +285,9 @@ fn compound_loops(
     // A cluster cannot serve as both ends of a native dot self-loop. Route
     // these loops on nodes sized from the already placed cluster frames,
     // then translate each node's local geometry back over its cluster.
-    let mut dot = String::from(
-        "digraph Loops {\nnode [shape=box,label=\"\",fixedsize=true,margin=0];\nedge [dir=none];\n",
+    let mut dot = format!(
+        "digraph Loops {{\ngraph [{}];\nnode [shape=box,label=\"\",fixedsize=true,margin=0];\nedge [dir=none];\n",
+        input.routing_attributes(),
     );
     let mut defined = HashSet::new();
     for edge in loops {
@@ -349,15 +362,31 @@ fn center(bounds: Rect) -> Point {
     })
 }
 
-fn anchor(input: &Input<'_>, placement: &PlacedGraph, id: Id, tip: Point) -> Option<Point> {
+fn anchor(
+    input: &Input<'_>,
+    placement: &PlacedGraph,
+    edge: &MeasuredEdge,
+    source: bool,
+    tip: Point,
+) -> Option<Point> {
+    let id = if source { edge.from } else { edge.to };
     if let Some(port) = placement.ports.get(&id) {
         return Some(port.anchor);
+    }
+    let departure = input.departure(edge, source);
+    if input.below_caption(id, departure) {
+        return None;
     }
     let node = input.nodes[&id];
     if !input.is_cluster(id) && node.glyph_size().is_none() {
         return None;
     }
     let bounds = placement.nodes[&id].bounds;
+    if input.orthogonal() {
+        if let Some(anchor) = node.actor_glyph_anchor(bounds, departure) {
+            return Some(anchor);
+        }
+    }
     let x = tip.x.clamp(bounds.origin.x, right_edge(bounds));
     let y = tip.y.clamp(bounds.origin.y, bottom_edge(bounds));
     let boundary = [
@@ -428,6 +457,57 @@ fn check_direction(
     Ok(())
 }
 
+// Keep the corrections from Dot's measured envelopes and proxy ports
+// to the actual attachment points rectilinear in ortho mode.
+fn endpoint_bridge(
+    input: &Input<'_>,
+    edge: &MeasuredEdge,
+    start: Point,
+    end: Point,
+    source: bool,
+) -> Vec<CubicSegment> {
+    if !input.orthogonal() || (start.x == end.x || start.y == end.y) {
+        return bridge(start, end).into_iter().collect();
+    }
+    let id = if source { edge.from } else { edge.to };
+    let horizontal = input.ports.get(&id).map_or_else(
+        || {
+            input.nodes[&id].caption_anchor
+                && matches!(
+                    input.departure(edge, source),
+                    Direction::Left | Direction::Right
+                )
+        },
+        |port| matches!(port.side.value, Side::East | Side::West),
+    );
+    let bend = if horizontal == source {
+        Point {
+            x: end.x,
+            y: start.y,
+        }
+    } else {
+        Point {
+            x: start.x,
+            y: end.y,
+        }
+    };
+    [bridge(start, bend), bridge(bend, end)]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+// A rounded port or glyph anchor can move the tip by a fraction of a
+// pixel. Keep coincident control points at the tip so this does not create
+// a spurious backtracking tangent for the connector decoration.
+fn snap_coincident_controls(segment: &mut CubicSegment, tip: Point, anchor: Point) {
+    for control in [&mut segment.control1, &mut segment.control2] {
+        if *control == tip {
+            *control = anchor;
+        }
+    }
+}
+
 fn bridge(start: Point, end: Point) -> Option<CubicSegment> {
     let dx = end.x - start.x;
     let dy = end.y - start.y;
@@ -461,6 +541,145 @@ fn reversed(path: CubicPath) -> CubicPath {
     CubicPath {
         start,
         segments: segments.into_iter().rev().collect(),
+    }
+}
+
+// Dot places orthogonal edge labels externally. Its placement precedes
+// port projection and doesn't consider the borders of containing clusters.
+fn clear_ortho_labels(input: &Input<'_>, placement: &mut PlacedGraph) -> Vec<Rect> {
+    let labels: Vec<_> = input
+        .graph
+        .edges
+        .iter()
+        .filter_map(|edge| {
+            let size = edge.label.as_ref()?.size;
+            let origin = placement.edges.get(&edge.id)?.label?;
+            Some((edge.id, Rect { origin, size }))
+        })
+        .collect();
+    if labels.is_empty() {
+        return Vec::new();
+    }
+
+    let mut occupied = Vec::new();
+    for node in &input.graph.nodes {
+        let geometry = &placement.nodes[&node.id];
+        let bounds = geometry.bounds;
+        if input.is_cluster(node.id) {
+            let nw = bounds.origin;
+            let ne = Point {
+                x: right_edge(bounds),
+                y: nw.y,
+            };
+            let sw = Point {
+                x: nw.x,
+                y: bottom_edge(bounds),
+            };
+            let se = Point { x: ne.x, y: sw.y };
+            occupied.extend([(nw, ne), (ne, se), (se, sw), (sw, nw)].map(segment_bounds));
+        } else {
+            occupied.push(bounds);
+        }
+        occupied.extend(
+            geometry
+                .labels
+                .iter()
+                .zip(&node.labels)
+                .map(|(&origin, label)| Rect {
+                    origin,
+                    size: label.size,
+                }),
+        );
+    }
+    for port in &input.graph.ports {
+        let geometry = &placement.ports[&port.id];
+        occupied.extend([
+            geometry.bounds,
+            Rect {
+                origin: geometry.label,
+                size: port.label.size,
+            },
+        ]);
+    }
+    for (id, positions) in &placement.endpoint_labels {
+        for (origin, label) in positions.iter().zip(&input.graph.endpoint_labels[id]) {
+            if let (Some(origin), Some(label)) = (origin, label) {
+                occupied.push(Rect {
+                    origin: *origin,
+                    size: label.size,
+                });
+            }
+        }
+    }
+    for path in placement.edge_curves.values().flatten() {
+        let points = path.segments.iter().map(|segment| segment.end);
+        occupied.extend(
+            std::iter::once(path.start)
+                .chain(points.clone())
+                .zip(points)
+                .map(segment_bounds),
+        );
+    }
+
+    let mut labels = labels;
+    for index in 0..labels.len() {
+        let (id, mut bounds) = labels[index];
+        let clear = |origin: Point| {
+            let label = Rect { origin, ..bounds };
+            occupied
+                .iter()
+                .copied()
+                .chain(
+                    labels
+                        .iter()
+                        .enumerate()
+                        .filter(|(other, _)| *other != index)
+                        .map(|(_, (_, bounds))| *bounds),
+                )
+                .all(|obstacle| {
+                    const GAP: f64 = 2.0;
+                    right_edge(label) + GAP <= obstacle.origin.x
+                        || bottom_edge(label) + GAP <= obstacle.origin.y
+                        || right_edge(obstacle) + GAP <= label.origin.x
+                        || bottom_edge(obstacle) + GAP <= label.origin.y
+                })
+        };
+        // Keep Dot's label association and place it in the closest clear
+        // position within a small neighborhood.
+        let origin = bounds.origin;
+        let radius_limit = (bounds.size.width.max(bounds.size.height) + 8.0).clamp(48.0, 160.0);
+        let candidate = (0_i32..=(radius_limit / 4.0).ceil() as i32)
+            .flat_map(|radius| {
+                (-radius..=radius).flat_map(move |dx| {
+                    let dy = radius - dx.abs();
+                    [dy, -dy].map(|dy| {
+                        origin.offset(Point {
+                            x: f64::from(dx) * 4.0,
+                            y: f64::from(dy) * 4.0,
+                        })
+                    })
+                })
+            })
+            .find(|&origin| clear(origin));
+        if let Some(origin) = candidate {
+            bounds.origin = origin;
+            labels[index].1 = bounds;
+            placement.edges.get_mut(&id).unwrap().label = Some(origin);
+        }
+    }
+    labels.into_iter().map(|(_, bounds)| bounds).collect()
+}
+
+fn segment_bounds((a, b): (Point, Point)) -> Rect {
+    Rect {
+        origin: Point {
+            x: a.x.min(b.x),
+            y: a.y.min(b.y),
+        },
+        size: Size {
+            width: (a.x - b.x).abs(),
+            height: (a.y - b.y).abs(),
+        },
     }
 }
 

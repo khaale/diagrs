@@ -1,0 +1,13 @@
+@startuml
+package Workshop {
+  package Assembly {
+    class Mould
+    class Kiln
+    class Sample
+    class Gauge
+    Mould -right-> Kiln
+    Mould --> Sample
+    Gauge <-down-- Sample
+  }
+}
+@enduml

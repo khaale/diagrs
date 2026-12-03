@@ -25,3 +25,22 @@ The structural layout contract SHALL carry cubic connector routes as well as pol
 - **WHEN** Graphviz places an edge with non-collinear cubic control points and a visible endpoint decoration
 - **THEN** the SVG and PNG preserve the curve, semantic direction, endpoint anchor and decoration orientation
 - **AND** an ELK polyline on the same view remains renderable through the same exporters
+
+### Requirement: Preserve verified PlantUML structural layout constraints
+
+The PlantUML structural Graphviz adapter SHALL preserve the diagram rank axis, local relationship directions, supported disconnected placement and authored orthogonal routing.
+
+#### Scenario: Mixed local directions
+
+- **WHEN** a diagram contains both horizontal and vertical relationships, including within a nested group
+- **THEN** a local relationship hint applies to its endpoints and preserves the diagram's default or authored rank axis
+
+#### Scenario: Disconnected classifiers
+
+- **WHEN** a PlantUML classifier grid qualifies for conventional disconnected placement
+- **THEN** the renderer places it in multiple ranks and lanes using layout-only constraints with no additional semantic relationships or visible routes
+
+#### Scenario: Orthogonal links and actor anchors
+
+- **WHEN** a PlantUML block requests orthogonal routing or contains a vertical link from an actor with an external caption
+- **THEN** routing respects the authored style and uses the lower actor attachment for a vertical departure without crossing the caption, while explicit ports and lateral hints remain available

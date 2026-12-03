@@ -60,6 +60,10 @@ a shared time axis with separate lifeline bands. The
 The [remaining UML change](../../openspec/changes/archive/2026-12-02-render-remaining-uml-families/proposal.md)
 records the case scope. [Structural layout profile and host evidence](plantuml-classic-layout.md)
 
+The conventional layout follow-up qualifies mixed-axis rank constraints,
+disconnected Class packing, orthogonal routing and caption-aware actor
+attachments. [Fixture scope and limitations](plantuml-classic-layout.md#plantuml-layout-fidelity-follow-up)
+
 ## Structural UML scope
 
 The [M7p change](../../openspec/changes/archive/2026-12-02-lower-plantuml-structural-uml/proposal.md)

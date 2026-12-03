@@ -13,6 +13,7 @@ use diagrs_core::{
     rich_text::{Inline, Inlines, RichBlock, RichDocument, TextAlign, TextAsset, TextStyle},
     AnnotationKind, Block, Origin, SpritePixels,
 };
+pub use diagrs_core::{ConventionalLayout, LinkTrack, StructuralRouting};
 use diagrs_graphics::{
     annotate_with_note_anchors, link_object, AnnotationLabel, Color, Font, Item, LightTheme,
     MeasuredText, NoteTarget, OccurrenceId, Paint, PathCommand, PlacedNote, Point, Presenter, Rect,
@@ -112,6 +113,7 @@ pub struct ViewEdge {
     pub hidden: bool,
     pub no_rank: bool,
     pub direction: Option<Constraint<Direction>>,
+    pub track: Option<LinkTrack>,
     pub label: Option<String>,
     pub rich_label: Option<RichDocument>,
     pub stroke: Color,
@@ -142,6 +144,7 @@ pub struct View {
     associations: HashMap<OccurrenceId, Association>,
     pub canvas: Color,
     pub default_direction: Option<Direction>,
+    pub conventional_layout: Option<ConventionalLayout>,
     pub orientation: Option<Constraint<Direction>>,
     pub document: diagrs_core::DocumentPresentation<ElementId>,
     groups: Vec<Vec<OccurrenceId>>,
@@ -204,6 +207,8 @@ pub struct MeasuredNode {
     pub interface_diameter: Option<f64>,
     /// Rectangular envelope of a noncircular glyph with labels below it.
     pub external_glyph: Option<Size>,
+    /// Allows attachments to the lower edge of the glyph's label envelope.
+    pub caption_anchor: bool,
 }
 
 impl MeasuredNode {
@@ -214,6 +219,36 @@ impl MeasuredNode {
                 height: diameter,
             })
         })
+    }
+
+    /// Connection points on the exposed sides of the actor glyph.
+    pub fn actor_glyph_anchor(&self, bounds: Rect, side: Direction) -> Option<Point> {
+        if !self.caption_anchor {
+            return None;
+        }
+        let x = match side {
+            Direction::Left => 0.0,
+            Direction::Right => bounds.size.width,
+            Direction::Up => bounds.size.width / 2.0,
+            Direction::Down => return None,
+        };
+        let y = if side == Direction::Up {
+            0.0
+        } else {
+            bounds.size.height * ACTOR_ARM_LEVEL
+        };
+        Some(bounds.origin.offset(Point { x, y }))
+    }
+
+    pub(super) fn keeps_actor_anchor(&self, geometry: &PlacedNode, tip: Point) -> bool {
+        self.caption_anchor
+            && (tip.y > geometry.bounds.origin.y + geometry.bounds.size.height
+                || [Direction::Left, Direction::Right, Direction::Up]
+                    .into_iter()
+                    .any(|side| {
+                        let anchor = self.actor_glyph_anchor(geometry.bounds, side).unwrap();
+                        (anchor.x - tip.x).abs() < 1e-6 && (anchor.y - tip.y).abs() < 1e-6
+                    }))
     }
 
     /// Points used by the structural presenter to avoid this glyph's own
@@ -319,6 +354,7 @@ pub struct MeasuredEdge {
     /// Route this connector after ranking the other edges.
     pub no_rank: bool,
     pub direction: Option<Constraint<Direction>>,
+    pub track: Option<LinkTrack>,
     pub label: Option<MeasuredText>,
 }
 
@@ -342,6 +378,9 @@ pub struct MeasuredGraph {
     pub annotations: Vec<AnnotationLabel>,
     pub notes: Vec<MeasuredNote>,
     pub default_direction: Option<Direction>,
+    pub conventional_layout: Option<ConventionalLayout>,
+    /// Invisible constraints between sibling occurrences, with minimum rank separation.
+    pub placement_links: Vec<(OccurrenceId, OccurrenceId, usize)>,
 }
 
 fn group_nodes(nodes: &mut Vec<MeasuredNode>, base: usize, groups: &[Vec<OccurrenceId>]) {
@@ -370,6 +409,7 @@ fn group_nodes(nodes: &mut Vec<MeasuredNode>, base: usize, groups: &[Vec<Occurre
             component_symbol: None,
             interface_diameter: None,
             external_glyph: None,
+            caption_anchor: false,
         });
     }
 }
@@ -522,6 +562,7 @@ impl PlacedGraph {
 
 pub const LABEL_INSET: f64 = 10.0;
 pub const INTERFACE_LABEL_GAP: f64 = 5.0;
+const ACTOR_ARM_LEVEL: f64 = 24.0 / 58.0;
 
 pub struct StructuralPresenter {
     font: Font,
@@ -771,6 +812,9 @@ impl StructuralPresenter {
                         .any(|other| other.id == ancestor.id)
                 });
                 ViewEdge {
+                    track: presentation
+                        .and_then(|data| data.relation_tracks.get(&RelationId(index)))
+                        .copied(),
                     id,
                     from: ids[&relation.from],
                     to: ids[&relation.to],
@@ -884,6 +928,7 @@ impl StructuralPresenter {
             orientation,
             document,
             default_direction: presentation.and_then(|data| data.default_direction),
+            conventional_layout: presentation.and_then(|data| data.conventional_layout),
             groups,
             group_base: model.elements().len() + model.relations().len(),
         };
@@ -1062,6 +1107,9 @@ impl StructuralPresenter {
                         curve_neighbor(curves, end)
                             .or_else(|| geometry.route.get(neighbor).copied()),
                     ) {
+                        if !curves.is_empty() && measured_nodes[&id].keeps_actor_anchor(node, tip) {
+                            continue;
+                        }
                         route.to_mut()[index] = if let Some(&symbol) = symbols.get(&id) {
                             symbols::attachment(symbol, node.bounds, outline, tip, adjacent)
                         } else {
@@ -1439,6 +1487,7 @@ impl Presenter for StructuralPresenter {
         let mut result = MeasuredGraph {
             orientation: view.orientation.clone(),
             default_direction: view.default_direction,
+            conventional_layout: view.conventional_layout,
             annotations: view
                 .document
                 .annotations
@@ -1679,6 +1728,10 @@ impl Presenter for StructuralPresenter {
                     component_symbol,
                     interface_diameter,
                     external_glyph,
+                    caption_anchor: matches!(
+                        node.kind,
+                        ElementKind::Symbol(Symbol::Actor | Symbol::ActorBusiness)
+                    ),
                 };
                 let label = measured.label_size();
                 measured.size = if let Some(glyph) = measured.glyph_size() {
@@ -1716,6 +1769,7 @@ impl Presenter for StructuralPresenter {
                 hidden: edge.hidden,
                 no_rank: edge.no_rank,
                 direction: edge.direction.clone(),
+                track: edge.track,
                 label: (!edge.hidden)
                     .then(|| {
                         let width = widths.get(&edge.id).copied().unwrap_or(edge.wrap_width);

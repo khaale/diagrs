@@ -723,6 +723,11 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             .iter()
             .map(|(id, node)| (*id, node.glyph))
             .collect();
+        let measured_nodes: HashMap<_, _> = measured_graph
+            .nodes
+            .iter()
+            .map(|node| (node.id, node))
+            .collect();
         for ((id, edge), measured) in view.edges.iter().zip(&measured_graph.edges) {
             let Some(placed) = placement.edges.get(id) else {
                 continue;
@@ -750,6 +755,11 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     else {
                         continue;
                     };
+                    if !curves.is_empty()
+                        && measured_nodes[&endpoint].keeps_actor_anchor(geometry, route[tip])
+                    {
+                        continue;
+                    }
                     if let Some(outline) = outlines.get(&endpoint) {
                         route[tip] = if let Some(symbol) = glyph.symbol() {
                             symbols::attachment(
@@ -1148,11 +1158,12 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     component_symbol: None,
                     interface_diameter: None,
                     external_glyph,
+                    caption_anchor: node.glyph == Glyph::Actor,
                 }
             })
             .collect();
         group_nodes(&mut nodes, view.origins.len(), &view.groups);
-        let edges = view
+        let edges: Vec<_> = view
             .edges
             .iter()
             .map(|(id, edge)| {
@@ -1169,6 +1180,11 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     no_rank: style
                         .and_then(|style| style.no_rank.as_ref())
                         .is_some_and(|v| v.value),
+                    track: view
+                        .relation_keys
+                        .get(id)
+                        .and_then(|key| view.source.relation_tracks.get(key))
+                        .copied(),
                     direction: view
                         .relation_keys
                         .get(id)
@@ -1274,7 +1290,36 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 Direction::Down
             }
         });
+        let mut placement_links = Vec::new();
+        if view.source.conventional_layout.is_some() {
+            let connected: HashSet<_> =
+                edges.iter().flat_map(|edge| [edge.from, edge.to]).collect();
+            let parents: HashSet<_> = nodes.iter().filter_map(|node| node.parent).collect();
+            let mut islands: BTreeMap<_, Vec<_>> = BTreeMap::new();
+            for ((id, node), measured) in view.nodes.iter().zip(&nodes) {
+                if node.glyph == Glyph::Classifier
+                    && !connected.contains(id)
+                    && !parents.contains(id)
+                {
+                    islands.entry(measured.parent).or_default().push(*id);
+                }
+            }
+            for siblings in islands.values().filter(|group| group.len() >= 3) {
+                let lanes = (siblings.len() as f64).sqrt().ceil() as usize;
+                for (index, &target) in siblings.iter().enumerate().skip(1) {
+                    let separation = usize::from(index % lanes == 0);
+                    let source = if separation == 1 {
+                        index - lanes
+                    } else {
+                        index - 1
+                    };
+                    placement_links.push((siblings[source], target, separation));
+                }
+            }
+        }
         MeasuredGraph {
+            placement_links,
+            conventional_layout: view.source.conventional_layout,
             nodes,
             edges,
             annotations: view

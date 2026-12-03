@@ -18,8 +18,8 @@ use diagrs_graphics::{
 };
 use diagrs_structural::{
     presentation::{
-        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, PlacedGraph, INTERFACE_LABEL_GAP,
-        LABEL_INSET,
+        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, PlacedGraph, StructuralRouting,
+        INTERFACE_LABEL_GAP, LABEL_INSET,
     },
     Direction,
 };
@@ -87,12 +87,15 @@ struct Input<'a> {
 
 impl<'a> Input<'a> {
     fn new(graph: &'a MeasuredGraph) -> Result<Self, LayoutIssue> {
-        // A relative hint can establish the rank axis. Its sign orders that
-        // pair; it does not reverse the entire graph.
         let direction = graph
             .orientation
             .as_ref()
             .map(|hint| hint.value)
+            .or_else(|| {
+                graph
+                    .conventional_layout
+                    .map(|layout| layout.default_direction)
+            })
             .or_else(|| {
                 graph.edges.iter().find_map(|edge| {
                     edge.direction.as_ref().map(|hint| match hint.value {
@@ -128,6 +131,19 @@ impl<'a> Input<'a> {
             return Err(LayoutIssue::new(
                 "Invalid structural containment for Graphviz",
             ));
+        }
+        for &(from, to, _) in &graph.placement_links {
+            let from = nodes
+                .get(&from)
+                .filter(|node| !children.contains_key(&Some(node.id)));
+            let to = nodes
+                .get(&to)
+                .filter(|node| !children.contains_key(&Some(node.id)));
+            if !matches!((from, to), (Some(from), Some(to)) if from.parent == to.parent) {
+                return Err(LayoutIssue::new(
+                    "Invalid sibling placement link for Graphviz",
+                ));
+            }
         }
         let mut owner_ports: HashMap<_, Vec<_>> = HashMap::new();
         for port in &graph.ports {
@@ -175,6 +191,20 @@ impl<'a> Input<'a> {
         edge.from == edge.to && self.is_cluster(edge.from)
     }
 
+    fn orthogonal(&self) -> bool {
+        self.graph
+            .conventional_layout
+            .is_some_and(|layout| layout.routing == StructuralRouting::Orthogonal)
+    }
+
+    fn routing_attributes(&self) -> &str {
+        if self.orthogonal() {
+            "splines=ortho, forcelabels=true"
+        } else {
+            "splines=spline"
+        }
+    }
+
     fn dot(&self, options: LayoutOptions) -> String {
         let rankdir = match self.direction {
             Direction::Right => "LR",
@@ -183,8 +213,9 @@ impl<'a> Input<'a> {
             Direction::Up => "BT",
         };
         let mut dot = format!(
-            "digraph G {{\ngraph [rankdir={rankdir}, compound=true, splines=spline, nodesep={}, ranksep={}];\n\
+            "digraph G {{\ngraph [rankdir={rankdir}, compound=true, {}, nodesep={}, ranksep={}];\n\
              node [shape=box, label=\"\", fixedsize=true, margin=0];\nedge [dir=none];\n",
+            self.routing_attributes(),
             options.node_spacing.unwrap_or(26.0) / 72.0,
             options.rank_spacing.unwrap_or(42.0) / 72.0,
         );
@@ -193,6 +224,14 @@ impl<'a> Input<'a> {
             if !self.is_compound_loop(edge) {
                 self.write_edge(&mut dot, edge);
             }
+        }
+        for &(from, to, min_ranks) in &self.graph.placement_links {
+            writeln!(
+                dot,
+                "n{} -> n{} [style=invis,minlen={min_ranks}];",
+                from.0, to.0
+            )
+            .unwrap();
         }
         dot.push_str("}\n");
         dot
@@ -253,6 +292,18 @@ impl<'a> Input<'a> {
     }
 
     fn reversed(&self, edge: &MeasuredEdge) -> bool {
+        if let Some(track) = edge.track {
+            let forward = match (self.direction, track.direction) {
+                (Direction::Left | Direction::Right, Direction::Up | Direction::Down) => {
+                    Direction::Down
+                }
+                (Direction::Up | Direction::Down, Direction::Left | Direction::Right) => {
+                    Direction::Right
+                }
+                (axis, _) => axis,
+            };
+            return track.direction == forward.reversed();
+        }
         edge.direction
             .as_ref()
             .is_some_and(|hint| hint.value == self.direction.reversed())
@@ -266,11 +317,14 @@ impl<'a> Input<'a> {
             [edge.from, edge.to]
         };
         let id = edge.id.0;
-        let tail = self.endpoint(from, true);
-        let head = self.endpoint(to, false);
+        let tail = self.endpoint(from, self.departure(edge, !reverse), true);
+        let head = self.endpoint(to, self.departure(edge, reverse), false);
         write!(dot, "{tail} -> {head} [id=e{id}").unwrap();
         if edge.hidden {
             dot.push_str(",style=invis");
+        }
+        if let Some(track) = edge.track {
+            write!(dot, ",minlen={}", track.min_ranks).unwrap();
         }
         if edge.no_rank {
             dot.push_str(",constraint=false");
@@ -291,7 +345,8 @@ impl<'a> Input<'a> {
 
     fn write_edge_labels(&self, dot: &mut String, edge: &MeasuredEdge, reverse: bool) {
         if let Some(label) = &edge.label {
-            write!(dot, ",label={}", blank_label(label.size)).unwrap();
+            let attribute = if self.orthogonal() { "xlabel" } else { "label" };
+            write!(dot, ",{attribute}={}", blank_label(label.size)).unwrap();
         }
         if let Some(labels) = self.graph.endpoint_labels.get(&edge.id) {
             for (is_head, label) in [reverse, !reverse].into_iter().zip(labels) {
@@ -303,11 +358,39 @@ impl<'a> Input<'a> {
         }
     }
 
-    fn endpoint(&self, id: Id, tail: bool) -> String {
+    // Departure direction as seen from this semantic endpoint.
+    fn departure(&self, edge: &MeasuredEdge, source: bool) -> Direction {
+        let direction = edge.track.map_or(self.direction, |track| track.direction);
+        if source {
+            direction
+        } else {
+            direction.reversed()
+        }
+    }
+
+    fn below_caption(&self, id: Id, departure: Direction) -> bool {
+        departure == Direction::Down
+            && self.graph.conventional_layout.is_some()
+            && self.nodes.get(&id).is_some_and(|node| node.caption_anchor)
+            && !self.is_cluster(id)
+    }
+
+    fn endpoint(&self, id: Id, departure: Direction, tail: bool) -> String {
         if self.ports.contains_key(&id) {
             return format!("p{}", id.0);
         }
         if self.nodes[&id].glyph_size().is_some() && !self.is_cluster(id) {
+            if self.below_caption(id, departure) {
+                return format!("n{}:s", id.0);
+            }
+            if self.graph.conventional_layout.is_some() {
+                let compass = match departure {
+                    Direction::Right | Direction::Down => "e",
+                    Direction::Left => "w",
+                    Direction::Up => "n",
+                };
+                return format!("n{}:glyph:{compass}", id.0);
+            }
             let compass = match (self.direction, tail) {
                 (Direction::Right, true) | (Direction::Left, false) => "e",
                 (Direction::Left, true) | (Direction::Right, false) => "w",

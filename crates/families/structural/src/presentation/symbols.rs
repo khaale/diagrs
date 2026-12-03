@@ -3,7 +3,7 @@ use diagrs_graphics::{Item, Paint, PathCommand as Path, Point, Rect, Scene, Size
 
 use crate::Symbol;
 
-use super::{ViewNode, LABEL_INSET};
+use super::{ViewNode, ACTOR_ARM_LEVEL, LABEL_INSET};
 
 const CAP: f64 = 7.0;
 const FOLDER_TAB: f64 = 8.0;
@@ -693,7 +693,7 @@ pub(super) fn attachment(
             (width * (0.55 + 0.10 * y / FOLDER_TAB), y)
         }
         Symbol::Actor | Symbol::ActorBusiness if horizontal => {
-            (if before { 0.0 } else { width }, height * 24.0 / 58.0)
+            (if before { 0.0 } else { width }, height * ACTOR_ARM_LEVEL)
         }
         Symbol::Actor | Symbol::ActorBusiness if before => (width / 2.0, 0.0),
         Symbol::Actor | Symbol::ActorBusiness => {

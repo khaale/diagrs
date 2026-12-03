@@ -157,6 +157,38 @@ tarball uses `licenses`.
 | Browser WASM after wasm-bindgen | 19.7 MB | 24.2 MB |
 | Packed browser tarball | 6.9 MB | 8.3 MB |
 
+## PlantUML layout fidelity follow-up
+
+The comparison target is Java PlantUML 1.2026.2 in conventional mode. The
+public fixtures exercise composition and label clearance in SVG and PNG at
+the same logical scale. Clearances, line breaks and dimensions can vary
+with fonts and glyph measurements. Both diagrs Graphviz implementations
+consume the same measured input. ELK continues to use its existing graph
+constraints and can be selected explicitly.
+
+| Behavior | Verified scope | Remaining limits |
+|---|---|---|
+| Mixed arrows and rank spacing | The [nested Class fixture](../../tests/pipeline-consumer/fixtures/classic-layout/rank-tracks.puml) exercises a flat sibling link, ordinary and longer rank steps, a reverse-facing arrow, and top-to-bottom and left-to-right orientations. The rank distance comes from shaft length or an explicit local direction. The diagram orientation sets the global axis. | Cycles, incompatible hints and cluster crossing constraints can affect the lane order. Dot satisfies rank hints where possible while minimizing crossings. |
+| Disconnected classifier grid | The [classifier fixture](../../tests/pipeline-consumer/fixtures/classic-layout/classifier-islands.puml) packs disconnected sibling classifiers into rows of up to the ceiling of the square root of the group size. The layout adds invisible same-rank lane links and one-rank row links for groups of at least three. Visible links and semantic queries retain the original inventory. | The supported case is a group of isolated leaf classifiers in one scope. Packing collections of independent packages and graph components is outside this profile. |
+| Orthogonal routing | The [orthogonal Component fixture](../../tests/pipeline-consumer/fixtures/classic-layout/ortho-routing.puml) uses rectangular routing, exterior relation labels and explicit port anchors on both conventional engines. The adapter keeps port corrections rectilinear and checks the exterior label positions against the placed shapes and shafts. | The label adjustment searches near the position Dot returned. Dense and conflicting layouts can still run out of clear space close to the route. |
+| Actor attachments | The [Use Case fixture](../../tests/pipeline-consumer/fixtures/classic-layout/actor-caption.puml) exercises a downward shaft beginning below the actor caption and an independent lateral shaft at the pictogram in spline and orthogonal mode. | Authored lateral hints follow Dot's placement constraints. Explicit ports retain their measured side anchors. |
+
+To capture the oracle's measured DOT, run each fixture separately in the
+directory where you want Java to write `svek.dot` and `svek.svg`.
+
+```sh
+java -Djava.awt.headless=true -jar "$plantuml_jar" -debugsvek -tsvg -nometadata "$fixture"
+java -Djava.awt.headless=true -jar "$plantuml_jar" -tpng -nometadata "$fixture"
+```
+
+The expected visual changes include closer sibling ranks for short links,
+larger gaps for longer shafts, packed classifier grids, orthogonal bends,
+and caption clearance on downward actor departures. The three-profile
+replay checks that each previously rendered diagram is still rendered and
+that complete and chunked batches match their single-diagram outputs in
+order. Explicit ELK holdouts check SVG and PNG byte parity against the
+previous revision.
+
 ## Verification
 
 Run from the repository root. The ignored tests require the native Graphviz

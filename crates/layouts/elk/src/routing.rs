@@ -2009,6 +2009,7 @@ mod tests {
                 component_symbol: None,
                 interface_diameter: None,
                 external_glyph: None,
+                caption_anchor: false,
             });
             placed.nodes.insert(
                 id,
@@ -2050,6 +2051,7 @@ mod tests {
                 to: Id(to),
                 hidden: false,
                 no_rank: false,
+                track: None,
                 direction: None,
                 label: None,
             });

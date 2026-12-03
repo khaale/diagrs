@@ -415,6 +415,29 @@ impl Direction {
     }
 }
 
+/// Route style requested for a conventional structural layout.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StructuralRouting {
+    Spline,
+    Orthogonal,
+}
+
+/// Diagram-wide settings for the conventional structural layout.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ConventionalLayout {
+    /// Rank direction in the absence of an authored orientation.
+    pub default_direction: Direction,
+    pub routing: StructuralRouting,
+}
+
+/// Conventional constraints in semantic source-to-target order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LinkTrack {
+    pub direction: Direction,
+    /// Minimum rank separation, including zero for a same-rank link.
+    pub min_ranks: usize,
+}
+
 /// A model-local key for applying view directives. Class packages have a
 /// separate model inventory from classifiers.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -434,6 +457,8 @@ pub struct UmlPresentation {
     pub sideways: Option<bool>,
     pub orientation_origin: Option<Origin>,
     pub default_direction: Option<Direction>,
+    pub conventional_layout: Option<ConventionalLayout>,
+    pub relation_tracks: std::collections::HashMap<usize, LinkTrack>,
     pub relation_directions: std::collections::HashMap<usize, Direction>,
     pub groups: Vec<VisualGroup<UmlNodeKey>>,
     pub hidden: std::collections::HashSet<UmlNodeKey>,

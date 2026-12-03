@@ -1,0 +1,14 @@
+@startuml
+left to right direction
+package Catalogue {
+  class Clover
+  class Daisy
+  enum Iris
+  class Lotus
+  interface Lilac
+  class Poppy
+  class Seed
+  class Sprout
+  Seed --> Sprout
+}
+@enduml

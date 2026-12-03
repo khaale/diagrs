@@ -13,3 +13,10 @@
 - [x] 10. Update native, browser and library tests for the fixed default, including nested graphs, ports, cycles, explicit ELK and failed placement or export. Record the oversized PNG behavior.
 - [x] 11. Compare nested and constrained renders at native size. Replay the default and explicitly granted portal profiles, verify ordered batch parity and document scope, visual changes and any regressions.
 - [x] 12. Run strict OpenSpec validation, Luna High verification and Sol High final review before a local commit.
+
+## PlantUML layout fidelity follow-up
+
+- [x] 13. Capture pinned Java DOT for mixed-axis arrows, nested groups, disconnected classifiers and orthogonal routes. Compare the same synthetic graphs through both diagrs Graphviz implementations and ELK.
+- [x] 14. Preserve the PlantUML diagram rank axis and lower local arrow directions and track lengths to per-edge constraints. Verify horizontal and vertical relations in one diagram, explicit overrides and mixed-axis nested groups. Match the verified grid placement for eligible disconnected classifiers.
+- [x] 15. Carry `skinparam linetype ortho` into Graphviz routing and verify actual route geometry and labels. Keep explicit `!pragma layout elk` effective. Place vertical actor attachments below the caption when appropriate and retain explicit lateral and port attachments.
+- [x] 16. Verify representative SVG and PNG pairs at shared scale, preserve replay coverage and ordered batches, document expected changes, and pass strict validation, Luna High acceptance and Sol High review before a scoped commit.

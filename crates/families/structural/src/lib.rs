@@ -395,6 +395,8 @@ pub struct Presentation {
     pub hidden: std::collections::HashSet<ElementId>,
     pub sideways: Option<Styled<bool>>,
     pub default_direction: Option<Direction>,
+    pub conventional_layout: Option<diagrs_core::ConventionalLayout>,
+    pub relation_tracks: std::collections::HashMap<RelationId, diagrs_core::LinkTrack>,
 }
 
 /// A stable model-local index into the append-only relation inventory.

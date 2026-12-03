@@ -54,7 +54,9 @@ where
         },
     );
 
-    // PlantUML has a vertical default independently of the chosen layout engine.
+    presentation.data_mut().conventional_layout = Some(crate::ast::conventional_layout(ast));
+
+    // The existing ELK Use Case presentation has a vertical default independently of the chosen layout engine.
     if ast.diagram_kind() == DiagramKind::UseCase {
         presentation.data_mut().default_direction = Some(Direction::Down);
     }
@@ -451,7 +453,11 @@ where
                 if let Some(color) = relation.color {
                     style.trailing_color(color)?;
                 }
-                Some((arrow_kind(&bare, ast.diagram_kind())?, style))
+                Some((
+                    arrow_kind(&bare, ast.diagram_kind())?,
+                    style,
+                    crate::ast::shaft_length(&bare),
+                ))
             })
         })
         .collect();
@@ -486,7 +492,7 @@ where
             ref context,
             ..
         } = *relation;
-        let Some(&((kind, reverse, hint), ref style)) = connector.as_ref() else {
+        let Some(&((kind, reverse, hint), ref style, length)) = connector.as_ref() else {
             if !bind {
                 diagnostics.push(located(
                     origin,
@@ -656,6 +662,10 @@ where
         linked.insert(left);
         linked.insert(right);
         let sideways = presentation.sideways();
+        presentation.data_mut().relation_tracks.insert(
+            relation_id,
+            crate::ast::link_track(length, hint, sideways, reverse),
+        );
         let direction = hint
             .map(|direction| crate::ast::placement_direction(direction, sideways, reverse))
             .or_else(|| {

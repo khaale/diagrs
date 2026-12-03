@@ -162,6 +162,56 @@ pub(crate) fn placement_direction(
     }
 }
 
+pub(crate) fn shaft_length(token: &str) -> usize {
+    token
+        .bytes()
+        .filter(|ch| matches!(ch, b'-' | b'.' | b'=' | b'~'))
+        .count()
+}
+
+pub(crate) fn link_track(
+    length: usize,
+    hint: Option<DirectionHint>,
+    sideways: bool,
+    reverse: bool,
+) -> diagrs_core::LinkTrack {
+    use DirectionHint::*;
+    let local = hint.unwrap_or(if length <= 1 { Right } else { Down });
+    let min_ranks = match local {
+        Left | Right => 0,
+        Up | Down => length.saturating_sub(1),
+    };
+    diagrs_core::LinkTrack {
+        direction: placement_direction(local, sideways, reverse),
+        min_ranks,
+    }
+}
+
+pub(crate) fn conventional_layout(ast: &Ast<'_>) -> diagrs_core::ConventionalLayout {
+    use diagrs_core::StructuralRouting::{Orthogonal, Spline};
+    let routing = ast
+        .nodes()
+        .iter()
+        .rev()
+        .find_map(|node| match &node.kind {
+            NodeKind::Shared(shared::Command::SkinParam { scope, name, value })
+                if scope.is_empty() && name.eq_ignore_ascii_case("linetype") =>
+            {
+                Some(if value.eq_ignore_ascii_case("ortho") {
+                    Orthogonal
+                } else {
+                    Spline
+                })
+            }
+            _ => None,
+        })
+        .unwrap_or(Spline);
+    diagrs_core::ConventionalLayout {
+        default_direction: DirectionHint::Down,
+        routing,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArrowHeads {
     None,
@@ -186,6 +236,7 @@ pub struct Arrow {
     pub right_socket: bool,
     pub visibility: Visibility,
     pub direction: Option<DirectionHint>,
+    pub(crate) shaft_length: usize,
     pub label: Option<String>,
     pub(crate) style: crate::styles::connector::ConnectorStyle,
 }
@@ -1149,6 +1200,7 @@ fn relation(line: &str) -> Result<Option<Arrow>, Failure> {
         return Err((Unsupported, "Unsupported arrow suffix"));
     };
     Ok(Some(Arrow {
+        shaft_length: shaft_length(&bare),
         left,
         right,
         token,

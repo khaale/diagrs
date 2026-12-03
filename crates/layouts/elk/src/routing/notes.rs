@@ -405,6 +405,7 @@ mod tests {
                 component_symbol: None,
                 interface_diameter: None,
                 external_glyph: None,
+                caption_anchor: false,
             }],
             notes: vec![MeasuredNote {
                 annotation: 0,

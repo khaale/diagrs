@@ -152,6 +152,7 @@ impl<'a> Lowerer<'a> {
 
     fn lower(mut self, ast: &Ast) -> Block {
         self.diagnostics.extend(recovery_diagnostics(ast));
+        self.presentation.conventional_layout = Some(crate::ast::conventional_layout(ast));
         self.presentation.styles = crate::styles::rules(ast);
         self.legacy_arrow_stroke = crate::styles::legacy_arrow_stroke(&self.presentation.styles);
         self.presentation.relation_style =
@@ -670,6 +671,20 @@ impl<'a> Lowerer<'a> {
             direction,
             origin: origin.clone(),
         }) {
+            let sideways = self
+                .presentation
+                .sideways
+                .as_ref()
+                .is_some_and(|hint| hint.value);
+            self.presentation.relation_tracks.insert(
+                id,
+                crate::ast::link_track(
+                    arrow.shaft_length,
+                    arrow.direction,
+                    sideways,
+                    arrow.heads == ArrowHeads::Left,
+                ),
+            );
             if arrow.style.has_overrides() {
                 let mut style = self.presentation.relation_style.clone();
                 arrow

@@ -1,0 +1,9 @@
+@startuml
+actor "Gallery Visitor" as Visitor
+rectangle Exhibition {
+  usecase "View work" as View
+}
+usecase "Book tour" as Book
+Visitor --> View
+Visitor -left-> Book
+@enduml
