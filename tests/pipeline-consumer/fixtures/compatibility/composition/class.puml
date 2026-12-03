@@ -1,0 +1,15 @@
+@startuml
+entity Album {
+  * catalogNumber : Number
+  **Styled catalog row**
+  storageLocation : String
+  +availability : Text
+  --
+  archivedOn : Date
+  //Styled archive row//
+}
+legend
+|= Inventory records for the east and west branches |= Recorded counts and their monthly reconciliation status |
+|<l> Current\nPrevious |<r> Pending |
+endlegend
+@enduml

@@ -108,10 +108,29 @@ impl Diagram<ClassObject> {
                     let mut label = row(member);
                     label.divider = label.section_rule.is_none()
                         && (index == 0 || member.kind == class::MemberKind::Separator);
-                    if member.kind == class::MemberKind::Attribute && member.visibility.is_none() {
-                        label.entity_field_required = Some(member.details.required);
+                    if member.kind == class::MemberKind::Attribute
+                        && member.visibility.is_none()
+                        && member.details.required
+                    {
+                        label.entity_field_required = Some(true);
                     }
                     labels.push((label, ClassObject::Member(member.id)));
+                }
+                for compartment in labels[1..].chunk_by_mut(|_, (next, _)| {
+                    !next.divider && next.section_rule.is_none()
+                }) {
+                    let required = compartment
+                        .iter()
+                        .any(|(label, _)| label.entity_field_required == Some(true));
+                    let visibility = compartment
+                        .iter()
+                        .any(|(label, _)| label.member_icon.is_some());
+                    for (label, _) in compartment {
+                        label.member_icon_gutter = visibility;
+                        if required && !label.centered && !label.text.is_empty() {
+                            label.entity_field_required.get_or_insert(false);
+                        }
+                    }
                 }
             } else if matches!(classifier.kind, Map | Object)
                 || members().any(|member| {
@@ -172,6 +191,11 @@ impl Diagram<ClassObject> {
             if let Some(size) = member_icon_size {
                 if node.bands.iter().any(|(_, row)| row.member_icon.is_some()) {
                     node.member_icon_size = size;
+                    if classifier.kind != Entity {
+                        for (_, row) in &mut node.bands {
+                            row.member_icon_gutter = true;
+                        }
+                    }
                 }
             }
             diagram.node_keys.insert(id, classifier.id.into());

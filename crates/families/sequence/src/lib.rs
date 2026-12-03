@@ -86,6 +86,10 @@ pub struct Presentation {
     pub message_span_labels: bool,
     /// Use transparent, foreground fragment frames and bold guards by default.
     pub foreground_fragments: bool,
+    /// Default alignment of lines inside a participant head or footbox.
+    pub participant_line_alignment: diagrs_core::rich_text::TextAlign,
+    /// Default alignment of lines inside a delay caption.
+    pub delay_line_alignment: diagrs_core::rich_text::TextAlign,
     pub activation_colors:
         std::collections::BTreeMap<ActivationId, [Option<diagrs_core::Styled<[u8; 3]>>; 2]>,
     pub activation_color_opacities:

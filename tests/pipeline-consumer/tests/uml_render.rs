@@ -36,6 +36,78 @@ fn render(body: &str) -> (Block, Rendered) {
 }
 
 #[test]
+fn entity_compartments_and_class_legend_use_measured_text_columns() {
+    use diagrs::{
+        graphics::FragmentPaint,
+        structural::{
+            presentation::uml::ClassObject,
+            uml::class::{Class, MemberKind},
+        },
+    };
+    let fixture = include_str!("../fixtures/compatibility/composition/class.puml");
+    let body = fixture
+        .strip_prefix("@startuml\n")
+        .unwrap()
+        .strip_suffix("@enduml\n")
+        .unwrap();
+    let (block, natural) = render(body);
+    let model = block.model::<Class>().unwrap();
+    let view = natural.view::<Diagram<ClassObject>>().unwrap();
+    let mut columns = vec![Vec::new()];
+    for member in model.members() {
+        if member.kind == MemberKind::Separator {
+            columns.push(Vec::new());
+            continue;
+        }
+        let origin = natural.scene.items.iter().find_map(|item| match &item.paint {
+            Paint::Text { origin, .. }
+                if item.occurrence.and_then(|id| view.object(id))
+                    == Some(&ClassObject::Member(member.id)) =>
+            {
+                Some(*origin)
+            }
+            _ => None,
+        }).unwrap();
+        columns.last_mut().unwrap().push(origin.x);
+    }
+    assert_eq!(columns.iter().map(Vec::len).collect::<Vec<_>>(), [4, 2]);
+    assert!(columns.iter().all(|xs| xs.windows(2).all(|pair| pair[0] == pair[1])));
+    assert!(columns[0][0] > columns[1][0]);
+
+    let (_, wrapped) = render(&format!(
+        "<style>\nlegend {{\nMaximumWidth 180\n}}\n</style>\n{body}"
+    ));
+    assert!(natural.scene.size.width > 360.0);
+    assert!(wrapped.scene.size.width < natural.scene.size.width);
+    assert!(wrapped.scene.size.height > natural.scene.size.height);
+    fn legend_text(items: &[diagrs::graphics::Item]) -> Option<&diagrs::graphics::MeasuredText> {
+        items.iter().find_map(|item| match &item.paint {
+            Paint::Group { items, .. } => legend_text(items),
+            Paint::Text { text, .. }
+                if text.lines.iter().any(|line| line.text.contains("Inventory records")) =>
+            {
+                Some(text)
+            }
+            _ => None,
+        })
+    }
+    let legend = legend_text(&natural.scene.items).unwrap();
+    let bounds = |word| {
+        legend.rich.iter().find_map(|part| match &part.paint {
+            FragmentPaint::Text(line) if line.text == word => Some(part.bounds),
+            _ => None,
+        }).unwrap()
+    };
+    let current = bounds("Current").origin;
+    let previous = bounds("Previous").origin;
+    assert_eq!(current.x, previous.x);
+    assert!(current.y < previous.y);
+    let right = |rect: diagrs::graphics::Rect| rect.origin.x + rect.size.width;
+    assert!((right(bounds("Pending"))
+        - right(bounds("Recorded counts and their monthly reconciliation status"))).abs() < 1e-9);
+}
+
+#[test]
 fn use_case_dependencies_and_object_fields_measure_rich_labels() {
     for (body, expected) in [
         ("usecase Pay\nusecase Verify\nPay ..> Verify : <<include>> <color:#a02030>validate</color>", "«include»"),

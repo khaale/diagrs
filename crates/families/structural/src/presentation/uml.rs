@@ -89,6 +89,7 @@ pub struct Label {
     pub underline: bool,
     pub entity_field_required: Option<bool>,
     member_icon: Option<(crate::uml::class::Visibility, bool)>,
+    member_icon_gutter: bool,
     pub divider: bool,
     pub section_rule: Option<crate::uml::class::SectionRule>,
     pub centered: bool,
@@ -104,6 +105,7 @@ impl Label {
             underline: false,
             entity_field_required: None,
             member_icon: None,
+            member_icon_gutter: false,
             divider: false,
             section_rule: None,
             centered: false,
@@ -127,8 +129,7 @@ impl Node {
         } else {
             0.0
         };
-        let visibility = if self.member_icon_size > 0.0 && !label.centered && !label.text.is_empty()
-        {
+        let visibility = if label.member_icon_gutter && !label.centered && !label.text.is_empty() {
             self.member_icon_size + 4.0
         } else {
             0.0
@@ -303,6 +304,18 @@ pub trait CompoundFamily: Family {
 pub struct CompoundPresenter<F> {
     font: Font,
     family: std::marker::PhantomData<fn() -> F>,
+}
+
+fn is_table(document: Option<&RichDocument>) -> bool {
+    document.is_some_and(|document| {
+        matches!(
+            document.blocks.as_slice(),
+            [Located {
+                value: RichBlock::Table(_),
+                ..
+            }]
+        )
+    })
 }
 
 impl<F: CompoundFamily> CompoundPresenter<F> {
@@ -1584,11 +1597,15 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
             .annotations
             .iter()
             .map(|annotation| {
+                let natural_table = F::KEY == Class::KEY
+                    && annotation.kind == diagrs_core::AnnotationKind::Legend
+                    && annotation.style.wrap_width.is_none()
+                    && is_table(annotation.rich.as_ref());
                 AnnotationLabel::measure(
                     annotation,
                     &self.font,
                     &view.source.document.sprites,
-                    None,
+                    natural_table.then_some(f64::INFINITY),
                 )
             })
             .collect();

@@ -29,6 +29,8 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             density: SequenceDensity::Compact,
             message_span_labels: true,
             foreground_fragments: true,
+            participant_line_alignment: diagrs_core::rich_text::TextAlign::Center,
+            delay_line_alignment: diagrs_core::rich_text::TextAlign::Center,
             ..Presentation::default()
         },
         diagnostics: ast.expanded.diagnostics.clone(),
@@ -486,7 +488,12 @@ pub(crate) fn lower(ast: &Ast) -> Block {
         );
     }
     for note in &mut lowerer.presentation.document.annotations {
-        if note.kind == AnnotationKind::Note && note.placement == "across" {
+        if note.kind != AnnotationKind::Note {
+            continue;
+        }
+        // Ordinary Sequence notes are placed by their attachment without a leader.
+        note.without_leader = note.note_alias.is_none();
+        if note.placement == "across" {
             note.targets = if lowerer.model.participant_order.is_empty() {
                 (0..lowerer.model.participants.len())
                     .map(ParticipantId)

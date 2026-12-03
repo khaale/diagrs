@@ -13,3 +13,14 @@ The Class presenter SHALL render the verified default classifier spots, visibili
 
 - **WHEN** a classifier contains an authored stereotype and multiple property and method rows
 - **THEN** the default presentation centers the stereotype in the header and aligns member text to a consistent left column, with authored style overrides taking precedence
+
+#### Scenario: An Entity compartment mixes fields and styled rows
+
+- **WHEN** an Entity compartment contains a required field and other rows, including styled prose
+- **THEN** all its left-aligned text uses the required field's column and only required fields use the marker, while the next compartment sizes its own gutter
+
+#### Scenario: A Class Creole table has no width limit
+
+- **WHEN** a Class legend consists of a Creole table without an applicable width limit
+- **THEN** cell content uses its natural line width, with authored cell alignment and line breaks preserved
+- **AND** an applicable authored width can wrap the cells

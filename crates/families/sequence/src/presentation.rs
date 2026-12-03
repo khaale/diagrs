@@ -5,7 +5,7 @@ mod participant_glyph;
 use std::collections::BTreeMap;
 
 use diagrs_core::{
-    rich_text::{Inline, Located, RichBlock, RichDocument, TextStyle},
+    rich_text::{Inline, Located, RichBlock, RichDocument, TextAlign, TextStyle},
     AnnotationKind, Block, Origin,
 };
 use diagrs_graphics::{
@@ -185,6 +185,7 @@ pub enum MeasuredEvent {
     Annotation {
         height: f64,
         message: Option<OccurrenceId>,
+        side: Option<Side>,
     },
     Divider {
         label: Option<MeasuredText>,
@@ -287,15 +288,39 @@ impl MeasuredSequence {
     fn note_anchor(&self, index: usize, placement: &PlacedSequence) -> Option<NoteTarget> {
         let note = self.notes.get(&index)?;
         if let Some(message) = note.message {
-            let route = &placement.messages.get(&message)?.route;
-            let left = route.iter().map(|point| point.x).reduce(f64::min)?;
-            let right = route.iter().map(|point| point.x).reduce(f64::max)?;
+            let placed = placement.messages.get(&message)?;
+            let route = &placed.route;
+            let mut left = route.iter().map(|point| point.x).reduce(f64::min)?;
+            let mut right = route.iter().map(|point| point.x).reduce(f64::max)?;
+            let mut y = route.first()?.y;
+            if self.density == SequenceDensity::Compact {
+                y = placement
+                    .event_rows
+                    .get(&note.occurrence)
+                    .copied()
+                    .unwrap_or(y);
+                if let (Some(at), Some(MeasuredEvent::Message(event))) =
+                    (placed.label, self.events.get(&message))
+                {
+                    if let Some(label) = &event.label {
+                        left = left.min(at.x - event.label_padding.width);
+                        right = right.max(at.x + label.size.width + event.label_padding.width);
+                    }
+                }
+                for participant in &self.participants {
+                    if participant.creation == Some(message) {
+                        let head = placement.participants[&participant.id].header;
+                        left = left.min(head.origin.x);
+                        right = right.max(head.origin.x + head.size.width);
+                    }
+                }
+            }
             return Some(NoteTarget {
                 occurrence: message,
                 bounds: Rect {
                     origin: Point {
                         x: left,
-                        y: route.first()?.y,
+                        y,
                     },
                     size: Size {
                         width: right - left,
@@ -626,7 +651,7 @@ impl Presenter for SequencePresenter {
                     .map_or(LightTheme::LABEL_SIZE, |size| size.value);
                 let alignment = style
                     .and_then(diagrs_core::ElementStyle::line_alignment)
-                    .unwrap_or_default();
+                    .unwrap_or(view.presentation.participant_line_alignment);
                 let label = if let Some(document) = view.presentation.rich_participants.get(&id) {
                     let mut document = document.clone();
                     if !label.is_empty() {
@@ -773,6 +798,7 @@ impl Presenter for SequencePresenter {
                                     false,
                                     &Default::default(),
                                     &view.presentation.document.sprites,
+                                    Default::default(),
                                 ))
                             } else {
                                 (!label.is_empty())
@@ -903,6 +929,7 @@ impl Presenter for SequencePresenter {
                                     foreground_fragments,
                                     group_style,
                                     &view.presentation.document.sprites,
+                                    Default::default(),
                                 )
                             } else {
                                 sequence_label(
@@ -993,6 +1020,11 @@ impl Presenter for SequencePresenter {
                     MeasuredEvent::Annotation {
                         height: annotations[index].note_height(),
                         message: note.message,
+                        side: match note.placement.as_str() {
+                            "left" => Some(Side::Left),
+                            "right" => Some(Side::Right),
+                            _ => None,
+                        },
                     },
                 ))
             });
@@ -1012,6 +1044,7 @@ impl Presenter for SequencePresenter {
                         false,
                         &view.presentation.lifeline_delay_style,
                         &view.presentation.document.sprites,
+                        view.presentation.delay_line_alignment,
                     )
                 });
                 let height = label
@@ -1984,6 +2017,7 @@ fn sequence_label(
     measured.with_foreground_opacity(style.text_alpha())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sequence_rich_label(
     font: &Font,
     document: &RichDocument,
@@ -1992,6 +2026,7 @@ fn sequence_rich_label(
     bold_default: bool,
     style: &diagrs_core::ElementStyle,
     sprites: &[diagrs_core::Sprite],
+    default_alignment: TextAlign,
 ) -> MeasuredText {
     let (bold, italic) = style
         .font_emphasis
@@ -2009,7 +2044,7 @@ fn sequence_rich_label(
             ..TextStyle::default()
         },
         sprites,
-        style.line_alignment().unwrap_or_default(),
+        style.line_alignment().unwrap_or(default_alignment),
     )
     .with_foreground_opacity(style.text_alpha())
 }

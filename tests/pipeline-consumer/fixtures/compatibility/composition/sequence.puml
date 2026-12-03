@@ -1,0 +1,27 @@
+@startuml
+box "Wide box heading\nWide"
+participant "Wide participant heading\nWide" as A
+participant "**Wide service heading**\n**Wide**" as B
+end box
+A -> B : Wide request heading\nWide
+activate A
+note right
+Wide message note
+Wide
+end note
+note left : Wide opposite note\nWide
+note left : Dated appendix
+note left of A : Wide side note\nWide
+== Wide divider heading\nWide ==
+... Wide delay caption\nWide ...
+opt A local guard\nwith a second line
+  A -> A : short
+  A -> A : Reconcile the most recent inventory record with the archived shipment\nCheck the balance
+  note right
+  Confirm the new count.
+  Keep the original receipt.
+  end note
+  A -> B : finish reconciliation
+end
+deactivate A
+@enduml

@@ -264,10 +264,12 @@ fn sequence_callouts_follow_lifelines_and_over_notes_span_both() {
             assert!(rect.origin.y > message.route[0].y);
             assert!(pointer(&prepared, id).is_none());
         } else {
-            let (start, end) = pointer(&prepared, id).unwrap();
-            assert_eq!(start.x, line[0].x);
-            assert!((line[0].y..=line[1].y).contains(&start.y));
-            assert_eq!(end.x > start.x, placement == "right of");
+            assert!(pointer(&prepared, id).is_none());
+            if placement == "right of" {
+                assert!(rect.origin.x > line[0].x);
+            } else {
+                assert!(rect.origin.x + rect.size.width < line[0].x);
+            }
             assert!(
                 rect.origin.y >= message.route[0].y + 8.0,
                 "note overlaps the message route"
@@ -311,6 +313,101 @@ fn sequence_notes_reserve_rows_in_expanded_command_order() {
     assert!(first.route[0].y < rect.origin.y);
     assert!(rect.origin.y + rect.size.height < second.route[0].y);
     assert!(png_contains(&between, [255, 249, 218, 255]));
+}
+
+#[test]
+fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
+    use diagrs::graphics::FragmentPaint;
+
+    let fixture = include_str!("../fixtures/compatibility/composition/sequence.puml");
+    let body = fixture
+        .strip_prefix("@startuml\n")
+        .unwrap()
+        .strip_suffix("@enduml\n")
+        .unwrap();
+    let prepared = prepare(body);
+    let authored = prepare(&format!(
+        "<style>\nparticipant {{\nHorizontalAlignment left\n}}\n</style>\n{body}"
+    ));
+    let line_starts = |prepared: &Prepared, first: &str| {
+        items(prepared)
+            .into_iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { text, .. }
+                    if text.lines.first().is_some_and(|line| line.text == first) =>
+                {
+                    if text.rich.is_empty() {
+                        Some(text.lines.iter().map(|line| {
+                            let Some(PathCommand::Move(at)) = line.outline.first() else {
+                                panic!("missing line outline");
+                            };
+                            at.x
+                        }).collect::<Vec<_>>())
+                    } else {
+                        Some(text.rich.iter().filter_map(|part| {
+                            matches!(part.paint, FragmentPaint::Text(_))
+                                .then_some(part.bounds.origin.x)
+                        }).collect())
+                    }
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing {first}"))
+    };
+    for role in ["Wide participant heading", "Wide service heading", "Wide delay caption"] {
+        let x = line_starts(&prepared, role);
+        assert!(x[0] < x[1], "{role}");
+    }
+    for (diagram, role) in [
+        (&authored, "Wide participant heading"),
+        (&authored, "Wide service heading"),
+        (&prepared, "Wide box heading"),
+        (&prepared, "Wide divider heading"),
+        (&prepared, "Wide request heading"),
+        (&prepared, "Wide message note"),
+        (&prepared, "Wide side note"),
+    ] {
+        let x = line_starts(diagram, role);
+        assert!((x[0] - x[1]).abs() < 1e-9, "{role}");
+    }
+
+    let layout = prepared.placement::<PlacedSequence>().unwrap();
+    let mut messages = layout.messages.iter();
+    let (request_id, request) = messages.next().unwrap();
+    let (_, short) = messages.next().unwrap();
+    let (long_id, long) = messages.next().unwrap();
+    let (following_id, following) = messages.next().unwrap();
+    let scene = items(&prepared);
+    let request_notes: Vec<_> = scene.iter().filter_map(|item| match &item.paint {
+        Paint::Box { bounds, fill: NOTE, .. }
+            if item.occurrence == Some(*request_id) => Some(bounds),
+        _ => None,
+    }).collect();
+    let [right, left, below] = request_notes.as_slice() else {
+        panic!("expected both sides and the second left note");
+    };
+    assert!(left.origin.x + left.size.width < request.route[0].x);
+    assert!(right.origin.x > request.route[1].x);
+    assert!((right.origin.y - left.origin.y).abs() < 1e-9);
+    assert!(left.origin.y + left.size.height < below.origin.y);
+
+    let long_note = scene.iter().find_map(|item| match &item.paint {
+        Paint::Box { bounds, fill: NOTE, .. }
+            if item.occurrence == Some(*long_id) => Some(bounds),
+        _ => None,
+    }).unwrap();
+    let following_label = following.label.unwrap();
+    let frame = layout.fragments.values().next().unwrap();
+    assert!(!scene.iter().any(|item| item.occurrence == Some(*long_id)
+        && matches!(item.paint, Paint::Box { bounds, .. }
+            if bounds.size.width == 3.0 && bounds.size.height == 3.0)));
+    assert!(long_note.origin.x > long.route[1].x);
+    assert!(long_note.origin.y + long_note.size.height < following_label.y);
+    assert!(long_note.origin.x + long_note.size.width < frame.origin.x + frame.size.width);
+    assert!(long_note.origin.y + long_note.size.height < frame.origin.y + frame.size.height);
+    assert_eq!(long.route[1].x - long.route[0].x, short.route[1].x - short.route[0].x);
+    assert!(layout.event_rows[following_id] > long.route[3].y);
+    assert!(png_contains(&prepared, [255, 249, 218, 255]));
 }
 
 #[test]

@@ -258,7 +258,7 @@ fn fragments_enclose_parallel_events_and_activation_and_export_placed_text() {
     let pixel = |x: u32, y: u32| &pixels[(y * width + x) as usize * 4..][..4];
     let middle_bar_x = (bar.origin.x + bar.size.width / 2.0) as u32;
     assert_eq!(
-        pixel(middle_bar_x, bar.origin.y as u32 + 4),
+        pixel(middle_bar_x, bar.origin.y as u32 + 2),
         &[174, 218, 227, 255]
     );
     assert!(
@@ -959,7 +959,7 @@ fn check_self_label(
     event: diagrs::sequence::EventId,
     expected_lines: usize,
     expected_live_bars: usize,
-) {
+) -> Rect {
     let id = view(prepared).event_id(event);
     assert!(!prepared
         .scene
@@ -1005,7 +1005,9 @@ fn check_self_label(
     }
     assert_eq!(count, expected_live_bars);
     let route = &layout.messages[&id].route;
-    assert!(backing.origin.x + backing.size.width < route[1].x);
+    assert!(backing.origin.y + backing.size.height < route[0].y);
+    assert!(route[1].x > route[0].x.max(route[3].x));
+    backing
 }
 
 #[test]
@@ -1075,12 +1077,20 @@ Gateway -> Ledger : reply
         .unwrap();
     let model = block.model::<Sequence>().unwrap();
     let (event, _, _) = model.messages_in(Model::ROOT).nth(3).unwrap();
-    check_self_label(&prepared, event, 2, 3);
+    let backing = check_self_label(&prepared, event, 2, 3);
     let view = view(&prepared);
     let layout = placement(&prepared);
     let route = &layout.messages[&view.event_id(event)].route;
     let (ledger, _) = model.participants().nth(1).unwrap();
-    assert!(route[1].x < layout.participants[&view.participant_id(ledger)].lifeline[0].x);
+    let ledger_x = layout.participants[&view.participant_id(ledger)].lifeline[0].x;
+    let label_right = backing.origin.x + backing.size.width;
+    assert!(label_right > route[1].x);
+    assert!(label_right < ledger_x);
+    let (short, _, _) = model.messages_in(Model::ROOT).nth(4).unwrap();
+    let short = &layout.messages[&view.event_id(short)].route;
+    let leg = |route: &[Point]| route[1].x - route[0].x.max(route[3].x);
+    assert_eq!(leg(route), leg(short));
+    assert!(leg(route) < 60.0);
 }
 
 #[test]
@@ -1189,7 +1199,7 @@ fn payment_authorization_and_alternative_returns_attach_to_the_live_api() {
         width,
         &pixels,
         bar.origin.x as u32 + 3,
-        bar.origin.y as u32 + 4,
+        bar.origin.y as u32 + 2,
     );
     assert_eq!(inside, [174, 218, 227, 255]);
 }

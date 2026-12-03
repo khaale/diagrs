@@ -36,3 +36,19 @@ The PlantUML Sequence renderer SHALL measure and place message labels over the a
 
 - **WHEN** a message label encounters an active intermediate bar or an authored wrapping limit
 - **THEN** its placement maintains readable clearance and honors the authored limit and explicit line breaks
+
+### Requirement: Compose PlantUML Sequence text, notes and self-calls by role
+
+The PlantUML Sequence renderer SHALL use role-specific line alignment, paint ordinary attached notes without connector strokes, and reserve measured clearance independently for self-call routes and labels.
+
+#### Scenario: Multiline participant and event text
+
+- **WHEN** a PlantUML Sequence has multiline participant labels, delays, messages, dividers, guards, box titles or notes
+- **THEN** the default centers lines of participant labels and delay captions and left-aligns lines of the other listed roles
+- **AND** authored alignment overrides remain effective
+
+#### Scenario: Dense sequence with active self-calls and ordinary notes
+
+- **WHEN** messages include short and long self-calls, activation bars, and notes authored to the left or right
+- **THEN** the shaft length is independent of message text width and the layout clears the actual bars and label extents
+- **AND** ordinary note bodies keep their authored side and attachment without connector strokes, and can share a message row where there is clearance

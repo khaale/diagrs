@@ -20,7 +20,9 @@ const BAR_OFFSET: f64 = 5.0;
 const LABEL_BAR_GAP: f64 = 6.0;
 const LABEL_LOOP_GAP: f64 = 3.0;
 const MIN_LOOP_LEG: f64 = 12.0;
+const COMPACT_LOOP_LEG: f64 = 42.0;
 const STROKE_ALLOWANCE: f64 = 1.0;
+const NOTE_ROW_CLEARANCE: f64 = 8.0;
 
 #[derive(Clone, Copy)]
 struct Metrics {
@@ -67,11 +69,11 @@ impl Metrics {
                 card_padding_y: 6.0,
                 min_card_width: 24.0,
                 node_gap: 16.0,
-                row_gap: 7.0,
+                row_gap: 5.0,
                 arrow_clearance: 16.0,
                 loop_height: 13.0,
                 label_gap: 2.0,
-                route_gap: 4.0,
+                route_gap: 3.0,
                 tab_extra_width: 20.0,
                 tab_extra_height: 8.0,
             },
@@ -234,8 +236,14 @@ impl Columns {
                     let a = participant_index(&indices, a)?;
                     let b = participant_index(&indices, b)?;
                     if a == b {
-                        right_clearance[a] = right_clearance[a]
-                            .max(self_message_extent(message, right_bars[a]) + metrics.inset);
+                        let inset = if input.density == SequenceDensity::Compact {
+                            metrics.inset.max(BAR_WIDTH / 2.0 + LABEL_BAR_GAP)
+                        } else {
+                            metrics.inset
+                        };
+                        right_clearance[a] = right_clearance[a].max(
+                            self_message_extent(message, right_bars[a], input.density) + inset,
+                        );
                     } else {
                         let (left, right) = (a.min(b), a.max(b));
                         constraints[right].push((
@@ -691,6 +699,7 @@ impl Layout<'_> {
         let mut preceding = None;
         let mut preceding_row = None;
         let mut standalone_row = None;
+        let mut message_band_top = [None; 2];
         for &event_id in &branch.events {
             match event(self.measured, event_id)? {
                 MeasuredEvent::Message(message) => {
@@ -704,6 +713,7 @@ impl Layout<'_> {
                         if group.first() != Some(&event_id) {
                             return Err(LayoutIssue::new("Missing sequence parallel group anchor"));
                         }
+                        message_band_top = [(group.len() == 1).then_some(y); 2];
                         y = self.messages(group, y)?;
                     }
                     preceding = Some((event_id, message));
@@ -731,13 +741,25 @@ impl Layout<'_> {
                     };
                     self.placed.event_rows.insert(event_id, row);
                 }
-                MeasuredEvent::Annotation { height, message } => {
+                MeasuredEvent::Annotation { height, message, side } => {
                     let row = if let Some(message) = message {
-                        *self.placed.event_rows.get(message).ok_or_else(|| {
+                        let arrow = *self.placed.event_rows.get(message).ok_or_else(|| {
                             LayoutIssue::new(
                                 "Sequence note refers to a message without a placed row",
                             )
-                        })?
+                        })?;
+                        if self.measured.density == SequenceDensity::Compact {
+                            // Side notes can share the message band. Keep the note out of
+                            // preceding rows even when its body is taller than the label.
+                            let side_index = side.map(|side| usize::from(side == Side::Right));
+                            let top = side_index.and_then(|index| message_band_top[index].take());
+                            let top = top.unwrap_or(y) + NOTE_ROW_CLEARANCE;
+                            let top = top.max(arrow - height / 2.0);
+                            y = y.max(top + height + self.metrics.row_gap.max(5.0));
+                            self.placed.event_rows.insert(event_id, top + height / 2.0);
+                            continue;
+                        }
+                        arrow
                     } else {
                         y + self.metrics.inset
                     };
@@ -912,7 +934,7 @@ impl Layout<'_> {
                 }
             }
             let width = if is_self {
-                loop_width(message)
+                loop_width(message, self.measured.density)
             } else {
                 (from - to).abs()
             };
@@ -924,7 +946,9 @@ impl Layout<'_> {
                 self.columns.label_center(message)?
             };
             let label = message.label.as_ref().map(|label| {
-                let x = if let Some(&(left, right)) = self.columns.label_intervals.get(&id) {
+                let x = if is_self && self.measured.density == SequenceDensity::Compact {
+                    from + LABEL_BAR_GAP + message.label_padding.width
+                } else if let Some(&(left, right)) = self.columns.label_intervals.get(&id) {
                     let endpoint = |lane: usize| {
                         (
                             MeasuredEndpoint::Participant(self.measured.participants[lane].id),
@@ -969,7 +993,10 @@ impl Layout<'_> {
                         }
                         MeasuredEndpoint::External(_) => 0.0,
                     };
-                    (from, from + self_message_extent(message, right_bar))
+                    (
+                        from,
+                        from + self_message_extent(message, right_bar, self.measured.density),
+                    )
                 } else {
                     let padding = message.label_padding.width;
                     (x - padding, x + label.size.width + padding)
@@ -1578,7 +1605,12 @@ impl Layout<'_> {
                 }
             }
 
-            let mut bend = turn_out.x.max(start.x.max(end.x) + MIN_LOOP_LEG);
+            let leg = if self.measured.density == SequenceDensity::Compact {
+                COMPACT_LOOP_LEG
+            } else {
+                MIN_LOOP_LEG
+            };
+            let mut bend = turn_out.x.max(start.x.max(end.x) + leg);
             if let (Some(at), Some(label)) = (&mut placed.label, &message.label) {
                 let padding = message.label_padding;
                 let top = at.y - padding.height;
@@ -1591,7 +1623,9 @@ impl Layout<'_> {
                         at.x = at.x.max(right + LABEL_BAR_GAP + padding.width);
                     }
                 }
-                bend = bend.max(at.x + label.size.width + padding.width + LABEL_LOOP_GAP);
+                if self.measured.density != SequenceDensity::Compact {
+                    bend = bend.max(at.x + label.size.width + padding.width + LABEL_LOOP_GAP);
+                }
             }
             turn_out.x = bend;
             turn_back.x = bend;
@@ -1683,7 +1717,10 @@ fn anchor_to_bar(
     }
 }
 
-fn loop_width(message: &MeasuredMessage) -> f64 {
+fn loop_width(message: &MeasuredMessage, density: SequenceDensity) -> f64 {
+    if density == SequenceDensity::Compact {
+        return COMPACT_LOOP_LEG;
+    }
     message.label.as_ref().map_or(32.0, |label| {
         let inset = message.label_padding.width + LABEL_LOOP_GAP;
         (label.size.width + 2.0 * inset).max(32.0)
@@ -1692,14 +1729,20 @@ fn loop_width(message: &MeasuredMessage) -> f64 {
 
 // Reserve room for the widest possible stack. The actual row geometry decides
 // which bars the label and the two ends of the loop have to clear.
-fn self_message_extent(message: &MeasuredMessage, right_bar: f64) -> f64 {
+fn self_message_extent(message: &MeasuredMessage, right_bar: f64, density: SequenceDensity) -> f64 {
+    if density == SequenceDensity::Compact {
+        let label_extent = message.label.as_ref().map_or(0.0, |label| {
+            LABEL_BAR_GAP + 2.0 * message.label_padding.width + label.size.width
+        });
+        return right_bar + label_extent.max(COMPACT_LOOP_LEG);
+    }
     if right_bar == 0.0 {
-        return loop_width(message);
+        return loop_width(message, density);
     }
     let label_extent = message.label.as_ref().map_or(0.0, |label| {
         LABEL_BAR_GAP + 2.0 * message.label_padding.width + label.size.width + LABEL_LOOP_GAP
     });
-    loop_width(message).max(right_bar + label_extent.max(MIN_LOOP_LEG))
+    loop_width(message, density).max(right_bar + label_extent.max(MIN_LOOP_LEG))
 }
 
 fn rect(left: f64, top: f64, right: f64, bottom: f64) -> Rect {

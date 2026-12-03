@@ -11,3 +11,28 @@ The pinned Java probe paints a default transparent fragment body and a 1.5 px ou
 The current sequence adapter gives unstyled messages a 224 px measurement limit and reserves their label in a single adjacent interval, including messages sent across several participants. In the verified PlantUML profile, measure authored lines at natural width unless an explicit width or wrapping style applies. Use the available message span across inactive intermediate lifelines. Preserve active-bar clearance, explicit alignment and self-message and external-arrow placement. Verify the short adjacent case independently so longer messages do not enlarge unrelated gaps.
 
 Compare dimensions and label wrapping for dense sequences as well as small fixtures. Include a long sequence with both wide messages and compact self-message labels. Check that the diagram remains legible at a common viewing scale and retains authored newlines and notes.
+
+## Class and Sequence composition
+
+The pinned Entity probe reserves a marker gutter only in the compartment
+containing a required row. Measure plain and styled rows in that compartment
+with the same gutter and retain each row's occurrence. Visibility icons on
+Entity rows also reserve space in their own compartment. A Class legend that
+consists of a Creole table uses natural cell widths without an applicable width
+limit. The existing width override still constrains measurement. Cell alignment
+and explicit breaks use the shared rich-text layouter.
+
+In the pinned Sequence probes, participant heads and footboxes center their
+lines, including styled names and stereotypes. Delay lines also center.
+Message, guard, divider, box and note lines start at the left of their own text
+block. Honor authored role alignment before applying these defaults. Ordinary
+note attachments remain in presentation data for placement, with no leader
+stroke in the Java probes.
+
+Reserve the self-call label extent and the route extent independently. Start
+the label beyond bars that cross its band, and anchor the loop to the stack
+before and after the message's lifetime changes. Use both extents when fitting
+the containing frame. A side note can share the associated message band and
+extends the next row's start as needed for its body.
+Opposite sides reserve space independently. Additional notes on a side stack
+below its first note.

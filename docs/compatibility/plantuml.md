@@ -83,6 +83,14 @@ and verify the authored UTF-8 byte ranges of syntax and facts.
 | Use Case | Actors, explicit use cases, nested brace-delimited rectangle boundaries, actor associations and directed `<<include>>` / `<<extend>>` relations. Text after the relation marker is the semantic label. [Use Case actors and system boundary](examples/m7p-use-case.md) · [Use Case connector styles](plantuml-style-cascade.md) | Shorthand and implicit declarations, flat rectangles, actor generalization and additional endpoint decorations. Actor-only input is ambiguous with Sequence. |
 | Deployment | Explicit nodes and artifacts, nested nodes, resolved artifact connections across boundaries, direction and labels. [Deployment nodes and artifacts](examples/m7p-deployment.md) · [Deployment connector styles](plantuml-style-cascade.md) | Additional deployment shapes, implicit endpoints, additional endpoint decorations and mixed inventories with other diagram types. |
 
+Against Java PlantUML 1.2026.2, Entity compartments with a required field
+reserve one marker gutter for plain and styled rows. Compartments without
+required fields have no required-marker gutter. Class legends made of Creole
+tables use natural line widths when no width limit applies. Cell alignment and
+line breaks remain effective. Diagrs retains its authored legend `MaximumWidth`
+wrapping, which the pinned Java legend probe leaves unconstrained.
+[Class composition fixture](../../tests/pipeline-consumer/fixtures/compatibility/composition/class.puml) · [Measured row and table checks](../../tests/pipeline-consumer/tests/uml_render.rs)
+
 In [`expand-plantuml-class-input`](../../openspec/changes/archive/2026-12-02-expand-plantuml-class-input/proposal.md),
 Java 1.2026.2 accepts all three [classifier and recovery blocks](../../tests/plantuml-baseline/cases/class-details/expected.json).
 The [graphics-free consumer checks](../../tests/pipeline-consumer/tests/plantuml_structural_uml.rs)
@@ -278,9 +286,16 @@ Guards use their authored lines and can widen their frames.
 PlantUML message labels use natural line widths, including on self-messages.
 Authored line breaks and `maxMessageSize` remain effective. Between participants
 the renderer can use the full span across idle lifelines and reserves a clear
-interval where an intermediate activation obstructs the label. Exact lane gaps,
-font metrics and the shape of the self-message loop can differ from Java.
-Mermaid retains its existing width and presentation defaults.
+interval where an intermediate activation obstructs the label. Self-call
+labels and compact loops reserve independent extents around active bars.
+Participant heads, footboxes and delay captions center multiline content by
+default. Multiline message, divider, box, guard and note content retains its
+left-aligned default and honors supported authored alignment. Ordinary side
+notes use their authored attachment without drawing a connector. Message notes
+can share their message row with clearance for the note body.
+Exact lane gaps, note positions and font metrics can differ from Java. Mermaid
+retains its existing width and presentation defaults.
+[Sequence composition fixture](../../tests/pipeline-consumer/fixtures/compatibility/composition/sequence.puml) · [Text and note checks](../../tests/pipeline-consumer/tests/attached_notes.rs)
 [Sequence placement and scene checks](../../tests/pipeline-consumer/tests/sequence_render.rs)
 
 The supported number formats cover integer masks with required and optional digits, grouping, zero fractional padding, percent and per-mille multipliers, and literal affixes. Scientific notation, custom negative subpatterns and currency formatting remain outside the verified formats. The pinned release rejects the malformed format `"0#"`. Resuming an uninitialized counter produces an error in the oracle once a message consumes it.
