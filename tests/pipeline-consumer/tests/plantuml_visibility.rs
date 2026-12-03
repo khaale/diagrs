@@ -24,6 +24,7 @@ const CHECKOUT: &str = include_str!("../../plantuml-baseline/cases/m7p-use-case/
 const SELECTORS: &str = include_str!("../fixtures/visibility/selectors.puml");
 const NESTED: &str = include_str!("../fixtures/visibility/nested.puml");
 const BOXES: &str = include_str!("../fixtures/visibility/boxes.puml");
+const METHODS: &str = include_str!("../fixtures/visibility/methods.puml");
 
 fn font() -> Font {
     Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap()
@@ -49,6 +50,118 @@ fn labels(rendered: &Rendered) -> Vec<String> {
         .filter(|node| node.has_tag_name("title"))
         .filter_map(|node| node.text().map(str::to_owned))
         .collect()
+}
+
+#[test]
+fn class_method_visibility_filters_rows_and_keeps_inspection_origins() {
+    use diagrs::{
+        inspection::{origin, InspectionVersion, InspectionView},
+        structural::uml::class::MemberKind,
+    };
+
+    let app = app();
+    let source = SourceFile::new("methods.puml", METHODS);
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    assert_eq!(blocks.len(), 7);
+    let inspection = app
+        .inspect_versioned(
+            plantuml::NOTATION,
+            &source,
+            InspectionView::Model,
+            InspectionVersion::V2,
+        )
+        .unwrap();
+    for (index, shown, hidden) in [
+        (
+            0,
+            &[
+                "endpoint : String",
+                "entries : Integer",
+                "«api»",
+                "«storage»",
+            ][..],
+            &["dispatch()", "reconcile()"][..],
+        ),
+        (
+            1,
+            &[
+                "endpoint : String",
+                "entries : Integer",
+                "«api»",
+                "«storage»",
+                "reconcile()",
+            ][..],
+            &["dispatch()"][..],
+        ),
+        (
+            2,
+            &[
+                "endpoint : String",
+                "entries : Integer",
+                "«api»",
+                "reconcile()",
+            ][..],
+            &["dispatch()", "«storage»"][..],
+        ),
+        (
+            3,
+            &["endpoint : String", "«api»", "service()", "reconcile()"][..],
+            &["dispatch()", "internal()"][..],
+        ),
+        (5, &["dispatch()"][..], &[][..]),
+        (
+            6,
+            &["reconcile()", "connect()", "iterate()", "key : String"][..],
+            &["dispatch()", "inspect()"][..],
+        ),
+    ] {
+        let block = &blocks[index];
+        block.validate_strict().unwrap();
+        let visible = labels(&app.render(block, None, &Svg).unwrap());
+        for (expected, should_show) in [(shown, true), (hidden, false)] {
+            for label in expected {
+                assert_eq!(
+                    visible.iter().any(|text| text.ends_with(label)),
+                    should_show,
+                    "block {index}: {label:?} in {visible:?}",
+                );
+            }
+        }
+
+        let model = block.model::<Class>().unwrap();
+        let payload = &inspection.blocks[index].block.data.as_ref().unwrap()["payload"];
+        let methods: Vec<_> = model
+            .members()
+            .iter()
+            .filter(|member| member.kind == MemberKind::Operation)
+            .collect();
+        assert_eq!(methods.len(), [2, 2, 2, 4, 0, 1, 5][index]);
+        let projected: Vec<_> = payload["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|fact| fact["kind"] == "operation")
+            .collect();
+        assert_eq!(projected.len(), methods.len());
+        for (method, fact) in methods.into_iter().zip(projected) {
+            assert_eq!(fact["name"], method.name);
+            assert_eq!(fact["id"], method.id.index());
+            assert_eq!(fact["owner"], method.owner.index());
+            assert_eq!(fact["origin"], origin(&method.origin));
+            let declaration = source.slice(method.origin.location()).unwrap();
+            assert_eq!(declaration.trim(), format!("+ {}()", method.name));
+        }
+    }
+
+    assert!(blocks[4].validate_strict().is_err());
+    assert!(blocks[4].diagnostics().iter().any(|diagnostic| {
+        diagnostic.message == "Unsupported Class method portion selector"
+            && diagnostic
+                .source
+                .as_ref()
+                .and_then(|location| source.slice(location))
+                == Some("hide Gate* methods")
+    }));
 }
 
 #[test]

@@ -40,6 +40,7 @@ where
     let mut declaration_positions = HashMap::new();
     let mut declarations = Vec::new();
     let mut directives = Vec::new();
+    let mut sectioned_bodies = std::collections::HashSet::new();
     let mut groups = Vec::<VisualGroup<UmlNodeKey>>::new();
     let mut annotation_scopes = HashMap::new();
     let mut linked = std::collections::HashSet::new();
@@ -96,7 +97,13 @@ where
                         continue;
                     }
                 }
-                directives.push((*show, selector, origin, package));
+                directives.push(ViewDirective {
+                    show: *show,
+                    selector,
+                    origin,
+                    package,
+                    scope: bodies.last().and_then(|(id, _, _)| *id),
+                });
                 continue;
             }
             NodeKind::Shared(crate::ast::shared::Command::Annotation { .. }) => {
@@ -129,6 +136,7 @@ where
                 name,
                 alias,
                 stereotypes,
+                method_stereotypes,
                 color,
                 spot,
                 opens_body,
@@ -226,9 +234,11 @@ where
                             }
                             declarations.push(ViewDeclaration {
                                 id,
+                                kind: *declaration_kind,
                                 name: key,
                                 qualified: qualified.clone(),
                                 roles: stereotypes,
+                                method_stereotypes,
                                 parent,
                             });
                             let key = id.into();
@@ -328,6 +338,25 @@ where
             | Command::MapEntry { .. }
             | Command::Field { .. } => {
                 if let Some((Some(owner), _, _)) = bodies.last() {
+                    if ast.diagram_kind() == DiagramKind::Class
+                        && match command {
+                            Command::Separator { .. } => ast
+                                .expanded
+                                .text()
+                                .slice(&node.span)
+                                .is_some_and(|text| text.trim() != "..."),
+                            Command::TextRow { text } => {
+                                (text != "..." && super::section(text).is_some())
+                                    || text.starts_with("|_")
+                                    || (text.len() > 1
+                                        && text.starts_with('|')
+                                        && text.ends_with('|'))
+                            }
+                            _ => false,
+                        }
+                    {
+                        sectioned_bodies.insert(*owner);
+                    }
                     model.add_member(*owner, command, origin);
                     match command {
                         Command::Field { name, value, text } => {
@@ -568,9 +597,11 @@ where
             }
             declarations.push(ViewDeclaration {
                 id,
+                kind: declaration_kind,
                 name,
                 qualified: names.qualify(parent, name),
                 roles: &[],
+                method_stereotypes: &[],
                 parent,
             });
             Some(id)
@@ -715,6 +746,7 @@ where
         directives,
         &declarations,
         &mut linked,
+        &sectioned_bodies,
         presentation.data_mut(),
         &mut diagnostics,
     );
@@ -862,17 +894,28 @@ struct RelationContext<Id> {
 
 struct ViewDeclaration<'a, Id> {
     id: Id,
+    kind: DeclarationKind,
     name: &'a str,
     qualified: String,
     roles: &'a [String],
+    method_stereotypes: &'a [String],
     parent: Option<Id>,
+}
+
+struct ViewDirective<'a, Id> {
+    show: bool,
+    selector: Selector<'a>,
+    origin: &'a Origin,
+    package: String,
+    scope: Option<Id>,
 }
 
 fn apply_visibility<Id: Copy + Eq + std::hash::Hash + Into<UmlNodeKey>>(
     family: DiagramKind,
-    directives: Vec<(bool, Selector<'_>, &Origin, String)>,
+    directives: Vec<ViewDirective<'_, Id>>,
     declarations: &[ViewDeclaration<'_, Id>],
     linked: &mut std::collections::HashSet<Id>,
+    sectioned_bodies: &std::collections::HashSet<Id>,
     view: &mut diagrs_core::UmlPresentation,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
@@ -886,7 +929,14 @@ fn apply_visibility<Id: Copy + Eq + std::hash::Hash + Into<UmlNodeKey>>(
             }
         }
     }
-    for (show, selector, origin, package) in directives {
+    for ViewDirective {
+        show,
+        selector,
+        origin,
+        package,
+        scope,
+    } in directives
+    {
         let scoped_name;
         let selector = if family == DiagramKind::Class && !package.is_empty() {
             match selector {
@@ -931,6 +981,79 @@ fn apply_visibility<Id: Copy + Eq + std::hash::Hash + Into<UmlNodeKey>>(
                             },
                             show,
                         );
+                    }
+                }
+            }
+            Selector::Portion { target, portion }
+                if family == DiagramKind::Class
+                    && (portion.eq_ignore_ascii_case("method")
+                        || portion.eq_ignore_ascii_case("methods")) =>
+            {
+                let (scope_target, last_word) = target
+                    .rsplit_once(char::is_whitespace)
+                    .unwrap_or(("", target));
+                let empty = last_word.eq_ignore_ascii_case("empty");
+                let target = if empty {
+                    scope_target.trim_end()
+                } else {
+                    target
+                };
+                let role = visibility::raw_role(target);
+                let name = visibility::portion_name(target);
+                let kind = match target.to_ascii_lowercase().as_str() {
+                    "class" => Some(DeclarationKind::Class),
+                    "abstract" => Some(DeclarationKind::AbstractClass),
+                    "interface" => Some(DeclarationKind::Interface),
+                    "enum" => Some(DeclarationKind::Enum),
+                    "object" => Some(DeclarationKind::Object),
+                    _ => None,
+                };
+                let access_modifier = ["public", "private", "protected", "package"]
+                    .iter()
+                    .any(|keyword| target.eq_ignore_ascii_case(keyword));
+                if (!target.is_empty() && name.is_none() && role.is_none())
+                    || (access_modifier && !empty)
+                {
+                    diagnostics.push(located(
+                        origin,
+                        DiagnosticKind::Unsupported,
+                        "Unsupported Class method portion selector",
+                    ));
+                    continue;
+                }
+                if empty {
+                    // The view creates no band for an empty method compartment.
+                    continue;
+                }
+                let kind_selector = visibility::is_classifier_kind(target, false)
+                    || ["dataclass", "record"]
+                        .iter()
+                        .any(|keyword| target.eq_ignore_ascii_case(keyword));
+                for decl in declarations {
+                    let key = decl.id.into();
+                    if !matches!(key, UmlNodeKey::Element(_))
+                        || scope.is_some_and(|scope| decl.parent != Some(scope))
+                        // Java renders the whole sectioned body while fields are visible.
+                        || sectioned_bodies.contains(&decl.id)
+                    {
+                        continue;
+                    }
+                    // Java compares a named method selector with the simple
+                    // entity ID, including when a display label is authored.
+                    let selected = target.is_empty()
+                        || if kind_selector {
+                            kind == Some(decl.kind)
+                        } else if let Some(role) = role {
+                            decl.method_stereotypes.iter().any(|label| label == role)
+                        } else {
+                            name == decl.name.rsplit('.').next()
+                        };
+                    if selected {
+                        if show {
+                            view.hidden_class_methods.remove(&key);
+                        } else {
+                            view.hidden_class_methods.insert(key);
+                        }
                     }
                 }
             }

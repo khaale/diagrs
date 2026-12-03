@@ -1,0 +1,106 @@
+@startuml
+hide methods
+class "Gateway API" as Gateway <<api>> {
+  + endpoint : String
+  + dispatch()
+}
+class Ledger <<storage>> {
+  - entries : Integer
+  + reconcile()
+}
+Gateway --> Ledger
+@enduml
+
+@startuml
+hide Gateway method
+class "Gateway API" as Gateway <<api>> {
+  + endpoint : String
+  + dispatch()
+}
+class Ledger <<storage>> {
+  - entries : Integer
+  + reconcile()
+}
+Gateway --> Ledger
+@enduml
+
+@startuml
+class "Gateway API" as Gateway <<api>> {
+  + endpoint : String
+  + dispatch()
+}
+class Ledger <<storage>> {
+  - entries : Integer
+  + reconcile()
+}
+Gateway --> Ledger
+hide methods
+show Ledger methods
+hide <<storage>> stereotypes
+@enduml
+
+@startuml
+class Gateway {
+  + dispatch()
+}
+hide methods
+package Services {
+  class Gateway <<api>> {
+    + endpoint : String
+    + service()
+  }
+  show <<api>> methods
+  package Internal {
+    class Gateway <<api>> {
+      + internal()
+    }
+  }
+}
+interface Ledger {
+  + reconcile()
+}
+show interface methods
+@enduml
+
+@startuml
+class Gateway {
+  + dispatch()
+}
+hide Gate* methods
+@enduml
+
+@startuml
+class Gateway {
+  + dispatch()
+}
+hide methods
+show Gateway methods
+hide methods
+show methods
+@enduml
+
+@startuml
+class Outer.Gateway {
+  + dispatch()
+}
+class Outer.Ledger {
+  + reconcile()
+}
+class Trimmed <<api>> {
+  + connect()
+}
+class Padded << api >> {
+  + inspect()
+}
+class Sectioned {
+  + key : String
+  -- Operations --
+  + iterate()
+}
+hide Gateway methods
+hide Outer.Ledger methods
+hide << api >> methods
+hide Ledger empty methods
+hide <<api>> empty methods
+hide Sectioned methods
+@enduml

@@ -61,7 +61,11 @@ impl<'a> Selector<'a> {
 }
 
 pub(crate) fn role(text: &str) -> Option<&str> {
-    Some(text.strip_prefix("<<")?.strip_suffix(">>")?.trim())
+    raw_role(text).map(str::trim)
+}
+
+pub(crate) fn raw_role(text: &str) -> Option<&str> {
+    text.strip_prefix("<<")?.strip_suffix(">>")
 }
 
 pub(crate) fn portion_name(text: &str) -> Option<&str> {

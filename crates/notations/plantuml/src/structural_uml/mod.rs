@@ -79,6 +79,9 @@ pub enum Command {
         alias: Option<String>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         stereotypes: Vec<String>,
+        // Class method selectors compare the authored interior of a stereotype.
+        #[serde(skip)]
+        method_stereotypes: Vec<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         color: Option<String>,
         #[serde(
@@ -622,7 +625,7 @@ fn declaration(
         tail
     };
     let spot_spec = stereotypes.first().and_then(|role| {
-        let (spot, role) = role.strip_prefix('(')?.split_once(')')?;
+        let (spot, role) = role.trim_start().strip_prefix('(')?.split_once(')')?;
         let (letter, color) = spot.split_once(',')?;
         Some((letter, color, role))
     });
@@ -641,7 +644,7 @@ fn declaration(
         if role.trim().is_empty() {
             stereotypes.remove(0);
         } else {
-            stereotypes[0] = role.trim().to_owned();
+            stereotypes[0] = role;
         }
         Some(spot)
     } else {
@@ -689,7 +692,15 @@ fn declaration(
         declaration_kind: kind,
         name: name.to_owned(),
         alias,
-        stereotypes,
+        method_stereotypes: if family == DiagramKind::Class {
+            stereotypes.iter().map(|role| (*role).to_owned()).collect()
+        } else {
+            Vec::new()
+        },
+        stereotypes: stereotypes
+            .into_iter()
+            .map(|role| role.trim().to_owned())
+            .collect(),
         color,
         spot,
         opens_body,
@@ -768,6 +779,7 @@ fn mixed_component(line: &str) -> Option<Command> {
         name: declaration.name,
         alias: declaration.alias,
         stereotypes: declaration.stereotypes,
+        method_stereotypes: Vec::new(),
         color: declaration.color,
         spot: None,
         opens_body: false,
@@ -1005,7 +1017,10 @@ fn entity_field(line: &str) -> Option<Command> {
         type_name,
         required,
         visibility,
-        stereotypes,
+        stereotypes: stereotypes
+            .into_iter()
+            .map(|role| role.trim().to_owned())
+            .collect(),
     })
 }
 

@@ -13,3 +13,13 @@ The implementation SHALL provide the following behavior for the pinned compatibi
 
 - **WHEN** nested containers, together groups or conflicting direction hints occur in one diagram
 - **THEN** the pinned family-specific behavior or rejection is reproduced; visible groups preserve containment and endpoint identity.
+
+### Requirement: Class method portion visibility
+
+The frontend SHALL apply verified Class method-portion selectors to presentation. Classifier and method identities and authored facts SHALL remain available for inspection.
+
+#### Scenario: An ordered Class visibility rule restores selected methods
+
+- **WHEN** a Class block hides methods globally and shows them for one verified target
+- **THEN** rendering shows the target's methods and hides the other methods
+- **AND** inspection retains all method declarations and their origins

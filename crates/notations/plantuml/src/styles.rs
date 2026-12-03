@@ -672,16 +672,14 @@ pub(crate) fn inline_colors(
     Ok(())
 }
 
-pub(crate) fn declaration_adornments(
-    mut tail: &str,
-) -> Option<(Vec<String>, Option<String>, &str)> {
+pub(crate) fn declaration_adornments(mut tail: &str) -> Option<(Vec<&str>, Option<String>, &str)> {
     let mut roles = Vec::new();
     while let Some(rest) = tail.strip_prefix("<<") {
         let (role, remainder) = rest.split_once(">>")?;
         if role.trim().is_empty() {
             return None;
         }
-        roles.push(role.trim().to_owned());
+        roles.push(role);
         tail = remainder.trim_start();
     }
     let (color, tail) = if tail.starts_with('#') {

@@ -72,6 +72,24 @@ def main():
     for rejected in [component_forward, class_forward, bracketed]:
         render(jar, rejected, rejected=True)
 
+    for source, (shown, hidden) in zip(
+        blocks(FIXTURES / "methods.puml"),
+        [
+            (["endpoint : String", "entries : Integer", "«api»", "«storage»"], ["dispatch()", "reconcile()"]),
+            (["endpoint : String", "entries : Integer", "«api»", "«storage»", "reconcile()"], ["dispatch()"]),
+            (["endpoint : String", "entries : Integer", "«api»", "reconcile()"], ["dispatch()", "«storage»"]),
+            (["endpoint : String", "«api»", "service()", "reconcile()"], ["dispatch()", "internal()"]),
+            ([], []),
+            (["dispatch()"], []),
+            (["reconcile()", "connect()", "iterate()", "key : String"], ["dispatch()", "inspect()"]),
+        ],
+        strict=True,
+    ):
+        rejected = "hide Gate* methods" in source
+        svg = render(jar, source, rejected=rejected)
+        if not rejected:
+            assert_labels(svg, shown, hidden)
+
     generated_class, generated_state = blocks(FIXTURES / "generated.puml")
     assert_labels(render(jar, generated_class), ["Card 1", "Anchor", "«generated»"], ["Card 0"])
     assert_labels(render(jar, generated_state), ["S1", "Anchor"], ["S0", "«r0»", "«r1»"])
@@ -107,7 +125,7 @@ def main():
         'rectangle "Checkout system"', 'rectangle "Outer system" {\nrectangle "Checkout system"'
     ).replace("CUSTOMER -- PAY", "}\nCUSTOMER -- PAY")
     assert_labels(render(jar, nested_checkout), ["Outer system", "Checkout system", "Pay"], [])
-    print("Pinned visibility, grouping, Sequence boxes and checkout placement passed")
+    print("Pinned visibility, Class method rows, grouping, Sequence boxes and checkout placement passed")
 
 
 if __name__ == "__main__":

@@ -89,7 +89,10 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
         return Some(Command::State {
             name: name.to_owned(),
             alias: alias.map(str::to_owned),
-            stereotypes,
+            stereotypes: stereotypes
+                .into_iter()
+                .map(|role| role.trim().to_owned())
+                .collect(),
             color,
             composite,
         });

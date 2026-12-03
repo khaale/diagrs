@@ -1,4 +1,4 @@
-use diagrs_core::UmlNodeKey;
+use diagrs_core::{Block, UmlNodeKey, UmlPresentation};
 use diagrs_graphics::OccurrenceId as Id;
 
 use super::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
@@ -32,7 +32,17 @@ impl CompoundFamily for class::Class {
     }
 
     fn compound(model: &class::Model) -> Diagram<Self::Object> {
-        let mut diagram = Diagram::default();
+        Diagram::class(model, None)
+    }
+
+    fn compound_with_source(model: &class::Model, block: &Block) -> Diagram<Self::Object> {
+        Diagram::class(model, Self::authored_presentation(block))
+    }
+}
+
+impl Diagram<ClassObject> {
+    fn class(model: &class::Model, source: Option<&UmlPresentation>) -> Self {
+        let mut diagram = Self::default();
         let mut packages = Vec::new();
         for package in model.packages() {
             let parent = package.parent.map(|id| packages[id.0]);
@@ -55,6 +65,13 @@ impl CompoundFamily for class::Class {
         for classifier in model.graph().elements() {
             use class::ClassifierKind::*;
             let association = ClassObject::Classifier(classifier.id);
+            let hide_methods = source
+                .is_some_and(|source| source.hidden_class_methods.contains(&classifier.id.into()));
+            let members = || {
+                model
+                    .members_of(classifier.id)
+                    .filter(|member| !hide_methods || member.kind != class::MemberKind::Operation)
+            };
             let mut labels = vec![(heading(&classifier.name, &classifier.origin), association)];
             let title = &mut labels[0].0;
             title.centered = classifier.kind != Component;
@@ -71,7 +88,7 @@ impl CompoundFamily for class::Class {
                 labels.insert(0, (label, association));
             }
             if classifier.kind == Entity {
-                for (index, member) in model.members_of(classifier.id).enumerate() {
+                for (index, member) in members().enumerate() {
                     let mut label = member_label(member);
                     label.divider = label.section_rule.is_none()
                         && (index == 0 || member.kind == class::MemberKind::Separator);
@@ -81,14 +98,14 @@ impl CompoundFamily for class::Class {
                     labels.push((label, ClassObject::Member(member.id)));
                 }
             } else if matches!(classifier.kind, Map | Object)
-                || model.members_of(classifier.id).any(|member| {
+                || members().any(|member| {
                     matches!(
                         member.kind,
                         class::MemberKind::Separator | class::MemberKind::TextRow
                     )
                 })
             {
-                for (index, member) in model.members_of(classifier.id).enumerate() {
+                for (index, member) in members().enumerate() {
                     let mut label = member_label(member);
                     label.divider =
                         (index == 0 || classifier.kind == Map) && label.section_rule.is_none();
@@ -100,10 +117,8 @@ impl CompoundFamily for class::Class {
                     class::MemberKind::Attribute,
                     class::MemberKind::Operation,
                 ] {
-                    for (index, member) in model
-                        .members_of(classifier.id)
-                        .filter(|member| member.kind == kind)
-                        .enumerate()
+                    for (index, member) in
+                        members().filter(|member| member.kind == kind).enumerate()
                     {
                         let mut label = member_label(member);
                         label.divider = index == 0;
