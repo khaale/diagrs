@@ -1,5 +1,6 @@
 //! Compound-graph presentation for the typed UML inventories.
 
+mod endpoint_labels;
 mod families;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -15,8 +16,8 @@ use diagrs_graphics::{
 };
 
 use super::{
-    group_nodes, symbols, Constraint, MeasuredEdge, MeasuredGraph, MeasuredNode, PlacedGraph,
-    Style, ViewNode, LABEL_INSET,
+    group_nodes, symbols, Constraint, DiamondLabelClearance, MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredRowAnchor,
+    PlacedGraph, Style, ViewNode, LABEL_INSET,
 };
 use crate::{
     uml::{
@@ -158,6 +159,7 @@ pub struct Diagram<O> {
     nodes: Vec<(Id, Node)>,
     edges: Vec<(Id, Edge)>,
     edge_ends: HashMap<Id, EdgeEnds>,
+    edge_rows: HashMap<Id, [Option<Id>; 2]>,
     origins: Vec<Origin>,
     objects: Vec<O>,
     source: UmlPresentation,
@@ -177,6 +179,7 @@ impl<O> Default for Diagram<O> {
             nodes: Vec::new(),
             edges: Vec::new(),
             edge_ends: HashMap::new(),
+            edge_rows: HashMap::new(),
             origins: Vec::new(),
             objects: Vec::new(),
             source: UmlPresentation::default(),
@@ -1397,7 +1400,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 }
             })
             .collect();
-        let endpoint_labels = view
+        let endpoint_labels: BTreeMap<_, _> = view
             .edges
             .iter()
             .filter_map(|(id, _)| {
@@ -1423,6 +1426,53 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 Some((*id, labels))
             })
             .collect();
+        let mut row_anchors = BTreeMap::new();
+        if !view.edge_rows.is_empty() {
+            let mut rows = HashMap::new();
+            for ((_, node), measured) in view.nodes.iter().zip(&nodes) {
+                if node.glyph != Glyph::Instance {
+                    continue;
+                }
+                let mut top = LABEL_INSET;
+                for ((row, label), band) in node.bands.iter().zip(&measured.labels) {
+                    if let super::LabelContent::Text(text, _) = &band.content {
+                        let offset_y =
+                            top + if label.divider { 6.0 } else { 0.0 } + text.size.height / 2.0;
+                        rows.insert(
+                            *row,
+                            MeasuredRowAnchor {
+                                row: *row,
+                                offset_y,
+                            },
+                        );
+                    }
+                    top += band.size.height;
+                }
+            }
+            for edge in &edges {
+                if let Some(ends) = view.edge_rows.get(&edge.id) {
+                    row_anchors.insert(
+                        edge.id,
+                        ends.map(|row| row.and_then(|id| rows.get(&id).copied())),
+                    );
+                }
+            }
+        }
+        let diamond_labels = view.edges.iter().filter_map(|(id, edge)| {
+            if F::KEY != Object::KEY
+                || !endpoint_labels.contains_key(id)
+                || !matches!(view.edge_ends[id].start, Ending::Diamond { .. })
+            {
+                return None;
+            }
+            let stroke_width = view.source.connector_styles.get(&view.origins[id.0])
+                .and_then(|style| style.stroke_width.as_ref())
+                .map_or(1.0, |width| width.value);
+            Some((*id, DiamondLabelClearance {
+                target_arrow: matches!(edge.ending, Ending::Arrow),
+                stroke_width,
+            }))
+        }).collect();
         let axis = view.source.sideways.map(|sideways| {
             if sideways {
                 Direction::Right
@@ -1490,6 +1540,8 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 })
                 .collect(),
             endpoint_labels,
+            row_anchors,
+            diamond_labels,
             orientation: view.orientation.clone().or_else(|| {
                 axis.zip(view.source.orientation_origin.as_ref())
                     .map(|(value, origin)| Constraint {
@@ -1894,7 +1946,7 @@ fn paint_ending(
         Ending::None => tip,
         Ending::Arrow | Ending::Triangle => {
             let triangle = matches!(ending, Ending::Triangle);
-            let depth = if triangle { 12.0 } else { 8.0 };
+            let depth = if triangle { 12.0 } else { endpoint_labels::ARROW_DEPTH };
             let mut path = vec![
                 Path::Move(at(depth, 4.0)),
                 Path::Line(tip),
@@ -1911,17 +1963,18 @@ fn paint_ending(
             }
         }
         Ending::Diamond { filled } => {
+            use endpoint_labels::{DIAMOND_DEPTH, MARKER_HALF_WIDTH};
             draw(
                 vec![
                     Path::Move(tip),
-                    Path::Line(at(7.0, 4.0)),
-                    Path::Line(at(14.0, 0.0)),
-                    Path::Line(at(7.0, -4.0)),
+                    Path::Line(at(DIAMOND_DEPTH / 2.0, MARKER_HALF_WIDTH)),
+                    Path::Line(at(DIAMOND_DEPTH, 0.0)),
+                    Path::Line(at(DIAMOND_DEPTH / 2.0, -MARKER_HALF_WIDTH)),
                     Path::Close,
                 ],
                 Some(if filled { color } else { canvas }),
             );
-            at(14.0, 0.0)
+            at(DIAMOND_DEPTH, 0.0)
         }
         Ending::Cardinality(cardinality) => {
             use Cardinality::*;

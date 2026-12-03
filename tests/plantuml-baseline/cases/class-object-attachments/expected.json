@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Independently authored for close-plantuml-class-object-syntax",
+    "source": "input.puml",
+    "review": "The pinned Java SVG shows side attachments at member rows, a hollow Entity generalization triangle, filled and hollow diamonds with multiplicities, and fallback to the card for a missing member."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"scene": {"row_attachments": [["first", "high"], ["second", "low"]], "dashed_link": ["second", "low"]}}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"inheritance": ["Regional", "Item"]}, "scene": {"hollow_triangle": "Item"}}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"scene": {"filled_diamonds": ["Board", "Tile"], "hollow_diamond": "Panel", "counts": [["1", "*"], ["*", "*"], ["1", "*"]]}}
+    },
+    {
+      "java": {"status": "rejected", "line": 3, "message": "Syntax Error? (Assumed diagram type: class)"},
+      "facts": {}
+    },
+    {
+      "java": {"status": "accepted", "type": "CLASS"},
+      "facts": {"model": {"from_member": "réglage", "to_member": "low", "unmatched_member": "missing"}, "scene": {"fallback": "Display"}}
+    }
+  ]
+}

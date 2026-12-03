@@ -1481,3 +1481,73 @@ fn class_dispatch_tracks_mixed_syntax_and_carries_authored_ranges() {
     assert_eq!(relation["syntax"]["command"]["label"], ":caption");
     assert!(relation["syntax"]["command"]["right_member"].is_null());
 }
+
+#[test]
+fn object_attachments_and_entity_inheritance_preserve_portable_origins() {
+    let source = SourceFile::new(
+        "class-object-attachments.puml",
+        include_str!("../../plantuml-baseline/cases/class-object-attachments/input.puml"),
+    );
+    let app = application(plantuml::PlantUml::default());
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let portable = inspect(&app, &source, InspectionView::Model);
+    let syntax = inspect(&app, &source, InspectionView::Ast);
+    assert_eq!(blocks.len(), 5);
+    for (index, block) in blocks.iter().enumerate() {
+        assert_eq!(
+            block.validate_strict().is_ok(),
+            index != 3,
+            "{:?}",
+            block.diagnostics()
+        );
+    }
+    let entity = blocks[1].model::<class::Class>().unwrap();
+    let [specific, general] = entity.graph().elements() else {
+        panic!("two entities")
+    };
+    assert_eq!(specific.kind, class::ClassifierKind::Entity);
+    assert_eq!(general.kind, class::ClassifierKind::Entity);
+    let relation = &entity.graph().relations()[0];
+    assert_eq!(
+        (relation.kind, relation.from, relation.to),
+        (class::RelationKind::Inheritance, specific.id, general.id)
+    );
+    let fact = &portable["blocks"][1]["data"]["payload"]["relations"][0];
+    assert_eq!(fact["kind"], "inheritance");
+    assert_eq!(
+        slice(&source, &fact["origin"]["authored"]),
+        "Regional -|> Item"
+    );
+    let diagnostic = &blocks[3].diagnostics()[0];
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some("Display:: -left-> Limits::high")
+    );
+    let fact = &portable["blocks"][4]["data"]["payload"]["relations"][0];
+    assert_eq!(fact["from_end"]["member"], "réglage");
+    assert_eq!(fact["to_end"]["member"], "low");
+    let authored = "Limits::low <-left- Display::réglage";
+    assert_eq!(slice(&source, &fact["origin"]["authored"]), authored);
+    let node = syntax["blocks"][4]["data"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["text"] == authored)
+        .unwrap();
+    assert_eq!(node["origin"], fact["origin"]);
+    assert_eq!(node["syntax"]["command"]["left_member"], "low");
+    assert_eq!(node["syntax"]["command"]["right_member"], "réglage");
+
+    for declarations in [
+        "entity A\nclass B\nA -|> B",
+        "entity A\ninterface B\nA ..|> B",
+        "enum A\nenum B\nA -|> B",
+    ] {
+        let control = SourceFile::new(
+            "unsupported.puml",
+            format!("@startuml\n{declarations}\n@enduml"),
+        );
+        let analyzed = app.analyze(plantuml::NOTATION, &control).unwrap();
+        assert!(analyzed[0].validate_strict().is_err(), "{declarations}");
+    }
+}

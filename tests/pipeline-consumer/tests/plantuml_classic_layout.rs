@@ -1356,3 +1356,345 @@ fn structural_note_callouts(engine: &str) {
     });
     assert!(tops[0] < tops[1] && tops[1] < tops[2], "{tops:?}");
 }
+
+#[test]
+fn object_rows_and_diamond_labels_use_measured_geometry() {
+    use diagrs::structural::presentation::uml::GraphObject;
+    use diagrs::structural::uml::object::{self, Object};
+
+    let app = app();
+    let fixture = include_str!("../../plantuml-baseline/cases/class-object-attachments/input.puml");
+    let blocks: Vec<_> = fixture.split_inclusive("@enduml").take(5).collect();
+    for engine in ["graphviz-rust", "graphviz", "elk"] {
+        for block in [blocks[0], blocks[4]] {
+            let prepared = prepare(&app, block.trim(), Some(engine));
+            let measured = compound::<Object>(&prepared);
+            let placed = placement(&prepared);
+            let view = prepared
+                .view::<Diagram<GraphObject<object::ElementKind, object::RelationKind>>>()
+                .unwrap();
+            let qualified = if block.contains("réglage") {
+                [[true, true], [false, true], [false, false]].as_slice()
+            } else {
+                [[true, true], [true, true]].as_slice()
+            };
+            for (edge, expected) in measured.edges.iter().zip(qualified) {
+                let route = &placed.edges[&edge.id].route;
+                let origin = view.origin(edge.id).unwrap();
+                let authored = block.trim().get(origin.authored.bytes()).unwrap();
+                let ends = measured
+                    .row_anchors
+                    .get(&edge.id)
+                    .copied()
+                    .unwrap_or_default();
+                assert_eq!(ends.map(|row| row.is_some()), *expected);
+                for (end, (owner, tip)) in
+                    [(edge.from, route[0]), (edge.to, *route.last().unwrap())]
+                        .into_iter()
+                        .enumerate()
+                {
+                    let Some(anchor) = ends[end] else { continue };
+                    let bounds = placed.nodes[&owner].bounds;
+                    assert!((tip.y - bounds.origin.y - anchor.offset_y).abs() < 0.02, "{engine} {authored}: wrong row {end}, tip {tip:?} card {bounds:?} measured {anchor:?}");
+                    assert!(
+                        (tip.x - bounds.origin.x).abs() < 0.02
+                            || (tip.x - bounds.origin.x - bounds.size.width).abs() < 0.02
+                    );
+                    let row = prepared
+                        .scene
+                        .items
+                        .iter()
+                        .find(|item| {
+                            item.occurrence == Some(anchor.row)
+                                && matches!(item.paint, Paint::Text { .. })
+                        })
+                        .unwrap();
+                    let Paint::Text { origin, text, .. } = &row.paint else {
+                        unreachable!()
+                    };
+                    assert!((tip.y - origin.y - text.size.height / 2.0).abs() < 0.02);
+                }
+                if authored.contains("-l->") {
+                    assert!(route[0].x > route.last().unwrap().x, "{engine}: {authored}");
+                }
+                if authored.contains("<-left-") {
+                    assert!(route[0].x < route.last().unwrap().x, "{engine}: {authored}");
+                }
+                let dashed = prepared.scene.items.iter().any(|item| {
+                    item.occurrence == Some(edge.id)
+                        && matches!(item.paint, Paint::StyledPath { dash: Some(_), .. })
+                });
+                assert_eq!(dashed, authored.contains("..>"), "{engine}: {authored}");
+            }
+        }
+
+        let prepared = prepare(&app, blocks[2].trim(), Some(engine));
+        let measured = compound::<Object>(&prepared);
+        let placed = placement(&prepared);
+        for (index, edge) in measured.edges.iter().enumerate() {
+            let route = &placed.edges[&edge.id].route;
+            let mut labels = Vec::new();
+            let mut marker = None;
+            let items = prepared
+                .scene
+                .items
+                .iter()
+                .find_map(|item| match &item.paint {
+                    Paint::Group { items, .. } if item.occurrence.is_none() => {
+                        Some(items.as_slice())
+                    }
+                    _ => None,
+                })
+                .unwrap_or(&prepared.scene.items);
+            for item in items.iter().filter(|item| item.occurrence == Some(edge.id)) {
+                match &item.paint {
+                    Paint::Text { origin, text, .. } => labels.push((
+                        text.lines[0].text.as_str(),
+                        Rect {
+                            origin: *origin,
+                            size: text.size,
+                        },
+                    )),
+                    Paint::Path {
+                        commands,
+                        fill: Some(fill),
+                        stroke: Some(stroke),
+                    } => {
+                        if let [PathCommand::Move(tip), PathCommand::Line(a), PathCommand::Line(b), PathCommand::Line(c), PathCommand::Close] =
+                            commands.as_slice()
+                        {
+                            assert_eq!((*tip, fill == stroke), (route[0], index != 1));
+                            marker = Some(point_bounds([*tip, *a, *b, *c]));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(
+                labels.iter().map(|(text, _)| *text).collect::<Vec<_>>(),
+                if index == 1 { ["*", "*"] } else { ["1", "*"] },
+                "{engine}, edge {index}"
+            );
+            if engine != "elk" && index == 2 {
+                let from = placed.nodes[&edge.from].bounds;
+                let to = placed.nodes[&edge.to].bounds;
+                assert!(from.origin.x + from.size.width < to.origin.x);
+                assert!((route[0].y - route.last().unwrap().y).abs() < 0.02);
+            }
+            assert!(rect_gap(labels[0].1, labels[1].1) >= 3.0);
+            for (end, (_, label)) in labels.into_iter().enumerate() {
+                let distance = |p: Point| {
+                    (label.origin.x + label.size.width / 2.0 - p.x)
+                        .hypot(label.origin.y + label.size.height / 2.0 - p.y)
+                };
+                let tips = [route[0], *route.last().unwrap()];
+                assert!(
+                    distance(tips[end]) <= distance(tips[1 - end]),
+                    "{engine}: label crossed its opposite end"
+                );
+                let obstacles = [
+                    placed.nodes[&edge.from].bounds,
+                    placed.nodes[&edge.to].bounds,
+                    marker.unwrap(),
+                ];
+                assert!(
+                    obstacles
+                        .into_iter()
+                        .chain(route.windows(2).map(|p| point_bounds([p[0], p[1]])))
+                        .all(|bounds| rect_gap(label, bounds) >= 3.0),
+                    "{engine}: label lost clearance at edge {index}"
+                );
+            }
+        }
+        let entity = prepare(&app, blocks[1].trim(), Some(engine));
+        let graph = compound::<Class>(&entity);
+        let edge = &graph.edges[0];
+        let tip = placement(&entity).edges[&edge.id].route.last().unwrap();
+        assert!(entity.scene.items.iter().any(|item| {
+            item.occurrence == Some(edge.id) && matches!(&item.paint,
+                Paint::Path { commands, fill: Some(fill), stroke: Some(stroke) }
+                if fill != stroke && matches!(commands.as_slice(),
+                    [PathCommand::Move(_), PathCommand::Line(point), PathCommand::Line(_), PathCommand::Close] if point == tip))
+        }), "{engine}: missing hollow triangle at the general endpoint");
+    }
+}
+
+fn point_bounds<const N: usize>(points: [Point; N]) -> Rect {
+    let (mut left, mut top) = (points[0].x, points[0].y);
+    let (mut right, mut bottom) = (left, top);
+    for point in points {
+        left = left.min(point.x);
+        top = top.min(point.y);
+        right = right.max(point.x);
+        bottom = bottom.max(point.y);
+    }
+    Rect {
+        origin: Point { x: left, y: top },
+        size: diagrs::graphics::Size {
+            width: right - left,
+            height: bottom - top,
+        },
+    }
+}
+
+fn rect_gap(a: Rect, b: Rect) -> f64 {
+    (a.origin.x - b.origin.x - b.size.width)
+        .max(b.origin.x - a.origin.x - a.size.width)
+        .max(a.origin.y - b.origin.y - b.size.height)
+        .max(b.origin.y - a.origin.y - a.size.height)
+}
+
+#[test]
+fn object_row_routes_keep_outward_stubs_in_transverse_and_unranked_links() {
+    use diagrs::structural::uml::object::Object;
+    let app = app();
+    let cards = "object A {\n first = 0\n second = 1\n}\nobject B {\n first = 0\n second = 1\n}";
+    for engine in ["graphviz-rust", "graphviz", "elk"] {
+        for (setup, arrow) in [
+            ("skinparam linetype ortho", "-right->"),
+            ("skinparam linetype ortho", "-->"),
+            ("left to right direction", "->"),
+            ("", "-[norank]->"),
+        ] {
+            let input = format!("@startuml\n{setup}\n{cards}\nA::first {arrow} B::second\n@enduml");
+            let rendered = prepare(&app, &input, Some(engine));
+            let graph = compound::<Object>(&rendered);
+            let edge = &graph.edges[0];
+            let placed = placement(&rendered);
+            let route = &placed.edges[&edge.id].route;
+            for (end, owner) in [edge.from, edge.to].into_iter().enumerate() {
+                let (tip, adjacent) = if end == 0 {
+                    (route[0], route[1])
+                } else {
+                    let last = route.len() - 1;
+                    (route[last], route[last - 1])
+                };
+                let card = placed.nodes[&owner].bounds;
+                let inside = |p: &Point| {
+                    p.x > card.origin.x + 0.05
+                        && p.x < card.origin.x + card.size.width - 0.05
+                        && p.y > card.origin.y + 0.05
+                        && p.y < card.origin.y + card.size.height - 0.05
+                };
+                assert!(
+                    route.iter().all(|p| !inside(p)),
+                    "{engine} {setup} {arrow} crosses card {end}"
+                );
+                let anchor = graph.row_anchors[&edge.id][end].unwrap();
+                assert!(
+                    (tip.y - card.origin.y - anchor.offset_y).abs() < 0.02,
+                    "{engine} {setup} {arrow} end {end}"
+                );
+                let east = (tip.x - card.origin.x - card.size.width).abs() < 0.02;
+                assert!(
+                    if east {
+                        adjacent.x > tip.x
+                    } else {
+                        adjacent.x < tip.x
+                    },
+                    "{engine} {setup} {arrow} end {end}: {tip:?} to {adjacent:?} with {card:?}"
+                );
+            }
+            if engine != "elk" && setup.contains("ortho") {
+                assert_orthogonal_shaft(cubic_shaft(&rendered, edge.id));
+            }
+        }
+    }
+}
+
+#[test]
+fn dot_reserves_space_for_wide_cardinalities_on_tall_sibling_cards() {
+    use diagrs::structural::uml::object::Object;
+    let app = app();
+    let fields = (0..15)
+        .map(|row| format!("  r{row} = {row}\n"))
+        .collect::<String>();
+    for ([whole, part], chain) in [
+        (["1..*", "2..*"], false),
+        (["1 to many", "2 to many"], false),
+        (["1..*", "2..*"], true),
+    ] {
+        let extension = if chain {
+            format!("object C {{\n{fields}}}\nB \"{whole}\" o- \"{part}\" C\n")
+        } else {
+            String::new()
+        };
+        let input = format!("@startuml\nobject A {{\n{fields}}}\nobject B {{\n{fields}}}\nA \"{whole}\" *- \"{part}\" B\n{extension}@enduml");
+        for engine in ["graphviz", "graphviz-rust"] {
+            let rendered = prepare(&app, &input, Some(engine));
+            let graph = compound::<Object>(&rendered);
+            let placed = placement(&rendered);
+            assert_eq!(graph.edges.len(), if chain { 2 } else { 1 });
+            for edge in &graph.edges {
+                let [PathCommand::Move(shaft_start), PathCommand::Cubic(first, second, shaft_end)] =
+                    cubic_shaft(&rendered, edge.id)
+                else {
+                    panic!("{engine}: expected a direct lateral shaft");
+                };
+                assert!(first.x >= shaft_start.x && second.x >= first.x && shaft_end.x >= second.x);
+                let labels = placed.endpoint_labels[&edge.id].map(Option::unwrap);
+                let route = &placed.edges[&edge.id].route;
+                let cards = [
+                    placed.nodes[&edge.from].bounds,
+                    placed.nodes[&edge.to].bounds,
+                ];
+                let marker = rendered.scene.items.iter().find_map(|item| match &item.paint {
+                Paint::Path { commands, fill: Some(_), .. } if item.occurrence == Some(edge.id) => {
+                    let [PathCommand::Move(tip), PathCommand::Line(a), PathCommand::Line(b), PathCommand::Line(c), PathCommand::Close] = commands.as_slice() else { return None };
+                    Some(point_bounds([*tip, *a, *b, *c]))
+                }
+                _ => None,
+            }).unwrap();
+                let labels = labels
+                    .into_iter()
+                    .zip(&graph.endpoint_labels[&edge.id])
+                    .map(|(origin, text)| Rect {
+                        origin,
+                        size: text.as_ref().unwrap().size,
+                    })
+                    .collect::<Vec<_>>();
+                assert!(rect_gap(labels[0], labels[1]) >= 3.0);
+                let midpoint =
+                    f64::midpoint(cards[0].origin.x + cards[0].size.width, cards[1].origin.x);
+                assert!(labels[0].origin.x + labels[0].size.width / 2.0 <= midpoint);
+                assert!(labels[1].origin.x + labels[1].size.width / 2.0 >= midpoint);
+                for label in labels {
+                    assert!(label.origin.x >= 0.0 && label.origin.y >= 0.0);
+                    assert!(label.origin.x + label.size.width <= placed.size.width);
+                    assert!(label.origin.y + label.size.height <= placed.size.height);
+                    assert!(
+                        cards
+                            .into_iter()
+                            .chain([marker])
+                            .chain(route.windows(2).map(|p| point_bounds([p[0], p[1]])))
+                            .all(|shape| rect_gap(label, shape) >= 3.0),
+                        "{engine} {whole} {part}: {label:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn parallel_lateral_diamonds_keep_distinct_routes() {
+    use diagrs::structural::uml::object::Object;
+    let app = app();
+    let input = "@startuml\nobject A\nobject B\nA \"1\" *- \"*\" B\nA \"2\" o- \"0..1\" B\n@enduml";
+    for engine in ["graphviz", "graphviz-rust"] {
+        let rendered = prepare(&app, input, Some(engine));
+        let graph = compound::<Object>(&rendered);
+        let placed = placement(&rendered);
+        let [first, second] = graph.edges.as_slice() else {
+            panic!("two decorated edges")
+        };
+        assert_ne!(
+            placed.edges[&first.id].route, placed.edges[&second.id].route,
+            "{engine}"
+        );
+        assert_ne!(
+            placed.edges[&first.id].route[0], placed.edges[&second.id].route[0],
+            "{engine}"
+        );
+    }
+}

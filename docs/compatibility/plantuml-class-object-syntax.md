@@ -17,7 +17,9 @@ markers. Layout and typography follow each renderer.
 | A Class named `group` on a compact `-L{` crow's-foot arrow | The relation uses the two classifiers, the leftward direction hint and a many marker on the authored right endpoint. |
 | Directional Class arrows and solid associations inside packages that introduce classifiers | An unqualified missing endpoint is introduced in the relation's package or at document level. A later declaration in the same scope supplies the same identity. Cross-scope unqualified lookup sees earlier declarations. A package endpoint still produces a diagnostic. |
 | Object `o--` / `--o` and verified diamond-plus-arrow forms with quoted end labels | Aggregations have a hollow diamond. Compositions have a filled diamond. A navigable part also carries an arrow. Reversing the arrow form keeps the labels with their authored instances. |
-| Object `Owner::field` on either or both endpoints, including `Package.Owner::field` | Dotted paths disambiguate package-scoped owners. A member qualifier must touch its unquoted owner name or alias. A space before `::` at the right endpoint keeps the colon-prefixed link label. Inspection records the member qualifier and any quoted label on each semantic end. Java can anchor links at matching rows and falls back to the owner for absent fields. Diagrs draws at the instance boundary. |
+| Object `Owner::field` on either or both endpoints, including `Package.Owner::field` | Dotted paths disambiguate package-scoped owners. A member qualifier must touch its unquoted owner name or alias. A space before `::` at the right endpoint keeps the colon-prefixed link label. Inspection records the member qualifier and any quoted label on each semantic end. Both renderers attach to the side of the visible member row. A qualifier for an absent field remains inspectable and uses the owner boundary. |
+| Entity-to-Entity `-|>` | Both endpoints retain the Entity classifier kind. The specific Entity points to the general Entity with a hollow triangle. |
+| Marked Object endpoints with quoted multiplicities | The labels retain their semantic ends and use measured clearance around the card, diamond and sampled shaft. A lateral labelled diamond between sibling cards can share a DOT rank. |
 
 Java rejects a nonempty classifier body on one line, a missing or quoted
 Object member qualifier in the verified link forms, and the probed mixes of
@@ -50,3 +52,37 @@ constructs. Separate synthetic probes confirmed Java accepts those shapes
 with `allowmixing`. That broader mixed syntax remains outside this subset.
 Ten Class and one Object inputs remain first blocked by the default-off
 macro permission.
+
+### Member rows, Entity inheritance and multiplicity clearance
+
+The [independent attachment fixture](../../tests/plantuml-baseline/cases/class-object-attachments/input.puml)
+covers left-facing and dashed Object links, a reversed link with a UTF-8 field
+name, a missing field, an unqualified link, a malformed qualifier followed by a
+valid block, Entity inheritance, and filled and hollow diamonds with
+multiplicities. Run the syntax oracle with `oracle class-object-attachments`.
+The mixed Entity/Class, Entity realization and Enum inheritance controls
+verify the existing diagrs endpoint restrictions.
+
+Pinned Java references show [row attachments](../../tests/plantuml-baseline/cases/class-object-attachments/object-member-links.java.svg),
+[a hollow inheritance triangle](../../tests/plantuml-baseline/cases/class-object-attachments/entity-inheritance.java.svg),
+and [endpoint labels](../../tests/plantuml-baseline/cases/class-object-attachments/cardinality-clearance.java.svg).
+The pipeline consumer tests verify source-linked row centers, arrow and
+dash paint, and at least three logical pixels of measured label clearance from
+the marker, card and sampled shaft on both DOT engines and explicit ELK.
+Conventional DOT can make a labelled lateral diamond link between sibling
+cards occupy a short lane on the same rank. ELK continues to use its layered
+ranking and orthogonal routes. Coordinates and typography are engine-specific.
+
+| Replay profile | Before | After | Lost successes | Ordered stream and exit status |
+|---|---:|---:|---:|---|
+| Default grants | 286/305 | 287/305 | 0 | Match |
+| Portal | 301/305 | 302/305 | 0 | Match |
+| C4 | 302/305 | 303/305 | 0 | Match |
+
+The new success is an unchanged Entity input with four direct relations,
+including one inheritance. Five retained Object diagrams change SVG geometry
+while preserving their portable models. Four gain multiplicity clearance
+and one gains member row anchors. Each profile was checked as singletons,
+ten ordered batches and the full ordered stream. Explicit ELK attachments
+pass the same geometry assertions. The existing interface glyph and tab
+route fixtures with an ELK pragma retain byte-identical SVGs.

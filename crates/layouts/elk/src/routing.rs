@@ -685,7 +685,24 @@ pub(super) fn route_unranked(
             continue;
         };
         let [mut start, mut end] = [center(a), center(b)];
-        let route = if edge.from == edge.to {
+        let route = if let Some(rows) = graph.row_anchors.get(&edge.id) {
+            let horizontal = a.origin.x >= right(b) || b.origin.x >= right(a);
+            let facing_right = start.x < end.x;
+            start.x = if !horizontal || facing_right { right(a) } else { a.origin.x };
+            end.x = if !horizontal || !facing_right { right(b) } else { b.origin.x };
+            if let Some(row) = rows[0] {
+                start.y = a.origin.y + row.offset_y;
+            }
+            if let Some(row) = rows[1] {
+                end.y = b.origin.y + row.offset_y;
+            }
+            let x = if horizontal {
+                f64::midpoint(start.x, end.x)
+            } else {
+                start.x.max(end.x) + TERMINAL_GAP
+            };
+            vec![start, Point { x, y: start.y }, Point { x, y: end.y }, end]
+        } else if edge.from == edge.to {
             start.x = right(a);
             end.y = bottom(a);
             vec![
@@ -1256,7 +1273,11 @@ fn align_implicit(
         .map(|node| node.id)
         .collect();
     for edge in &graph.edges {
-        if edge.from == edge.to || !movable.contains(&edge.from) || !movable.contains(&edge.to) {
+        if edge.from == edge.to
+            || graph.row_anchors.contains_key(&edge.id)
+            || !movable.contains(&edge.from)
+            || !movable.contains(&edge.to)
+        {
             continue;
         }
         let Some(actual) = placed.edges.get(&edge.id) else {
@@ -1386,6 +1407,10 @@ fn refine_fixed(
             continue;
         };
         if preserve.is_some_and(|ids| ids.contains(&edge.id)) {
+            continue;
+        }
+        if graph.row_anchors.contains_key(&edge.id) {
+            used.extend(native.route.windows(2).map(|p| (p[0], p[1])));
             continue;
         }
         obstacles.retain(|item| item.kind != ObstacleKind::EdgeLabel(edge.id));

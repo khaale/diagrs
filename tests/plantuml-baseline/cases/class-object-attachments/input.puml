@@ -1,0 +1,46 @@
+@startuml
+object "Input limits" as Limits {
+  low : 10
+  high : 50
+}
+object "Display model" as Display {
+  first : 0
+  second : 0
+}
+Display::first -l-> Limits::high
+Display::second ..> Limits::low
+@enduml
+@startuml
+entity "Regional item" as Regional {
+  region_id : int
+}
+entity "Inventory item" as Item {
+  item_id : int
+}
+Regional -|> Item
+@enduml
+@startuml
+object Board
+object Panel
+object Tile
+object Value
+Board "1" *-- "*" Panel
+Panel "*" o-- "*" Tile
+Tile "1" *- "*" Value
+@enduml
+@startuml
+object Display
+object Limits
+Display:: -left-> Limits::high
+@enduml
+@startuml
+object Display {
+  réglage = 10
+}
+object Limits {
+  low = 2
+}
+Limits::low <-left- Display::réglage
+Display::missing ..> Limits::low
+Display --> Limits
+@enduml

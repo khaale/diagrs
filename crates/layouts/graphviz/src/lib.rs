@@ -18,8 +18,8 @@ use diagrs_graphics::{
 };
 use diagrs_structural::{
     presentation::{
-        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, PlacedGraph, StructuralRouting,
-        INTERFACE_LABEL_GAP, LABEL_INSET,
+        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, MeasuredRowAnchor, PlacedGraph,
+        StructuralRouting, INTERFACE_LABEL_GAP, LABEL_INSET,
     },
     Direction,
 };
@@ -62,7 +62,7 @@ macro_rules! dot_engine {
                 options: LayoutOptions,
             ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
                 options.validate(self.capabilities())?;
-                let input = Input::new(measured)?;
+                let input = Input::new(measured, options.node_spacing.unwrap_or(26.0))?;
                 let data = $geometry(&input.dot(options))?;
                 geometry::place(&input, &data, $geometry)
             }
@@ -83,10 +83,14 @@ struct Input<'a> {
     owner_ports: HashMap<Id, Vec<&'a MeasuredPort>>,
     nodes: HashMap<Id, &'a MeasuredNode>,
     connected: HashSet<Id>,
+    card_rows: HashMap<Id, Vec<MeasuredRowAnchor>>,
+    same_rank: Vec<(Id, Id)>,
+    adjacent: Vec<(Id, Id)>,
+    node_spacing: f64,
 }
 
 impl<'a> Input<'a> {
-    fn new(graph: &'a MeasuredGraph) -> Result<Self, LayoutIssue> {
+    fn new(graph: &'a MeasuredGraph, node_spacing: f64) -> Result<Self, LayoutIssue> {
         let direction = graph
             .orientation
             .as_ref()
@@ -172,6 +176,89 @@ impl<'a> Input<'a> {
                 "Missing structural edge endpoint for Graphviz",
             ));
         }
+        let mut card_rows: HashMap<_, Vec<_>> = HashMap::new();
+        let mut same_rank = Vec::new();
+        let mut diamond_pairs = Vec::new();
+        for edge in &graph.edges {
+            let rows = graph.row_anchors.get(&edge.id);
+            if let Some(rows) = rows {
+                for (id, row) in [edge.from, edge.to].into_iter().zip(rows) {
+                    if let Some(row) = row {
+                        let card = card_rows.entry(id).or_default();
+                        if !card
+                            .iter()
+                            .any(|other: &MeasuredRowAnchor| other.row == row.row)
+                        {
+                            card.push(*row);
+                        }
+                    }
+                }
+            }
+            // A lateral link between row anchors or beside a labelled diamond
+            // needs a lane between the cards, even when parallel edges rank vertically.
+            if matches!(direction, Direction::Up | Direction::Down)
+                && !edge.hidden
+                && !edge.no_rank
+                && edge.from != edge.to
+                && (rows.is_some() || graph.diamond_labels.contains_key(&edge.id))
+                && nodes
+                    .get(&edge.from)
+                    .zip(nodes.get(&edge.to))
+                    .is_some_and(|(from, to)| {
+                        from.parent == to.parent
+                            && !children.contains_key(&Some(edge.from))
+                            && !children.contains_key(&Some(edge.to))
+                    })
+            {
+                let intent = edge.direction.as_ref().map(|hint| hint.value).or_else(|| {
+                    if graph.diamond_labels.contains_key(&edge.id) {
+                        edge.track.map(|track| track.direction)
+                    } else {
+                        None
+                    }
+                });
+                let pair = match intent {
+                    Some(Direction::Right) => (edge.from, edge.to),
+                    Some(Direction::Left) => (edge.to, edge.from),
+                    _ => continue,
+                };
+                if !same_rank.contains(&pair) {
+                    same_rank.push(pair);
+                }
+                if graph.diamond_labels.contains_key(&edge.id) && !diamond_pairs.contains(&pair) {
+                    diamond_pairs.push(pair);
+                }
+            }
+        }
+        for rows in card_rows.values_mut() {
+            rows.sort_by(|a, b| a.offset_y.total_cmp(&b.offset_y));
+        }
+        // Keep an isolated side-by-side pair adjacent so its labelled diamond
+        // does not acquire a long detour over unrelated nodes on the same rank.
+        let adjacent: Vec<_> = diamond_pairs
+            .iter()
+            .copied()
+            .filter(|&(left, right)| {
+                same_rank
+                    .iter()
+                    .filter(|&&(a, b)| a == left || a == right || b == left || b == right)
+                    .count()
+                    == 1
+            })
+            .collect();
+        // Shared cards and parallel links need a clear lane without a
+        // spacer node. Reserve the largest measured label gap in those cases.
+        let node_spacing = diamond_pairs
+            .iter()
+            .filter(|&&(left, right)| {
+                !adjacent.contains(&(left, right))
+                    || links_between(graph, left, right)
+                        .filter(|edge| !edge.hidden)
+                        .nth(1)
+                        .is_some()
+            })
+            .map(|&(left, right)| lateral_label_width(graph, left, right).ceil() + 2.0)
+            .fold(node_spacing, f64::max);
         Ok(Self {
             graph,
             direction,
@@ -180,6 +267,10 @@ impl<'a> Input<'a> {
             owner_ports,
             nodes,
             connected,
+            card_rows,
+            same_rank,
+            adjacent,
+            node_spacing,
         })
     }
 
@@ -216,7 +307,7 @@ impl<'a> Input<'a> {
             "digraph G {{\ngraph [rankdir={rankdir}, compound=true, {}, nodesep={}, ranksep={}];\n\
              node [shape=box, label=\"\", fixedsize=true, margin=0];\nedge [dir=none];\n",
             self.routing_attributes(),
-            options.node_spacing.unwrap_or(26.0) / 72.0,
+            self.node_spacing / 72.0,
             options.rank_spacing.unwrap_or(42.0) / 72.0,
         );
         self.write_children(&mut dot, None);
@@ -239,55 +330,95 @@ impl<'a> Input<'a> {
 
     fn write_children(&self, dot: &mut String, parent: Option<Id>) {
         for node in self.children.get(&parent).into_iter().flatten() {
-            let id = node.id.0;
-            if self.is_cluster(node.id) {
-                let ports = self
-                    .owner_ports
-                    .get(&node.id)
-                    .map_or(&[][..], Vec::as_slice);
-                let label = blank_label(Size {
-                    width: node.size.width.max(20.0),
-                    height: (node.header_height() + LABEL_INSET).max(1.0),
-                });
-                // dot flips its cluster label position with bottom-to-top ranks.
-                let labelloc = if self.direction == Direction::Up {
-                    "b"
+            if !self
+                .adjacent
+                .iter()
+                .any(|&(left, right)| node.id == left || node.id == right)
+            {
+                self.write_node(dot, node);
+            }
+        }
+        for &(left, right) in &self.adjacent {
+            if self.nodes[&left].parent == parent {
+                writeln!(dot, "subgraph cluster_side_{} {{ margin=0;", left.0).unwrap();
+                self.write_node(dot, self.nodes[&left]);
+                self.write_node(dot, self.nodes[&right]);
+                let width = lateral_label_width(self.graph, left, right);
+                if width > self.node_spacing {
+                    let gap = format!("gap{}", left.0);
+                    let width = (width - 2.0 * self.node_spacing).max(1.0) / 72.0;
+                    writeln!(dot, "{gap} [width={width},height=0.02,style=invis];").unwrap();
+                    writeln!(dot, "{{rank=same; n{}; {gap}; n{};}}", left.0, right.0).unwrap();
+                    writeln!(
+                        dot,
+                        "n{} -> {gap} -> n{} [style=invis,minlen=0]; }}",
+                        left.0, right.0
+                    )
+                    .unwrap();
                 } else {
-                    "t"
-                };
-                writeln!(
+                    writeln!(dot, "{{rank=same; n{}; n{};}} }}", left.0, right.0).unwrap();
+                }
+            }
+        }
+        for &(left, right) in &self.same_rank {
+            if self.nodes[&left].parent == parent && !self.adjacent.contains(&(left, right)) {
+                writeln!(dot, "{{rank=same; n{}; n{};}}", left.0, right.0).unwrap();
+            }
+        }
+    }
+
+    fn write_node(&self, dot: &mut String, node: &MeasuredNode) {
+        let id = node.id.0;
+        if self.is_cluster(node.id) {
+            let ports = self
+                .owner_ports
+                .get(&node.id)
+                .map_or(&[][..], Vec::as_slice);
+            let label = blank_label(Size {
+                width: node.size.width.max(20.0),
+                height: (node.header_height() + LABEL_INSET).max(1.0),
+            });
+            // dot flips its cluster label position with bottom-to-top ranks.
+            let labelloc = if self.direction == Direction::Up {
+                "b"
+            } else {
+                "t"
+            };
+            writeln!(
                     dot,
                     "subgraph cluster_{id} {{\ngraph [label={label}, labelloc={labelloc}, labeljust=l, margin=16];"
                 ).unwrap();
-                self.write_children(dot, Some(node.id));
-                for port in ports {
-                    writeln!(dot, "p{} [width=0.02, height=0.02];", port.id.0).unwrap();
-                }
-                if self.connected.contains(&node.id) {
-                    writeln!(dot, "n{id} [width=0.02, height=0.02];").unwrap();
-                }
-                dot.push_str("}\n");
-            } else if let Some(glyph) = node.glyph_size() {
-                let label = blank_table(&[
-                    cell(glyph, " PORT=\"glyph\""),
-                    cell(
-                        Size {
-                            width: node.external_label_width().max(glyph.width),
-                            height: node.label_size().height + INTERFACE_LABEL_GAP,
-                        },
-                        "",
-                    ),
-                ]);
-                writeln!(dot, "n{id} [shape=plain, fixedsize=false, label={label}];").unwrap();
-            } else {
-                writeln!(
-                    dot,
-                    "n{id} [width={},height={}];",
-                    node.size.width.max(1.0) / 72.0,
-                    node.size.height.max(1.0) / 72.0,
-                )
-                .unwrap();
+            self.write_children(dot, Some(node.id));
+            for port in ports {
+                writeln!(dot, "p{} [width=0.02, height=0.02];", port.id.0).unwrap();
             }
+            if self.connected.contains(&node.id) {
+                writeln!(dot, "n{id} [width=0.02, height=0.02];").unwrap();
+            }
+            dot.push_str("}\n");
+        } else if let Some(glyph) = node.glyph_size() {
+            let label = blank_table(&[
+                cell(glyph, " PORT=\"glyph\""),
+                cell(
+                    Size {
+                        width: node.external_label_width().max(glyph.width),
+                        height: node.label_size().height + INTERFACE_LABEL_GAP,
+                    },
+                    "",
+                ),
+            ]);
+            writeln!(dot, "n{id} [shape=plain, fixedsize=false, label={label}];").unwrap();
+        } else if let Some(rows) = self.card_rows.get(&node.id) {
+            let label = row_table(node.size, rows);
+            writeln!(dot, "n{id} [shape=plain, fixedsize=false, label={label}];").unwrap();
+        } else {
+            writeln!(
+                dot,
+                "n{id} [width={},height={}];",
+                node.size.width.max(1.0) / 72.0,
+                node.size.height.max(1.0) / 72.0,
+            )
+            .unwrap();
         }
     }
 
@@ -381,6 +512,27 @@ impl<'a> Input<'a> {
         } else {
             (edge.to, edge.from)
         };
+        if let Some(row) = self
+            .graph
+            .row_anchors
+            .get(&edge.id)
+            .and_then(|rows| rows[usize::from(!source)])
+        {
+            let compass = if self.row_east(edge, source) {
+                "e"
+            } else {
+                "w"
+            };
+            return format!("n{}:r{}:{compass}", id.0, row.row.0);
+        }
+        if self.direct_lateral_diamond(edge) {
+            let compass = if self.row_east(edge, source) {
+                "e"
+            } else {
+                "w"
+            };
+            return format!("n{}:{compass}", id.0);
+        }
         let departure = self.departure(edge, source);
         // Rank a compound at its internal initial/final state when the flow
         // follows the diagram axis. lhead/ltail still clip at the original frame.
@@ -402,6 +554,36 @@ impl<'a> Input<'a> {
                     .is_some_and(|node| node.parent == Some(id))
             });
         self.endpoint(terminal.unwrap_or(id), departure, tail)
+    }
+
+    fn row_east(&self, edge: &MeasuredEdge, source: bool) -> bool {
+        for &(left, right) in &self.same_rank {
+            if [left, right] == [edge.from, edge.to] {
+                return source;
+            }
+            if [right, left] == [edge.from, edge.to] {
+                return !source;
+            }
+        }
+        match edge.track.map(|_| self.departure(edge, source)) {
+            Some(Direction::Left) => false,
+            Some(Direction::Right) => true,
+            None if self.direction == Direction::Right => source != self.reversed(edge),
+            None if self.direction == Direction::Left => source == self.reversed(edge),
+            _ => true,
+        }
+    }
+
+    fn direct_lateral_diamond(&self, edge: &MeasuredEdge) -> bool {
+        self.graph.diamond_labels.contains_key(&edge.id)
+            && self.same_rank.iter().any(|&(left, right)| {
+                [left, right] == [edge.from, edge.to] || [right, left] == [edge.from, edge.to]
+            })
+            // Let DOT separate parallel shafts and their approach points.
+            && links_between(self.graph, edge.from, edge.to)
+                .filter(|other| !other.hidden)
+                .nth(1)
+                .is_none()
     }
 
     fn endpoint(&self, id: Id, departure: Direction, tail: bool) -> String {
@@ -446,6 +628,66 @@ impl<'a> Input<'a> {
 
 fn blank_label(size: Size) -> String {
     blank_table(&[cell(size, "")])
+}
+
+fn lateral_label_width(graph: &MeasuredGraph, left: Id, right: Id) -> f64 {
+    links_between(graph, left, right)
+        .filter_map(|edge| {
+            let clearance = graph.diamond_labels.get(&edge.id)?;
+            let ends = graph.endpoint_labels.get(&edge.id)?;
+            Some(
+                ends.iter()
+                    .flatten()
+                    .map(|label| label.size.width + clearance.horizontal_gap())
+                    .fold(0.0, f64::max),
+            )
+        })
+        .fold(0.0, f64::max)
+}
+
+fn links_between(
+    graph: &MeasuredGraph,
+    left: Id,
+    right: Id,
+) -> impl Iterator<Item = &MeasuredEdge> {
+    graph.edges.iter().filter(move |edge| {
+        [edge.from, edge.to] == [left, right] || [edge.to, edge.from] == [left, right]
+    })
+}
+
+fn row_table(size: Size, rows: &[MeasuredRowAnchor]) -> String {
+    let mut cells = Vec::new();
+    let mut top = 0.0;
+    for row in rows {
+        let port_top = row.offset_y.round() - 1.0;
+        if port_top > top {
+            cells.push(cell(
+                Size {
+                    height: port_top - top,
+                    ..size
+                },
+                "",
+            ));
+        }
+        cells.push(cell(
+            Size {
+                height: 2.0,
+                ..size
+            },
+            &format!(" PORT=\"r{}\"", row.row.0),
+        ));
+        top = port_top + 2.0;
+    }
+    if size.height > top {
+        cells.push(cell(
+            Size {
+                height: size.height - top,
+                ..size
+            },
+            "",
+        ));
+    }
+    blank_table(&cells)
 }
 
 fn blank_table(rows: &[String]) -> String {

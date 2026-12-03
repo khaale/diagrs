@@ -367,6 +367,21 @@ pub struct MeasuredNote {
     pub size: Size,
 }
 
+/// An attachment on the side of a card, level with a visible row.
+#[derive(Clone, Copy, Debug)]
+pub struct MeasuredRowAnchor {
+    pub row: OccurrenceId,
+    /// Vertical distance from the card's top to the center of the row text.
+    pub offset_y: f64,
+}
+
+/// Clearance needed by an Object link with a diamond at its source.
+#[derive(Clone, Copy, Debug)]
+pub struct DiamondLabelClearance {
+    pub target_arrow: bool,
+    pub stroke_width: f64,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct MeasuredGraph {
     pub nodes: Vec<MeasuredNode>,
@@ -374,6 +389,10 @@ pub struct MeasuredGraph {
     pub edges: Vec<MeasuredEdge>,
     /// Optional edge labels in semantic source/target order.
     pub endpoint_labels: BTreeMap<OccurrenceId, [Option<MeasuredText>; 2]>,
+    /// Row attachments in semantic source/target order. Edges retain their card identities.
+    pub row_anchors: BTreeMap<OccurrenceId, [Option<MeasuredRowAnchor>; 2]>,
+    /// Edges whose endpoint labels need clearance around a diamond.
+    pub diamond_labels: BTreeMap<OccurrenceId, DiamondLabelClearance>,
     pub orientation: Option<Constraint<Direction>>,
     pub annotations: Vec<AnnotationLabel>,
     pub notes: Vec<MeasuredNote>,
@@ -554,6 +573,47 @@ pub struct PlacedGraph {
 }
 
 impl PlacedGraph {
+    /// Expand the layout viewport to contain additional geometry.
+    pub fn include_bounds(&mut self, bounds: Rect) {
+        let offset = Point {
+            x: (-bounds.origin.x).max(0.0),
+            y: (-bounds.origin.y).max(0.0),
+        };
+        self.size.width = self.size.width.max(bounds.origin.x + bounds.size.width) + offset.x;
+        self.size.height = self.size.height.max(bounds.origin.y + bounds.size.height) + offset.y;
+        if offset == Point::default() {
+            return;
+        }
+        let shift = |point: &mut Point| *point = point.offset(offset);
+        for node in self.nodes.values_mut() {
+            shift(&mut node.bounds.origin);
+            node.labels.iter_mut().for_each(shift);
+        }
+        for port in self.ports.values_mut() {
+            shift(&mut port.bounds.origin);
+            shift(&mut port.anchor);
+            shift(&mut port.label);
+        }
+        for edge in self.edges.values_mut() {
+            edge.route.iter_mut().chain(edge.label.iter_mut()).for_each(shift);
+        }
+        for labels in self.endpoint_labels.values_mut() {
+            labels.iter_mut().flatten().for_each(shift);
+        }
+        for path in self.edge_curves.values_mut().flatten() {
+            shift(&mut path.start);
+            for segment in &mut path.segments {
+                shift(&mut segment.control1);
+                shift(&mut segment.control2);
+                shift(&mut segment.end);
+            }
+        }
+        for note in self.notes.values_mut() {
+            shift(&mut note.bounds.origin);
+            note.leader.iter_mut().for_each(shift);
+        }
+    }
+
     fn relationship_note(&self, id: OccurrenceId, label: Option<Rect>) -> Option<NoteTarget> {
         let edge = self.edges.get(&id)?;
         if let Some(paths) = self.edge_curves.get(&id).filter(|paths| paths.len() > 1) {

@@ -184,6 +184,44 @@ pub(super) fn place(
         if input.reversed(edge) {
             paths = paths.into_iter().rev().map(reversed).collect();
         }
+        if input.direct_lateral_diamond(edge) && !input.graph.row_anchors.contains_key(&edge.id) {
+            // Use an unobstructed lateral lane when the labelled ends are on
+            // the same rank. DOT can detour around its invisible spacer.
+            let tip = |owner, east| {
+                let card = placement.nodes[&owner].bounds;
+                Point {
+                    x: if east {
+                        right_edge(card)
+                    } else {
+                        card.origin.x
+                    },
+                    y: center(card).y,
+                }
+            };
+            let east = input.row_east(edge, true);
+            let start = tip(edge.from, east);
+            let end = tip(edge.to, input.row_east(edge, false));
+            let ordered = if east {
+                end.x > start.x
+            } else {
+                end.x < start.x
+            };
+            if ordered
+                && (start.y - end.y).abs() < 0.05
+                && clear_of_cards(input, &placement, &[start, end])
+            {
+                paths = vec![CubicPath {
+                    start,
+                    // The presenter starts the shaft behind the diamond.
+                    // Keep both controls forward of that trimmed start.
+                    segments: vec![CubicSegment {
+                        control1: end,
+                        control2: end,
+                        end,
+                    }],
+                }];
+            }
+        }
         if compound_loop {
             // The auxiliary graph uses a correctly sized terminal. Its loop
             // is already clipped, and can extend beyond the main viewport.
@@ -200,6 +238,62 @@ pub(super) fn place(
                 }
             }
         } else {
+            let rows = [true, false].map(|source| {
+                let row = input
+                    .graph
+                    .row_anchors
+                    .get(&edge.id)
+                    .and_then(|rows| rows[usize::from(!source)])?;
+                let owner = if source { edge.from } else { edge.to };
+                let bounds = placement.nodes[&owner].bounds;
+                let east = input.row_east(edge, source);
+                let exact = Point {
+                    x: if east {
+                        right_edge(bounds)
+                    } else {
+                        bounds.origin.x
+                    },
+                    y: bounds.origin.y + row.offset_y,
+                };
+                Some((exact, bounds, east))
+            });
+            if let [Some((a, _, a_east)), Some((b, _, b_east))] = rows {
+                if input.orthogonal() && a_east == b_east && edge.from != edge.to {
+                    // Same-side rows can use one lane outside both cards.
+                    // The backend's port-blind vertical path may run through a card.
+                    let lane = if a_east {
+                        a.x.max(b.x) + 8.0
+                    } else {
+                        a.x.min(b.x) - 8.0
+                    };
+                    let points = [a, Point { x: lane, y: a.y }, Point { x: lane, y: b.y }, b];
+                    if clear_of_cards(input, &placement, &points) {
+                        paths = vec![CubicPath {
+                            start: a,
+                            segments: row_stubs(&points).collect(),
+                        }];
+                    }
+                }
+            }
+            for (end, row) in rows.into_iter().enumerate() {
+                let Some((exact, bounds, east)) = row else {
+                    continue;
+                };
+                if end == 0 {
+                    attach_row(
+                        paths.first_mut().unwrap(),
+                        exact,
+                        bounds,
+                        east,
+                        input.orthogonal(),
+                    );
+                } else {
+                    let path = paths.last_mut().unwrap();
+                    let mut backward = reversed(path.clone());
+                    attach_row(&mut backward, exact, bounds, east, input.orthogonal());
+                    *path = reversed(backward);
+                }
+            }
             let first = paths.first_mut().expect("validated cubic path");
             if let Some(anchor) = anchor(input, &placement, edge, true, first.start) {
                 let segments = endpoint_bridge(input, edge, anchor, first.start, true);
@@ -262,10 +356,113 @@ pub(super) fn place(
         exterior.extend(clear_edge_labels(input, &mut placement));
     }
     fit_exterior(input, &mut placement, exterior);
+    input.graph.clear_diamond_labels(&mut placement);
     Ok(LayoutOutput {
         placement,
         warnings,
     })
+}
+
+fn clear_of_cards(input: &Input<'_>, placement: &PlacedGraph, points: &[Point]) -> bool {
+    placement
+        .nodes
+        .iter()
+        .filter(|(id, _)| !input.is_cluster(**id))
+        .all(|(_, node)| {
+            points.windows(2).all(|p| {
+                let s = segment_bounds((p[0], p[1]));
+                right_edge(s) <= node.bounds.origin.x
+                    || bottom_edge(s) <= node.bounds.origin.y
+                    || s.origin.x >= right_edge(node.bounds)
+                    || s.origin.y >= bottom_edge(node.bounds)
+            })
+        })
+}
+
+fn attach_row(path: &mut CubicPath, exact: Point, bounds: Rect, east: bool, orthogonal: bool) {
+    let tip = path.start;
+    if tip == exact {
+        return;
+    }
+    if !orthogonal {
+        // DOT expresses table coordinates in whole points.
+        let segment = path.segments.first_mut().unwrap();
+        segment.control1 = segment.control1.offset(Point {
+            x: exact.x - tip.x,
+            y: exact.y - tip.y,
+        });
+        path.start = exact;
+        return;
+    }
+
+    // The ortho router may ignore HTML port coordinates. Join its first
+    // visible lane after a horizontal departure from the measured row.
+    let inside = |point: Point| {
+        point.x > bounds.origin.x + 0.05
+            && point.x < right_edge(bounds) - 0.05
+            && point.y > bounds.origin.y + 0.05
+            && point.y < bottom_edge(bounds) - 0.05
+    };
+    let Some(index) = path
+        .segments
+        .iter()
+        .position(|segment| segment.end != tip && !inside(segment.end))
+    else {
+        return;
+    };
+    let next = path.segments[index].end;
+    let mut join = Point {
+        x: tip.x + (next.x - tip.x) / 3.0,
+        y: tip.y + (next.y - tip.y) / 3.0,
+    };
+    if index != 0 || inside(join) {
+        join = next;
+    }
+    let outside = |x: f64| {
+        if east {
+            x > exact.x + 0.1
+        } else {
+            x < exact.x - 0.1
+        }
+    };
+    let lane = if outside(join.x) {
+        join.x
+    } else {
+        exact.x + if east { 8.0 } else { -8.0 }
+    };
+    let mut points = vec![
+        exact,
+        Point {
+            x: lane,
+            y: exact.y,
+        },
+    ];
+    if !outside(join.x) && join.y > bounds.origin.y && join.y < bottom_edge(bounds) {
+        let above = bounds.origin.y - 4.0;
+        let below = bottom_edge(bounds) + 4.0;
+        let y = if join.y - above < below - join.y {
+            above
+        } else {
+            below
+        };
+        points.extend([Point { x: lane, y }, Point { x: join.x, y }]);
+    } else {
+        points.push(Point { x: lane, y: join.y });
+    }
+    points.extend([join, next]);
+    path.start = exact;
+    path.segments.splice(..=index, row_stubs(&points));
+}
+
+fn row_stubs(points: &[Point]) -> impl Iterator<Item = CubicSegment> + '_ {
+    points
+        .windows(2)
+        .filter(|p| p[0] != p[1])
+        .map(|p| CubicSegment {
+            control1: p[0],
+            control2: p[1],
+            end: p[1],
+        })
 }
 
 fn compound_loops(
@@ -719,39 +916,10 @@ fn fit_exterior(input: &Input<'_>, placement: &mut PlacedGraph, exterior: Vec<Re
         placement.size.width = placement.size.width.max(right_edge(bounds) + PAD);
         placement.size.height = placement.size.height.max(bottom_edge(bounds) + PAD);
     }
-    if left == 0.0 && top == 0.0 {
-        return;
-    }
-    let offset = Point { x: -left, y: -top };
-    let shift = |point: &mut Point| *point = point.offset(offset);
-    for node in placement.nodes.values_mut() {
-        shift(&mut node.bounds.origin);
-        node.labels.iter_mut().for_each(shift);
-    }
-    for port in placement.ports.values_mut() {
-        shift(&mut port.bounds.origin);
-        shift(&mut port.anchor);
-        shift(&mut port.label);
-    }
-    for edge in placement.edges.values_mut() {
-        edge.route
-            .iter_mut()
-            .chain(edge.label.iter_mut())
-            .for_each(shift);
-    }
-    for labels in placement.endpoint_labels.values_mut() {
-        labels.iter_mut().flatten().for_each(shift);
-    }
-    for path in placement.edge_curves.values_mut().flatten() {
-        shift(&mut path.start);
-        for segment in &mut path.segments {
-            shift(&mut segment.control1);
-            shift(&mut segment.control2);
-            shift(&mut segment.end);
-        }
-    }
-    placement.size.width += offset.x;
-    placement.size.height += offset.y;
+    placement.include_bounds(Rect {
+        origin: Point { x: left, y: top },
+        size: Size::default(),
+    });
 }
 
 #[derive(Clone, Copy)]

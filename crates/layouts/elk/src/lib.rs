@@ -8,8 +8,8 @@ use diagrs_graphics::{
 };
 use diagrs_structural::{
     presentation::{
-        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, PlacedEdge, PlacedGraph,
-        PlacedNode, PlacedPort, Side, INTERFACE_LABEL_GAP, LABEL_INSET,
+        MeasuredEdge, MeasuredGraph, MeasuredNode, MeasuredPort, MeasuredRowAnchor, PlacedEdge,
+        PlacedGraph, PlacedNode, PlacedPort, Side, INTERFACE_LABEL_GAP, LABEL_INSET,
     },
     Direction,
 };
@@ -72,6 +72,7 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             if !ranked.edges.is_empty() {
                 routing::route_unranked(&ranked, &ranked_edges, &mut result.placement);
             }
+            ranked.clear_diamond_labels(&mut result.placement);
             return Ok(result);
         }
         let axis = graph
@@ -99,7 +100,9 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
                         "ELK Layer Sweep could not order hierarchical ports. Placement retried with flexible implicit sides.",
                     ));
                 }
-                return Ok(try_note_placement(graph, &input, options, selected));
+                let mut selected = try_note_placement(graph, &input, options, selected);
+                graph.clear_diamond_labels(&mut selected.placement);
+                return Ok(selected);
             }
             Err(error) => return Err(error),
         };
@@ -118,7 +121,9 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
         };
         let best = try_compact_placement(graph, &input, options, best);
         let best = try_dense_placement(graph, &input, options, best);
-        Ok(try_note_placement(graph, &input, options, best))
+        let mut selected = try_note_placement(graph, &input, options, best);
+        graph.clear_diamond_labels(&mut selected.placement);
+        Ok(selected)
     }
 }
 
@@ -615,10 +620,13 @@ enum PlacementProfile {
 }
 
 struct Input<'a> {
+    graph: &'a MeasuredGraph,
     nodes: HashMap<Option<Id>, Vec<&'a MeasuredNode>>,
     ports: HashMap<Id, Vec<&'a MeasuredPort>>,
     edges: &'a [MeasuredEdge],
     endpoint_labels: &'a BTreeMap<Id, [Option<MeasuredText>; 2]>,
+    row_anchors: &'a BTreeMap<Id, [Option<MeasuredRowAnchor>; 2]>,
+    row_ports: HashMap<Id, BTreeMap<String, (MeasuredRowAnchor, bool)>>,
     axis: Axis,
     port_label_gap: Size,
 }
@@ -629,6 +637,50 @@ fn name(id: Id) -> String {
 
 fn endpoint_label_id(edge: Id, end: usize) -> String {
     format!("endpoint-{}-{end}", edge.0)
+}
+
+fn reverses(graph: &MeasuredGraph, axis: Axis, edge: &MeasuredEdge) -> bool {
+    // Keep parallel member links between a pair of cards in the same lane.
+    // The explicit direction establishes the pair order for ELK ranking.
+    if axis == Axis::Horizontal && graph.row_anchors.contains_key(&edge.id) {
+        for other in &graph.edges {
+            if other.hidden || !graph.row_anchors.contains_key(&other.id) {
+                continue;
+            }
+            let opposite = [other.to, other.from] == [edge.from, edge.to];
+            if !opposite && [other.from, other.to] != [edge.from, edge.to] {
+                continue;
+            }
+            match other.direction.as_ref().map(|hint| hint.value) {
+                Some(Direction::Left) => return !opposite,
+                Some(Direction::Right) => return opposite,
+                _ => {}
+            }
+        }
+    }
+    axis.reverses(edge)
+}
+
+fn row_port(
+    graph: &MeasuredGraph,
+    axis: Axis,
+    edge: &MeasuredEdge,
+    end: usize,
+    row: MeasuredRowAnchor,
+) -> (String, bool) {
+    let east = if axis == Axis::Horizontal {
+        (end == 0) != reverses(graph, axis, edge)
+    } else {
+        match edge.direction.as_ref().map(|hint| hint.value) {
+            Some(Direction::Right) => end == 0,
+            Some(Direction::Left) => end == 1,
+            _ => true,
+        }
+    };
+    (
+        format!("row-{}-{}", row.row.0, if east { "e" } else { "w" }),
+        east,
+    )
 }
 
 fn label(text: &MeasuredText) -> Value {
@@ -655,11 +707,28 @@ impl<'a> Input<'a> {
             width: gap.width.max(port.size.width / 2.0 + 2.0),
             height: gap.height.max(port.size.height / 2.0 + 2.0),
         });
+        let mut row_ports: HashMap<_, BTreeMap<_, _>> = HashMap::new();
+        for edge in &graph.edges {
+            if let Some(rows) = graph.row_anchors.get(&edge.id) {
+                for (end, owner) in [edge.from, edge.to].into_iter().enumerate() {
+                    if let Some(row) = rows[end] {
+                        let (name, east) = row_port(graph, axis, edge, end, row);
+                        row_ports
+                            .entry(owner)
+                            .or_default()
+                            .insert(name, (row, east));
+                    }
+                }
+            }
+        }
         Self {
+            graph,
             nodes,
             ports,
             edges: &graph.edges,
             endpoint_labels: &graph.endpoint_labels,
+            row_anchors: &graph.row_anchors,
+            row_ports,
             axis,
             port_label_gap,
         }
@@ -745,7 +814,7 @@ impl<'a> Input<'a> {
         let top = header + LABEL_INSET + route_inset;
         let padding = format!("[top={top},left=10,bottom=10,right=10]");
         let owners_ports = self.ports.get(&node.id).into_iter().flatten();
-        let ports = owners_ports
+        let mut ports = owners_ports
             .map(|port| {
                 let side = match port.side.value {
                     Side::North => "NORTH",
@@ -760,6 +829,14 @@ impl<'a> Input<'a> {
                 })
             })
             .collect::<Vec<_>>();
+        let rows = self.row_ports.get(&node.id);
+        for (id, (row, east)) in rows.into_iter().flatten() {
+            ports.push(json!({
+                "id": id, "width": 0.0, "height": 0.0,
+                "x": if *east { node.size.width } else { 0.0 }, "y": row.offset_y,
+                "layoutOptions": { "elk.port.side": if *east { "EAST" } else { "WEST" } },
+            }));
+        }
         let fixed_side = profile == PlacementProfile::Primary || !ports.is_empty();
         let mut result = json!({
             "id": name(node.id), "width": node.size.width, "height": node.size.height,
@@ -771,7 +848,9 @@ impl<'a> Input<'a> {
                 "elk.padding": padding,
             },
         });
-        if fixed_side {
+        if rows.is_some() {
+            result["layoutOptions"]["elk.portConstraints"] = json!("FIXED_POS");
+        } else if fixed_side {
             result["layoutOptions"]["elk.portConstraints"] = json!("FIXED_SIDE");
         }
         if !children.is_empty() {
@@ -793,20 +872,29 @@ impl<'a> Input<'a> {
     }
 
     fn edge(&self, edge: &MeasuredEdge) -> Value {
-        let (from, to) = if self.axis.reverses(edge) {
-            (edge.to, edge.from)
-        } else {
-            (edge.from, edge.to)
+        let reversed = reverses(self.graph, self.axis, edge);
+        let endpoint = |end: usize, owner| {
+            self.row_anchors
+                .get(&edge.id)
+                .and_then(|rows| rows[end])
+                .map_or_else(
+                    || name(owner),
+                    |row| row_port(self.graph, self.axis, edge, end, row).0,
+                )
         };
+        let mut endpoints = [endpoint(0, edge.from), endpoint(1, edge.to)];
+        if reversed {
+            endpoints.reverse();
+        }
         let mut result =
-            json!({ "id": name(edge.id), "sources": [name(from)], "targets": [name(to)] });
+            json!({ "id": name(edge.id), "sources": [endpoints[0]], "targets": [endpoints[1]] });
         let mut labels: Vec<_> = edge.label.iter().map(label).collect();
         if let Some(ends) = self.endpoint_labels.get(&edge.id).filter(|_| !edge.hidden) {
             for (end, text) in ends.iter().enumerate() {
                 if let Some(text) = text {
                     let mut value = label(text);
                     value["id"] = json!(endpoint_label_id(edge.id, end));
-                    let tail = (end == 0) != self.axis.reverses(edge);
+                    let tail = (end == 0) != reversed;
                     value["layoutOptions"]["elk.edgeLabels.placement"] =
                         json!(if tail { "TAIL" } else { "HEAD" });
                     labels.push(value);
@@ -961,7 +1049,7 @@ impl<'a> Geometry<'a> {
             }
             let native = lookup(&geometry.edges, edge.id)?;
             let mut route = orthogonal_route(route(native)?, axis);
-            if axis.reverses(edge) {
+            if reverses(graph, axis, edge) {
                 route.reverse();
             }
             attach_port(&mut route[0], edge.from, &placement.ports)?;

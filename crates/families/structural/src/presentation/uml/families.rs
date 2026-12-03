@@ -347,8 +347,26 @@ impl CompoundFamily for object::Object {
                 )
             },
         );
-        for ((id, _), relation) in diagram.edges.iter().zip(model.graph().relations()) {
+        let nodes: std::collections::HashMap<_, _> =
+            diagram.nodes.iter().map(|(id, node)| (id, node)).collect();
+        for ((id, edge), relation) in diagram.edges.iter().zip(model.graph().relations()) {
             use object::RelationKind::*;
+            if let Some(members) = model.endpoint_members(relation.id) {
+                let resolve = |(owner, occurrence), index: usize| {
+                    let name = members[index].as_deref()?;
+                    let index = model
+                        .fields_of(owner)
+                        .position(|field| field.name == name)?;
+                    Some(nodes[&occurrence].bands[index + 1].0)
+                };
+                let ends = [
+                    resolve((relation.from, edge.from), 0),
+                    resolve((relation.to, edge.to), 1),
+                ];
+                if ends.iter().any(Option::is_some) {
+                    diagram.edge_rows.insert(*id, ends);
+                }
+            }
             let start = match relation.kind {
                 Composition | DirectedComposition => Ending::Diamond { filled: true },
                 Aggregation | DirectedAggregation => Ending::Diamond { filled: false },

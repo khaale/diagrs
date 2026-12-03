@@ -552,6 +552,7 @@ impl Model {
             RelationKind::Inheritance => {
                 (is_class(source) && is_class(target))
                     || (source == ClassifierKind::Interface && target == ClassifierKind::Interface)
+                    || (source == ClassifierKind::Entity && target == ClassifierKind::Entity)
             }
             RelationKind::Realization => is_class(source) && target == ClassifierKind::Interface,
             RelationKind::Association
