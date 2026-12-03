@@ -509,6 +509,7 @@ dependencies = [
 name = "diagrs-sequence-layout"
 version = "0.1.0"
 dependencies = [
+ "diagrs-core",
  "diagrs-graphics",
  "diagrs-sequence",
 ]

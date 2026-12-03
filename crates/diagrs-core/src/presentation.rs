@@ -464,6 +464,9 @@ pub struct UmlPresentation {
     pub hidden: std::collections::HashSet<UmlNodeKey>,
     /// Classifier keys whose operation rows are omitted from the implicit view.
     pub hidden_class_methods: std::collections::HashSet<UmlNodeKey>,
+    /// Enables classifier presentation for a Class view and gives its member icon size.
+    pub class_member_icon_size: Option<f64>,
+    pub hidden_class_spots: std::collections::HashSet<UmlNodeKey>,
     pub node_stereotypes: std::collections::HashMap<UmlNodeKey, Vec<String>>,
     pub styles: std::collections::HashMap<Origin, ElementStyle>,
     pub class_headers: std::collections::HashMap<Origin, ElementStyle>,

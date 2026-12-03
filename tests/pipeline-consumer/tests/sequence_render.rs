@@ -496,7 +496,14 @@ fn pipeline_frames_cover_only_the_columns_used_by_each_fragment() {
         .items
         .iter()
         .any(|item| item.occurrence == Some(id)
-            && matches!(item.paint, Paint::Box { bounds: painted, .. } if painted == bounds)));
+            && matches!(
+                item.paint,
+                Paint::StyledPath {
+                    fill: None,
+                    stroke: Some((_, 1.5)),
+                    ..
+                }
+            )));
     let svg = app
         .export(&prepared.scene, "svg", &ExportOptions::default())
         .unwrap();
@@ -521,7 +528,7 @@ alt work
     Service -> Service : read the storage
     note left of Service : this note belongs inside the operation
   end
-  opt an empty branch with a deliberately long condition to measure across several wrapped lines
+  opt an empty branch with a deliberately long condition\\nto measure across authored lines
   end
 else alternate
   Service --> Fallback -- : found
@@ -1040,6 +1047,7 @@ fn unchanged_external_self_labels_clear_live_bars_and_preserve_attachments() {
 #[test]
 fn wrapped_self_label_clears_three_live_activation_levels_without_reaching_the_next_lifeline() {
     let source = "@startuml
+skinparam maxMessageSize 224
 participant Gateway
 participant Ledger
 [-> Gateway : request
@@ -1222,15 +1230,15 @@ fn parallel_routes_attach_to_activations_at_the_shared_start_and_end_rows() {
 }
 
 #[test]
-fn nested_combined_fragment_tabs_and_wrapped_guards_fit_their_frames() {
+fn nested_combined_fragment_tabs_and_authored_guard_lines_fit_their_frames() {
     let source = "@startuml
 participant A
 participant B
-alt an outer condition long enough to wrap across more than one line in the frame
-opt an inner condition long enough to wrap across more than one line in the smaller frame
+alt an outer condition long enough to fit on one authored line in the frame
+opt an inner condition\\nwith an authored second line
 A -> B : nested message
 end
-else another long guard that wraps independently of the fragment operator
+else another long guard that fits independently of the fragment operator
 B -> A : second branch
 end
 @enduml
@@ -1256,7 +1264,12 @@ end
                 _ => None,
             })
             .unwrap();
-        assert!(text.lines.len() > 1);
+        let expected_lines = if text.lines[0].text.contains("inner condition") {
+            2
+        } else {
+            1
+        };
+        assert_eq!(text.lines.len(), expected_lines);
         assert!(contains(
             branch.bounds,
             guard.offset(Point {
@@ -1271,7 +1284,14 @@ end
                 .items
                 .iter()
                 .any(|item| item.occurrence == Some(id)
-                    && matches!(item.paint, Paint::Path { fill: Some(_), .. })));
+                    && matches!(
+                        item.paint,
+                        Paint::StyledPath {
+                            fill: Some(_),
+                            stroke: Some((_, 1.5)),
+                            ..
+                        }
+                    )));
             tabs += 1;
         } else {
             assert!(prepared.scene.items.iter().any(|item| item.occurrence == Some(id)
@@ -1383,32 +1403,233 @@ deactivate Portal
     let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
     let view = view(&prepared);
     let layout = placement(&prepared);
-    let bar = layout.activations[&view.activation_id(ActivationId(0))];
+    let activation = view.activation_id(ActivationId(0));
+    let bar = layout.activations[&activation];
+    let activation_paint = prepared
+        .scene
+        .items
+        .iter()
+        .position(|item| item.occurrence == Some(activation))
+        .unwrap();
+    let fragment = *layout.fragments.keys().next().unwrap();
+    let outline = prepared
+        .scene
+        .items
+        .iter()
+        .position(|item| {
+            item.occurrence == Some(fragment)
+                && matches!(
+                    item.paint,
+                    Paint::StyledPath {
+                        fill: None,
+                        stroke: Some((_, 1.5)),
+                        ..
+                    }
+                )
+        })
+        .unwrap();
+    assert!(outline > activation_paint);
     for (&id, branch) in &layout.branches {
         let guard = branch.label.unwrap();
-        let backing = prepared
+        let label_size = prepared
             .scene
             .items
             .iter()
-            .find_map(|item| match item.paint {
-                Paint::Box { bounds, .. } if item.occurrence == Some(id) => Some(bounds),
+            .skip(activation_paint + 1)
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. }
+                    if item.occurrence == Some(id) && *origin == guard =>
+                {
+                    Some(text.size)
+                }
                 _ => None,
             })
             .unwrap();
-        assert_eq!(
-            backing.origin.x,
-            guard.x - LightTheme::LABEL_BACKING_PADDING.width
-        );
         assert!(guard.y < bar.origin.y + bar.size.height);
-        assert!(backing.origin.x > bar.origin.x + bar.size.width);
+        assert!(guard.x - LightTheme::LABEL_BACKING_PADDING.width > bar.origin.x + bar.size.width);
         assert!(contains(
             branch.bounds,
-            backing.origin.offset(Point {
-                x: backing.size.width,
-                y: backing.size.height,
+            guard.offset(Point {
+                x: label_size.width,
+                y: label_size.height,
             })
         ));
     }
+}
+
+#[test]
+fn a_shadowed_fragment_paints_its_translucent_outline_once() {
+    let app = app(None);
+    for (fill, thickness, pattern) in [
+        ("transparent", 3, "6-3"),
+        ("#55BBFF80", 3, "6-3"),
+        ("#55BBFF80", 1, "solid"),
+    ] {
+        let input = format!(
+            "@startuml
+<style>
+sequenceDiagram {{
+  group {{
+    BackgroundColor {fill}
+    LineColor #10101080
+    LineThickness {thickness}
+    LineStyle {pattern}
+    Shadowing 4
+  }}
+}}
+</style>
+participant A
+participant B
+A -> B ++ : begin
+opt condition
+ B --> A : ready
+end
+deactivate B
+@enduml
+"
+        );
+        let (_, block) = block(&app, &input);
+        let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+        let svg = app
+            .export(&prepared.scene, "svg", &ExportOptions::default())
+            .unwrap();
+        let xml = roxmltree::Document::parse(std::str::from_utf8(&svg.bytes).unwrap()).unwrap();
+        let strokes: Vec<_> = xml
+            .descendants()
+            .filter(|node| node.attribute("stroke") == Some("#101010"))
+            .collect();
+        assert_eq!(strokes.len(), 1);
+        assert_eq!(
+            strokes[0].attribute("stroke-dasharray"),
+            (pattern == "6-3").then_some("6 3")
+        );
+        let opacity: f64 = strokes[0]
+            .attribute("stroke-opacity")
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((opacity - 0.502).abs() < 0.001);
+        assert!(xml.descendants().any(|node| node.has_tag_name("filter")));
+    }
+}
+
+#[test]
+fn message_labels_span_idle_lanes_and_clear_an_active_intermediate_lane() {
+    let source = r#"@startuml
+participant A
+participant B
+participant C
+participant D
+A -> B : check
+A -> D : A long label crosses the idle lifelines without artificial wrapping
+activate B
+A -> D : A different long label clears the activation between sender and receiver
+deactivate B
+D --> A : first authored line\nsecond authored line
+@enduml
+"#;
+    let app = app(None);
+    let (_, block) = block(&app, source);
+    let prepared = app.prepare(&block, RenderOptions::default()).unwrap();
+    let view = view(&prepared);
+    let layout = placement(&prepared);
+    let messages: Vec<_> = view
+        .model()
+        .messages_in(Model::ROOT)
+        .map(|(id, _, _)| view.event_id(id))
+        .collect();
+    let label = |index: usize| {
+        prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } if item.occurrence == Some(messages[index]) => {
+                    Some((*origin, text))
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let [a, b, c, d] = layout
+        .participants
+        .values()
+        .map(|participant| participant.lifeline[0].x)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    let (idle, idle_text) = label(1);
+    assert_eq!(idle_text.lines.len(), 1);
+    assert!(a < idle.x && idle.x < c && c < idle.x + idle_text.size.width);
+    assert!(idle.x + idle_text.size.width < d);
+    let (active, active_text) = label(2);
+    let bar = layout.activations[&view.activation_id(ActivationId(0))];
+    assert_eq!(active_text.lines.len(), 1);
+    assert!(active.y >= bar.origin.y && active.y < bar.origin.y + bar.size.height);
+    assert!(active.x >= bar.origin.x + bar.size.width + 6.0);
+    assert!(active.x + active_text.size.width < d);
+    assert_eq!(label(3).1.lines.len(), 2);
+
+    let (_, adjacent) = self::block(
+        &app,
+        "@startuml\nparticipant A\nparticipant B\nA -> B : check\n@enduml\n",
+    );
+    let adjacent = app.prepare(&adjacent, RenderOptions::default()).unwrap();
+    let lanes: Vec<_> = placement(&adjacent)
+        .participants
+        .values()
+        .map(|participant| participant.lifeline[0].x)
+        .collect();
+    assert!((b - a - (lanes[1] - lanes[0])).abs() < 1e-6);
+}
+
+#[test]
+fn message_span_uses_the_idle_area_above_a_parallel_activation_start() {
+    let source = "@startuml
+!pragma teoz true
+participant A
+participant B
+participant C
+A -> B ++ : x
+& A -> C : A long label crosses the uninterrupted idle label area
+deactivate B
+@enduml
+";
+    let app = app(None);
+    let (_, active) = block(&app, source);
+    let (_, idle) = block(
+        &app,
+        &source.replace(" ++", "").replace("deactivate B\n", ""),
+    );
+    let active = app.prepare(&active, RenderOptions::default()).unwrap();
+    let idle = app.prepare(&idle, RenderOptions::default()).unwrap();
+    let last = |prepared: &Prepared| {
+        placement(prepared)
+            .participants
+            .values()
+            .last()
+            .unwrap()
+            .lifeline[0]
+            .x
+    };
+    assert!((last(&active) - last(&idle)).abs() < 1e-6);
+    let layout = placement(&active);
+    let b = layout.participants.values().nth(1).unwrap().lifeline[0].x;
+    let message = *layout.messages.keys().last().unwrap();
+    let (at, size) = active
+        .scene
+        .items
+        .iter()
+        .find_map(|item| match &item.paint {
+            Paint::Text { origin, text, .. } if item.occurrence == Some(message) => {
+                Some((*origin, text.size))
+            }
+            _ => None,
+        })
+        .unwrap();
+    let bar = layout.activations.values().next().unwrap();
+    assert!(at.x < b && b < at.x + size.width);
+    assert!(at.y + size.height < bar.origin.y);
 }
 
 #[test]

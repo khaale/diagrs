@@ -664,3 +664,57 @@ fn visibility_validates_selector_syntax_and_resolves_named_portions_in_source_or
             .any(|label| label == "«visible»"));
     }
 }
+
+#[test]
+fn class_circle_portions_bind_names_and_preserve_located_errors() {
+    let app = app();
+    let source = SourceFile::new(
+        "circles.puml",
+        r#"@startuml
+hide circles
+class "Display" as Alias
+class Hidden
+show Alias circled
+@enduml
+@startuml
+class Present
+hide Missing circle
+hide B* circle
+hide Later circle
+class Later
+@enduml
+@startuml
+package Left {
+ class Shared
+}
+package Right {
+ class Shared
+}
+hide Left.Shared circle
+@enduml
+"#,
+    );
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let [aliases, unresolved, qualified] = blocks.as_slice() else {
+        panic!("expected three Class blocks");
+    };
+    for (block, expected) in [(aliases, 1), (qualified, 1)] {
+        block.validate_strict().unwrap();
+        let visible = labels(&app.render(block, None, &Svg).unwrap());
+        assert_eq!(
+            visible.iter().filter(|label| *label == "C").count(),
+            expected
+        );
+    }
+    let diagnostics = unresolved.validate_strict().unwrap_err();
+    assert_eq!(diagnostics.len(), 3);
+    for command in ["hide Missing circle", "hide B* circle", "hide Later circle"] {
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic
+                .source
+                .as_ref()
+                .and_then(|location| source.slice(location))
+                == Some(command)
+        }));
+    }
+}

@@ -1,7 +1,8 @@
 //! Built-in sequence layout for the public sequence presentation contract.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use diagrs_core::rich_text::TextAlign;
 use diagrs_graphics::{
     LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, OccurrenceId,
     Point, Rect, Size,
@@ -130,25 +131,33 @@ impl LayoutEngine<MeasuredSequence, PlacedSequence> for SequenceLayout {
         let mut metrics = Metrics::for_density(measured.density);
         metrics.node_gap = options.node_spacing.unwrap_or(metrics.node_gap);
         metrics.row_gap = options.rank_spacing.unwrap_or(metrics.row_gap);
-        let columns = Columns::new(measured, metrics)?;
-        let mut layout = Layout {
-            measured,
-            columns,
-            metrics,
-            groups: measured
-                .parallel_groups
-                .iter()
-                .map(|group| (group.id, group.events.as_slice()))
-                .collect(),
-            placed: PlacedSequence::default(),
-        };
-        let start = layout.columns.header_bottom + metrics.inset;
-        let bottom = layout.branch(measured.root, start, false)? + metrics.inset;
-        layout.finish(bottom)?;
-        Ok(LayoutOutput {
-            placement: layout.placed,
-            warnings: Vec::new(),
-        })
+        let mut blockers = BTreeMap::new();
+        loop {
+            let columns = Columns::new(measured, metrics, &blockers)?;
+            let mut layout = Layout {
+                measured,
+                columns,
+                metrics,
+                groups: measured
+                    .parallel_groups
+                    .iter()
+                    .map(|group| (group.id, group.events.as_slice()))
+                    .collect(),
+                placed: PlacedSequence::default(),
+            };
+            let start = layout.columns.header_bottom + metrics.inset;
+            let bottom = layout.branch(measured.root, start, false)? + metrics.inset;
+            layout.finish(bottom)?;
+            // Parallel rows and inclined arrows can overlap bars outside the
+            // authored event interval. Feed those observed obstacles back into
+            // column placement. Each retry adds a previously unused blocker.
+            if !layout.add_label_blockers(&mut blockers) {
+                return Ok(LayoutOutput {
+                    placement: layout.placed,
+                    warnings: Vec::new(),
+                });
+            }
+        }
     }
 }
 
@@ -156,6 +165,7 @@ struct Columns {
     indices: HashMap<OccurrenceId, usize>,
     positions: Vec<f64>,
     right_bars: Vec<f64>,
+    label_intervals: BTreeMap<OccurrenceId, (usize, usize)>,
     left_rail: f64,
     right_rail: f64,
     head_sizes: Vec<Size>,
@@ -166,7 +176,11 @@ struct Columns {
 }
 
 impl Columns {
-    fn new(input: &MeasuredSequence, metrics: Metrics) -> Result<Self, LayoutIssue> {
+    fn new(
+        input: &MeasuredSequence,
+        metrics: Metrics,
+        blockers: &BTreeMap<OccurrenceId, BTreeSet<usize>>,
+    ) -> Result<Self, LayoutIssue> {
         let depths = max_frame_depth(input)?;
         let rail_margin = metrics.margin + (depths as f64) * metrics.frame_inset + metrics.inset;
         let count = input.participants.len();
@@ -206,6 +220,8 @@ impl Columns {
         }
         let mut right_clearance: Vec<f64> = vec![0.0; count];
         let mut constraints = vec![Vec::new(); count];
+        let mut label_intervals = BTreeMap::new();
+        let mut spanning = Vec::new();
         let mut external_left: f64 = 0.0;
         let mut external_right: f64 = 0.0;
         for (&event_id, event) in &input.events {
@@ -226,6 +242,12 @@ impl Columns {
                             left,
                             right_bars[left] + BAR_WIDTH / 2.0 + metrics.arrow_clearance,
                         ));
+                        if input.message_span_labels {
+                            if message.label.is_some() {
+                                spanning.push((event_id, left, right, a < b, width, message));
+                            }
+                            continue;
+                        }
                         let lane = label_lane(left, right);
                         constraints[lane + 1].push((
                             lane,
@@ -273,21 +295,81 @@ impl Columns {
                 }
             }
         }
-        let mut positions = Vec::<f64>::with_capacity(count);
-        for (index, half) in half_widths.iter().copied().enumerate() {
-            let x = if index == 0 {
-                rail_margin + half.max(external_left + BAR_WIDTH / 2.0)
-            } else {
-                let previous = index - 1;
-                positions[previous]
-                    + (half_widths[previous] + half + metrics.node_gap)
-                        .max(right_clearance[previous])
-                        .max(right_bars[previous] + half + metrics.inset)
+        let solve = |constraints: &[Vec<(usize, f64)>]| {
+            let mut positions = Vec::<f64>::with_capacity(count);
+            for (index, half) in half_widths.iter().copied().enumerate() {
+                let x = if index == 0 {
+                    rail_margin + half.max(external_left + BAR_WIDTH / 2.0)
+                } else {
+                    let previous = index - 1;
+                    positions[previous]
+                        + (half_widths[previous] + half + metrics.node_gap)
+                            .max(right_clearance[previous])
+                            .max(right_bars[previous] + half + metrics.inset)
+                };
+                let x = constraints[index]
+                    .iter()
+                    .fold(x, |x, &(left, distance)| x.max(positions[left] + distance));
+                positions.push(x);
+            }
+            positions
+        };
+        // Adjacent labels establish the local spacing before wider spans
+        // compete for space across several lifelines.
+        let clearance = |id, left: usize, right: usize, message: &MeasuredMessage| {
+            let created_head = |index: usize| {
+                if input.participants[index].creation == Some(id) {
+                    half_widths[index]
+                } else {
+                    0.0
+                }
             };
-            let x = constraints[index]
-                .iter()
-                .fold(x, |x, &(left, distance)| x.max(positions[left] + distance));
-            positions.push(x);
+            right_bars[left].max(created_head(left))
+                + (BAR_WIDTH / 2.0).max(created_head(right))
+                + metrics
+                    .arrow_clearance
+                    .max(2.0 * (LABEL_BAR_GAP + message.label_padding.width))
+        };
+        for &(id, left, right, _, width, message) in &spanning {
+            if right == left + 1 {
+                label_intervals.insert(id, (left, right));
+                constraints[right].push((left, width + clearance(id, left, right, message)));
+            }
+        }
+        let mut positions = solve(&constraints);
+        let mut spans_multiple_lanes = false;
+        for (id, left, right, forward, width, message) in spanning {
+            if right == left + 1 {
+                continue;
+            }
+            spans_multiple_lanes = true;
+            let splits = (left + 1..right)
+                .filter(|lane| blockers.get(&id).is_some_and(|lanes| lanes.contains(lane)))
+                .chain(std::iter::once(right));
+            let alignment = message
+                .resolved_label_alignment(forward)
+                .unwrap_or(TextAlign::Center);
+            let mut start = left;
+            let mut best = None;
+            for end in splits {
+                let distance = width + clearance(id, start, end, message);
+                let extra = (positions[start] + distance - positions[end]).max(0.0);
+                let preference = match alignment {
+                    TextAlign::Left => start - left,
+                    TextAlign::Right => right - end,
+                    TextAlign::Center => (start + end).abs_diff(left + right),
+                };
+                if best.is_none_or(|(score, _, _)| (extra, preference) < score) {
+                    best = Some(((extra, preference), start, (end, distance)));
+                }
+                start = end;
+            }
+            let (_, start, (end, distance)) = best.expect("message has a nonempty interval");
+            label_intervals.insert(id, (start, end));
+            constraints[end].push((start, distance));
+        }
+        if spans_multiple_lanes {
+            positions = solve(&constraints);
         }
         // Widen the gaps where a box title extends past its participant columns.
         let mut box_sides = vec![(0.0_f64, 0.0_f64); count];
@@ -370,6 +452,7 @@ impl Columns {
             indices,
             positions: positions.into_iter().map(|x| x + extra_left).collect(),
             right_bars,
+            label_intervals,
             left_rail: rail_margin + extra_left,
             right_rail: width - rail_margin + extra_left,
             width: width + extra_left + extra_right,
@@ -841,7 +924,25 @@ impl Layout<'_> {
                 self.columns.label_center(message)?
             };
             let label = message.label.as_ref().map(|label| {
-                let x = if let Some(alignment) = message
+                let x = if let Some(&(left, right)) = self.columns.label_intervals.get(&id) {
+                    let endpoint = |lane: usize| {
+                        (
+                            MeasuredEndpoint::Participant(self.measured.participants[lane].id),
+                            self.columns.positions[lane],
+                        )
+                    };
+                    let (left, right) = self.columns.styled_label_span(
+                        self.measured,
+                        id,
+                        endpoint(left),
+                        endpoint(right),
+                    );
+                    let inset = LABEL_BAR_GAP + message.label_padding.width;
+                    let alignment = message
+                        .resolved_label_alignment(from <= to)
+                        .unwrap_or(TextAlign::Center);
+                    left + inset + alignment.offset(right - left - 2.0 * inset, label.size.width)
+                } else if let Some(alignment) = message
                     .resolved_label_alignment(from <= to)
                     .filter(|_| !is_self)
                 {
@@ -1332,9 +1433,12 @@ impl Layout<'_> {
         branches: &[OccurrenceId],
         bars: &[&ActivationGeometry],
     ) -> Span {
-        for &id in branches {
-            if let Some(tab) = self.placed.branches[&id].operator_tab {
-                // Keep a live bar from painting over the operator tab.
+        if !self.measured.foreground_fragments {
+            for tab in branches
+                .iter()
+                .filter_map(|id| self.placed.branches[id].operator_tab)
+            {
+                // Keep a live bar from painting over an underlaid operator tab.
                 for bar in bars.iter().rev() {
                     let edge = bar.bounds.origin.x;
                     let right = edge + bar.bounds.size.width;
@@ -1492,6 +1596,40 @@ impl Layout<'_> {
             turn_out.x = bend;
             turn_back.x = bend;
         }
+    }
+
+    fn add_label_blockers(&self, blockers: &mut BTreeMap<OccurrenceId, BTreeSet<usize>>) -> bool {
+        if self.columns.label_intervals.is_empty() || self.measured.activations.is_empty() {
+            return false;
+        }
+        let mut bars = vec![Vec::new(); self.columns.positions.len()];
+        for activation in &self.measured.activations {
+            bars[self.columns.indices[&activation.participant]]
+                .push(self.placed.activations[&activation.id]);
+        }
+        let mut changed = false;
+        for (&id, &(left, right)) in &self.columns.label_intervals {
+            let MeasuredEvent::Message(message) = &self.measured.events[&id] else {
+                continue;
+            };
+            let (Some(at), Some(label)) = (self.placed.messages[&id].label, &message.label) else {
+                continue;
+            };
+            let padding = message.label_padding;
+            for (lane, bars) in bars.iter().enumerate().take(right).skip(left + 1) {
+                if bars.iter().any(|bar| {
+                    bar.origin.x <= at.x + label.size.width + padding.width + LABEL_BAR_GAP
+                        && bar.origin.x + bar.size.width >= at.x - padding.width - LABEL_BAR_GAP
+                        && bar.origin.y
+                            <= at.y + label.size.height + padding.height + STROKE_ALLOWANCE
+                        && bar.origin.y + bar.size.height
+                            >= at.y - padding.height - STROKE_ALLOWANCE
+                }) {
+                    changed |= blockers.entry(id).or_default().insert(lane);
+                }
+            }
+        }
+        changed
     }
 }
 

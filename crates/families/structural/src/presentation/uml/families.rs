@@ -65,6 +65,18 @@ impl Diagram<ClassObject> {
         for classifier in model.graph().elements() {
             use class::ClassifierKind::*;
             let association = ClassObject::Classifier(classifier.id);
+            let icon_size = source.and_then(|source| source.class_member_icon_size);
+            let default_spot = match classifier.kind {
+                Class => Some(('C', [0xad, 0xd1, 0xb2])),
+                AbstractClass => Some(('A', [0xa9, 0xdc, 0xdf])),
+                Interface => Some(('I', [0xb4, 0xa7, 0xe5])),
+                Enum => Some(('E', [0xeb, 0x93, 0x7f])),
+                Entity => Some(('E', [0xad, 0xd1, 0xb2])),
+                _ => None,
+            };
+            let class_header = icon_size.is_some() && default_spot.is_some();
+            let member_icon_size = icon_size.filter(|&size| size > 0.0 && default_spot.is_some());
+            let row = |member| member_label(member, member_icon_size, icon_size == Some(0.0));
             let hide_methods = source
                 .is_some_and(|source| source.hidden_class_methods.contains(&classifier.id.into()));
             let members = || {
@@ -75,11 +87,15 @@ impl Diagram<ClassObject> {
             let mut labels = vec![(heading(&classifier.name, &classifier.origin), association)];
             let title = &mut labels[0].0;
             title.centered = classifier.kind != Component;
-            title.italic = classifier.kind == AbstractClass;
+            title.italic =
+                classifier.kind == AbstractClass || class_header && classifier.kind == Interface;
+            if class_header {
+                title.bold = false;
+            }
             let spot = model.spot(classifier.id);
-            let stereotype = match (classifier.kind, spot) {
-                (Interface, None) => Some("«interface»"),
-                (Enum, None) => Some("«enumeration»"),
+            let stereotype = match (classifier.kind, spot, class_header) {
+                (Interface, None, false) => Some("«interface»"),
+                (Enum, None, false) => Some("«enumeration»"),
                 _ => None,
             };
             if let Some(stereotype) = stereotype {
@@ -89,7 +105,7 @@ impl Diagram<ClassObject> {
             }
             if classifier.kind == Entity {
                 for (index, member) in members().enumerate() {
-                    let mut label = member_label(member);
+                    let mut label = row(member);
                     label.divider = label.section_rule.is_none()
                         && (index == 0 || member.kind == class::MemberKind::Separator);
                     if member.kind == class::MemberKind::Attribute && member.visibility.is_none() {
@@ -106,7 +122,7 @@ impl Diagram<ClassObject> {
                 })
             {
                 for (index, member) in members().enumerate() {
-                    let mut label = member_label(member);
+                    let mut label = row(member);
                     label.divider =
                         (index == 0 || classifier.kind == Map) && label.section_rule.is_none();
                     labels.push((label, ClassObject::Member(member.id)));
@@ -120,7 +136,7 @@ impl Diagram<ClassObject> {
                     for (index, member) in
                         members().filter(|member| member.kind == kind).enumerate()
                     {
-                        let mut label = member_label(member);
+                        let mut label = row(member);
                         label.divider = index == 0;
                         labels.push((label, ClassObject::Member(member.id)));
                     }
@@ -144,12 +160,20 @@ impl Diagram<ClassObject> {
                 association,
                 labels,
             );
-            diagram.nodes.last_mut().unwrap().1.spot = spot.cloned().or_else(|| {
-                (classifier.kind == Entity).then_some(class::Spot {
-                    letter: 'E',
-                    color: [0xad, 0xd1, 0xb2],
-                })
-            });
+            let node = &mut diagram.nodes.last_mut().unwrap().1;
+            node.class_header = class_header;
+            if !source.is_some_and(|p| p.hidden_class_spots.contains(&classifier.id.into())) {
+                node.spot = spot.cloned().or_else(|| {
+                    default_spot
+                        .filter(|_| class_header || classifier.kind == Entity)
+                        .map(|(letter, color)| class::Spot { letter, color })
+                });
+            }
+            if let Some(size) = member_icon_size {
+                if node.bands.iter().any(|(_, row)| row.member_icon.is_some()) {
+                    node.member_icon_size = size;
+                }
+            }
             diagram.node_keys.insert(id, classifier.id.into());
             elements.push(id);
         }
@@ -232,8 +256,16 @@ impl Diagram<ClassObject> {
     }
 }
 
-fn member_label(member: &class::Member) -> Label {
-    let mut label = Label::new(signature(member), &member.origin);
+fn member_label(member: &class::Member, icon_size: Option<f64>, text_mode: bool) -> Label {
+    let mut label = Label::new(
+        signature(member, icon_size.is_some(), text_mode),
+        &member.origin,
+    );
+    if icon_size.is_some() {
+        label.member_icon = member
+            .visibility
+            .map(|visibility| (visibility, member.kind == class::MemberKind::Operation));
+    }
     label.italic = member.details.is_abstract;
     label.underline = member.details.is_static;
     label.section_rule = member.details.section_rule;
@@ -241,14 +273,18 @@ fn member_label(member: &class::Member) -> Label {
     label
 }
 
-fn signature(member: &class::Member) -> String {
+fn signature(member: &class::Member, icons: bool, text_mode: bool) -> String {
     use class::{MemberKind, Visibility};
-    let visibility = match member.visibility {
-        Some(Visibility::Public) => "+ ",
-        Some(Visibility::Private) => "− ",
-        Some(Visibility::Protected) => "# ",
-        Some(Visibility::Package) => "~ ",
-        None => "",
+    let visibility = match (member.visibility, icons, text_mode) {
+        (None, _, _) | (_, true, _) => "",
+        (Some(Visibility::Public), _, true) => "+",
+        (Some(Visibility::Private), _, true) => "-",
+        (Some(Visibility::Protected), _, true) => "#",
+        (Some(Visibility::Package), _, true) => "~",
+        (Some(Visibility::Public), _, false) => "+ ",
+        (Some(Visibility::Private), _, false) => "− ",
+        (Some(Visibility::Protected), _, false) => "# ",
+        (Some(Visibility::Package), _, false) => "~ ",
     };
     let mut label = format!("{visibility}{}", member.name);
     if member.kind == MemberKind::Operation {

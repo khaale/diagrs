@@ -85,6 +85,12 @@ pub(crate) fn stereotype_portion(portion: &str) -> bool {
     portion.eq_ignore_ascii_case("stereotype") || portion.eq_ignore_ascii_case("stereotypes")
 }
 
+pub(crate) fn circle_portion(portion: &str) -> bool {
+    ["circle", "circles", "circled"]
+        .iter()
+        .any(|keyword| portion.eq_ignore_ascii_case(keyword))
+}
+
 pub(crate) fn is_classifier_kind(text: &str, class: bool) -> bool {
     [
         "class",

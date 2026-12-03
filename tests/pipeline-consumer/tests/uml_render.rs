@@ -484,6 +484,117 @@ fn class_and_er_render_source_linked_endpoint_shapes_and_labels() {
 }
 
 #[test]
+fn classifier_spots_and_member_icons_follow_their_roles() {
+    use diagrs::{
+        graphics::Color,
+        structural::{
+            presentation::uml::ClassObject,
+            uml::class::{Class, MemberKind, Visibility},
+        },
+    };
+    let source = r#"class Ledger <<service boundary>> {
+ +count: int
+ -serial: String
+ #credit: int
+ ~currency: String
+ memo: String
+ +submit()
+ -validate()
+ #reserve()
+ ~log()
+}
+abstract class Contract
+interface Observer
+enum Phase
+entity Revision
+class Custom <<(X,#FFDD66) specialist>>
+interface Hidden
+hide Hidden circle"#;
+    let (block, rendered) = render(source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Class>().unwrap();
+    let view = rendered.view::<Diagram<ClassObject>>().unwrap();
+    let items = |owner| {
+        rendered
+            .scene
+            .items
+            .iter()
+            .filter(move |item| item.occurrence.and_then(|id| view.object(id)) == Some(&owner))
+    };
+    for (node, expected) in model.graph().elements().iter().zip([
+        Some(("C", Color(173, 209, 178))),
+        Some(("A", Color(169, 220, 223))),
+        Some(("I", Color(180, 167, 229))),
+        Some(("E", Color(235, 147, 127))),
+        Some(("E", Color(173, 209, 178))),
+        Some(("X", Color(255, 221, 102))),
+        None,
+    ]) {
+        let owner = ClassObject::Classifier(node.id);
+        let labels: Vec<_> = items(owner)
+            .filter_map(|item| match &item.paint {
+                Paint::Text { text, .. } => Some(text.lines[0].text.as_str()),
+                _ => None,
+            })
+            .collect();
+        if let Some((letter, color)) = expected {
+            assert!(labels.contains(&letter), "{labels:?}");
+            assert!(items(owner).any(
+                |item| matches!(item.paint, Paint::Path { fill: Some(fill), .. } if fill == color)
+            ));
+        } else {
+            assert_eq!(labels, ["Hidden"]);
+        }
+    }
+    let card = ClassObject::Classifier(model.graph().elements()[0].id);
+    let center = |label| {
+        items(card)
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } if text.lines[0].text == label => {
+                    Some((origin.x + text.size.width / 2.0, origin.y))
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let title = center("Ledger");
+    let stereotype = center("«service boundary»");
+    assert!((title.0 - stereotype.0).abs() < 1e-6 && stereotype.1 < title.1);
+    let mut column = None;
+    for member in model.members() {
+        let owner = ClassObject::Member(member.id);
+        let x = items(owner)
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } => {
+                    assert!(text.lines[0].text.starts_with(&member.name));
+                    Some(origin.x)
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(x, *column.get_or_insert(x));
+        if let Some(visibility) = member.visibility {
+            let ink = match visibility {
+                Visibility::Public => Color(3, 128, 72),
+                Visibility::Private => Color(200, 41, 48),
+                Visibility::Protected => Color(179, 141, 34),
+                Visibility::Package => Color(25, 99, 160),
+            };
+            assert!(items(owner).any(|item| matches!(item.paint,
+                Paint::Path { fill, stroke: Some(stroke), .. }
+                if stroke == ink && fill.is_some() == (member.kind == MemberKind::Operation)
+            )));
+        }
+    }
+    let (_, text_mode) = render(&format!("skinparam classAttributeIconSize 0\n{source}"));
+    let svg = std::str::from_utf8(&text_mode.artifact.bytes).unwrap();
+    assert!(
+        svg.contains("<title>+submit()</title>") && svg.contains("<title>-serial : String</title>")
+    );
+    assert!(!svg.contains("#038048") && !svg.contains("#c82930"));
+}
+
+#[test]
 fn hiding_a_spotted_interfaces_stereotype_keeps_its_spot() {
     use diagrs::structural::uml::class::Class;
     let (block, rendered) = render(

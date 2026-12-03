@@ -22,6 +22,22 @@ impl<'a, 'text> Source<'a, 'text> {
         let legacy_arrow_stroke = styles::legacy_arrow_stroke(&rules);
         let mut data = UmlPresentation::default();
         (data.canvas, data.canvas_decoration) = styles::canvas(&rules, diagram);
+        if diagram == "classdiagram" {
+            data.class_member_icon_size = Some(
+                rules
+                    .iter()
+                    .rev()
+                    .filter(|rule| {
+                        matches!(rule.selectors.as_slice(), [marker, scope]
+                            if marker == "skinparam" && (
+                                scope.is_empty() && rule.name.eq_ignore_ascii_case("classAttributeIconSize")
+                                || scope.eq_ignore_ascii_case("classAttribute") && rule.name.eq_ignore_ascii_case("iconSize")
+                            ))
+                    })
+                    .find_map(|rule| rule.value.parse::<u16>().ok())
+                    .map_or(10.0, f64::from),
+            );
+        }
         let mut engine = None;
         for node in ast.nodes() {
             match &node.kind {

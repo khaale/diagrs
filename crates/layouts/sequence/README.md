@@ -17,8 +17,9 @@ rails at the two margins. After anchoring the routes, the engine fits each
 alternative or optional frame to the union of its branch contents. It includes
 the interacting lifelines, self-message bends, outside rails reached by messages,
 attached note bounds and nested frames. Intervening lifelines fall inside that
-span. The operator tab and measured guards can extend the span when they need
-clearance from live activation bars. The header uses available room to the left
+span. The operator tab and measured guards can extend the span. PlantUML
+paints tabs over activation bars and reserves adjacent clear space for guards.
+The header uses available room to the left
 when that keeps more unrelated lifelines outside the frame.
 Empty nested frames start in their parent’s content lane. Subsequent branches use dashed separators.
 
@@ -27,8 +28,10 @@ present at that row, including a bar starting or ending there. Unactivated
 ends attach to the lifeline. Self-messages retain their separate outgoing and
 return attachment times and clear the full height of their labels. Normal
 labels fit between the participant lines and reserve clearance for activation
-bars. They show the diagram underneath by default, with a backing when an
-arrow background is specified.
+bars. In the PlantUML profile, adjacent messages establish local gap constraints
+and longer labels can use a whole span across idle lanes. Active intermediate
+lanes split it into candidate intervals. They show the diagram underneath by
+default, with a backing when an arrow background is specified.
 
 ### Participant heads and footboxes
 
@@ -109,7 +112,7 @@ view.
 
 Compact placement preserves message and participant font sizes and the SVG’s
 native scale.
-Measured fonts, wrapped guards, nested activation clearance and labels on
+Measured fonts, guard widths, nested activation clearance and labels on
 parallel arrows account for the differences in the table. The Toy box uses
 the measured title clearance supplied by sequence presentation.
 

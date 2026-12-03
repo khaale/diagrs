@@ -267,7 +267,19 @@ including the narrower optional warning. Nested frames, long guards, attached
 notes, self-calls and external endpoints are covered by layout tests.
 [Pipeline evidence](examples/project-puml-pipeline.md) · [Layout verification](../../crates/layouts/sequence/README.md)
 
-The wider default message wrap limit applies to PlantUML interactions with up to three participants. Self-messages and larger interactions retain compact wrapping. Explicit label width overrides and authored line breaks apply in either case. Mermaid retains its existing default width. The [placement checks](../../tests/pipeline-consumer/tests/sequence_render.rs) verify short and long labels, explicit line breaks, local nested bounds and the existing larger-diagram footprint.
+The `complete-plantuml-classifier-and-fragment-presentation` change matches
+the tested Java PlantUML 1.2026.2 defaults for bold fragment operators and
+guards, transparent frame bodies, and 1.5 px foreground outlines and operator
+tabs. Authored frame and branch fills sit behind messages and activation bars.
+Guards use their authored lines and can widen their frames.
+
+PlantUML message labels use natural line widths, including on self-messages.
+Authored line breaks and `maxMessageSize` remain effective. Between participants
+the renderer can use the full span across idle lifelines and reserves a clear
+interval where an intermediate activation obstructs the label. Exact lane gaps,
+font metrics and the shape of the self-message loop can differ from Java.
+Mermaid retains its existing width and presentation defaults.
+[Sequence placement and scene checks](../../tests/pipeline-consumer/tests/sequence_render.rs)
 
 The supported number formats cover integer masks with required and optional digits, grouping, zero fractional padding, percent and per-mille multipliers, and literal affixes. Scientific notation, custom negative subpatterns and currency formatting remain outside the verified formats. The pinned release rejects the malformed format `"0#"`. Resuming an uninitialized counter produces an error in the oracle once a message consumes it.
 

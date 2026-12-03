@@ -82,6 +82,10 @@ pub struct Presentation {
     pub density: SequenceDensity,
     /// Default wrap width for messages between endpoints when the host supplies no override.
     pub message_wrap: Option<f64>,
+    /// Reserve message labels across usable participant intervals.
+    pub message_span_labels: bool,
+    /// Use transparent, foreground fragment frames and bold guards by default.
+    pub foreground_fragments: bool,
     pub activation_colors:
         std::collections::BTreeMap<ActivationId, [Option<diagrs_core::Styled<[u8; 3]>>; 2]>,
     pub activation_color_opacities:

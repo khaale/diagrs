@@ -103,6 +103,7 @@ where
                     show: *show,
                     selector,
                     origin,
+                    position: node.span.bytes().start,
                     package,
                     scope: bodies.last().and_then(|(id, _, _)| *id),
                 });
@@ -759,6 +760,18 @@ where
         &sectioned_bodies,
         presentation.data_mut(),
         &mut diagnostics,
+        |scope, name, position| {
+            let available = |id| {
+                declaration_positions
+                    .get(&id)
+                    .is_some_and(|&seen| seen < position)
+            };
+            names.resolve_available(scope, name, available).or_else(|| {
+                names
+                    .resolve_package(scope, name)
+                    .filter(|&id| available(id))
+            })
+        },
     );
     presentation
         .attach(Block::new::<F>(ast.expanded.source.clone(), model).with_diagnostics(diagnostics))
@@ -916,6 +929,7 @@ struct ViewDirective<'a, Id> {
     show: bool,
     selector: Selector<'a>,
     origin: &'a Origin,
+    position: usize,
     package: String,
     scope: Option<Id>,
 }
@@ -928,6 +942,7 @@ fn apply_visibility<Id: Copy + Eq + std::hash::Hash + Into<UmlNodeKey>>(
     sectioned_bodies: &std::collections::HashSet<Id>,
     view: &mut diagrs_core::UmlPresentation,
     diagnostics: &mut Vec<Diagnostic>,
+    resolve_name: impl Fn(Option<Id>, &str, usize) -> Option<Id>,
 ) {
     if directives.is_empty() {
         return;
@@ -943,6 +958,7 @@ fn apply_visibility<Id: Copy + Eq + std::hash::Hash + Into<UmlNodeKey>>(
         show,
         selector,
         origin,
+        position,
         package,
         scope,
     } in directives
@@ -961,6 +977,67 @@ fn apply_visibility<Id: Copy + Eq + std::hash::Hash + Into<UmlNodeKey>>(
             selector
         };
         match selector {
+            Selector::Portion { target, portion }
+                if family == DiagramKind::Class && visibility::circle_portion(portion) =>
+            {
+                let (scope_target, last_word) = target
+                    .rsplit_once(char::is_whitespace)
+                    .unwrap_or(("", target));
+                let target = if last_word.eq_ignore_ascii_case("empty") {
+                    scope_target.trim_end()
+                } else {
+                    target
+                };
+                let kind = match target.to_ascii_lowercase().as_str() {
+                    "class" => Some(DeclarationKind::Class),
+                    "abstract" => Some(DeclarationKind::AbstractClass),
+                    "interface" => Some(DeclarationKind::Interface),
+                    "enum" => Some(DeclarationKind::Enum),
+                    "object" => Some(DeclarationKind::Object),
+                    _ => None,
+                };
+                let role = visibility::role(target);
+                let named = if target.is_empty() || kind.is_some() || role.is_some() {
+                    None
+                } else {
+                    let Some(name) = visibility::portion_name(target) else {
+                        diagnostics.push(located(
+                            origin,
+                            DiagnosticKind::Unsupported,
+                            "Unsupported Class circle portion selector",
+                        ));
+                        continue;
+                    };
+                    let Some(id) = resolve_name(scope, name, position) else {
+                        diagnostics.push(located(
+                            origin,
+                            DiagnosticKind::Resolution,
+                            "Unknown Class circle portion selector",
+                        ));
+                        continue;
+                    };
+                    Some(id)
+                };
+                for decl in declarations {
+                    let key = decl.id.into();
+                    if !matches!(key, UmlNodeKey::Element(_))
+                        || scope.is_some_and(|scope| decl.parent != Some(scope))
+                    {
+                        continue;
+                    }
+                    let selected = target.is_empty()
+                        || kind.is_some_and(|kind| decl.kind == kind)
+                        || role.is_some_and(|role| decl.roles.iter().any(|label| label == role))
+                        || named == Some(decl.id);
+                    if selected {
+                        if show {
+                            view.hidden_class_spots.remove(&key);
+                        } else {
+                            view.hidden_class_spots.insert(key);
+                        }
+                    }
+                }
+            }
             Selector::Portion { target, portion } if visibility::stereotype_portion(portion) => {
                 // Java's package-qualified portion gender loses its label
                 // selector and acts as a global rule in the Class label view.

@@ -27,6 +27,8 @@ pub(crate) fn lower(ast: &Ast) -> Block {
             show_footboxes: true,
             nested_boxes: teoz.unwrap_or(false),
             density: SequenceDensity::Compact,
+            message_span_labels: true,
+            foreground_fragments: true,
             ..Presentation::default()
         },
         diagnostics: ast.expanded.diagnostics.clone(),
@@ -290,11 +292,6 @@ pub(crate) fn lower(ast: &Ast) -> Block {
                 &origin,
             );
         }
-    }
-    if lowerer.model.participants.len() <= 3 {
-        // A small number of lanes can afford wider message labels without
-        // multiplying the horizontal footprint of a large interaction.
-        lowerer.presentation.message_wrap = Some(760.0);
     }
     let presentation = &mut lowerer.presentation;
     presentation.styles = crate::styles::rules(ast);

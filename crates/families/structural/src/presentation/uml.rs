@@ -23,7 +23,7 @@ use crate::{
     Direction, ElementKind, LabelAlignment, Symbol,
 };
 
-const SPOT_SIZE: f64 = 20.0;
+const SPOT_SIZE: f64 = 22.0;
 const SPOT_GAP: f64 = 6.0;
 const FIELD_INSET: f64 = 12.0;
 
@@ -83,6 +83,7 @@ pub struct Label {
     pub italic: bool,
     pub underline: bool,
     pub entity_field_required: Option<bool>,
+    member_icon: Option<(crate::uml::class::Visibility, bool)>,
     pub divider: bool,
     pub section_rule: Option<crate::uml::class::SectionRule>,
     pub centered: bool,
@@ -97,6 +98,7 @@ impl Label {
             italic: false,
             underline: false,
             entity_field_required: None,
+            member_icon: None,
             divider: false,
             section_rule: None,
             centered: false,
@@ -109,6 +111,33 @@ pub struct Node {
     pub glyph: Glyph,
     pub bands: Vec<(Id, Label)>,
     spot: Option<Spot>,
+    class_header: bool,
+    member_icon_size: f64,
+}
+
+impl Node {
+    fn member_gutter(&self, label: &Label) -> f64 {
+        let entity = if label.entity_field_required.is_some() {
+            FIELD_INSET
+        } else {
+            0.0
+        };
+        let visibility = if self.member_icon_size > 0.0 && !label.centered && !label.text.is_empty()
+        {
+            self.member_icon_size + 4.0
+        } else {
+            0.0
+        };
+        entity.max(visibility)
+    }
+
+    fn spot_inset(&self, index: usize, name_index: usize) -> f64 {
+        if self.spot.is_some() && (index == name_index || self.class_header && index < name_index) {
+            SPOT_SIZE + SPOT_GAP
+        } else {
+            0.0
+        }
+    }
 }
 
 pub struct Edge {
@@ -197,6 +226,8 @@ impl<O> Diagram<O> {
                 glyph,
                 bands,
                 spot: None,
+                class_header: false,
+                member_icon_size: 0.0,
             },
         ));
         id
@@ -272,6 +303,36 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             font,
             family: std::marker::PhantomData,
         }
+    }
+
+    fn paint_spot(&self, scene: &mut Scene, id: Id, spot: &Spot, x: f64, y: f64) {
+        ellipse(
+            scene,
+            id,
+            Rect {
+                origin: Point { x, y },
+                size: Size {
+                    width: SPOT_SIZE,
+                    height: SPOT_SIZE,
+                },
+            },
+            spot.color.into(),
+        );
+        let text = self
+            .font
+            .measure_styled(&spot.letter.to_string(), 13.0, SPOT_SIZE, true, false);
+        push(
+            scene,
+            id,
+            Paint::Text {
+                origin: Point {
+                    x: x + (SPOT_SIZE - text.size.width) / 2.0,
+                    y: y + (SPOT_SIZE - text.size.height) / 2.0,
+                },
+                text,
+                fill: Theme::INK,
+            },
+        );
     }
 
     fn text(
@@ -547,10 +608,20 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
             let symbol_offset = node.glyph.symbol().map_or(Point::default(), |symbol| {
                 symbols::label_offset(symbol, bounds.size)
             });
-            for (((band, label), position), measured) in
-                node.bands.iter().zip(&placed.labels).zip(&measured.labels)
+            let header_width = measured
+                .labels
+                .iter()
+                .take(name_index + 1)
+                .map(|band| band.size.width)
+                .fold(0.0, f64::max);
+            for (index, (((band, label), position), row)) in node
+                .bands
+                .iter()
+                .zip(&placed.labels)
+                .zip(&measured.labels)
+                .enumerate()
             {
-                let super::LabelContent::Text(text, _) = &measured.content else {
+                let super::LabelContent::Text(text, _) = &row.content else {
                     continue;
                 };
                 let mut position = position.offset(symbol_offset).offset(package_offset);
@@ -567,7 +638,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                                     },
                                     size: Size {
                                         width: bounds.size.width,
-                                        height: measured.size.height,
+                                        height: row.size.height,
                                     },
                                 },
                             },
@@ -578,48 +649,43 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                     .bands
                     .get(name_index)
                     .is_some_and(|(heading, _)| band == heading);
-                let ink = header
-                    .filter(|_| heading)
-                    .and_then(|style| style.text.as_ref())
-                    .map_or(ink, |v| v.value.into());
-                if label.centered
+                let stereotype = node.class_header && index < name_index;
+                let heading_style = header.filter(|_| heading);
+                let role = heading_style.or(view.source.styles.get(&view.origins[id.0]));
+                let text_color = if stereotype {
+                    role.and_then(|style| style.stereotype_text.as_ref())
+                } else {
+                    heading_style.and_then(|style| style.text.as_ref())
+                };
+                let ink = text_color.map_or(ink, |v| v.value.into());
+                if node.class_header && index <= name_index {
+                    use diagrs_core::rich_text::TextAlign;
+                    let alignment = role
+                        .and_then(ElementStyle::line_alignment)
+                        .unwrap_or(TextAlign::Center);
+                    let inset = node.spot_inset(index, name_index);
+                    let available = bounds.size.width - 2.0 * LABEL_INSET;
+                    let x = position.x + alignment.offset(available, header_width);
+                    if let Some(spot) = node.spot.as_ref().filter(|_| heading) {
+                        let top = placed.labels[0].y + symbol_offset.y + package_offset.y;
+                        let height = position.y + row.size.height - top;
+                        self.paint_spot(&mut scene, *id, spot, x, top + (height - SPOT_SIZE) / 2.0);
+                    }
+                    position.x =
+                        x + inset + alignment.offset(header_width - inset, text.size.width);
+                    position.y += (row.size.height - text.size.height) / 2.0;
+                } else if label.centered
                     || heading
                         && matches!(node.glyph, Glyph::Instance | Glyph::State | Glyph::UseCase)
                 {
                     position.x = bounds.origin.x + (bounds.size.width - text.size.width) / 2.0;
                 }
-                if let Some(spot) = node.spot.as_ref().filter(|_| heading) {
+                if let Some(spot) = node.spot.as_ref().filter(|_| heading && !node.class_header) {
                     let x = position.x - (SPOT_SIZE + SPOT_GAP) / 2.0;
-                    let y = position.y + (measured.size.height - SPOT_SIZE) / 2.0;
-                    let bounds = Rect {
-                        origin: Point { x, y },
-                        size: Size {
-                            width: SPOT_SIZE,
-                            height: SPOT_SIZE,
-                        },
-                    };
-                    ellipse(&mut scene, *id, bounds, spot.color.into());
-                    let glyph = self.font.measure_styled(
-                        &spot.letter.to_string(),
-                        13.0,
-                        SPOT_SIZE,
-                        true,
-                        false,
-                    );
-                    push(
-                        &mut scene,
-                        *id,
-                        Paint::Text {
-                            origin: Point {
-                                x: x + (SPOT_SIZE - glyph.size.width) / 2.0,
-                                y: y + (SPOT_SIZE - glyph.size.height) / 2.0,
-                            },
-                            text: glyph,
-                            fill: Theme::INK,
-                        },
-                    );
+                    let y = position.y + (row.size.height - SPOT_SIZE) / 2.0;
+                    self.paint_spot(&mut scene, *id, spot, x, y);
                     position.x += (SPOT_SIZE + SPOT_GAP) / 2.0;
-                    position.y += (measured.size.height - text.size.height) / 2.0;
+                    position.y += (row.size.height - text.size.height) / 2.0;
                 }
                 if let Some(rule) = label.section_rule {
                     paint_section_rule(
@@ -683,6 +749,33 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                 if label.divider {
                     position.y += 6.0;
                 }
+                if node.class_header && index > name_index && !label.centered {
+                    let gutter = node.member_gutter(label);
+                    if let Some(alignment) = role.and_then(ElementStyle::line_alignment) {
+                        position.x += alignment.offset(
+                            bounds.size.width - 2.0 * LABEL_INSET,
+                            text.size.width + gutter,
+                        );
+                    }
+                    let height = row.size.height - if label.divider { 6.0 } else { 0.0 };
+                    position.y += (height - text.size.height) / 2.0;
+                    if let Some((visibility, method)) = label.member_icon {
+                        visibility_icon(
+                            &mut scene,
+                            *band,
+                            position.offset(Point {
+                                x: node.member_icon_size / 2.0,
+                                y: text.size.height / 2.0,
+                            }),
+                            node.member_icon_size,
+                            visibility,
+                            method,
+                        );
+                    }
+                    if label.entity_field_required.is_none() {
+                        position.x += gutter;
+                    }
+                }
                 if let Some(required) = label.entity_field_required {
                     if required {
                         let dot = Rect {
@@ -701,7 +794,7 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
                             Paint::styled_path(symbols::ellipse(dot), Some(ink), None, None, 1.0),
                         );
                     }
-                    position.x += FIELD_INSET;
+                    position.x += node.member_gutter(label);
                 }
                 if label.text.is_empty() {
                     continue;
@@ -1035,7 +1128,10 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                         .map(|role| format!("«{role}»"))
                         .collect::<Vec<_>>()
                         .join("\n");
-                    node.bands.insert(0, (*id, Label::new(text, origin)));
+                    let mut label = Label::new(text, origin);
+                    label.centered = node.class_header;
+                    label.italic = node.class_header;
+                    node.bands.insert(0, (*id, label));
                 }
             }
         }
@@ -1067,8 +1163,15 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     .enumerate()
                     .map(|(index, (_, label))| {
                         let role = header.filter(|_| index == name_index).or(style);
+                        let stereotype = node.class_header && index < name_index;
                         let font_size = role
-                            .and_then(|style| style.font_size.as_ref())
+                            .and_then(|style| {
+                                if stereotype {
+                                    style.stereotype_size.as_ref()
+                                } else {
+                                    style.font_size.as_ref()
+                                }
+                            })
                             .map_or(Theme::LABEL_SIZE, |size| size.value);
                         let width = width
                             .or_else(|| {
@@ -1076,8 +1179,25 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                                     .map(|value| value.value)
                             })
                             .unwrap_or(360.0);
-                        let mut band: super::MeasuredLabel =
-                            self.text(view, label, font_size, width, role).into();
+                        let mut text = self.text(view, label, font_size, width, role);
+                        if stereotype {
+                            text = text.with_foreground_opacity(
+                                role.and_then(|style| {
+                                    style
+                                        .stereotype_text_opacity
+                                        .as_ref()
+                                        .or(style.text_opacity.as_ref())
+                                })
+                                .map(|opacity| opacity.value),
+                            );
+                        }
+                        if node.class_header
+                            && index <= name_index
+                            && role.and_then(ElementStyle::line_alignment).is_none()
+                        {
+                            text.align_lines(diagrs_core::rich_text::TextAlign::Center);
+                        }
+                        let mut band: super::MeasuredLabel = text.into();
                         if label.section_rule.is_some() {
                             if label.text.is_empty() {
                                 band.size.height = 6.0;
@@ -1097,11 +1217,17 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                                 band.size.height += 6.0;
                             }
                         }
-                        if label.entity_field_required.is_some() {
-                            band.size.width += FIELD_INSET;
+                        if index > name_index || !node.class_header {
+                            band.size.width += node.member_gutter(label);
+                            if label.member_icon.is_some() {
+                                let divider = if label.divider { 6.0 } else { 0.0 };
+                                band.size.height =
+                                    band.size.height.max(node.member_icon_size + divider);
+                            }
                         }
-                        if index == name_index && node.spot.is_some() {
-                            band.size.width += SPOT_SIZE + SPOT_GAP;
+                        let inset = node.spot_inset(index, name_index);
+                        band.size.width += inset;
+                        if inset > 0.0 && index == name_index && name_index == 0 {
                             band.size.height = band.size.height.max(SPOT_SIZE);
                         }
                         band
@@ -1534,6 +1660,74 @@ fn paint_terminal(scene: &mut Scene, id: Id, bounds: Rect, glyph: Glyph, style: 
             .with_fill_opacity(style.fill_opacity.as_ref().map(|opacity| opacity.value)),
         );
     }
+}
+
+fn visibility_icon(
+    scene: &mut Scene,
+    id: Id,
+    center: Point,
+    size: f64,
+    visibility: crate::uml::class::Visibility,
+    method: bool,
+) {
+    use crate::uml::class::Visibility::*;
+    let point = |x, y| center.offset(Point { x, y });
+    let half = (size / 2.0 - 1.0).max(0.5);
+    let small = (half - 1.0).max(0.5);
+    let (stroke, fill, commands) = match visibility {
+        Public => (
+            Color(3, 128, 72),
+            Color(132, 190, 132),
+            symbols::ellipse(Rect {
+                origin: point(-small, -small),
+                size: Size {
+                    width: 2.0 * small,
+                    height: 2.0 * small,
+                },
+            }),
+        ),
+        Private => (
+            Color(200, 41, 48),
+            Color(242, 77, 92),
+            vec![
+                Path::Move(point(-small, -small)),
+                Path::Line(point(small, -small)),
+                Path::Line(point(small, small)),
+                Path::Line(point(-small, small)),
+                Path::Close,
+            ],
+        ),
+        Protected => (
+            Color(179, 141, 34),
+            Color(255, 255, 68),
+            vec![
+                Path::Move(point(0.0, -half)),
+                Path::Line(point(half, 0.0)),
+                Path::Line(point(0.0, half)),
+                Path::Line(point(-half, 0.0)),
+                Path::Close,
+            ],
+        ),
+        Package => (
+            Color(25, 99, 160),
+            Color(65, 119, 175),
+            vec![
+                Path::Move(point(0.0, -small)),
+                Path::Line(point(half, small)),
+                Path::Line(point(-half, small)),
+                Path::Close,
+            ],
+        ),
+    };
+    push(
+        scene,
+        id,
+        Paint::Path {
+            commands,
+            fill: method.then_some(fill),
+            stroke: Some(stroke),
+        },
+    );
 }
 
 fn ellipse(scene: &mut Scene, id: Id, bounds: Rect, fill: Color) {
