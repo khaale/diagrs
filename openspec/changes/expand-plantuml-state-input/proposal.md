@@ -4,7 +4,7 @@ Pinned Java accepts a State declaration with alias first that the frontend rejec
 
 ## What Changes
 
-Support the verified State alias order. Classify remaining State and Activity first failures for the relevant capability and record reproduced gaps.
+Support the verified State alias order. Complete the remaining verified State description, transition and visibility forms. Classify other behavioral diagnostics for their owning capabilities.
 
 ## Capabilities
 

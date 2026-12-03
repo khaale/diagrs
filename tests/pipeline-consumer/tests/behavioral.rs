@@ -308,6 +308,164 @@ fn state_alias_orders_preserve_typed_endpoints_and_inspection() {
 }
 
 #[test]
+fn residual_state_commands_keep_typed_facts_and_authored_origins() {
+    use diagrs_core::Direction;
+    use state::{Endpoint::State, StateId, StateMachine};
+
+    let source = SourceFile::new(
+        "state-residual.puml",
+        include_str!("../../plantuml-baseline/cases/state-residual/input.puml"),
+    );
+    let application = app();
+    let blocks = application.analyze(NOTATION, &source).unwrap();
+    let inspect = |view| {
+        application
+            .inspect_versioned(NOTATION, &source, view, InspectionVersion::V2)
+            .unwrap()
+    };
+    let ast = inspect(InspectionView::Ast);
+    let portable = inspect(InspectionView::Model);
+    let schema = jsonschema::validator_for(
+        &serde_json::from_str(include_str!(
+            "../../../crates/diagrs/schemas/inspection-v2.schema.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    for document in [&ast, &portable] {
+        let value = serde_json::to_value(document).unwrap();
+        assert!(
+            schema.is_valid(&value),
+            "{:?}",
+            schema.iter_errors(&value).collect::<Vec<_>>()
+        );
+    }
+
+    let described = blocks[0].model::<StateMachine>().unwrap();
+    assert_eq!(described.states.len(), 1);
+    let depot = &described.states[0];
+    assert_eq!(depot.name, "Dépôt");
+    assert_eq!(depot.alias.as_deref(), Some("S"));
+    assert_eq!(
+        source.slice(&depot.origin.authored),
+        Some(r#"state S as "Dépôt""#)
+    );
+    assert_eq!(described.transitions[0].to, State(StateId(0)));
+    let rows = ["intake: check seal", "dispatch: log parcel", "ready"];
+    assert_eq!(depot.descriptions.len(), rows.len());
+    let ast = ast.blocks[0].block.data.as_ref().unwrap();
+    let facts = portable.blocks[0].block.data.as_ref().unwrap();
+    for (index, (row, text)) in depot.descriptions.iter().zip(rows).enumerate() {
+        let authored = format!("S : {text}");
+        assert_eq!(row.text, text);
+        assert_eq!(source.slice(&row.origin.authored), Some(authored.as_str()));
+        let origin = diagrs_core::inspection::origin(&row.origin);
+        assert_eq!(
+            facts["states"][0]["descriptions"][index],
+            json!({"text": text, "origin": origin})
+        );
+        let node = &ast["nodes"][index + 1];
+        assert_eq!(node["origin"], origin);
+        assert_eq!(
+            node["syntax"]["command"],
+            json!({"kind": "description", "state": "S", "text": text})
+        );
+    }
+    assert!(blocks[1].model::<StateMachine>().unwrap().states[0]
+        .descriptions
+        .is_empty());
+
+    for (index, authored, direction) in [
+        (
+            2,
+            "Source -L-> Target : deliver [sealed] / log",
+            Some(Direction::Left),
+        ),
+        (3, "Source --> Target : deliver [sealed] / log", None),
+        (9, "Target <L- Source : deliver", Some(Direction::Left)),
+        (11, "Source -L-> Target", Some(Direction::Left)),
+    ] {
+        let model = blocks[index].model::<StateMachine>().unwrap();
+        let edge = &model.transitions[0];
+        assert_eq!((edge.from, edge.to), (State(StateId(0)), State(StateId(1))));
+        assert_eq!(edge.direction, direction);
+        assert_eq!(edge.event.as_deref(), (index != 11).then_some("deliver"));
+        assert_eq!(edge.guard.as_deref(), (index < 9).then_some("sealed"));
+        assert_eq!(edge.action.as_deref(), (index < 9).then_some("log"));
+        assert_eq!(source.slice(&edge.origin.authored), Some(authored));
+        let fact = &portable.blocks[index].block.data.as_ref().unwrap()["transitions"][0];
+        assert_eq!(
+            fact.get("direction"),
+            direction.map(|_| json!("left")).as_ref()
+        );
+        assert_eq!(
+            fact["origin"],
+            diagrs_core::inspection::origin(&edge.origin)
+        );
+    }
+
+    for (index, command, hide) in [
+        (4, "hide empty description", true),
+        (5, "show empty description", false),
+    ] {
+        let block = &blocks[index];
+        let model = block.model::<StateMachine>().unwrap();
+        assert_eq!(model.states.len(), 2);
+        assert_eq!(model.states[1].descriptions[0].text, "contents: parcels");
+        assert_eq!(model.transitions.len(), 1);
+        let view = block.presentation::<state::Presentation>().unwrap();
+        assert!(view.hidden_states.is_empty());
+        let rule = view.hide_empty_description.as_ref().unwrap();
+        assert_eq!(rule.value, hide);
+        assert_eq!(source.slice(&rule.origin.authored), Some(command));
+    }
+
+    let keywords = blocks[12].model::<StateMachine>().unwrap();
+    blocks[12].validate_strict().unwrap();
+    assert_eq!(keywords.states.len(), 4);
+    for (name, row, implicit) in [
+        ("note", "initial: wait", true),
+        ("skinparam", "{", false),
+        ("title", "body: dispatch", false),
+        ("hide", "reviewed", true),
+    ] {
+        let state = keywords
+            .states
+            .iter()
+            .find(|state| state.name == name)
+            .unwrap();
+        assert_eq!(state.implicit, implicit);
+        assert_eq!(state.descriptions[0].text, row);
+    }
+
+    let nested = blocks[8].model::<StateMachine>().unwrap();
+    assert_eq!(nested.states.len(), 3);
+    assert_eq!(nested.states[1].alias.as_deref(), Some("T"));
+    assert_eq!(nested.states[1].parent, Some(StateId(0)));
+    assert!(!nested.states[1].implicit);
+    assert_eq!(nested.states[1].descriptions[0].text, "planned: weigh");
+    assert!(nested.states[2].implicit);
+    assert_eq!(nested.states[2].parent, Some(StateId(0)));
+    assert_eq!(
+        source.slice(&nested.states[2].origin.authored),
+        Some("Loose : pending")
+    );
+    assert_eq!(nested.transitions[0].to, State(StateId(2)));
+
+    for (index, invalid) in [(6, "hide empty desc"), (10, "Source -sideways-> Target")] {
+        assert!(blocks[index].model::<StateMachine>().is_some());
+        let diagnostics = blocks[index].validate_strict().unwrap_err();
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(
+            source.slice(diagnostics[0].source.as_ref().unwrap()),
+            Some(invalid)
+        );
+    }
+    blocks[7].validate_strict().unwrap();
+    assert!(blocks[7].model::<sequence::Sequence>().is_some());
+}
+
+#[test]
 fn malformed_state_aliases_keep_located_diagnostics_and_valid_siblings() {
     use state::{Endpoint, StateId, StateMachine};
 
@@ -571,6 +729,7 @@ impl Frontend for Independent {
                     parent,
                     implicit: false,
                     origin: origin.clone(),
+                    descriptions: Vec::new(),
                 })
                 .collect();
             let idle = State(StateId(1));
@@ -587,6 +746,7 @@ impl Frontend for Independent {
                 event: event.map(str::to_owned),
                 guard: guard.map(str::to_owned),
                 action: action.map(str::to_owned),
+                direction: None,
                 origin: origin.clone(),
             })
             .collect();

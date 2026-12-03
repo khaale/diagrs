@@ -132,6 +132,8 @@ pub struct Diagram<O> {
     node_fills: HashMap<Id, Styled<[u8; 3]>>,
     node_styles: HashMap<Id, ElementStyle>,
     pub direction: Option<Direction>,
+    orientation: Option<Constraint<Direction>>,
+    edge_directions: HashMap<Id, Direction>,
     groups: Vec<Vec<Id>>,
     node_keys: HashMap<Id, UmlNodeKey>,
     relation_keys: HashMap<Id, usize>,
@@ -149,6 +151,8 @@ impl<O> Default for Diagram<O> {
             node_fills: HashMap::new(),
             node_styles: HashMap::new(),
             direction: None,
+            orientation: None,
+            edge_directions: HashMap::new(),
             groups: Vec::new(),
             node_keys: HashMap::new(),
             relation_keys: HashMap::new(),
@@ -206,6 +210,19 @@ impl<O> Diagram<O> {
         self.relation_keys.insert(occurrence, key);
     }
 
+    pub fn set_orientation_preference(&mut self, value: Direction, origin: &Origin) {
+        self.orientation = Some(Constraint {
+            value,
+            strength: Strength::Preference,
+            scope: None,
+            origin: origin.clone(),
+        });
+    }
+
+    pub fn set_edge_direction(&mut self, occurrence: Id, direction: Direction) {
+        self.edge_directions.insert(occurrence, direction);
+    }
+
     pub fn edge(&mut self, edge: Edge, origin: &Origin, object: O) -> Id {
         let id = self.occurrence(origin, object);
         self.edges.push((id, edge));
@@ -218,6 +235,10 @@ pub trait CompoundFamily: Family {
     type Object: 'static;
 
     fn compound(model: &Self::Model) -> Diagram<Self::Object>;
+
+    fn compound_with_source(model: &Self::Model, _block: &Block) -> Diagram<Self::Object> {
+        Self::compound(model)
+    }
 
     fn authored_presentation(block: &Block) -> Option<&UmlPresentation> {
         block.presentation()
@@ -948,7 +969,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
     }
 
     fn view_with_source(&self, model: &F::Model, block: &Block) -> Diagram<F::Object> {
-        let mut view = self.view(model);
+        let mut view = F::compound_with_source(model, block);
         view.node_fills = view
             .nodes
             .iter()
@@ -1152,6 +1173,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                         .relation_keys
                         .get(id)
                         .and_then(|key| view.source.relation_directions.get(key))
+                        .or_else(|| view.edge_directions.get(id))
                         .map(|&value| Constraint {
                             value,
                             strength: Strength::Preference,
@@ -1270,14 +1292,15 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 })
                 .collect(),
             endpoint_labels,
-            orientation: axis.zip(view.source.orientation_origin.as_ref()).map(
-                |(value, origin)| Constraint {
-                    value,
-                    strength: Strength::Preference,
-                    scope: None,
-                    origin: origin.clone(),
-                },
-            ),
+            orientation: view.orientation.clone().or_else(|| {
+                axis.zip(view.source.orientation_origin.as_ref())
+                    .map(|(value, origin)| Constraint {
+                        value,
+                        strength: Strength::Preference,
+                        scope: None,
+                        origin: origin.clone(),
+                    })
+            }),
             default_direction: axis.or(view.source.default_direction).or(view.direction),
             ..MeasuredGraph::default()
         }

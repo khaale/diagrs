@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use diagrs_behavioral::state::{Endpoint, Model, State, StateId, StateMachine, Transition};
-use diagrs_core::{Block, Diagnostic, DiagnosticKind};
+use diagrs_behavioral::state::{
+    Description, Endpoint, Model, State, StateId, StateMachine, Transition,
+};
+use diagrs_core::{Block, Diagnostic, DiagnosticKind, Direction, Styled};
 
 use super::{declaration, identifier, keyword, located, nonempty, quoted};
 use crate::ast::{Ast, NodeKind};
@@ -19,10 +21,16 @@ pub enum Command {
         composite: bool,
     },
     Close,
+    Description {
+        state: String,
+        text: String,
+    },
     Transition {
         from: String,
         to: String,
         arrow: String,
+        #[serde(skip)]
+        direction: Option<Direction>,
         #[serde(skip_serializing_if = "Option::is_none")]
         color: Option<String>,
         event: Option<String>,
@@ -45,7 +53,7 @@ pub(super) fn recognizes(line: &str) -> bool {
         return true;
     }
     let ends = line.split_once(':').map_or(line, |(ends, _)| ends);
-    arrow(ends).is_some_and(|(left, right, _)| {
+    arrow(ends).is_some_and(|(left, right, _, _)| {
         left == "[*]" || right.split_whitespace().next() == Some("[*]")
     })
 }
@@ -87,7 +95,12 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
         });
     }
     let (ends, label) = line.split_once(':').unwrap_or((line, ""));
-    let (left, right, token) = arrow(ends)?;
+    let Some((left, right, token, direction)) = arrow(ends) else {
+        return description(line).map(|(state, text)| Command::Description {
+            state: state.to_owned(),
+            text: text.to_owned(),
+        });
+    };
     let (right, suffix) = right.split_once(char::is_whitespace).unwrap_or((right, ""));
     let (color, remainder) = crate::styles::connector::split_suffix(suffix.trim());
     if !remainder.is_empty() {
@@ -123,11 +136,23 @@ pub(crate) fn parse(line: &str) -> Option<Command> {
         from: from.to_owned(),
         to: to.to_owned(),
         arrow: token.to_owned(),
+        direction,
         color: color.map(str::to_owned),
         event: nonempty(event).map(str::to_owned),
         guard,
         action,
     })
+}
+
+pub(crate) fn description(line: &str) -> Option<(&str, &str)> {
+    let (state, text) = if line.starts_with('"') {
+        let (state, tail) = quoted(line)?;
+        (state, tail.strip_prefix(':')?)
+    } else {
+        let (state, text) = line.split_once(':')?;
+        (identifier(state.trim_end())?, text)
+    };
+    Some((state, text.trim_start()))
 }
 
 fn split_transition_label(label: &str, delimiter: char) -> Option<(&str, &str)> {
@@ -146,17 +171,34 @@ fn split_transition_label(label: &str, delimiter: char) -> Option<(&str, &str)> 
     }
 }
 
-fn arrow(ends: &str) -> Option<(&str, &str, &str)> {
+fn arrow(ends: &str) -> Option<(&str, &str, &str, Option<Direction>)> {
     let start = if ends.starts_with("[*]") {
         3
     } else {
         ends.find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '-'))?
     };
     let left = &ends[..start];
-    let (token, right) = crate::styles::connector::token(ends[start..].trim_start());
+    let (token, right) = crate::styles::connector::state_token(ends[start..].trim_start());
     let (bare, _) = crate::styles::connector::ConnectorStyle::from_token(token, None)?;
+    let reverse = bare.starts_with('<');
     let shaft = bare.strip_prefix('<').or_else(|| bare.strip_suffix('>'))?;
-    (!shaft.is_empty() && shaft.bytes().all(|ch| ch == b'-')).then_some((left, right, token))
+    let before = shaft.trim_start_matches('-');
+    let hint = before.trim_end_matches('-');
+    let direction = if hint.is_empty() {
+        (!shaft.is_empty()).then_some(None)?
+    } else {
+        // A State transition requires a shaft next to its semantic source.
+        if (!reverse && !shaft.starts_with('-')) || (reverse && !shaft.ends_with('-')) {
+            return None;
+        }
+        Some(match hint.to_ascii_lowercase().as_str() {
+            "le" => Direction::Left,
+            "ri" => Direction::Right,
+            "do" => Direction::Down,
+            _ => crate::ast::direction_hint(hint)?,
+        })
+    };
+    Some((left, right, token, direction))
 }
 
 pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
@@ -164,7 +206,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut presentation = crate::uml_presentation::Source::new(ast, "statediagram");
     let mut names = HashMap::new();
     let mut scopes = Vec::<StateId>::new();
-    let mut edges = Vec::new();
+    let mut references = Vec::new();
     let mut annotation_scopes = HashMap::new();
     let mut relationship_positions = std::collections::BTreeMap::new();
     let mut entity_positions = std::collections::BTreeMap::new();
@@ -172,6 +214,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut endpoint_fills = HashMap::new();
     let mut opaque = 0;
     let mut visibility = Vec::new();
+    let mut hide_empty_description = None;
     let mut state_roles = HashMap::new();
     for node in ast.nodes() {
         let origin = ast.expanded.origin(&node.span).unwrap();
@@ -219,6 +262,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                             parent,
                             implicit: false,
                             origin: origin.clone(),
+                            descriptions: Vec::new(),
                         });
                         true
                     } else {
@@ -242,11 +286,27 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 selector,
                 entity_only,
             }) => {
-                visibility.push((
-                    *show,
-                    crate::visibility::Selector::parse(selector, *entity_only),
-                    origin,
-                ));
+                let mut words = selector.split_whitespace();
+                if !entity_only
+                    && words
+                        .next()
+                        .is_some_and(|word| word.eq_ignore_ascii_case("empty"))
+                    && words
+                        .next()
+                        .is_some_and(|word| word.eq_ignore_ascii_case("description"))
+                    && words.next().is_none()
+                {
+                    hide_empty_description = Some(Styled {
+                        value: !show,
+                        origin: origin.clone(),
+                    });
+                } else {
+                    visibility.push((
+                        *show,
+                        crate::visibility::Selector::parse(selector, *entity_only),
+                        origin,
+                    ));
+                }
             }
             NodeKind::Shared(crate::ast::shared::Command::Annotation { .. }) => {
                 annotation_scopes.insert(node.span.bytes().start, parent);
@@ -260,8 +320,10 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                     ));
                 }
             }
-            NodeKind::State(command @ Command::Transition { .. }) => {
-                edges.push((parent, command, origin, &node.span));
+            NodeKind::State(
+                command @ (Command::Transition { .. } | Command::Description { .. }),
+            ) => {
+                references.push((parent, command, origin, &node.span));
             }
             NodeKind::Recovery { .. }
                 if ast
@@ -284,37 +346,17 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         ));
     }
 
-    // PlantUML transitions may introduce implicit states. An explicit name
+    // Transitions and descriptions can introduce implicit states. An explicit name
     // declared anywhere in the block takes precedence over an implicit one.
     let mut declared_elsewhere = HashSet::new();
     for (_, name) in names.keys() {
         declared_elsewhere.insert(name.clone());
     }
-    for (scope, command, origin, span) in edges {
-        let Command::Transition {
-            from,
-            to,
-            arrow,
-            color,
-            event,
-            guard,
-            action,
-        } = command
-        else {
-            unreachable!()
-        };
-        let state_count = model.states.len();
-        let mut resolve = |name: &str, initial| {
-            if name == "[*]" {
-                return Some(if initial {
-                    Endpoint::Initial(scope)
-                } else {
-                    Endpoint::Final(scope)
-                });
-            }
+    for (scope, command, origin, span) in references {
+        let mut resolve = |name: &str| {
             let key = (scope, name.to_owned());
             if let Some(id) = names.get(&key) {
-                return Some(Endpoint::State(*id));
+                return Some(*id);
             }
             if declared_elsewhere.contains(name) {
                 diagnostics.push(located(
@@ -334,16 +376,46 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 parent: scope,
                 implicit: true,
                 origin: origin.clone(),
+                descriptions: Vec::new(),
             });
-            Some(Endpoint::State(id))
-        };
-        let from = resolve(from, true);
-        let to = resolve(to, false);
-        if model.states.len() != state_count {
             presentation
                 .declaration(span, "state", &[], None, false, false)
                 .expect("an implicit State declaration has no inline color");
-        }
+            Some(id)
+        };
+        let (from, to, arrow, direction, color, event, guard, action) = match command {
+            Command::Description { state, text } => {
+                if let Some(id) = resolve(state) {
+                    model.states[id.0].descriptions.push(Description {
+                        text: text.clone(),
+                        origin: origin.clone(),
+                    });
+                    presentation.label(span, text, text, true);
+                }
+                continue;
+            }
+            Command::Transition {
+                from,
+                to,
+                arrow,
+                direction,
+                color,
+                event,
+                guard,
+                action,
+            } => (from, to, arrow, direction, color, event, guard, action),
+            _ => unreachable!(),
+        };
+        let from = if from == "[*]" {
+            Some(Endpoint::Initial(scope))
+        } else {
+            resolve(from).map(Endpoint::State)
+        };
+        let to = if to == "[*]" {
+            Some(Endpoint::Final(scope))
+        } else {
+            resolve(to).map(Endpoint::State)
+        };
         if let (Some(from), Some(to)) = (from, to) {
             let transition = Transition {
                 from,
@@ -351,6 +423,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 event: event.clone(),
                 guard: guard.clone(),
                 action: action.clone(),
+                direction: *direction,
                 origin: origin.clone(),
             };
             let raw = ast.expanded.text().slice(span).unwrap();
@@ -388,6 +461,14 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 }
             }
             presentation.connector(span, &style);
+            if let Some(direction) = direction {
+                let direction =
+                    crate::ast::placement_direction(*direction, presentation.sideways(), false);
+                presentation
+                    .data_mut()
+                    .relation_directions
+                    .insert(model.transitions.len(), direction);
+            }
             relationship_positions.insert(span.bytes().start, model.transitions.len());
             model.transitions.push(transition);
         }
@@ -504,6 +585,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         && initial_style.is_none()
         && final_style.is_none()
         && hidden_states.is_empty()
+        && hide_empty_description.is_none()
     {
         presentation.attach(block)
     } else {
@@ -513,6 +595,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             endpoint_fills,
             initial_style,
             final_style,
+            hide_empty_description,
         })
     }
 }

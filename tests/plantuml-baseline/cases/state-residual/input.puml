@@ -1,0 +1,92 @@
+@startuml
+state S as "Dépôt"
+S : intake: check seal
+S : dispatch: log parcel
+S : ready
+[*] --> S
+@enduml
+
+@startuml
+state S as "Dépôt"
+[*] --> S
+@enduml
+
+@startuml
+state Source
+state Target
+Source -L-> Target : deliver [sealed] / log
+@enduml
+
+@startuml
+state Source
+state Target
+Source --> Target : deliver [sealed] / log
+@enduml
+
+@startuml
+hide empty description
+state Vacant
+state Filled
+Filled : contents: parcels
+Vacant --> Filled
+@enduml
+
+@startuml
+hide empty description
+show empty description
+state Vacant
+state Filled
+Filled : contents: parcels
+Vacant --> Filled
+@enduml
+
+@startuml
+state Broken
+hide empty desc
+@enduml
+
+@startuml
+participant Clerk
+participant Driver
+title : Courier route
+Clerk -> Driver : delivery
+@enduml
+
+@startuml
+state Crate {
+  T : planned: weigh
+  state T as "Scale"
+  Loose : pending
+  T --> Loose
+}
+@enduml
+
+@startuml
+state Source
+state Target
+Target <L- Source : deliver
+@enduml
+
+@startuml
+state Source
+state Target
+Source -sideways-> Target
+@enduml
+
+@startuml
+left to right direction
+state Source
+state Target
+Source -L-> Target
+@enduml
+
+@startuml
+note: initial: wait
+skinparam : {
+state skinparam
+state title
+title : body: dispatch
+title Shipping manifest
+hide : reviewed
+skinparam --> title
+@enduml

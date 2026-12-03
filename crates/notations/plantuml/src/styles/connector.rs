@@ -328,18 +328,32 @@ pub(crate) fn split_suffix(tail: &str) -> (Option<&str>, &str) {
 }
 
 pub(crate) fn token(input: &str) -> (&str, &str) {
-    connector_token(input, false, false)
+    connector_token(input, TokenKind::Plain)
 }
 
 pub(crate) fn directional_token(input: &str) -> (&str, &str) {
-    connector_token(input, true, false)
+    connector_token(input, TokenKind::Directional)
+}
+
+pub(crate) fn state_token(input: &str) -> (&str, &str) {
+    connector_token(input, TokenKind::State)
 }
 
 pub(crate) fn class_token(input: &str) -> (&str, &str) {
-    connector_token(input, true, true)
+    connector_token(input, TokenKind::Class)
 }
 
-fn connector_token(input: &str, directions: bool, class_ends: bool) -> (&str, &str) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TokenKind {
+    Plain,
+    Directional,
+    State,
+    Class,
+}
+
+fn connector_token(input: &str, kind: TokenKind) -> (&str, &str) {
+    let class_ends = kind == TokenKind::Class;
+    let state_ends = kind == TokenKind::State;
     let mut bracket = false;
     let mut direction_end = 0;
     let end = input
@@ -360,13 +374,15 @@ fn connector_token(input: &str, directions: bool, class_ends: bool) -> (&str, &s
                     && (input[index + 1..].starts_with(['{', '|', '-', '.', '='])
                         || input[index + 1..].starts_with(char::is_whitespace)) => {}
                 _ if index < direction_end => {}
-                _ if directions
+                _ if kind != TokenKind::Plain
                     && ch.is_ascii_alphabetic()
-                    && input[..index].ends_with(['-', '.', '~', '=', ']']) =>
+                    && (input[..index].ends_with(['-', '.', '~', '=', ']'])
+                        || state_ends && &input[..index] == "<") =>
                 {
                     let suffix =
                         input[index..].trim_start_matches(|c: char| c.is_ascii_alphabetic());
                     if !(suffix.starts_with(['-', '.', '~', '=', '['])
+                        || state_ends && suffix.starts_with('>')
                         || class_ends && suffix.starts_with(['{', '}']))
                     {
                         return Some(index);

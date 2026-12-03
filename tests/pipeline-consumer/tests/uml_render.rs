@@ -120,6 +120,128 @@ fn both_state_alias_orders_render_the_display_names() {
 }
 
 #[test]
+fn residual_state_commands_render_rows_and_apply_elk_constraints() {
+    use std::collections::BTreeMap;
+
+    let source = SourceFile::new(
+        "state-residual.puml",
+        include_str!("../../plantuml-baseline/cases/state-residual/input.puml"),
+    );
+    let mut app = Application::new();
+    app.register_frontend(plantuml::NOTATION, plantuml::PlantUml::default());
+    app.register_uml_renderers(&font()).unwrap();
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let expected: serde_json::Value = serde_json::from_str(include_str!(
+        "../../plantuml-baseline/cases/state-residual/expected.json"
+    ))
+    .unwrap();
+    let presenter = diagrs::structural::presentation::uml::CompoundPresenter::<
+        diagrs::state::StateMachine,
+    >::new(font());
+    let model = blocks[2].model::<diagrs::state::StateMachine>().unwrap();
+    let measured = presenter.measure(&presenter.view(model));
+    assert_eq!(
+        measured.edges[0].direction.as_ref().unwrap().value,
+        diagrs_core::Direction::Left
+    );
+
+    for index in [0, 1, 2, 3, 4, 5, 8, 9, 11, 12] {
+        let block = &blocks[index];
+        block.validate_strict().unwrap();
+        let rendered = app.render(block, None, &Svg).unwrap();
+        let view = rendered.view::<Diagram<StateObject>>().unwrap();
+        let mut positions = BTreeMap::new();
+        let mut dividers = std::collections::HashMap::new();
+        let mut arrows = 0;
+        for item in &rendered.scene.items {
+            let Some(id) = item.occurrence else { continue };
+            match &item.paint {
+                Paint::Text { origin, text, .. } => {
+                    let label = &text.lines[0].text;
+                    positions.insert(label.as_str(), *origin);
+                    if index == 0 && label.contains(':') {
+                        let authored = format!("S : {label}");
+                        assert_eq!(
+                            source.slice(&view.origin(id).unwrap().authored),
+                            Some(authored.as_str())
+                        );
+                    }
+                }
+                Paint::Path { commands, .. } => {
+                    if let (
+                        [PathCommand::Move(left), PathCommand::Line(right)],
+                        Some(StateObject::Endpoint(Endpoint::State(state))),
+                    ) = (commands.as_slice(), view.object(id))
+                    {
+                        if left.y == right.y && left.x != right.x {
+                            *dividers.entry(*state).or_insert(0) += 1;
+                        }
+                    }
+                    if matches!(view.object(id), Some(StateObject::Transition(_)))
+                        && matches!(
+                            commands.as_slice(),
+                            [
+                                PathCommand::Move(_),
+                                PathCommand::Line(_),
+                                PathCommand::Line(_)
+                            ]
+                        )
+                    {
+                        arrows += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let expected = &expected["blocks"][index]["facts"]["view"];
+        let labels: Vec<_> = expected["labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|label| label.as_str().unwrap())
+            .collect();
+        let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+        let xml = roxmltree::Document::parse(svg).unwrap();
+        let titles: std::collections::BTreeSet<_> = xml
+            .descendants()
+            .filter(|node| node.has_tag_name("title"))
+            .filter_map(|node| node.text())
+            .collect();
+        assert_eq!(
+            titles,
+            labels.iter().copied().collect(),
+            "fixture block {}",
+            index + 1
+        );
+        if index == 0 {
+            assert!(labels
+                .windows(2)
+                .all(|pair| positions[pair[0]].y < positions[pair[1]].y));
+            assert_eq!(dividers.get(&StateId(0)), Some(&1));
+        }
+        if let Some(axis) = expected["axis"].as_str() {
+            let from = positions["Source"];
+            let to = positions["Target"];
+            assert!(
+                match axis {
+                    "left" => to.x < from.x,
+                    "down" => to.y > from.y,
+                    "up" => to.y < from.y,
+                    _ => unreachable!(),
+                },
+                "{from:?} -> {to:?}"
+            );
+            assert_eq!(arrows, 1);
+        }
+        if let Some(empty_divider) = expected["empty_divider"].as_bool() {
+            assert_eq!(dividers.contains_key(&StateId(0)), empty_divider);
+            assert_eq!(dividers.get(&StateId(1)), Some(&1));
+            assert_eq!(arrows, 1);
+        }
+    }
+}
+
+#[test]
 fn state_arrows_meet_the_rounded_outline() {
     let (_, rendered) = render("skinparam RoundCorner 50\nstate D\nX0 --> D\nX1 --> D\nX2 --> D");
     let view = rendered.view::<Diagram<StateObject>>().unwrap();

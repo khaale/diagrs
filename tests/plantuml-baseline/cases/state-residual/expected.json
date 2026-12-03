@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Locally authored for diagrs State compatibility",
+    "source": "input.puml",
+    "review": "The paired controls omit description rows and direction hints, or restore the empty description compartment. The remaining blocks test malformed input, a Sequence sibling and State identity in a composite."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"labels": ["Dépôt", "intake: check seal", "dispatch: log parcel", "ready"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"labels": ["Dépôt"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"axis": "left", "labels": ["Source", "Target", "deliver [sealed] / log"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"axis": "down", "labels": ["Source", "Target", "deliver [sealed] / log"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"empty_divider": false, "labels": ["Vacant", "Filled", "contents: parcels"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"empty_divider": true, "labels": ["Vacant", "Filled", "contents: parcels"]}}},
+    {"java": {"status": "rejected", "line": 2, "message": "Syntax Error? (Assumed diagram type: state)"}, "facts": {}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"view": {"labels": ["Clerk", "Driver", "delivery", "Courier route"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"labels": ["Crate", "Scale", "planned: weigh", "Loose", "pending"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"axis": "left", "labels": ["Source", "Target", "deliver"]}}},
+    {"java": {"status": "rejected", "line": 3, "message": "Syntax Error? (Assumed diagram type: state)"}, "facts": {}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"axis": "up", "labels": ["Source", "Target"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"view": {"labels": ["skinparam", "{", "title", "body: dispatch", "note", "initial: wait", "hide", "reviewed", "Shipping manifest"]}}}
+  ]
+}

@@ -124,7 +124,10 @@ IDs describe a particular analysis snapshot.
 
 Activity flows point to node indices and carry both their authored origin
 and an optional branch-label origin. State parents and scoped endpoints
-point to state indices. Timing lifeline notation is available in the typed Rust model and the AST.
+point to state indices. States with description rows expose an ordered
+`descriptions` array with `text` and `origin` per row. Directional transitions
+expose an optional `direction` alongside the existing endpoint and label facts.
+Timing lifeline notation is available in the typed Rust model and the AST.
 Timing events point to lifeline indices and carry
 both the authored command origin and the timestamp origin. Portable times
 are integer ticks in the exact JSON number range shared with JavaScript.

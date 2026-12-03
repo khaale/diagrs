@@ -234,6 +234,7 @@
       "oneOf": [
         {"type": "object","required": ["kind","name","alias","composite"],"additionalProperties": false,"properties": {"kind": {"const": "state"},"name": {"type": "string"},"alias": {"oneOf": [{"type": "string"},{"type": "null"}]},"stereotypes": {"type": "array","items": {"type": "string"}},"color": {"type": "string"},"composite": {"type": "boolean"}}},
         {"type": "object","required": ["kind"],"additionalProperties": false,"properties": {"kind": {"const": "close"}}},
+        {"type": "object","required": ["kind","state","text"],"additionalProperties": false,"properties": {"kind": {"const": "description"},"state": {"type": "string"},"text": {"type": "string"}}},
         {"type": "object","required": ["kind","from","to","event","guard","action"],"additionalProperties": false,"properties": {"kind": {"const": "transition"},"from": {"type": "string"},"to": {"type": "string"},"arrow": {"type": "string"},"color": {"type": "string"},"event": {"oneOf": [{"type": "string"},{"type": "null"}]},"guard": {"oneOf": [{"type": "string"},{"type": "null"}]},"action": {"oneOf": [{"type": "string"},{"type": "null"}]}}}
       ]
     },
@@ -273,7 +274,13 @@
       "type": "object",
       "required": ["name","alias","parent","implicit","origin"],
       "additionalProperties": false,
-      "properties": {"name": {"type": "string"},"alias": {"oneOf": [{"type": "string"},{"type": "null"}]},"parent": {"oneOf": [{"type": "integer","minimum": 0},{"type": "null"}]},"implicit": {"type": "boolean"},"origin": {"$ref": "#/$defs/origin"}}
+      "properties": {"name": {"type": "string"},"alias": {"oneOf": [{"type": "string"},{"type": "null"}]},"parent": {"oneOf": [{"type": "integer","minimum": 0},{"type": "null"}]},"implicit": {"type": "boolean"},"origin": {"$ref": "#/$defs/origin"},"descriptions": {"type": "array","items": {"$ref": "#/$defs/stateDescription"}}}
+    },
+    "stateDescription": {
+      "type": "object",
+      "required": ["text","origin"],
+      "additionalProperties": false,
+      "properties": {"text": {"type": "string"},"origin": {"$ref": "#/$defs/origin"}}
     },
     "stateEndpoint": {
       "oneOf": [
@@ -286,7 +293,7 @@
       "type": "object",
       "required": ["from","to","event","guard","action","origin"],
       "additionalProperties": false,
-      "properties": {"from": {"$ref": "#/$defs/stateEndpoint"},"to": {"$ref": "#/$defs/stateEndpoint"},"event": {"oneOf": [{"type": "string"},{"type": "null"}]},"guard": {"oneOf": [{"type": "string"},{"type": "null"}]},"action": {"oneOf": [{"type": "string"},{"type": "null"}]},"origin": {"$ref": "#/$defs/origin"}}
+      "properties": {"from": {"$ref": "#/$defs/stateEndpoint"},"to": {"$ref": "#/$defs/stateEndpoint"},"event": {"oneOf": [{"type": "string"},{"type": "null"}]},"guard": {"oneOf": [{"type": "string"},{"type": "null"}]},"action": {"oneOf": [{"type": "string"},{"type": "null"}]},"origin": {"$ref": "#/$defs/origin"},"direction": {"enum": ["left","right","up","down"]}}
     },
     "timing": {
       "type": "object",

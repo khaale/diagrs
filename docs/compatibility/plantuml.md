@@ -110,7 +110,7 @@ compare authored semantic expectations, source origins and independent model pro
 | Type | Verified subset | Open input gaps |
 |---|---|---|
 | Activity | Current `start`, `:action;`, `if/then/else/endif` and `stop`; legacy `(*)` and chained arrows to quoted actions, with labeled branches and a merge. [Activity connector styles](plantuml-style-cascade.md) · [Equivalent flows](../../tests/plantuml-baseline/cases/activity-flow/expected.json) · [Multiline actions, images, links and rich guards](examples/creole-activity.md) | Fork/join and split, loops and break, switch/elseif, goto and labels, early termination, swimlanes and groups, connector nodes, additional action styles, and additional annotation forms. Legacy open gaps include aliases, explicit named sources, synchronization bars, and directional arrows. [Current guide](https://plantuml.com/activity-diagram-beta) · [Legacy guide](https://plantuml.com/activity-diagram-legacy) |
-| State | Simple and composite declarations with `state Key as "Label"` and `state "Label" as Key`. Same-scope transitions bind to the declared alias, including when a transition precedes its declaration. Also covers implicit states, initial/final endpoints and ordered event, guard and action fields. [Alias orders](../../tests/plantuml-baseline/cases/state-alias-orders/expected.json) · [State connector styles](plantuml-style-cascade.md) · [Composite State transitions](examples/state-transitions.md) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, state descriptions, additional arrow forms, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
+| State | Simple and composite declarations in both alias orders. Same-scope transitions bind to aliases and retain ordered event, guard and action fields, including with implicit states and initial/final endpoints. Ordered description rows, directional transitions and empty-description visibility are supported within State blocks. [Alias orders](../../tests/plantuml-baseline/cases/state-alias-orders/expected.json) · [Residual State evidence](plantuml-state-input.md) · [Composite State transitions](examples/state-transitions.md) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, additional arrow and description-owner forms, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
 | Timing | Robust and concise lifelines, explicit nonnegative integer timestamps, named changes and same-time messages. Events sort by timestamp and preserve authored order at a shared time. [Timing changes and messages](examples/timing-events.md) | Relative, negative, decimal and date times, anchors and participant-oriented time, clock/binary/analog lifelines, hidden or compound states, messages with different endpoint times, signal annotations, constraints, highlighted periods, authored scaling, time axis controls and additional presentation constructs. [Timing guide](https://plantuml.com/timing-diagram) |
 
 Pinned Java accepts both State alias orders and displays the same labels.
@@ -124,14 +124,9 @@ produce located diagnostics and leave the following valid block available.
 An alias-first label can end with a literal backslash before its closing quote.
 [Malformed alias fixture](../../tests/plantuml-baseline/cases/state-alias-recovery/expected.json)
 
-The following gaps were reproduced with synthetic inputs accepted by the
-pinned Java release.
-
-| Construct | Follow-up |
-|---|---|
-| `Hearth : Warm embers` after `state Hearth` | State descriptions. Preserve the description separately from the declared identity and label. |
-| `Hearth -down-> Ember` between declared states | State transition syntax and presentation. Carry the authored direction through the shared layout constraints. |
-| Activity `fork`, `fork again` and `end fork` | Activity parallel flow semantics and presentation. [Mixed behavioral fixture](../../tests/plantuml-baseline/cases/m8-mixed/expected.json) |
+Java also accepts the Activity `fork`, `fork again` and `end fork` commands.
+Parallel flow semantics and presentation remain deferred.
+[Mixed behavioral fixture](../../tests/plantuml-baseline/cases/m8-mixed/expected.json)
 
 Activity exports SVG and PNG through the `activity` layout in the diagrs CLI,
 PlantUML shim and browser. The [styled decision](examples/activity-style.md)

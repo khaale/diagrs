@@ -198,8 +198,23 @@ impl ExpandedBlock {
         if self.creole {
             return crate::creole::standalone(self);
         }
+        let (ast, shared_description) = self.parse_uml(false);
+        if shared_description {
+            // A shared command can claim a State description and open a text or
+            // skin block. Retry before family selection so those rows cannot
+            // consume later State commands. Keep the original parse for other families.
+            let (candidate, _) = self.parse_uml(true);
+            if candidate.diagram_kind() == DiagramKind::State {
+                return candidate;
+            }
+        }
+        ast
+    }
+
+    fn parse_uml(&self, prefer_state_descriptions: bool) -> (Ast<'_>, bool) {
         let mut style = None::<Vec<String>>;
         let mut shared = shared::Parser::default();
+        let mut shared_description = false;
         let mut opaque_depth = 0;
         let mut uml = None;
         let mut member_body = false;
@@ -346,10 +361,19 @@ impl ExpandedBlock {
                     style = None;
                 }
                 item
+            } else if let Some((state, text)) = (prefer_state_descriptions && top_level_command)
+                .then(|| state::description(line))
+                .flatten()
+            {
+                Ok(NodeKind::State(state::Command::Description {
+                    state: state.to_owned(),
+                    text: text.to_owned(),
+                }))
             } else if let Some(command) = shared.command(
                 line,
                 last_legend_end.is_some_and(|end| end >= self.origin_map().len() - entries.len()),
             ) {
+                shared_description |= top_level_command && state::description(line).is_some();
                 if matches!(
                     command,
                     Ok(NodeKind::Shared(shared::Command::GroupStart {
@@ -569,11 +593,14 @@ impl ExpandedBlock {
             }
             nodes = sequence::parse(self, nodes);
         }
-        Ast {
-            expanded: self,
-            nodes,
-            family,
-        }
+        (
+            Ast {
+                expanded: self,
+                nodes,
+                family,
+            },
+            shared_description,
+        )
     }
 }
 

@@ -2,7 +2,7 @@
 
 use diagrs_core::{
     inspection::{origin, PayloadSchema, Projection},
-    Family, Origin,
+    Direction, Family, Origin, Styled,
 };
 use serde_json::json;
 
@@ -21,15 +21,34 @@ impl Family for StateMachine {
         Some(Projection::new(
             PayloadSchema::built_in_v2("urn:diagrs:state:1").expect("built-in schema URI"),
             |model, _| {
-                let states: Vec<_> = model.states.iter().map(|state| json!({
-                    "name": state.name, "alias": state.alias, "parent": state.parent.map(|id| id.0),
-                    "implicit": state.implicit, "origin": origin(&state.origin),
-                })).collect();
-                let transitions: Vec<_> = model.transitions.iter().map(|transition| json!({
-                    "from": boundary(transition.from), "to": boundary(transition.to),
-                    "event": transition.event, "guard": transition.guard, "action": transition.action,
-                    "origin": origin(&transition.origin),
-                })).collect();
+                let states: Vec<_> = model.states.iter().map(|state| {
+                    let mut fact = json!({
+                        "name": state.name, "alias": state.alias, "parent": state.parent.map(|id| id.0),
+                        "implicit": state.implicit, "origin": origin(&state.origin),
+                    });
+                    if !state.descriptions.is_empty() {
+                        fact["descriptions"] = json!(state.descriptions.iter().map(|row| json!({
+                            "text": row.text, "origin": origin(&row.origin),
+                        })).collect::<Vec<_>>());
+                    }
+                    fact
+                }).collect();
+                let transitions: Vec<_> = model.transitions.iter().map(|transition| {
+                    let mut fact = json!({
+                        "from": boundary(transition.from), "to": boundary(transition.to),
+                        "event": transition.event, "guard": transition.guard, "action": transition.action,
+                        "origin": origin(&transition.origin),
+                    });
+                    if let Some(direction) = transition.direction {
+                        fact["direction"] = json!(match direction {
+                            Direction::Left => "left",
+                            Direction::Right => "right",
+                            Direction::Up => "up",
+                            Direction::Down => "down",
+                        });
+                    }
+                    fact
+                }).collect();
                 json!({"kind": "state", "states": states, "transitions": transitions})
             },
         ))
@@ -63,6 +82,7 @@ pub struct Presentation {
     pub endpoint_fills: std::collections::HashMap<Endpoint, diagrs_core::Styled<[u8; 3]>>,
     pub initial_style: Option<diagrs_core::ElementStyle>,
     pub final_style: Option<diagrs_core::ElementStyle>,
+    pub hide_empty_description: Option<Styled<bool>>,
 }
 
 #[derive(Clone, Debug)]
@@ -71,6 +91,13 @@ pub struct State {
     pub alias: Option<String>,
     pub parent: Option<StateId>,
     pub implicit: bool,
+    pub origin: Origin,
+    pub descriptions: Vec<Description>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Description {
+    pub text: String,
     pub origin: Origin,
 }
 
@@ -81,6 +108,8 @@ pub struct Transition {
     pub event: Option<String>,
     pub guard: Option<String>,
     pub action: Option<String>,
+    /// Authored direction from the semantic source toward the target.
+    pub direction: Option<Direction>,
     pub origin: Origin,
 }
 

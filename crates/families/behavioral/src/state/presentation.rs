@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use diagrs_core::{Block, ElementStyle, Styled, UmlNodeKey, UmlPresentation};
+use diagrs_core::{Block, ElementStyle, Origin, Styled, UmlNodeKey, UmlPresentation};
 use diagrs_graphics::OccurrenceId;
 use diagrs_structural::presentation::uml::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
 use diagrs_structural::Direction;
@@ -52,8 +52,39 @@ impl CompoundFamily for StateMachine {
     }
 
     fn compound(model: &Model) -> Diagram<Self::Object> {
+        Self::compound_diagram(model, None, None)
+    }
+
+    fn compound_with_source(model: &Model, block: &Block) -> Diagram<Self::Object> {
+        let show_empty = block
+            .presentation::<Presentation>()
+            .and_then(|view| view.hide_empty_description.as_ref())
+            .filter(|rule| !rule.value)
+            .map(|rule| &rule.origin);
+        Self::compound_diagram(model, Self::authored_presentation(block), show_empty)
+    }
+}
+
+impl StateMachine {
+    fn compound_diagram(
+        model: &Model,
+        source: Option<&UmlPresentation>,
+        show_empty: Option<&Origin>,
+    ) -> Diagram<StateObject> {
         let mut diagram = Diagram::default();
         diagram.direction = Some(Direction::Down);
+        // A single directed transition can set the axis without changing the rank
+        // of any other transition. The frontend may have rotated its authored hint.
+        if let [transition] = model.transitions.as_slice() {
+            if transition.from != transition.to {
+                let direction = source
+                    .and_then(|source| source.relation_directions.get(&0).copied())
+                    .or(transition.direction);
+                if let Some(direction) = direction {
+                    diagram.set_orientation_preference(direction, &transition.origin);
+                }
+            }
+        }
         let mut states = Vec::new();
         let composite: HashSet<_> = model
             .states
@@ -78,13 +109,20 @@ impl CompoundFamily for StateMachine {
                 Glyph::State
             };
             let association = StateObject::Endpoint(Endpoint::State(StateId(index)));
-            let occurrence = diagram.node(
-                parent,
-                glyph,
-                &state.origin,
-                association,
-                vec![(Label::new(&state.name, &state.origin), association)],
-            );
+            let mut bands = vec![(Label::new(&state.name, &state.origin), association)];
+            for (index, description) in state.descriptions.iter().enumerate() {
+                let mut label = Label::new(&description.text, &description.origin);
+                label.divider = index == 0 && glyph == Glyph::State;
+                bands.push((label, association));
+            }
+            if let Some(origin) =
+                show_empty.filter(|_| glyph == Glyph::State && state.descriptions.is_empty())
+            {
+                let mut label = Label::new("", origin);
+                label.divider = true;
+                bands.push((label, association));
+            }
+            let occurrence = diagram.node(parent, glyph, &state.origin, association, bands);
             diagram.set_node_key(occurrence, UmlNodeKey::Element(index));
             states.push(occurrence);
         }
@@ -128,6 +166,9 @@ impl CompoundFamily for StateMachine {
                 StateObject::Transition(index),
             );
             diagram.set_relation_key(occurrence, index);
+            if let Some(direction) = transition.direction {
+                diagram.set_edge_direction(occurrence, direction);
+            }
         }
         diagram
     }
