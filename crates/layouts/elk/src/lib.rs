@@ -64,12 +64,23 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
         graph: &MeasuredGraph,
         options: LayoutOptions,
     ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+        self.place_with_mode(graph, options, LayoutMode::Generic)
+    }
+}
+
+impl Elk {
+    fn place_with_mode(
+        &self,
+        graph: &MeasuredGraph,
+        options: LayoutOptions,
+        mode: LayoutMode,
+    ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
         let options = self.with_spacing_defaults(options);
         options.validate(self.capabilities())?;
         if graph.edges.iter().any(|edge| edge.no_rank) {
             let mut ranked = graph.clone();
             ranked.edges.retain(|edge| !edge.no_rank);
-            let mut result = self.place(&ranked, options)?;
+            let mut result = self.place_with_mode(&ranked, options, mode)?;
             let ranked_edges = std::mem::take(&mut ranked.edges);
             ranked.edges.extend(
                 graph
@@ -84,16 +95,15 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             ranked.clear_diamond_labels(&mut result.placement);
             return Ok(result);
         }
-        let axis = Axis::for_graph(graph);
-        let input = Input::new(graph, axis);
-        let best = match place_graph(graph, input.graph(options, PlacementProfile::Primary), axis) {
+        let input = Input::new(graph, mode.axis(graph), mode);
+        let best = match place_graph(&input, input.graph(options, PlacementProfile::Primary)) {
             Ok(placement) => placement,
             Err(error) if hierarchy_port_mismatch(&error) => {
                 let mut request = input.graph(options, PlacementProfile::Primary);
                 update_layout_options(&mut request, &|options| {
                     options["elk.layered.crossingMinimization.strategy"] = json!("NONE");
                 });
-                let mut recovered = place_graph(graph, request, axis).map_err(|_| error)?;
+                let mut recovered = place_graph(&input, request).map_err(|_| error)?;
                 recovered.warnings.push(LayoutIssue::new(
                     "ELK Layer Sweep could not order hierarchical ports. Placement used ELK without crossing minimization.",
                 ));
@@ -149,7 +159,7 @@ fn retry_compound_placement(
     for seed in 1..=CHANNEL_RESTARTS {
         let mut candidate = request.clone();
         configure_channels(&mut candidate, seed);
-        let Ok(candidate) = place_graph(graph, candidate, input.axis) else {
+        let Ok(candidate) = place_graph(input, candidate) else {
             continue;
         };
         let candidate_size = candidate.placement.size;
@@ -207,7 +217,7 @@ fn try_compact_placement(
     let labeled = graph.edges.iter().any(|edge| edge.label.is_some());
     for profile in [PlacementProfile::FreeStandard, PlacementProfile::FreeSimple] {
         let request = input.graph(options, profile);
-        let Ok(mut candidate) = read_graph(graph, request, input.axis) else {
+        let Ok(mut candidate) = read_graph(input, request) else {
             continue;
         };
         if !candidate.warnings.is_empty() {
@@ -336,7 +346,7 @@ fn try_dense_placement(
     // In a portless graph, FIXED_SIDE unnecessarily constrains synthesized
     // hierarchical ports. The measured nodes and relation ends stay the same.
     let request = input.graph(options, PlacementProfile::Wide);
-    let Ok(mut candidate) = read_graph(graph, request, input.axis) else {
+    let Ok(mut candidate) = read_graph(input, request) else {
         return baseline;
     };
     let original = baseline.placement.size;
@@ -404,7 +414,7 @@ fn try_note_placement(
     } else {
         previous_input.axis
     };
-    let input = Input::new(graph, axis);
+    let input = Input::new(graph, axis, previous_input.mode);
     let mut request = input.graph(options, PlacementProfile::FreeStandard);
     add_reference_notes(graph, &mut request);
     let previous = routing::quality(&baseline.placement);
@@ -425,7 +435,7 @@ fn try_note_placement(
             attempt["layoutOptions"]["elk.layered.considerModelOrder.strategy"] =
                 json!("PREFER_NODES");
         }
-        let Ok(mut candidate) = read_graph(graph, attempt, axis) else {
+        let Ok(mut candidate) = read_graph(&input, attempt) else {
             continue;
         };
         if !candidate.warnings.is_empty()
@@ -543,23 +553,18 @@ fn add_reference_notes(graph: &MeasuredGraph, request: &mut Value) {
 }
 
 fn place_graph(
-    graph: &MeasuredGraph,
+    input: &Input<'_>,
     request: Value,
-    axis: Axis,
 ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
-    let mut output = read_graph(graph, request, axis)?;
-    routing::refine(graph, &mut output.placement);
+    let mut output = read_graph(input, request)?;
+    routing::refine(input.graph, &mut output.placement);
     Ok(output)
 }
 
-fn read_graph(
-    graph: &MeasuredGraph,
-    request: Value,
-    axis: Axis,
-) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+fn read_graph(input: &Input<'_>, request: Value) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
     let laid_out = elk_layout::layout_value(request, "{}")
         .map_err(|error| LayoutIssue::new(format!("ELK Layered: {error}")))?;
-    Geometry::read(graph, &laid_out, axis)
+    Geometry::read(input, &laid_out)
 }
 
 // elk-layout 0.12.3 reports this failure as a string after catching the
@@ -625,6 +630,39 @@ impl Axis {
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
+enum LayoutMode {
+    Generic,
+    PlantUmlComponent,
+}
+
+impl LayoutMode {
+    fn axis(self, graph: &MeasuredGraph) -> Axis {
+        match self {
+            Self::Generic => Axis::for_graph(graph),
+            Self::PlantUmlComponent => graph
+                .orientation
+                .as_ref()
+                .map_or(Axis::Vertical, |hint| Axis::of(hint.value)),
+        }
+    }
+
+    fn reverses(self, graph: &MeasuredGraph, axis: Axis, edge: &MeasuredEdge) -> bool {
+        match self {
+            Self::Generic => generic_reverses(graph, axis, edge),
+            // The track includes the shaft direction when no modifier is authored.
+            // Lowering normalizes it to semantic endpoint order. Sideways rotation
+            // exchanges Left with Up and Right with Down, preserving inversion.
+            Self::PlantUmlComponent => matches!(
+                edge.track
+                    .map(|track| track.direction)
+                    .or_else(|| edge.direction.as_ref().map(|hint| hint.value)),
+                Some(Direction::Left | Direction::Up)
+            ),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
 enum PlacementProfile {
     Primary,
     FreeSimple,
@@ -642,6 +680,7 @@ struct Input<'a> {
     row_anchors: &'a BTreeMap<Id, [Option<MeasuredRowAnchor>; 2]>,
     row_ports: HashMap<Id, BTreeMap<String, (MeasuredRowAnchor, bool)>>,
     axis: Axis,
+    mode: LayoutMode,
     port_label_gap: Size,
 }
 
@@ -653,7 +692,7 @@ fn endpoint_label_id(edge: Id, end: usize) -> String {
     format!("endpoint-{}-{end}", edge.0)
 }
 
-fn reverses(graph: &MeasuredGraph, axis: Axis, edge: &MeasuredEdge) -> bool {
+fn generic_reverses(graph: &MeasuredGraph, axis: Axis, edge: &MeasuredEdge) -> bool {
     // Keep parallel member links between a pair of cards in the same lane.
     // The explicit direction establishes the pair order for ELK ranking.
     if axis == Axis::Horizontal && graph.row_anchors.contains_key(&edge.id) {
@@ -676,14 +715,14 @@ fn reverses(graph: &MeasuredGraph, axis: Axis, edge: &MeasuredEdge) -> bool {
 }
 
 fn row_port(
-    graph: &MeasuredGraph,
     axis: Axis,
     edge: &MeasuredEdge,
     end: usize,
     row: MeasuredRowAnchor,
+    reversed: bool,
 ) -> (String, bool) {
     let east = if axis == Axis::Horizontal {
-        (end == 0) != reverses(graph, axis, edge)
+        (end == 0) != reversed
     } else {
         match edge.direction.as_ref().map(|hint| hint.value) {
             Some(Direction::Right) => end == 0,
@@ -708,7 +747,7 @@ fn label(text: &MeasuredText) -> Value {
 }
 
 impl<'a> Input<'a> {
-    fn new(graph: &'a MeasuredGraph, axis: Axis) -> Self {
+    fn new(graph: &'a MeasuredGraph, axis: Axis, mode: LayoutMode) -> Self {
         let mut nodes = HashMap::<_, Vec<_>>::new();
         let mut ports = HashMap::<_, Vec<_>>::new();
         for node in &graph.nodes {
@@ -726,7 +765,8 @@ impl<'a> Input<'a> {
             if let Some(rows) = graph.row_anchors.get(&edge.id) {
                 for (end, owner) in [edge.from, edge.to].into_iter().enumerate() {
                     if let Some(row) = rows[end] {
-                        let (name, east) = row_port(graph, axis, edge, end, row);
+                        let (name, east) =
+                            row_port(axis, edge, end, row, mode.reverses(graph, axis, edge));
                         row_ports
                             .entry(owner)
                             .or_default()
@@ -744,6 +784,7 @@ impl<'a> Input<'a> {
             row_anchors: &graph.row_anchors,
             row_ports,
             axis,
+            mode,
             port_label_gap,
         }
     }
@@ -891,15 +932,19 @@ impl<'a> Input<'a> {
         result
     }
 
+    fn reverses(&self, edge: &MeasuredEdge) -> bool {
+        self.mode.reverses(self.graph, self.axis, edge)
+    }
+
     fn edge(&self, edge: &MeasuredEdge) -> Value {
-        let reversed = reverses(self.graph, self.axis, edge);
+        let reversed = self.reverses(edge);
         let endpoint = |end: usize, owner| {
             self.row_anchors
                 .get(&edge.id)
                 .and_then(|rows| rows[end])
                 .map_or_else(
                     || name(owner),
-                    |row| row_port(self.graph, self.axis, edge, end, row).0,
+                    |row| row_port(self.axis, edge, end, row, reversed).0,
                 )
         };
         let mut endpoints = [endpoint(0, edge.from), endpoint(1, edge.to)];
@@ -960,11 +1005,9 @@ struct Geometry<'a> {
 }
 
 impl<'a> Geometry<'a> {
-    fn read(
-        graph: &MeasuredGraph,
-        data: &'a Value,
-        axis: Axis,
-    ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+    fn read(input: &Input<'_>, data: &'a Value) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
+        let graph = input.graph;
+        let axis = input.axis;
         if graph.nodes.is_empty() {
             let size = Size {
                 width: 32.0,
@@ -1069,7 +1112,7 @@ impl<'a> Geometry<'a> {
             }
             let native = lookup(&geometry.edges, edge.id)?;
             let mut route = orthogonal_route(route(native)?, axis);
-            if reverses(graph, axis, edge) {
+            if input.reverses(edge) {
                 route.reverse();
             }
             attach_port(&mut route[0], edge.from, &placement.ports)?;
@@ -1375,6 +1418,97 @@ fn route(edge: &Value) -> Result<Vec<Point>, LayoutIssue> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plantuml_ranking_preserves_semantic_endpoint_labels() {
+        let (from, to, id) = (Id(0), Id(1), Id(2));
+        let size = Size {
+            width: 40.0,
+            height: 30.0,
+        };
+        let node = |id| MeasuredNode {
+            id,
+            parent: None,
+            size,
+            labels: Vec::new(),
+            label_alignment: Default::default(),
+            label_left_inset: LABEL_INSET,
+            component_symbol: None,
+            interface_diameter: None,
+            external_glyph: None,
+            caption_anchor: false,
+        };
+        let endpoint_label = |text: &str| MeasuredText {
+            size: Size {
+                width: 12.0,
+                height: 10.0,
+            },
+            lines: vec![diagrs_graphics::TextLine {
+                text: text.to_owned(),
+                baseline: 8.0,
+                width: 12.0,
+                outline: Vec::new(),
+            }],
+            rich: Vec::new(),
+            foreground_opacity: None,
+        };
+        let graph = MeasuredGraph {
+            nodes: vec![node(from), node(to)],
+            edges: vec![MeasuredEdge {
+                id,
+                from,
+                to,
+                hidden: false,
+                no_rank: false,
+                direction: None,
+                track: Some(diagrs_structural::presentation::LinkTrack {
+                    direction: Direction::Left,
+                    min_ranks: 0,
+                    short: true,
+                }),
+                label: None,
+            }],
+            endpoint_labels: BTreeMap::from([(
+                id,
+                [Some(endpoint_label("S")), Some(endpoint_label("T"))],
+            )]),
+            ..MeasuredGraph::default()
+        };
+        let mode = LayoutMode::PlantUmlComponent;
+        let input = Input::new(&graph, mode.axis(&graph), mode);
+        let options = LayoutOptions {
+            rank_spacing: Some(100.0),
+            node_spacing: Some(20.0),
+        };
+        let request = input.graph(options, PlacementProfile::Primary);
+        let edge = &request["edges"][0];
+        assert_eq!(edge["sources"][0], name(to));
+        assert_eq!(edge["targets"][0], name(from));
+        assert_eq!(edge["labels"][0]["id"], endpoint_label_id(id, 0));
+        assert_eq!(
+            edge["labels"][0]["layoutOptions"]["elk.edgeLabels.placement"],
+            "HEAD"
+        );
+        assert_eq!(edge["labels"][1]["id"], endpoint_label_id(id, 1));
+        assert_eq!(
+            edge["labels"][1]["layoutOptions"]["elk.edgeLabels.placement"],
+            "TAIL"
+        );
+
+        let placed = read_graph(&input, request).unwrap().placement;
+        let [source, target] = placed.endpoint_labels[&id];
+        let route = &placed.edges[&id].route;
+        assert!(
+            source.unwrap().y > target.unwrap().y,
+            "{source:?} {target:?}"
+        );
+        assert!(on_side(route[0], placed.nodes[&from].bounds, Side::North));
+        assert!(on_side(
+            *route.last().unwrap(),
+            placed.nodes[&to].bounds,
+            Side::South
+        ));
+    }
 
     #[test]
     fn rejects_a_projected_shaft_outside_the_viewport() {

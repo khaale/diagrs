@@ -33,6 +33,15 @@ pub use stdlib::BundledLibraries;
 
 pub const NOTATION: &str = "plantuml";
 
+/// Resolves link-label wrapping for explicit built-in Component ELK placement.
+pub fn component_elk_label_width(block: &Block) -> f64 {
+    block
+        .presentation::<diagrs_structural::Presentation>()
+        .map_or(f64::INFINITY, |data| {
+            styles::component_elk_label_width(&data.styles)
+        })
+}
+
 pub struct PlantUml {
     resolver: Box<dyn IncludeResolver>,
     options: InputOptions,

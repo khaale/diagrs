@@ -124,6 +124,42 @@ the native CLI. The three 305-input PlantUML replays retained 287 default,
 302 portal and 303 C4 successes. The SVG bytes matched the baseline and
 matched singleton output in ordered chunked and full batches.
 
+### Axis, ranking and label sizing
+
+Explicit built-in Component ELK follows the authored diagram orientation and
+uses vertical flow by default. Local direction modifiers and reversed arrow
+spellings determine the endpoint order sent to ELK. Routes, ports, row
+attachments, endpoint labels and decorations retain their semantic source and
+target. Local directional preferences still produce a source-linked warning
+when placement cannot satisfy them. This policy also applies outside the
+compact profile.
+
+Relationship labels are unwrapped by default and retain authored line breaks.
+An authored `maxMessageSize` applies a width limit. `wrapMessageWidth` takes
+precedence when both skin parameters are present. Placement and painting use the same
+measured lines. Line breaks near the width limit can differ with the
+renderer's font metrics.
+
+The increment was compared against diagrs `b9702e9` and Java PlantUML
+1.2026.2 in both SVG and native PNG.
+
+| Case | diagrs SVG at `b9702e9` → updated | Verified behavior |
+|---|---:|---|
+| #001 | 2410×374 → 2410×374 | Retains the authored left-to-right orientation and both export hashes. The pinned Java adapter lays out this input vertically. |
+| #002 | 441×653 → 440×655 | Both left-directed rank pairs match Java. The eight visible shafts have zero proper crossings and 19 bends, down from 23. The two pairs still generate local horizontal preference warnings. |
+| #023 | 1732×295 → 1008×573 | All five vertical layers have the same membership as Java. |
+| #098 | 565×589 → 713×534 | All seven link labels are single-line by default, as in Java. At width 60, both renderers produce 3, 2, 4, 2, 2, 2 and 2 lines. Both retain explicit breaks in the synthetic control. The seven shafts have zero proper crossings and 12 bends, down from 14. |
+| Spring Boot | 1515×1624 → 1515×1624 | Both diagrs exports match the baseline bytes. Java and Rust ELK match when given the same Java graph. Java's note nodes change the layout, and note parity remains open. |
+| Enterprise | 7545×3134 → 7545×3134 | Both diagrs exports match the baseline bytes. Java and Rust ELK still diverge on the same captured input, including a replay that removes note nodes. The Java PNG reaches its width limit. |
+
+Against this increment's baseline, all 90 SVG and native PNG DOT artifacts
+matched byte for byte across 15 holdouts and three engine selections. An
+additional 28 artifacts matched for generic ELK family renders, Sequence and
+Activity, explicit ports, standalone side notes and the compact-profile controls. The dedicated
+pipeline and adapter tests check reverse-arrow decoration order, semantic
+endpoint label placement and measured line breaks. The packed browser smoke
+checks the compact, ranking, width and State controls across both formats.
+
 ## Portable backend qualification
 
 Both adapters run the same production DOT writer and JSON geometry decoder,

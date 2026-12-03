@@ -1,7 +1,7 @@
 #![cfg(feature = "render")]
 
 use diagrs::{
-    graphics::{Point, Presenter, Rect},
+    graphics::{Paint, PathCommand, Point, Presenter, Rect},
     plantuml,
     structural::presentation::{PlacedGraph, StructuralPresenter, View},
     structural_pipeline, Application, Prepared, RenderOptions, SourceFile,
@@ -26,6 +26,12 @@ fn app_with_elk(replace_builtin: bool) -> (Application, StructuralPresenter) {
 }
 
 fn prepare(app: &Application, input: &str, engine: Option<&str>) -> Prepared {
+    let result = prepare_with_warnings(app, input, engine);
+    assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+    result
+}
+
+fn prepare_with_warnings(app: &Application, input: &str, engine: Option<&str>) -> Prepared {
     let source = SourceFile::new("compound.puml", input);
     let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
     blocks[0].validate_strict().unwrap();
@@ -39,7 +45,6 @@ fn prepare(app: &Application, input: &str, engine: Option<&str>) -> Prepared {
         )
         .unwrap();
     assert_eq!(result.engine, "elk");
-    assert!(result.warnings.is_empty(), "{:?}", result.warnings);
     result
 }
 
@@ -78,7 +83,8 @@ fn explicit_elk_keeps_compounds_readable_and_attached() {
         assert!(
             placed.size.height < original.size.height,
             "expected a shorter layout, got {:?} from {:?} for {input}",
-            placed.size, original.size
+            placed.size,
+            original.size
         );
 
         let view = authored.view::<View>().unwrap();
@@ -157,6 +163,26 @@ fn explicit_elk_keeps_the_existing_profile_for_authored_ports_and_horizontal_flo
 }
 
 #[test]
+fn explicit_elk_preserves_same_side_notes_without_relationships() {
+    let (app, _) = app_with_elk(false);
+    for side in ["left", "right"] {
+        let input = format!(
+            "@startuml\ncomponent Alpha as A\ncomponent Bravo as B\nnote {side} of A: Alpha note\nnote {side} of B: Bravo note\n@enduml"
+        );
+        let explicit = prepare(&app, &input, Some("elk"));
+        let generic = prepare(&app, &input, None);
+        let explicit = explicit.placement::<PlacedGraph>().unwrap();
+        let generic = generic.placement::<PlacedGraph>().unwrap();
+        assert_eq!(explicit.size, generic.size);
+        assert_eq!(explicit.notes.len(), 2);
+        for (id, note) in &explicit.notes {
+            assert_eq!(note.bounds, generic.notes[id].bounds);
+            assert_eq!(note.leader, generic.notes[id].leader);
+        }
+    }
+}
+
+#[test]
 fn registering_elk_replaces_the_builtin_profile_for_explicit_requests() {
     let (builtin, _) = app_with_elk(false);
     let (replacement, _) = app_with_elk(true);
@@ -169,4 +195,116 @@ fn registering_elk_replaces_the_builtin_profile_for_explicit_requests() {
     for (id, edge) in &prior.edges {
         assert_eq!(edge.route, replaced.edges[id].route);
     }
+}
+
+#[test]
+fn explicit_elk_ranks_by_plantuml_order_and_paints_semantic_arrowheads() {
+    let (app, _) = app_with_elk(false);
+    let source = include_str!("../fixtures/plantuml-elk/ranking.puml");
+    let result = prepare_with_warnings(&app, source, None);
+    let view = result.view::<View>().unwrap();
+    let placed = result.placement::<PlacedGraph>().unwrap();
+    let [alpha, bravo, charlie, delta, echo, foxtrot] = view
+        .nodes
+        .iter()
+        .map(|node| node.id)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    // Java puts Bravo, Alpha/Delta, Charlie, Echo and Foxtrot on successive layers.
+    let y = |id| placed.nodes[&id].bounds.origin.y;
+    assert!((y(alpha) - y(delta)).abs() < 0.001);
+    for [above, below] in [
+        [bravo, alpha],
+        [alpha, charlie],
+        [charlie, echo],
+        [echo, foxtrot],
+    ] {
+        assert!(y(above) < y(below));
+    }
+    let semantic_pairs = [
+        [alpha, bravo],
+        [charlie, alpha],
+        [charlie, delta],
+        [charlie, echo],
+        [echo, foxtrot],
+    ];
+    for (edge, [from, to]) in view.edges.iter().zip(semantic_pairs) {
+        assert_eq!([edge.from, edge.to], [from, to]);
+        let route = &placed.edges[&edge.id].route;
+        let tip = *route.last().unwrap();
+        assert!(on_border(placed.nodes[&from].bounds, route[0]));
+        assert!(on_border(placed.nodes[&to].bounds, tip));
+        let path = result
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Path { commands, .. } if item.occurrence == Some(edge.id) => Some(commands),
+                _ => None,
+            })
+            .unwrap();
+        assert!(matches!(&path[route.len()..], [
+            PathCommand::Move(_), PathCommand::Line(head), PathCommand::Line(_)
+        ] if *head == tip));
+    }
+
+    let horizontal = source.replace(
+        "!pragma layout elk",
+        "!pragma layout elk\nleft to right direction",
+    );
+    let result = prepare_with_warnings(&app, &horizontal, None);
+    let placed = result.placement::<PlacedGraph>().unwrap();
+    let x = |id| placed.nodes[&id].bounds.origin.x;
+    assert!(x(bravo) < x(alpha) && x(alpha) < x(charlie));
+}
+
+#[test]
+fn explicit_elk_measures_the_lines_it_paints() {
+    let (app, _) = app_with_elk(false);
+    let source = include_str!("../fixtures/plantuml-elk/label-width.puml");
+    let default = source.replace("skinparam maxMessageSize 60\n", "");
+    let lines = |input: &str| {
+        let rendered = prepare(&app, input, None);
+        let edge = &rendered.view::<View>().unwrap().edges[0];
+        let (origin, text) = rendered
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, text, .. } if item.occurrence == Some(edge.id) => {
+                    Some((*origin, text))
+                }
+                _ => None,
+            })
+            .unwrap();
+        let placed = rendered.placement::<PlacedGraph>().unwrap();
+        assert_eq!(placed.edges[&edge.id].label, Some(origin));
+        assert!(contains(
+            Rect {
+                origin: Point::default(),
+                size: placed.size
+            },
+            Rect {
+                origin,
+                size: text.size
+            }
+        ));
+        text.lines
+            .iter()
+            .map(|line| line.text.trim().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(&default), ["alpha beta gamma delta", "manual break"]);
+    let wrapped = ["alpha", "beta", "gamma", "delta", "manual", "break"];
+    assert_eq!(lines(source), wrapped);
+    assert_eq!(lines(&source.replace("60", "-60")), wrapped);
+    assert_eq!(
+        lines(&source.replace(
+            "maxMessageSize 60",
+            "wrapMessageWidth 60\nskinparam maxMessageSize 1000"
+        )),
+        wrapped
+    );
+    assert_eq!(lines(&source.replace("60", "0")), lines(&default));
 }

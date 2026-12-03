@@ -540,6 +540,18 @@ fn insets(value: &str) -> Option<Insets> {
     })
 }
 
+pub(crate) fn component_elk_label_width(rules: &[StyleProperty]) -> f64 {
+    let skin_value = |name| {
+        rules.iter().rev().find(|rule| {
+            rule.selectors == ["skinparam", ""] && rule.name.eq_ignore_ascii_case(name)
+        })
+    };
+    skin_value("wrapmessagewidth")
+        .or_else(|| skin_value("maxmessagesize"))
+        .and_then(|rule| wrap_width(&rule.value))
+        .unwrap_or(f64::INFINITY)
+}
+
 fn wrap_width(value: &str) -> Option<f64> {
     let digits = value.strip_prefix('-').unwrap_or(value);
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {

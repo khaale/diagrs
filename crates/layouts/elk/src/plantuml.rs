@@ -1,5 +1,5 @@
 use super::{
-    compound_bounds_clear, read_graph, routing, shafts_fit_viewport, Axis, Elk, Id, Input,
+    compound_bounds_clear, read_graph, routing, shafts_fit_viewport, Elk, Id, Input, LayoutMode,
     MeasuredGraph, PlacedGraph, PlacementProfile, EPSILON, LABEL_INSET,
 };
 use diagrs_graphics::{LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput};
@@ -23,8 +23,9 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for PlantUml {
         options: LayoutOptions,
     ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
         let elk = Elk::default();
-        let baseline = elk.place(graph, options)?;
-        let input = Input::new(graph, Axis::for_graph(graph));
+        let mode = LayoutMode::PlantUmlComponent;
+        let baseline = elk.place_with_mode(graph, options, mode)?;
+        let input = Input::new(graph, mode.axis(graph), mode);
         Ok(select(&input, elk.with_spacing_defaults(options), baseline))
     }
 }
@@ -56,14 +57,14 @@ fn select(
     }
 
     let profile = PlacementProfile::PlantUml;
-    let Ok(mut candidate) = read_graph(graph, input.graph(options, profile), input.axis) else {
+    let Ok(mut candidate) = read_graph(input, input.graph(options, profile)) else {
         return baseline;
     };
     let deficits = heading_deficits(input, &candidate.placement);
     if !deficits.is_empty() {
         let mut request = input.graph(options, profile);
         reserve_heading_width(input, &mut request, None, &deficits);
-        let Ok(wider) = read_graph(graph, request, input.axis) else {
+        let Ok(wider) = read_graph(input, request) else {
             return baseline;
         };
         candidate = wider;

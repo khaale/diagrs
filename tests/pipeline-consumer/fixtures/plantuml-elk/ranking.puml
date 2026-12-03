@@ -1,0 +1,14 @@
+@startuml
+!pragma layout elk
+component Alpha as A
+component Bravo as B
+component Charlie as C
+component Delta as D
+component Echo as E
+component Foxtrot as F
+A -left-> B : west
+C -up-> A : north
+D <-- C : back
+C --> E : forward
+F <-up- E : left head with modifier
+@enduml

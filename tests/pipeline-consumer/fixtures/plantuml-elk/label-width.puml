@@ -1,0 +1,7 @@
+@startuml
+!pragma layout elk
+skinparam maxMessageSize 60
+component Publisher as A
+component Subscriber as B
+A --> B : alpha beta gamma delta\nmanual break
+@enduml

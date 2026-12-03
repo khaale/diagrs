@@ -5,3 +5,5 @@ Explicit ELK renders of nested PlantUML diagrams can grow tall and route links a
 ## What Changes
 
 Qualify a PlantUML ELK layout profile based on the verified Java adapter behavior. Allow compact container geometry and use ELK routes where they preserve attachment, containment and readable labels. Verify the effect on nested diagrams and on larger external examples. Preserve existing layout selection and the conventional Graphviz outputs.
+
+A follow-up audit found that the compact profile leaves layout differences in layer ordering and automatic edge-label wrapping. Align the built-in adapter for explicit PlantUML Component ELK with the verified Java ranking and label-sizing rules. Preserve authored global orientation and relationship semantics. Use Spring Boot and Enterprise as larger comparison controls.

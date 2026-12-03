@@ -10,6 +10,13 @@ use crate::Application;
 
 type Engine<P> = dyn LayoutEngine<<P as Presenter>::Measured, <P as Presenter>::Placement>;
 
+struct ExplicitNotationEngine<P: Presenter> {
+    notation: &'static str,
+    key: &'static str,
+    engine: Box<Engine<P>>,
+    measure: fn(&P, &P::View, &Block) -> P::Measured,
+}
+
 /// The compatible engines and defaults for one presenter.
 pub struct RenderPipeline<P: Presenter> {
     presenter: P,
@@ -17,7 +24,7 @@ pub struct RenderPipeline<P: Presenter> {
     default_engine: Option<String>,
     library_engine: Option<String>,
     notation_default: Option<(&'static str, &'static str)>,
-    explicit_notation_engine: Option<(&'static str, &'static str, Box<Engine<P>>)>,
+    explicit_notation_engine: Option<ExplicitNotationEngine<P>>,
 }
 
 impl<P: Presenter> RenderPipeline<P> {
@@ -42,7 +49,7 @@ impl<P: Presenter> RenderPipeline<P> {
         if self
             .explicit_notation_engine
             .as_ref()
-            .is_some_and(|&(_, key, _)| key == name)
+            .is_some_and(|explicit| explicit.key == name)
         {
             self.explicit_notation_engine = None;
         }
@@ -295,11 +302,16 @@ pub fn structural_pipeline(
     pipeline.register_engine("elk", diagrs_elk::Elk::default());
     #[cfg(feature = "plantuml")]
     {
-        pipeline.explicit_notation_engine = Some((
-            diagrs_plantuml::NOTATION,
-            "elk",
-            Box::new(diagrs_elk::PlantUml),
-        ));
+        pipeline.explicit_notation_engine = Some(ExplicitNotationEngine {
+            notation: diagrs_plantuml::NOTATION,
+            key: "elk",
+            engine: Box::new(diagrs_elk::PlantUml),
+            measure: |presenter, view, block| {
+                let width = diagrs_plantuml::component_elk_label_width(block);
+                let widths = view.edges.iter().map(|edge| (edge.id, width)).collect();
+                presenter.measure_with_widths(view, &widths)
+            },
+        });
     }
     pipeline.set_library_engine("elk");
     #[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
@@ -471,15 +483,12 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
                     },
                 )
             })?;
-        let engine = self
-            .explicit_notation_engine
-            .as_ref()
-            .filter(|(notation, key, _)| {
-                (options.engine.is_some() || source.is_some())
-                    && block.notation() == Some(*notation)
-                    && *key == name
-            })
-            .map_or(engine, |(_, _, engine)| engine);
+        let explicit = self.explicit_notation_engine.as_ref().filter(|explicit| {
+            (options.engine.is_some() || source.is_some())
+                && block.notation() == Some(explicit.notation)
+                && explicit.key == name
+        });
+        let engine = explicit.map_or(engine, |explicit| &explicit.engine);
 
         let located = |issue: LayoutIssue| {
             let location = issue
@@ -503,7 +512,10 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
             .presenter
             .select_view(model, block, view_id)
             .map_err(|message| RenderError::new(block, None, RenderErrorKind::View { message }))?;
-        let measured = self.presenter.measure(&view);
+        let measured = match explicit {
+            Some(explicit) => (explicit.measure)(&self.presenter, &view, block),
+            None => self.presenter.measure(&view),
+        };
         let (output, remeasured) = self
             .place(engine.as_ref(), &view, &measured, options.layout)
             .map_err(located)?;
