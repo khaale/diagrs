@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use diagrs_core::{inspection::Projection, Family, Origin};
 
-use super::{inspection, Graph, Id};
+use super::{inspection, Graph, Id, Relation};
 
 pub struct Class;
 
@@ -28,11 +28,61 @@ pub enum ClassifierKind {
     Enum,
     Entity,
     Component,
+    Rectangle,
+    Queue,
+    State,
+    Agent,
+    Action,
+    Database,
+    Node,
+    Object,
+    Map,
+}
+
+impl ClassifierKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Class => "class",
+            Self::AbstractClass => "abstract_class",
+            Self::Interface => "interface",
+            Self::Enum => "enum",
+            Self::Entity => "entity",
+            Self::Component => "component",
+            Self::Rectangle => "rectangle",
+            Self::Queue => "queue",
+            Self::State => "state",
+            Self::Agent => "agent",
+            Self::Action => "action",
+            Self::Database => "database",
+            Self::Node => "node",
+            Self::Object => "object",
+            Self::Map => "map",
+        }
+    }
 }
 
 pub type ClassifierId = Id<ClassifierKind>;
 
 pub type PackageId = Id<Package>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EnclosureKind {
+    Database,
+    Node,
+    Rectangle,
+    Component,
+}
+
+impl EnclosureKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Database => "database",
+            Self::Node => "node",
+            Self::Rectangle => "rectangle",
+            Self::Component => "component",
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct Package {
@@ -40,6 +90,7 @@ pub struct Package {
     pub name: String,
     pub alias: Option<String>,
     pub parent: Option<PackageId>,
+    pub enclosure: Option<EnclosureKind>,
     pub origin: Origin,
     /// Authored commands that reopen this package, in source order.
     pub reopened: Vec<Origin>,
@@ -52,6 +103,22 @@ pub enum MemberKind {
     EnumLiteral,
     Separator,
     TextRow,
+    MapEntry,
+    ObjectField,
+}
+
+impl MemberKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Attribute => "attribute",
+            Self::Operation => "operation",
+            Self::EnumLiteral => "enum_literal",
+            Self::Separator => "separator",
+            Self::TextRow => "text_row",
+            Self::MapEntry => "map_entry",
+            Self::ObjectField => "object_field",
+        }
+    }
 }
 
 pub type MemberId = Id<MemberKind>;
@@ -103,6 +170,7 @@ pub struct Parameter {
 
 #[derive(Clone, Debug, Default)]
 pub struct MemberDetails {
+    pub value: Option<String>,
     pub required: bool,
     pub stereotypes: Vec<String>,
     pub is_static: bool,
@@ -141,12 +209,28 @@ pub enum RelationKind {
     Association,
     /// From the source classifier to the navigable target.
     DirectedAssociation,
+    BidirectionalAssociation,
     /// From the whole to the part.
     Composition,
     /// From the aggregate to the part.
     Aggregation,
     /// Information Engineering relation in authored endpoint order.
     EntityRelationship,
+}
+
+impl RelationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Inheritance => "inheritance",
+            Self::Realization => "realization",
+            Self::Association => "association",
+            Self::DirectedAssociation => "directed_association",
+            Self::BidirectionalAssociation => "bidirectional_association",
+            Self::Composition => "composition",
+            Self::Aggregation => "aggregation",
+            Self::EntityRelationship => "entity_relationship",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -175,6 +259,7 @@ pub struct EndpointDetails {
     /// PlantUML endpoint text is free-form (for example `1..*` or `many`).
     pub multiplicity: Option<String>,
     pub cardinality: Option<Cardinality>,
+    pub member: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -184,6 +269,44 @@ pub struct RelationDetails {
 }
 
 pub type RelationId = Id<RelationKind>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum Endpoint {
+    Classifier(ClassifierId),
+    Package(PackageId),
+}
+
+impl From<Endpoint> for diagrs_core::UmlNodeKey {
+    fn from(endpoint: Endpoint) -> Self {
+        match endpoint {
+            Endpoint::Classifier(id) => id.into(),
+            Endpoint::Package(id) => Self::Package(id.index()),
+        }
+    }
+}
+
+pub type EnclosureRelationId = Id<EnclosureRelation>;
+
+#[derive(Debug)]
+pub struct EnclosureRelation {
+    pub id: EnclosureRelationId,
+    pub kind: RelationKind,
+    pub from: Endpoint,
+    pub to: Endpoint,
+    pub label: Option<String>,
+    pub origin: Origin,
+}
+
+#[derive(Debug)]
+enum LinkId {
+    Classifier(RelationId),
+    Enclosure(EnclosureRelationId),
+}
+
+pub enum Link<'a> {
+    Classifier(&'a Relation<ClassifierKind, RelationKind>),
+    Enclosure(&'a EnclosureRelation),
+}
 
 #[derive(Debug, Default)]
 pub struct Model {
@@ -195,11 +318,29 @@ pub struct Model {
     spots: HashMap<ClassifierId, Spot>,
     stereotypes: HashMap<ClassifierId, Vec<String>>,
     relation_details: HashMap<RelationId, RelationDetails>,
+    enclosure_relations: Vec<EnclosureRelation>,
+    links: Vec<LinkId>,
 }
 
 impl Model {
     pub fn graph(&self) -> &Graph<ClassifierKind, RelationKind> {
         &self.graph
+    }
+
+    pub fn enclosure_relations(&self) -> &[EnclosureRelation] {
+        &self.enclosure_relations
+    }
+
+    /// Classifier and enclosure relationships in construction order.
+    pub fn links(&self) -> impl Iterator<Item = Link<'_>> {
+        self.links.iter().map(|link| match *link {
+            LinkId::Classifier(id) => Link::Classifier(&self.graph.relations()[id.0]),
+            LinkId::Enclosure(id) => Link::Enclosure(&self.enclosure_relations[id.0]),
+        })
+    }
+
+    pub fn link_count(&self) -> usize {
+        self.links.len()
     }
 
     pub fn members(&self) -> &[Member] {
@@ -278,11 +419,25 @@ impl Model {
         parent: Option<PackageId>,
         origin: Origin,
     ) -> Option<PackageId> {
+        self.add_package_with_enclosure(name, alias, parent, None, origin)
+    }
+
+    pub fn add_package_with_enclosure(
+        &mut self,
+        name: String,
+        alias: Option<String>,
+        parent: Option<PackageId>,
+        enclosure: Option<EnclosureKind>,
+        origin: Origin,
+    ) -> Option<PackageId> {
         if let Some(parent) = parent {
             self.package(parent)?;
         }
         let key = (parent, alias.as_ref().unwrap_or(&name).clone());
         if let Some(&id) = self.package_names.get(&key) {
+            if enclosure != self.packages[id.0].enclosure {
+                return None;
+            }
             self.packages[id.0].reopened.push(origin);
             return Some(id);
         }
@@ -293,6 +448,7 @@ impl Model {
             name,
             alias,
             parent,
+            enclosure,
             origin,
             reopened: Vec::new(),
         });
@@ -400,6 +556,7 @@ impl Model {
             RelationKind::Realization => is_class(source) && target == ClassifierKind::Interface,
             RelationKind::Association
             | RelationKind::DirectedAssociation
+            | RelationKind::BidirectionalAssociation
             | RelationKind::Composition
             | RelationKind::Aggregation
             | RelationKind::EntityRelationship => true,
@@ -407,6 +564,46 @@ impl Model {
         if !valid {
             return None;
         }
-        self.graph.add_relation(kind, from, to, label, origin)
+        let id = self.graph.add_relation(kind, from, to, label, origin)?;
+        self.links.push(LinkId::Classifier(id));
+        Some(id)
+    }
+
+    pub fn add_enclosure_relation(
+        &mut self,
+        kind: RelationKind,
+        from: Endpoint,
+        to: Endpoint,
+        label: Option<String>,
+        origin: Origin,
+    ) -> Option<EnclosureRelationId> {
+        let exists = |endpoint| match endpoint {
+            Endpoint::Classifier(id) => self.graph.element(id).is_some(),
+            Endpoint::Package(id) => self.package(id).is_some_and(|p| p.enclosure.is_some()),
+        };
+        if !matches!(
+            kind,
+            RelationKind::Association
+                | RelationKind::DirectedAssociation
+                | RelationKind::BidirectionalAssociation
+        ) || matches!(
+            (from, to),
+            (Endpoint::Classifier(_), Endpoint::Classifier(_))
+        ) || !exists(from)
+            || !exists(to)
+        {
+            return None;
+        }
+        let id = Id::new(self.enclosure_relations.len());
+        self.enclosure_relations.push(EnclosureRelation {
+            id,
+            kind,
+            from,
+            to,
+            label,
+            origin,
+        });
+        self.links.push(LinkId::Enclosure(id));
+        Some(id)
     }
 }

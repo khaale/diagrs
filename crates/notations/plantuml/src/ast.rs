@@ -204,7 +204,11 @@ impl ExpandedBlock {
         let mut uml = None;
         let mut member_body = false;
         let mut class_relation = false;
+        let mut deployment_group = false;
+        let mut class_after_group = false;
         let mut allow_mixing = false;
+        let mut mixing_selects_class = false;
+        let mut class_maps = false;
         let mut component_anchor = false;
         let mut nodes = Vec::new();
         let mut evidence = FamilyEvidence::default();
@@ -323,6 +327,7 @@ impl ExpandedBlock {
                 }
             } else if sequence_reference {
                 evidence.sequence_command = true;
+                evidence.explicit_sequence = true;
                 family_commands.push(nodes.len());
                 Err((Unsupported, "Unsupported sequence reference"))
             } else if member_body {
@@ -362,6 +367,7 @@ impl ExpandedBlock {
                     }))
                 ) {
                     evidence.sequence_command = true;
+                    evidence.explicit_sequence = true;
                 }
                 command
             } else if line == "<style>" {
@@ -374,12 +380,32 @@ impl ExpandedBlock {
                     let actor_shorthand = shorthand_name(line)
                         .is_some_and(|(symbol, _, _)| symbol == Symbol::Actor)
                         && (!line.ends_with(';') || matches!(item, Ok(NodeKind::Relation(_))));
+                    if structural_uml::allow_mixing(line) {
+                        allow_mixing = true;
+                        mixing_selects_class |= !evidence.explicit_sequence
+                            && behavioral.diagram_kind() != Some(DiagramKind::State);
+                    }
                     behavioral.observe(line, !actor_shorthand);
-                    uml = uml.or_else(|| structural_uml::evidence(line));
+                    if let Some(kind) = structural_uml::evidence(line) {
+                        class_maps |= kind == DiagramKind::Class && structural_uml::opens_map(line);
+                        if uml.is_none() {
+                            deployment_group = kind == DiagramKind::Deployment
+                                && structural_uml::opens_package(line);
+                            uml = Some(kind);
+                        } else if deployment_group && kind == DiagramKind::Class {
+                            class_after_group = true;
+                            uml = Some(kind);
+                        } else if kind == DiagramKind::Deployment
+                            && !structural_uml::opens_package(line)
+                        {
+                            // A node enclosure alone is shared with Class, while a
+                            // Deployment leaf can settle the family before a later classifier.
+                            deployment_group = false;
+                        }
+                    }
                     if uml.is_none() {
                         class_relation |= structural_uml::class_relation_evidence(line);
                     }
-                    allow_mixing |= line == "allowmixing";
                     component_anchor |= matches!(
                         &item,
                         Ok(NodeKind::Declaration(Declaration {
@@ -475,12 +501,31 @@ impl ExpandedBlock {
                 });
             }
         }
-        let family = behavioral
-            .diagram_kind()
-            .or(uml
-                .or_else(|| class_relation.then_some(DiagramKind::Class))
-                .filter(|kind| !component_anchor || allow_mixing && *kind == DiagramKind::Class))
-            .unwrap_or_else(|| evidence.diagram_kind());
+        let mixed_class = mixing_selects_class
+            && matches!(behavioral.diagram_kind(), None | Some(DiagramKind::State));
+        let uml = uml
+            .or_else(|| class_relation.then_some(DiagramKind::Class))
+            .filter(|kind| {
+                !component_anchor
+                    || *kind == DiagramKind::Class && (allow_mixing || class_after_group)
+            });
+        let family = if mixed_class {
+            DiagramKind::Class
+        } else {
+            behavioral.diagram_kind().or(uml).unwrap_or_else(|| {
+                let fallback = evidence.diagram_kind();
+                if fallback == DiagramKind::Unknown
+                    && family_commands.is_empty()
+                    && nodes
+                        .iter()
+                        .any(|node| structural_uml::class_presentation(&node.kind))
+                {
+                    DiagramKind::Class
+                } else {
+                    fallback
+                }
+            })
+        };
         if matches!(
             family,
             DiagramKind::Activity | DiagramKind::State | DiagramKind::Timing
@@ -501,8 +546,7 @@ impl ExpandedBlock {
                     });
             }
         } else if structural_uml::recognizes(family) {
-            let mut parser = structural_uml::Parser::default();
-            parser.allow_mixing = allow_mixing && family == DiagramKind::Class;
+            let mut parser = structural_uml::Parser::new(class_maps);
             family_commands.extend(uml_groups);
             family_commands.sort_unstable();
             for index in family_commands {
@@ -531,6 +575,7 @@ struct FamilyEvidence {
     other_structural: bool,
     sequence: bool,
     sequence_command: bool,
+    explicit_sequence: bool,
 }
 
 impl FamilyEvidence {
@@ -582,6 +627,7 @@ impl FamilyEvidence {
                     | "loop" | "par" | "par2" | "group" | "break" | "critical" | "partition"
                     | "autonumber" | "autoactivate" | "create" | "destroy" => {
                         self.sequence_command = true;
+                        self.explicit_sequence |= keyword.eq_ignore_ascii_case("participant");
                     }
                     _ => {
                         self.sequence |= sequence::divider_body(line).is_some()

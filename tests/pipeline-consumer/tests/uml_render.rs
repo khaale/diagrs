@@ -759,3 +759,160 @@ fn residual_class_rows_and_object_decorations_render_at_their_semantic_ends() {
     let svg = std::str::from_utf8(&recovered.artifact.bytes).unwrap();
     assert!(svg.contains("<title>Pier</title>") && svg.contains("<title>Ferry</title>"));
 }
+
+#[test]
+fn class_dispatch_renders_mixed_shapes_links_and_legend_only_blocks() {
+    use diagrs::{
+        graphics::{Color, PathFill},
+        structural::{presentation::uml::ClassObject, uml::class},
+    };
+
+    let bodies: Vec<_> = include_str!("../../plantuml-baseline/cases/class-dispatch/input.puml")
+        .split_terminator("@enduml")
+        .filter_map(|block| block.trim().split_once('\n'))
+        .map(|(_, body)| body.trim_end())
+        .collect();
+    for index in 0..8 {
+        let (block, rendered) = render(bodies[index]);
+        #[cfg(feature = "classic-layout")]
+        assert_eq!(rendered.engine, "graphviz-rust");
+        assert!(rendered.warnings.is_empty(), "{:?}", rendered.warnings);
+        let model = block.model::<class::Class>().unwrap();
+        let view = rendered.view::<Diagram<ClassObject>>().unwrap();
+        let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+        let xml = roxmltree::Document::parse(svg).unwrap();
+        let titles: Vec<_> = xml
+            .descendants()
+            .filter(|n| n.has_tag_name("title"))
+            .filter_map(|n| n.text())
+            .collect();
+        let labels: &[&str] = match index {
+            0 => &["Seed vault", "Seed inventory", "lot", "stores"],
+            1 => &["Label", "Meaning", "Stored", "Available"],
+            2 => &[
+                "Palette index",
+                "teinté",
+                "Deep blue",
+                "Brush settings",
+                "fill=even",
+                "chooses",
+            ],
+            3 => &[
+                "Trail register",
+                "north",
+                "Pine ridge",
+                "Route notes",
+                "status",
+                "Open",
+            ],
+            4 => &["Code", "Status", "Provisional"],
+            5 => &[
+                "Parcel",
+                "In transit",
+                "updates",
+                "Check label",
+                "Sorting arm",
+                "Scan cache",
+            ],
+            6 => &["Packing data", "Crate inventory", "Crate buffer", "stages"],
+            7 => &[
+                "Inspection cabinet",
+                "Packing bench",
+                "Dispatch station",
+                "Crate sample",
+                "profile = Standard",
+                "passes to",
+            ],
+            _ => unreachable!(),
+        };
+        for label in labels {
+            assert!(
+                titles.iter().any(|title| title.contains(label)),
+                "missing {label} in {titles:?}"
+            );
+        }
+
+        for classifier in model.graph().elements() {
+            let (fill, curved) = match classifier.kind {
+                class::ClassifierKind::Queue => (Color(173, 216, 230), true),
+                class::ClassifierKind::Rectangle => (Color(144, 238, 144), false),
+                _ => continue,
+            };
+            let shape = rendered
+                .scene
+                .items
+                .iter()
+                .find_map(|item| {
+                    let id = item.occurrence?;
+                    if view.object(id) != Some(&ClassObject::Classifier(classifier.id)) {
+                        return None;
+                    }
+                    assert_eq!(view.origin(id), Some(&classifier.origin));
+                    match &item.paint {
+                        Paint::Path {
+                            commands,
+                            fill: Some(color),
+                            ..
+                        }
+                        | Paint::StyledPath {
+                            commands,
+                            fill: Some(PathFill::Solid(color)),
+                            ..
+                        } if *color == fill => Some(commands),
+                        _ => None,
+                    }
+                })
+                .expect("missing source-linked, filled shape");
+            assert_eq!(
+                shape
+                    .iter()
+                    .any(|command| matches!(command, PathCommand::Cubic(..))),
+                curved
+            );
+        }
+
+        for link in model.enclosure_relations() {
+            let rendered_paths = rendered
+                .scene
+                .items
+                .iter()
+                .filter(|item| {
+                    let Some(id) = item.occurrence else {
+                        return false;
+                    };
+                    if view.object(id) != Some(&ClassObject::EnclosureRelation(link.id)) {
+                        return false;
+                    }
+                    assert_eq!(view.origin(id), Some(&link.origin));
+                    matches!(item.paint, Paint::Path { .. } | Paint::StyledPath { .. })
+                })
+                .count();
+            if link.label.is_some() {
+                assert!(
+                    rendered_paths >= 2,
+                    "expected the enclosure edge and arrowhead"
+                );
+            } else {
+                assert_eq!(rendered_paths, 0, "hidden enclosure link must stay hidden");
+            }
+        }
+
+        for relation in model
+            .graph()
+            .relations()
+            .iter()
+            .filter(|relation| relation.kind == class::RelationKind::BidirectionalAssociation)
+        {
+            let arrows = rendered.scene.items.iter().filter(|item| {
+                let Some(id) = item.occurrence else { return false };
+                if view.object(id) != Some(&ClassObject::Relation(relation.id)) {
+                    return false;
+                }
+                assert_eq!(view.origin(id), Some(&relation.origin));
+                matches!(&item.paint, Paint::Path { commands, .. }
+                    if matches!(commands.as_slice(), [PathCommand::Move(_), PathCommand::Line(_), PathCommand::Line(_)]))
+            }).count();
+            assert_eq!(arrows, 2, "one arrowhead at each authored end");
+        }
+    }
+}

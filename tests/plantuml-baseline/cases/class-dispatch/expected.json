@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "origin": "Independently authored for close-plantuml-class-dispatch-gaps",
+    "source": "input.puml",
+    "review": "Java 1.2026.2 in SANDBOX. The SVG shows the node enclosure with its Entity content, legends without classifiers, maps with key and value cells, two headed ends on the mixed State link, a blue Queue cylinder, a green Rectangle, enclosed objects, and a visible link between enclosures. The malformed blocks exercise recovery before a valid Sequence sibling."
+  },
+  "java_version": "1.2026.2",
+  "blocks": [
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Seed vault", "Seed inventory", "Batch", "lot: Integer", "stores"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Label", "Meaning", "Stored", "Available"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Palette index", "teinté", "Deep blue", "Brush settings", "{edge=round, fill=even}", "chooses", "Handle"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Trail register", "north", "Pine ridge", "Route notes", "status", "Open"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Code", "Status", "N", "Provisional"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Parcel", "Check label", "Sorting arm", "Scan cache", "In transit", "updates"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Packing data", "Crate inventory", "count: Integer", "Crate buffer", "stages"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Inspection cabinet", "Packing bench", "Dispatch station", "Crate sample", "profile = Standard", "checks", "passes to", "illustrates"]}}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"scene": {"labels": ["map Wrong {", "Receiver", "class Fake, state Ready, node Test", "allowmixing", "map StillLiteral {"]}}},
+    {"java": {"status": "accepted", "type": "STATE"}, "facts": {"scene": {"labels": ["Queued"]}}},
+    {"java": {"status": "accepted", "type": "DESCRIPTION"}, "facts": {"scene": {"labels": ["Dispatch rack", "Shipping manifest", "ships from"]}}},
+    {"java": {"status": "rejected", "line": 2, "message": "Use 'allowmixing' if you want to mix classes and other UML elements. (Assumed diagram type: class)"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 2, "message": "Use 'allowmixing' if you want to mix classes and other UML elements. (Assumed diagram type: class)"}, "facts": {}},
+    {"java": {"status": "rejected", "line": 3, "message": "Map definition should contains key => value (Assumed diagram type: class)"}, "facts": {}},
+    {"java": {"status": "accepted", "type": "SEQUENCE"}, "facts": {"scene": {"labels": ["Clerk", "Courier", "hands off"]}}},
+    {"java": {"status": "accepted", "type": "CLASS"}, "facts": {"scene": {"labels": ["Beacon", "Tray", "Storage shelf", "Packing tray", "Seal", "locates", "revisits"]}}}
+  ]
+}

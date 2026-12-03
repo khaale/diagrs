@@ -4,7 +4,7 @@ use diagrs_graphics::OccurrenceId as Id;
 use super::{CompoundFamily, Diagram, Edge, Ending, Glyph, Label};
 use crate::{
     uml::{class, deployment, object, use_case, Element, Graph, Id as ModelId, Relation},
-    Direction,
+    Direction, Symbol,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -13,6 +13,7 @@ pub enum ClassObject {
     Package(class::PackageId),
     Member(class::MemberId),
     Relation(class::RelationId),
+    EnclosureRelation(class::EnclosureRelationId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,15 +80,18 @@ impl CompoundFamily for class::Class {
                     }
                     labels.push((label, ClassObject::Member(member.id)));
                 }
-            } else if model.members_of(classifier.id).any(|member| {
-                matches!(
-                    member.kind,
-                    class::MemberKind::Separator | class::MemberKind::TextRow
-                )
-            }) {
+            } else if matches!(classifier.kind, Map | Object)
+                || model.members_of(classifier.id).any(|member| {
+                    matches!(
+                        member.kind,
+                        class::MemberKind::Separator | class::MemberKind::TextRow
+                    )
+                })
+            {
                 for (index, member) in model.members_of(classifier.id).enumerate() {
                     let mut label = member_label(member);
-                    label.divider = index == 0 && label.section_rule.is_none();
+                    label.divider =
+                        (index == 0 || classifier.kind == Map) && label.section_rule.is_none();
                     labels.push((label, ClassObject::Member(member.id)));
                 }
             } else {
@@ -109,10 +113,17 @@ impl CompoundFamily for class::Class {
             }
             let id = diagram.node(
                 model.package_of(classifier.id).map(|id| packages[id.0]),
-                if classifier.kind == Component {
-                    Glyph::Component
-                } else {
-                    Glyph::Classifier
+                match classifier.kind {
+                    Component => Glyph::Component,
+                    Rectangle => Glyph::Boundary,
+                    Queue => Glyph::Symbol(Symbol::Queue),
+                    Agent => Glyph::Symbol(Symbol::Agent),
+                    Action => Glyph::Symbol(Symbol::Action),
+                    Database => Glyph::Symbol(Symbol::Database),
+                    Node => Glyph::Deployment,
+                    State => Glyph::State,
+                    Object => Glyph::Instance,
+                    _ => Glyph::Classifier,
                 },
                 &classifier.origin,
                 association,
@@ -127,40 +138,61 @@ impl CompoundFamily for class::Class {
             diagram.node_keys.insert(id, classifier.id.into());
             elements.push(id);
         }
-        relations(
-            &mut diagram,
-            &elements,
-            model.graph(),
-            ClassObject::Relation,
-            |relation| {
-                use class::RelationKind::*;
-                let (ending, dashed) = match relation.kind {
-                    Association => (Ending::None, false),
-                    DirectedAssociation => (Ending::Arrow, false),
-                    Inheritance => (Ending::Triangle, false),
-                    Realization => (Ending::Triangle, true),
-                    Composition | Aggregation => (Ending::None, false),
-                    EntityRelationship => (
-                        model
-                            .relation_details(relation.id)
-                            .and_then(|details| details.to.cardinality)
-                            .map_or(Ending::None, Ending::Cardinality),
-                        false,
-                    ),
-                };
-                (
+        let occurrence = |endpoint| match endpoint {
+            class::Endpoint::Classifier(id) => elements[id.index()],
+            class::Endpoint::Package(id) => packages[id.index()],
+        };
+        use class::RelationKind::*;
+        for (key, link) in model.links().enumerate() {
+            let (kind, from, to, origin, label, object, details) = match link {
+                class::Link::Classifier(relation) => (
+                    relation.kind,
+                    class::Endpoint::Classifier(relation.from),
+                    class::Endpoint::Classifier(relation.to),
+                    &relation.origin,
+                    &relation.label,
+                    ClassObject::Relation(relation.id),
+                    model.relation_details(relation.id),
+                ),
+                class::Link::Enclosure(relation) => (
+                    relation.kind,
+                    relation.from,
+                    relation.to,
+                    &relation.origin,
+                    &relation.label,
+                    ClassObject::EnclosureRelation(relation.id),
+                    None,
+                ),
+            };
+            let (ending, dashed) = match kind {
+                Association | Composition | Aggregation => (Ending::None, false),
+                DirectedAssociation | BidirectionalAssociation => (Ending::Arrow, false),
+                Inheritance => (Ending::Triangle, false),
+                Realization => (Ending::Triangle, true),
+                EntityRelationship => (
+                    details
+                        .and_then(|details| details.to.cardinality)
+                        .map_or(Ending::None, Ending::Cardinality),
+                    false,
+                ),
+            };
+            let id = diagram.edge(
+                Edge {
+                    from: occurrence(from),
+                    to: occurrence(to),
+                    label: label.clone().unwrap_or_default(),
                     ending,
                     dashed,
-                    relation.label.clone().unwrap_or_default(),
-                    None,
-                )
-            },
-        );
-        for ((id, _), relation) in diagram.edges.iter().zip(model.graph().relations()) {
-            let details = model.relation_details(relation.id);
-            let start = match relation.kind {
-                class::RelationKind::Composition => Ending::Diamond { filled: true },
-                class::RelationKind::Aggregation => Ending::Diamond { filled: false },
+                    stereotype: None,
+                },
+                origin,
+                object,
+            );
+            diagram.set_relation_key(id, key);
+            let start = match kind {
+                BidirectionalAssociation => Ending::Arrow,
+                Composition => Ending::Diamond { filled: true },
+                Aggregation => Ending::Diamond { filled: false },
                 _ => details
                     .and_then(|details| details.from.cardinality)
                     .map_or(Ending::None, Ending::Cardinality),
@@ -173,7 +205,7 @@ impl CompoundFamily for class::Class {
             });
             if !matches!(start, Ending::None) || multiplicities.iter().any(Option::is_some) {
                 diagram.edge_ends.insert(
-                    *id,
+                    id,
                     super::EdgeEnds {
                         start,
                         multiplicities,
@@ -217,6 +249,14 @@ fn signature(member: &class::Member) -> String {
     if let Some(ty) = &member.type_name {
         label.push_str(" : ");
         label.push_str(ty);
+    }
+    if let Some(value) = &member.details.value {
+        label.push_str(if member.kind == MemberKind::MapEntry {
+            "   "
+        } else {
+            " = "
+        });
+        label.push_str(value);
     }
     for role in &member.details.stereotypes {
         label.push_str(&format!(" «{role}»"));

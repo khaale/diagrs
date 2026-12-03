@@ -18,9 +18,15 @@ pub enum DeclarationKind {
     Interface,
     Enum,
     Entity,
+    Map,
     Package,
     Database,
     Object,
+    Rectangle,
+    Queue,
+    State,
+    Agent,
+    Action,
     Actor,
     UseCase,
     Boundary,
@@ -35,9 +41,15 @@ impl DeclarationKind {
                 "class"
             }
             Self::Component => "component",
+            Self::Map => "map",
             Self::Package => "package",
             Self::Database => "database",
             Self::Object => "object",
+            Self::Rectangle => "rectangle",
+            Self::Queue => "queue",
+            Self::State => "state",
+            Self::Agent => "agent",
+            Self::Action => "action",
             Self::Actor => "actor",
             Self::UseCase => "usecase",
             Self::Boundary => "rectangle",
@@ -46,8 +58,14 @@ impl DeclarationKind {
         }
     }
 
-    fn is_package(self) -> bool {
-        matches!(self, Self::Package | Self::Database)
+    fn package_shape(self) -> Option<diagrs_core::PackageShape> {
+        use diagrs_core::PackageShape;
+        match self {
+            Self::Database => Some(PackageShape::Database),
+            Self::Node => Some(PackageShape::Node),
+            Self::Rectangle | Self::Component => Some(PackageShape::Rectangle),
+            _ => None,
+        }
     }
 }
 
@@ -131,6 +149,10 @@ pub enum Command {
         #[serde(skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
+    MapEntry {
+        key: String,
+        value: String,
+    },
     Relation {
         left: String,
         right: String,
@@ -138,6 +160,8 @@ pub enum Command {
         left_member: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         right_member: Option<String>,
+        #[serde(skip)]
+        right_member_label: Option<String>,
         arrow: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         left_multiplicity: Option<String>,
@@ -238,7 +262,15 @@ pub(crate) fn evidence(line: &str) -> Option<DiagramKind> {
     };
     if !matches!(
         word,
-        "class" | "interface" | "enum" | "entity" | "object" | "usecase" | "node" | "artifact"
+        "class"
+            | "interface"
+            | "enum"
+            | "entity"
+            | "object"
+            | "usecase"
+            | "node"
+            | "artifact"
+            | "map"
     ) {
         return None;
     }
@@ -249,6 +281,7 @@ pub(crate) fn evidence(line: &str) -> Option<DiagramKind> {
     }
     match word {
         "class" | "enum" => Some(DiagramKind::Class),
+        "map" if opens_map(line) => Some(DiagramKind::Class),
         "interface"
             if matches!(
                 declaration(DiagramKind::Class, line, |_| None),
@@ -284,6 +317,7 @@ pub(crate) fn opens_member_body(line: &str) -> bool {
                         | DeclarationKind::Interface
                         | DeclarationKind::Enum
                         | DeclarationKind::Entity
+                        | DeclarationKind::Map
                         | DeclarationKind::Object,
                     opens_body: true,
                     ..
@@ -294,14 +328,45 @@ pub(crate) fn opens_member_body(line: &str) -> bool {
 
 pub(crate) fn opens_package(line: &str) -> bool {
     let (word, _) = words(line);
-    (word.eq_ignore_ascii_case("package") || word.eq_ignore_ascii_case("database"))
-        && matches!(
-            declaration(DiagramKind::Class, line, |_| None),
-            Some(Command::Declaration {
-                opens_body: true,
+    matches!(
+        word.to_ascii_lowercase().as_str(),
+        "package" | "database" | "node" | "rectangle" | "component"
+    ) && matches!(
+        declaration(DiagramKind::Class, line, |_| None),
+        Some(Command::Declaration {
+            opens_body: true,
+            ..
+        })
+    )
+}
+
+pub(crate) fn opens_map(line: &str) -> bool {
+    matches!(
+        declaration(DiagramKind::Class, line, |_| None),
+        Some(Command::Declaration {
+            declaration_kind: DeclarationKind::Map,
+            opens_body: true,
+            ..
+        })
+    )
+}
+
+pub(crate) fn allow_mixing(line: &str) -> bool {
+    line == "allowmixing"
+}
+
+pub(crate) fn class_presentation(kind: &NodeKind) -> bool {
+    use crate::ast::shared::Command;
+    matches!(
+        kind,
+        NodeKind::Shared(
+            Command::Annotation {
+                kind: diagrs_core::AnnotationKind::Legend | diagrs_core::AnnotationKind::Title,
                 ..
-            })
+            } | Command::SkinStart(_)
+                | Command::SkinParam { .. }
         )
+    )
 }
 
 fn class_body_delta(line: &str) -> i32 {
@@ -323,10 +388,18 @@ fn words(line: &str) -> (&str, &str) {
 pub(crate) struct Parser {
     bodies: Vec<Option<DeclarationKind>>,
     opaque_depth: i32,
-    pub(crate) allow_mixing: bool,
+    allow_mixing: bool,
+    class_maps: bool,
 }
 
 impl Parser {
+    pub(crate) fn new(class_maps: bool) -> Self {
+        Self {
+            class_maps,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn parse(
         &mut self,
         family: DiagramKind,
@@ -397,16 +470,23 @@ impl Parser {
                 })
             }),
             Some(DeclarationKind::Object) => Some(field(line)),
-            _ if self.allow_mixing && line == "allowmixing" => Some(Command::AllowMixing),
-            _ if self.allow_mixing && words(line).0 == "component" => {
-                mixed_component(line).or_else(|| relation(family, line))
+            Some(DeclarationKind::Map) => map_entry(line),
+            _ if family == DiagramKind::Class && allow_mixing(line) => {
+                self.allow_mixing = true;
+                Some(Command::AllowMixing)
             }
             _ if crate::ast::shared::together(line) => {
                 self.bodies.push(None);
                 return NodeKind::StructuralUml(Command::Together);
             }
             _ => declaration(family, line, |name| Some(origin_of(name)))
-                .or_else(|| relation(family, line)),
+                .filter(|command| family != DiagramKind::Class || self.permits(command))
+                .or_else(|| {
+                    (self.allow_mixing && words(line).0 == "component")
+                        .then(|| mixed_component(line))
+                        .flatten()
+                })
+                .or_else(|| relation(family, line, self.class_maps)),
         };
         if let Some(command) = command {
             if let Command::Declaration {
@@ -419,11 +499,33 @@ impl Parser {
             }
             return NodeKind::StructuralUml(command);
         }
+        if self.bodies.last().copied().flatten() == Some(DeclarationKind::Map) {
+            return diagnostic(
+                DiagnosticKind::Syntax,
+                "Expected a map entry with key => value",
+            );
+        }
         self.opaque_depth = body_delta().max(0);
         diagnostic(
             DiagnosticKind::Unsupported,
             "Command is outside the structural UML subset",
         )
+    }
+
+    fn permits(&self, command: &Command) -> bool {
+        use DeclarationKind::*;
+        match command {
+            Command::Declaration {
+                declaration_kind: Node | Rectangle | Database,
+                opens_body,
+                ..
+            } => *opens_body || self.allow_mixing,
+            Command::Declaration {
+                declaration_kind: Queue | State | Agent | Action | Component,
+                ..
+            } => self.allow_mixing,
+            _ => true,
+        }
     }
 }
 
@@ -451,9 +553,17 @@ fn declaration(
         (DiagramKind::Class, "interface") => Interface,
         (DiagramKind::Class, "enum") => Enum,
         (DiagramKind::Class, "entity") => Entity,
+        (DiagramKind::Class, "map") => Map,
+        (DiagramKind::Class, "rectangle") => Rectangle,
+        (DiagramKind::Class, "node") => Node,
+        (DiagramKind::Class, "queue") => Queue,
+        (DiagramKind::Class, "state") => State,
+        (DiagramKind::Class, "agent") => Agent,
+        (DiagramKind::Class, "action") => Action,
+        (DiagramKind::Class, "component") => Component,
         (DiagramKind::Class, "database") => Database,
         (DiagramKind::Class | DiagramKind::Object, "package") => Package,
-        (DiagramKind::Object, "object") => Object,
+        (DiagramKind::Class | DiagramKind::Object, "object") => Object,
         (DiagramKind::UseCase, "actor") => Actor,
         (DiagramKind::UseCase, "usecase") => UseCase,
         (DiagramKind::UseCase, "rectangle") => Boundary,
@@ -473,6 +583,7 @@ fn declaration(
         let quoted_rhs = rhs.starts_with('"');
         // Classifier and object aliases require one delimited display name.
         if rhs.starts_with('[')
+            || kind == Map && (!quoted_name || quoted_rhs)
             || (matches!(kind, Class | AbstractClass | Interface | Enum | Object)
                 && !(quoted_name || quoted_rhs))
         {
@@ -545,7 +656,9 @@ fn declaration(
     }
     let opens_body = tail == "{";
     if rest.starts_with('[')
-        || (kind == Boundary && !opens_body || kind.is_package() && !opens_body && tail != "{}")
+        || kind == Map && rest.starts_with('"') && alias.is_none()
+        || (matches!(kind, Boundary | Map) && !opens_body
+            || kind == Package && !opens_body && tail != "{}")
         || !(tail.is_empty()
             || opens_body
                 && matches!(
@@ -555,9 +668,12 @@ fn declaration(
                         | Interface
                         | Enum
                         | Entity
+                        | Map
                         | Object
                         | Boundary
                         | Node
+                        | Rectangle
+                        | Component
                         | Package
                         | Database
                 )
@@ -578,6 +694,18 @@ fn declaration(
         spot,
         opens_body,
         inheritance,
+    })
+}
+
+fn map_entry(line: &str) -> Option<Command> {
+    let (key, value) = line.split_once("=>")?;
+    let key = key.trim_end();
+    if key.is_empty() {
+        return None;
+    }
+    Some(Command::MapEntry {
+        key: key.to_owned(),
+        value: value.trim_start().to_owned(),
     })
 }
 
@@ -917,7 +1045,7 @@ pub(crate) fn class_relation_evidence(line: &str) -> bool {
         left_multiplicity,
         right_multiplicity,
         ..
-    }) = relation(DiagramKind::Class, line)
+    }) = relation(DiagramKind::Class, line, false)
     else {
         return false;
     };
@@ -929,10 +1057,11 @@ pub(crate) fn class_relation_evidence(line: &str) -> bool {
     (has_multiplicity || has_decoration) && lower::class_relation_evidence(&arrow, has_multiplicity)
 }
 
-fn relation(family: DiagramKind, line: &str) -> Option<Command> {
-    let object = family == DiagramKind::Object;
-    let (left, left_member, tail) = endpoint(line, object)?;
+fn relation(family: DiagramKind, line: &str, class_maps: bool) -> Option<Command> {
     let member_relation = matches!(family, DiagramKind::Class | DiagramKind::Object);
+    let member_endpoints =
+        family == DiagramKind::Object || family == DiagramKind::Class && class_maps;
+    let (left, left_member, tail) = endpoint(line, member_endpoints)?;
     let (left_multiplicity, tail) = if member_relation {
         multiplicity(tail)?
     } else {
@@ -955,7 +1084,7 @@ fn relation(family: DiagramKind, line: &str) -> Option<Command> {
     } else {
         (None, tail)
     };
-    let (right, mut right_member, suffix) = endpoint(tail, object)?;
+    let (right, mut right_member, suffix) = endpoint(tail, member_endpoints)?;
     let (color, label) = relation_suffix(suffix).or_else(|| {
         // A right qualifier followed by free text is a colon-prefixed link
         // label. Retry with the unqualified owner and its original suffix.
@@ -970,6 +1099,10 @@ fn relation(family: DiagramKind, line: &str) -> Option<Command> {
         right: right.to_owned(),
         left_member: left_member.map(str::to_owned),
         right_member: right_member.map(str::to_owned),
+        right_member_label: right_member
+            .filter(|_| family == DiagramKind::Class)
+            .and_then(|_| name_token(tail).ok()?.1.strip_prefix(':'))
+            .map(|label| label.trim().to_owned()),
         arrow: arrow.to_owned(),
         left_multiplicity,
         right_multiplicity,
@@ -988,9 +1121,9 @@ fn relation_suffix(suffix: &str) -> Option<(Option<&str>, Option<&str>)> {
     Some((color, label))
 }
 
-fn endpoint(input: &str, object: bool) -> Option<(&str, Option<&str>, &str)> {
+fn endpoint(input: &str, accepts_member: bool) -> Option<(&str, Option<&str>, &str)> {
     let (name, tail) = name_token(input).ok()?;
-    if object
+    if accepts_member
         && !input.starts_with('"')
         && !input[..input.len() - tail.len()].ends_with(char::is_whitespace)
     {

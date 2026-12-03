@@ -38,6 +38,7 @@ pub enum Glyph {
     UseCase,
     Deployment,
     Artifact,
+    Symbol(Symbol),
     State,
     CompositeState,
     Initial,
@@ -51,6 +52,7 @@ impl Glyph {
             Self::UseCase => Some(Symbol::UseCase),
             Self::Deployment => Some(Symbol::Node),
             Self::Artifact => Some(Symbol::Artifact),
+            Self::Symbol(symbol) => Some(symbol),
             _ => None,
         }
     }

@@ -157,6 +157,41 @@ fn plantuml_pipe_uses_rust_graphviz_for_cycles_unless_explicitly_overridden() {
 }
 
 #[test]
+fn plantuml_pipe_keeps_class_dispatch_and_recovers_in_order() {
+    let source =
+        include_str!("../../../../tests/plantuml-baseline/cases/class-dispatch/input.puml");
+    let singletons: Vec<_> = source
+        .split_inclusive("@enduml")
+        .filter_map(|block| {
+            let block = block.trim();
+            (!block.is_empty()).then(|| plantuml_svg(block))
+        })
+        .collect();
+    assert_eq!(singletons.len(), 16);
+    for (index, output) in singletons.iter().enumerate() {
+        let expected = if matches!(index, 11..=13) { 200 } else { 0 };
+        assert_eq!(output.status.code(), Some(expected), "block {}", index + 1);
+        assert_eq!(
+            output.stderr.is_empty(),
+            expected == 0,
+            "block {}",
+            index + 1
+        );
+    }
+
+    let batch = plantuml_svg(source);
+    assert_eq!(batch.status.code(), Some(200));
+    let expected: Vec<_> = singletons
+        .into_iter()
+        .flat_map(|output| output.stdout)
+        .collect();
+    assert_eq!(batch.stdout, expected);
+    assert!(std::str::from_utf8(&batch.stdout)
+        .unwrap()
+        .contains("hands off"));
+}
+
+#[test]
 fn plantuml_pipe_renders_numbered_extended_arrows() {
     let source = concat!(
         "@startuml\nautonumber\n",

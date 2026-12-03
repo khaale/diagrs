@@ -1,0 +1,153 @@
+@startuml
+node "Seed vault" as Vault {
+  entity "Seed inventory" as Inventory <<Register>> {
+    * lot: Integer
+  }
+  entity Batch {}
+  Inventory ||-down-o{ Batch : stores
+}
+@enduml
+
+@startuml
+skinparam object {
+  BackgroundColor<<Example>> Wheat
+}
+legend right
+|= Label |= Meaning |
+| Stored | Available |
+endlegend
+@enduml
+
+@startuml
+map "Palette index" as Palette {
+  mist => Soft gray
+  teinté => Deep blue
+}
+map "Brush settings" as Brush {
+  size => Large
+  modes => {edge=round, fill=even}
+}
+Palette::teinté -down-> Brush::size : chooses
+class Handle
+Palette --> Handle::caption
+@enduml
+
+@startuml
+map "Trail register" as Register {
+  north => Pine ridge
+}
+map "Route notes" as Notes {
+  status => Open
+}
+Register::north <-left- Notes::status
+@enduml
+
+@startuml
+legend right
+|= Code |= Status |
+| N | Provisional |
+endlegend
+@enduml
+
+@startuml
+allowmixing
+class Parcel
+action "Check label" as Check
+agent "Sorting arm" as Arm
+database "Scan cache" as Cache
+state "In transit" as Moving
+Parcel <-down-> Moving : updates
+Check --> Arm
+Arm --> Cache
+@enduml
+
+@startuml
+allowmixing
+database "Packing data" as Data #Wheat {
+  entity "Crate inventory" as Inventory {
+    * count: Integer
+  }
+  queue "Crate buffer" as Q #LightBlue
+  Inventory --> Q : stages
+}
+@enduml
+
+@startuml
+allowmixing
+rectangle "Inspection cabinet" as Cabinet #LightGreen
+rectangle "Packing bench" as Bench {
+  class Crate
+  object "Crate sample" as Example {
+    profile = Standard
+  }
+}
+component "Dispatch station" as Dispatch #Wheat {
+  class Manifest
+}
+Bench.Crate --> Cabinet : checks
+Bench --> Dispatch : passes to
+Cabinet -[hidden]up-> Bench
+Bench.Example --> Bench.Crate : illustrates
+@enduml
+
+@startuml
+' allowmixing
+' map Wrong {
+entity "map Wrong {" as Sender
+participant Receiver
+Sender -> Receiver : class Fake, state Ready, node Test
+note right
+allowmixing
+map StillLiteral {
+end note
+@enduml
+
+@startuml
+state "Queued" as Waiting
+[*] --> Waiting
+Waiting --> [*]
+@enduml
+
+@startuml
+node "Dispatch rack" as Rack {
+  artifact "Shipping manifest" as Manifest
+}
+Manifest --> Rack : ships from
+@enduml
+
+@startuml
+class Parcel
+queue "Earlier buffer" as Q
+allowmixing
+Parcel --> Q
+@enduml
+
+@startuml
+class Parcel
+rectangle "Unpermitted cabinet" as R
+Parcel --> R
+@enduml
+
+@startuml
+map Invalid {
+  missing its separator
+}
+@enduml
+
+@startuml
+participant Clerk
+participant Courier
+Clerk -> Courier : hands off
+@enduml
+
+@startuml
+allowmixing
+class Beacon
+Beacon -down-> Tray : locates
+rectangle "Storage shelf" as Shelf {
+  rectangle "Packing tray" as Tray {
+    class Seal
+  }
+}
+Beacon --> Tray : revisits
+@enduml

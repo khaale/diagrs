@@ -210,14 +210,7 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
             .iter()
             .zip(elements)
             .map(|(item, portable)| {
-                let kind = match item.kind {
-                    class::ClassifierKind::Class => "class",
-                    class::ClassifierKind::AbstractClass => "abstract_class",
-                    class::ClassifierKind::Enum => "enum",
-                    class::ClassifierKind::Interface => "interface",
-                    class::ClassifierKind::Entity => "entity",
-                    class::ClassifierKind::Component => "component",
-                };
+                let kind = item.kind.as_str();
                 let authored = source.slice(&item.origin.authored).unwrap();
                 assert_eq!(portable["kind"], kind);
                 assert_eq!(portable["name"], item.name);
@@ -244,13 +237,7 @@ fn class_details_match_reviewed_facts_in_direct_queries_and_inspection() {
             let authored = source.slice(&member.origin.authored).unwrap();
             let node = nodes.iter().find(|node| node["text"] == authored).unwrap();
             let command = &node["syntax"]["command"];
-            let kind = match member.kind {
-                class::MemberKind::EnumLiteral => "enum_literal",
-                class::MemberKind::Attribute => "attribute",
-                class::MemberKind::Operation => "operation",
-                class::MemberKind::Separator => "separator",
-                class::MemberKind::TextRow => "text_row",
-            };
+            let kind = member.kind.as_str();
             let visibility = member.visibility.map(|value| match value {
                 class::Visibility::Private => "private",
                 class::Visibility::Protected => "protected",
@@ -1291,4 +1278,206 @@ fn implicit_classifiers_use_the_current_scope_before_later_foreign_declarations(
         source.slice(diagnostic.source.as_ref().unwrap()),
         Some("Anchor -down-> Beacon")
     );
+}
+
+#[test]
+fn class_dispatch_tracks_mixed_syntax_and_carries_authored_ranges() {
+    use class::{ClassifierKind, EnclosureKind, Endpoint, MemberKind, RelationKind};
+    let source = SourceFile::new(
+        "class-dispatch.puml",
+        include_str!("../../plantuml-baseline/cases/class-dispatch/input.puml"),
+    );
+    let app = application(plantuml::PlantUml::default());
+    let (blocks, _) = app.analyze_recovering(plantuml::NOTATION, &source).unwrap();
+    let ast = inspect(&app, &source, InspectionView::Ast);
+    let portable = inspect(&app, &source, InspectionView::Model);
+
+    let expected = [
+        class::Class::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        diagrs::sequence::Sequence::KEY,
+        diagrs::state::StateMachine::KEY,
+        deployment::Deployment::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        class::Class::KEY,
+        diagrs::sequence::Sequence::KEY,
+        class::Class::KEY,
+    ];
+    assert_eq!(blocks.len(), expected.len());
+    let class_schema = jsonschema::draft202012::new(
+        &serde_json::from_str(include_str!(
+            "../../../crates/families/structural/src/uml/class-v2.schema.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    for (index, (block, family)) in blocks.iter().zip(expected).enumerate() {
+        assert_eq!(ast["blocks"][index]["family"], family);
+        assert_eq!(portable["blocks"][index]["family"], family);
+        assert_eq!(
+            block.validate_strict().is_ok(),
+            !matches!(index, 11..=13),
+            "block {} diagnostics: {:?}",
+            index + 1,
+            block.diagnostics()
+        );
+        if family == class::Class::KEY {
+            class_schema
+                .validate(&portable["blocks"][index]["data"]["payload"])
+                .unwrap();
+        }
+    }
+
+    let node = blocks[0].model::<class::Class>().unwrap();
+    let vault = &node.packages()[0];
+    assert_eq!(vault.enclosure, Some(EnclosureKind::Node));
+    assert_eq!(vault.alias.as_deref(), Some("Vault"));
+    assert_eq!(
+        source.slice(&vault.origin.authored),
+        Some("node \"Seed vault\" as Vault {")
+    );
+    let inventory = &node.graph().elements()[0];
+    assert_eq!(inventory.kind, ClassifierKind::Entity);
+    assert_eq!(node.package_of(inventory.id), Some(vault.id));
+    assert_eq!(node.members()[0].kind, MemberKind::Attribute);
+    assert!(node.members()[0].details.required);
+    assert_eq!(
+        node.graph().relations()[0].kind,
+        RelationKind::EntityRelationship
+    );
+
+    for index in [1, 4] {
+        let model = blocks[index].model::<class::Class>().unwrap();
+        assert!(model.graph().elements().is_empty());
+        assert!(model.graph().relations().is_empty());
+    }
+    let map = blocks[2].model::<class::Class>().unwrap();
+    let [palette, brush, handle] = map.graph().elements() else {
+        panic!("expected two maps and a class")
+    };
+    assert_eq!(palette.kind, ClassifierKind::Map);
+    assert_eq!(palette.alias.as_deref(), Some("Palette"));
+    let entry = &map.members()[1];
+    assert_eq!(
+        (entry.owner, entry.kind, entry.name.as_str()),
+        (palette.id, MemberKind::MapEntry, "teinté")
+    );
+    assert_eq!(entry.details.value.as_deref(), Some("Deep blue"));
+    assert_eq!(
+        source.slice(&entry.origin.authored),
+        Some("teinté => Deep blue")
+    );
+    let relation = &map.graph().relations()[0];
+    assert_eq!((relation.from, relation.to), (palette.id, brush.id));
+    assert_eq!(
+        source.slice(&relation.origin.authored),
+        Some("Palette::teinté -down-> Brush::size : chooses")
+    );
+    let fact = &portable["blocks"][2]["data"]["payload"]["relations"][0];
+    assert_eq!(fact["from_end"], json!({"member": "teinté"}));
+    assert_eq!(fact["to_end"], json!({"member": "size"}));
+    let legacy = &map.graph().relations()[1];
+    assert_eq!((legacy.from, legacy.to), (palette.id, handle.id));
+    assert_eq!(legacy.label.as_deref(), Some(":caption"));
+    assert!(map.relation_details(legacy.id).is_none());
+    let reversed = blocks[3].model::<class::Class>().unwrap();
+    let edge = &reversed.graph().relations()[0];
+    assert_eq!((edge.from.index(), edge.to.index()), (1, 0));
+    let ends = reversed.relation_details(edge.id).unwrap();
+    assert_eq!(ends.from.member.as_deref(), Some("status"));
+    assert_eq!(ends.to.member.as_deref(), Some("north"));
+
+    let state = blocks[5].model::<class::Class>().unwrap();
+    assert_eq!(state.graph().elements()[4].kind, ClassifierKind::State);
+    assert_eq!(
+        state.graph().relations()[0].kind,
+        RelationKind::BidirectionalAssociation
+    );
+
+    let queues = blocks[6].model::<class::Class>().unwrap();
+    let [inventory, queue] = queues.graph().elements() else {
+        panic!("expected an Entity and a Queue")
+    };
+    assert_eq!(queue.kind, ClassifierKind::Queue);
+    assert_eq!(queue.alias.as_deref(), Some("Q"));
+    assert_eq!(queues.package_of(queue.id), Some(queues.packages()[0].id));
+    assert_eq!(
+        source.slice(&queue.origin.authored),
+        Some("queue \"Crate buffer\" as Q #LightBlue")
+    );
+    assert_eq!(
+        (
+            queues.graph().relations()[0].from,
+            queues.graph().relations()[0].to
+        ),
+        (inventory.id, queue.id)
+    );
+    let rectangles = blocks[7].model::<class::Class>().unwrap();
+    assert_eq!(
+        rectangles.graph().elements()[0].kind,
+        ClassifierKind::Rectangle
+    );
+    let [bench, dispatch] = rectangles.packages() else {
+        panic!("expected two enclosures")
+    };
+    assert_eq!(bench.enclosure, Some(EnclosureKind::Rectangle));
+    assert_eq!(dispatch.enclosure, Some(EnclosureKind::Component));
+    let link = &rectangles.enclosure_relations()[0];
+    assert_eq!(
+        (link.from, link.to),
+        (Endpoint::Package(bench.id), Endpoint::Package(dispatch.id))
+    );
+    assert_eq!(
+        source.slice(&link.origin.authored),
+        Some("Bench --> Dispatch : passes to")
+    );
+
+    for (index, authored) in [
+        (11, "queue \"Earlier buffer\" as Q"),
+        (12, "rectangle \"Unpermitted cabinet\" as R"),
+        (13, "missing its separator"),
+    ] {
+        let diagnostics = &portable["blocks"][index]["diagnostics"];
+        assert_eq!(slice(&source, &diagnostics[0]["source"]), authored);
+    }
+    assert_eq!(
+        portable["blocks"][14]["data"]["events"][0]["fact"]["label"],
+        "hands off"
+    );
+    let scoped = blocks[15].model::<class::Class>().unwrap();
+    let tray = scoped
+        .graph()
+        .elements()
+        .iter()
+        .find(|element| element.name == "Tray")
+        .unwrap();
+    assert_eq!(scoped.package_of(tray.id), None);
+    let enclosure = &scoped.packages()[1];
+    assert_eq!(enclosure.name, "Packing tray");
+    assert_eq!(enclosure.alias.as_deref(), Some("Tray"));
+    assert_eq!(enclosure.parent, Some(scoped.packages()[0].id));
+    let [first, second] = scoped.graph().relations() else {
+        panic!("expected both links to the implicit Tray")
+    };
+    assert_eq!((first.to, second.to), (tray.id, tray.id));
+
+    let label_only = SourceFile::new(
+        "class-colon-label.puml",
+        "@startuml\nclass Bracket\nclass Handle\nBracket --> Handle::caption\n@enduml\n",
+    );
+    let syntax = inspect(&app, &label_only, InspectionView::Ast);
+    let nodes = syntax["blocks"][0]["data"]["nodes"].as_array().unwrap();
+    let relation = nodes
+        .iter()
+        .find(|node| node["text"] == "Bracket --> Handle::caption")
+        .unwrap();
+    assert_eq!(relation["syntax"]["command"]["label"], ":caption");
+    assert!(relation["syntax"]["command"]["right_member"].is_null());
 }

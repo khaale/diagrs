@@ -24,7 +24,16 @@
               "interface",
               "enum",
               "entity",
-              "component"
+              "component",
+              "rectangle",
+              "queue",
+              "state",
+              "agent",
+              "action",
+              "database",
+              "node",
+              "object",
+              "map"
             ]
           },
           "parent": {
@@ -44,6 +53,7 @@
               "realization",
               "association",
               "directed_association",
+              "bidirectional_association",
               "composition",
               "aggregation",
               "entity_relationship"
@@ -62,6 +72,12 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/package"
+      }
+    },
+    "enclosure_relations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/enclosure_relation"
       }
     },
     "membership": {
@@ -190,6 +206,9 @@
           "items": {
             "$ref": "#/$defs/origin"
           }
+        },
+        "enclosure": {
+          "enum": ["database", "node", "rectangle", "component"]
         }
       },
       "additionalProperties": false
@@ -293,6 +312,29 @@
       },
       "additionalProperties": false
     },
+    "enclosure_relation": {
+      "type": "object",
+      "required": ["id", "kind", "from", "to", "label", "origin"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["association", "directed_association", "bidirectional_association"] },
+        "from": { "$ref": "#/$defs/enclosure_endpoint" },
+        "to": { "$ref": "#/$defs/enclosure_endpoint" },
+        "label": { "$ref": "#/$defs/text" },
+        "origin": { "$ref": "#/$defs/origin" }
+      },
+      "additionalProperties": false
+    },
+    "enclosure_endpoint": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "classifier": { "$ref": "#/$defs/id" },
+        "package": { "$ref": "#/$defs/id" }
+      },
+      "additionalProperties": false
+    },
     "member": {
       "type": "object",
       "required": [
@@ -316,7 +358,9 @@
             "operation",
             "enum_literal",
             "separator",
-            "text_row"
+            "text_row",
+            "map_entry",
+            "object_field"
           ]
         },
         "name": {
@@ -324,6 +368,9 @@
         },
         "type_name": {
           "$ref": "#/$defs/text"
+        },
+        "value": {
+          "type": "string"
         },
         "visibility": {
           "enum": [
@@ -365,8 +412,10 @@
             "enum": [
               "attribute",
               "enum_literal",
-            "separator",
-            "text_row"
+              "separator",
+              "text_row",
+              "map_entry",
+              "object_field"
             ]
           }
         }
@@ -400,6 +449,7 @@
       "type": "object",
       "properties": {
         "multiplicity": { "type": "string" },
+        "member": { "type": "string" },
         "cardinality": {
           "enum": ["zero_or_one", "exactly_one", "zero_or_many", "one_or_many", "many"]
         }
