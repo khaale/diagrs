@@ -1,0 +1,15 @@
+@startuml
+[*] --> Intake
+Intake --> Handling : accept [valid]
+state Handling {
+  [*] --> Queue
+  state Review {
+    [*] --> Checking
+    Checking --> Checking : retry [pending]
+    Checking --> [*] : approve [complete]
+  }
+  Queue --> Review : claim [available]
+  Review --> [*] : finish
+}
+Handling --> [*] : archive / notify
+@enduml

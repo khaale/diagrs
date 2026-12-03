@@ -17,8 +17,8 @@ scripts and editor commands. Configure integrations that invoke
 `java -jar plantuml.jar` to call the launcher or `diagrs plantuml`.
 
 The command runs without a JVM, external fonts or an external Graphviz command.
-Component, Class, Object, Use Case and Deployment default to the bundled
-`graphviz-rust` engine. Use `!pragma layout elk` to select ELK. State uses
-ELK by default. Placement and export failures report an error to standard error.
+Component, Class, Object, Use Case, Deployment and State default to the bundled
+`graphviz-rust` engine. Use `!pragma layout elk` to select ELK. Placement
+and export failures report an error to standard error.
 See the [compatibility matrix](../../../docs/compatibility/plantuml-cli.md) for
 the verified flags and invocation behavior.

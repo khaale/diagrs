@@ -75,7 +75,8 @@ authored placement adapter retains relative geometry in root-view coordinates.
 The existing SVG and PNG exporters consume the same scene.
 
 The facade's `uml-render` feature registers Class, Object, Use Case,
-Deployment and State over the measured compound graph and its ELK adapter.
+Deployment and State over the measured compound graph. These pipelines register
+ELK and the Graphviz engines enabled on the host.
 The family presenters choose glyphs and resolve measured labels before
 placement. Timing has a separate replaceable layout contract, with ordered
 lifeline bands and one tick placement shared by their changes and messages.

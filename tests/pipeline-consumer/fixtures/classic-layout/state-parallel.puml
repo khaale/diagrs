@@ -1,0 +1,14 @@
+@startuml
+state Receiving {
+  [*] --> Arrive
+  Arrive --> Check : inspect parcel
+  Check --> [*]
+}
+state Shipping {
+  [*] --> Stage
+  Stage --> Load : seal container
+  Load --> [*]
+}
+Receiving --> Shipping : forward
+Receiving --> Shipping : reroute
+@enduml

@@ -1,0 +1,7 @@
+@startuml
+left to right direction
+[*] --> Idle
+Idle --> Working : start [ready]
+Working -right-> Done : pack / seal
+Done --> [*]
+@enduml

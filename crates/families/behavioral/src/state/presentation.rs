@@ -15,6 +15,7 @@ pub enum StateObject {
 
 impl CompoundFamily for StateMachine {
     type Object = StateObject;
+    const CLEAR_EDGE_LABELS: bool = true;
 
     fn authored_presentation(block: &Block) -> Option<&UmlPresentation> {
         block

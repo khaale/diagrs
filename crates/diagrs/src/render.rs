@@ -351,12 +351,21 @@ where
         all(feature = "graphviz", any(target_os = "macos", target_os = "linux"))
     ))]
     {
+        use diagrs_behavioral::state::StateMachine;
         use diagrs_core::Family;
         use diagrs_structural::uml::{
             class::Class, deployment::Deployment, object::Object, use_case::UseCase,
         };
 
-        if [Class::KEY, Object::KEY, UseCase::KEY, Deployment::KEY].contains(&F::KEY) {
+        if [
+            Class::KEY,
+            Object::KEY,
+            UseCase::KEY,
+            Deployment::KEY,
+            StateMachine::KEY,
+        ]
+        .contains(&F::KEY)
+        {
             #[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
             pipeline.register_engine("graphviz", diagrs_graphviz::Graphviz);
             #[cfg(feature = "graphviz-rust")]

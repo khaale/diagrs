@@ -258,8 +258,8 @@ pub(super) fn place(
         placement.edge_curves.insert(edge.id, paths);
     }
 
-    if input.orthogonal() {
-        exterior.extend(clear_ortho_labels(input, &mut placement));
+    if input.orthogonal() || input.graph.clear_edge_labels {
+        exterior.extend(clear_edge_labels(input, &mut placement));
     }
     fit_exterior(input, &mut placement, exterior);
     Ok(LayoutOutput {
@@ -544,9 +544,9 @@ fn reversed(path: CubicPath) -> CubicPath {
     }
 }
 
-// Dot places orthogonal edge labels externally. Its placement precedes
-// port projection and doesn't consider the borders of containing clusters.
-fn clear_ortho_labels(input: &Input<'_>, placement: &mut PlacedGraph) -> Vec<Rect> {
+// Dot can center a same-rank label on its own spline. Exterior labels on
+// orthogonal routes can collide after endpoint projection.
+fn clear_edge_labels(input: &Input<'_>, placement: &mut PlacedGraph) -> Vec<Rect> {
     let labels: Vec<_> = input
         .graph
         .edges
@@ -577,6 +577,15 @@ fn clear_ortho_labels(input: &Input<'_>, placement: &mut PlacedGraph) -> Vec<Rec
             };
             let se = Point { x: ne.x, y: sw.y };
             occupied.extend([(nw, ne), (ne, se), (se, sw), (sw, nw)].map(segment_bounds));
+            if input.graph.clear_edge_labels {
+                occupied.push(Rect {
+                    origin: bounds.origin,
+                    size: Size {
+                        width: bounds.size.width,
+                        height: (node.header_height() + 2.0 * LABEL_INSET).min(bounds.size.height),
+                    },
+                });
+            }
         } else {
             occupied.push(bounds);
         }
@@ -612,13 +621,21 @@ fn clear_ortho_labels(input: &Input<'_>, placement: &mut PlacedGraph) -> Vec<Rec
         }
     }
     for path in placement.edge_curves.values().flatten() {
-        let points = path.segments.iter().map(|segment| segment.end);
-        occupied.extend(
-            std::iter::once(path.start)
-                .chain(points.clone())
-                .zip(points)
-                .map(segment_bounds),
-        );
+        if input.orthogonal() {
+            let points = path.segments.iter().map(|segment| segment.end);
+            occupied.extend(
+                std::iter::once(path.start)
+                    .chain(points.clone())
+                    .zip(points)
+                    .map(segment_bounds),
+            );
+        } else {
+            occupied.extend(
+                path.sample()
+                    .windows(2)
+                    .map(|p| segment_bounds((p[0], p[1]))),
+            );
+        }
     }
 
     let mut labels = labels;

@@ -1,9 +1,9 @@
 # PlantUML structural layout engines
 
 The native CLI, PlantUML compatibility CLI and browser package use
-`graphviz-rust` by default for PlantUML Component, Class, Object, Use Case
-and Deployment, including nested graphs. State uses ELK. Sequence, Activity,
-Timing, Files and structured data use their family engines.
+`graphviz-rust` by default for PlantUML Component, Class, Object, Use Case,
+Deployment and [State](plantuml-state-graphviz.md), including nested graphs.
+Sequence, Activity, Timing, Files and structured data use their family engines.
 
 | Host | `graphviz-rust` | `graphviz` |
 |---|---|---|
@@ -11,7 +11,7 @@ Timing, Files and structured data use their family engines.
 | Linux native | Bundled in the CLI build configuration | Explicit. Requires Graphviz 13+ and matching plugins |
 | Windows native | Bundled in the CLI build configuration | Unavailable |
 | Browser WASM | Bundled, built for `wasm32-unknown-unknown` | Unavailable |
-| Rust library | Enable `graphviz-rust` with the built-in structural pipelines. With `plantuml`, this becomes the default for its five structural families | Enable `graphviz` on macOS and Linux, or register `diagrs::graphviz::Graphviz` in a compatible pipeline |
+| Rust library | Enable `graphviz-rust` with the built-in structural pipelines. With `plantuml`, this becomes the default for these six PlantUML families | Enable `graphviz` on macOS and Linux, or register `diagrs::graphviz::Graphviz` in a compatible pipeline |
 
 Select ELK with `diagrs render --layout elk`, an authored
 `!pragma layout elk`, or a Rust application default. The one-call override

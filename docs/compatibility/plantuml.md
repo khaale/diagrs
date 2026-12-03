@@ -51,9 +51,11 @@ All nine types are targeted for syntax and semantic analysis. A partial cell rec
 | [Timing](#behavioral-uml-scope) | Partial | Partial |
 
 All nine UML families have SVG and PNG pipelines for the supported subsets.
-Component, Class, Object, Use Case and Deployment default to portable Graphviz
-on the released hosts, including nested graphs. ELK is available by explicit
-selection for those families. State uses ELK by default. Timing uses
+Component, Class, Object, Use Case, Deployment and State default to portable
+Graphviz on hosts that bundle it, including nested graphs. ELK is available
+by explicit selection for these families. [State layout evidence](plantuml-state-graphviz.md)
+
+Timing uses
 a shared time axis with separate lifeline bands. The
 [native CLI](../../crates/apps/diagrs-cli/README.md), PlantUML shim and
 [browser package](../../crates/bindings/wasm/README.md) use the same presenters.
@@ -114,7 +116,7 @@ compare authored semantic expectations, source origins and independent model pro
 | Type | Verified subset | Open input gaps |
 |---|---|---|
 | Activity | Current `start`, `:action;`, `if/then/else/endif` and `stop`; legacy `(*)` and chained arrows to quoted actions, with labeled branches and a merge. [Activity connector styles](plantuml-style-cascade.md) · [Equivalent flows](../../tests/plantuml-baseline/cases/activity-flow/expected.json) · [Multiline actions, images, links and rich guards](examples/creole-activity.md) | Fork/join and split, loops and break, switch/elseif, goto and labels, early termination, swimlanes and groups, connector nodes, additional action styles, and additional annotation forms. Legacy open gaps include aliases, explicit named sources, synchronization bars, and directional arrows. [Current guide](https://plantuml.com/activity-diagram-beta) · [Legacy guide](https://plantuml.com/activity-diagram-legacy) |
-| State | Simple and composite declarations in both alias orders. Same-scope transitions bind to aliases and retain ordered event, guard and action fields, including with implicit states and initial/final endpoints. Ordered description rows, directional transitions and empty-description visibility are supported within State blocks. [Alias orders](../../tests/plantuml-baseline/cases/state-alias-orders/expected.json) · [Residual State evidence](plantuml-state-input.md) · [Composite State transitions](examples/state-transitions.md) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, additional arrow and description-owner forms, notes, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
+| State | Simple and composite declarations in both alias orders. Same-scope transitions bind to aliases and retain ordered event, guard and action fields, including with implicit states and initial/final endpoints. Ordered description rows, directional transitions and empty-description visibility are supported within State blocks. [Alias orders](../../tests/plantuml-baseline/cases/state-alias-orders/expected.json) · [Residual State evidence](plantuml-state-input.md) · [Composite State transitions](examples/state-transitions.md) · [Node and transition notes](plantuml-state-graphviz.md) | Cross-scope references and concurrent regions, history/choice/fork/join pseudostates, entry/exit points, pins and expansion nodes, additional arrow and description-owner forms, other note variants, frames and JSON data. [State guide](https://plantuml.com/state-diagram) |
 | Timing | Robust and concise lifelines, explicit nonnegative integer timestamps, named changes and same-time messages. Events sort by timestamp and preserve authored order at a shared time. [Timing changes and messages](examples/timing-events.md) | Relative, negative, decimal and date times, anchors and participant-oriented time, clock/binary/analog lifelines, hidden or compound states, messages with different endpoint times, signal annotations, constraints, highlighted periods, authored scaling, time axis controls and additional presentation constructs. [Timing guide](https://plantuml.com/timing-diagram) |
 
 Pinned Java accepts both State alias orders and displays the same labels.

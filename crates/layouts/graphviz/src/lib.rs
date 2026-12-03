@@ -317,8 +317,8 @@ impl<'a> Input<'a> {
             [edge.from, edge.to]
         };
         let id = edge.id.0;
-        let tail = self.endpoint(from, self.departure(edge, !reverse), true);
-        let head = self.endpoint(to, self.departure(edge, reverse), false);
+        let tail = self.route_endpoint(edge, !reverse, true);
+        let head = self.route_endpoint(edge, reverse, false);
         write!(dot, "{tail} -> {head} [id=e{id}").unwrap();
         if edge.hidden {
             dot.push_str(",style=invis");
@@ -373,6 +373,35 @@ impl<'a> Input<'a> {
             && self.graph.conventional_layout.is_some()
             && self.nodes.get(&id).is_some_and(|node| node.caption_anchor)
             && !self.is_cluster(id)
+    }
+
+    fn route_endpoint(&self, edge: &MeasuredEdge, source: bool, tail: bool) -> String {
+        let (id, other) = if source {
+            (edge.from, edge.to)
+        } else {
+            (edge.to, edge.from)
+        };
+        let departure = self.departure(edge, source);
+        // Rank a compound at its internal initial/final state when the flow
+        // follows the diagram axis. lhead/ltail still clip at the original frame.
+        let follows_axis = departure
+            == if source {
+                self.direction
+            } else {
+                self.direction.reversed()
+            };
+        let terminal = self
+            .graph
+            .compound_terminals
+            .get(&id)
+            .filter(|_| follows_axis && !self.inside(other, id))
+            .and_then(|terminals| terminals[usize::from(source)])
+            .filter(|terminal| {
+                self.nodes
+                    .get(terminal)
+                    .is_some_and(|node| node.parent == Some(id))
+            });
+        self.endpoint(terminal.unwrap_or(id), departure, tail)
     }
 
     fn endpoint(&self, id: Id, departure: Direction, tail: bool) -> String {

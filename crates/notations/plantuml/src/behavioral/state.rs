@@ -207,6 +207,7 @@ fn arrow(ends: &str) -> Option<(&str, &str, &str, Option<Direction>)> {
 pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
     let mut model = Model::default();
     let mut presentation = crate::uml_presentation::Source::new(ast, "statediagram");
+    presentation.data_mut().conventional_layout = Some(crate::ast::conventional_layout(ast));
     let mut names = HashMap::new();
     let mut scopes = Vec::<StateId>::new();
     let mut references = Vec::new();
@@ -433,7 +434,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             if let Some((_, label)) = raw.split_once(':') {
                 presentation.label(span, label.trim(), &transition.label(), true);
             }
-            let (_, style) = crate::styles::connector::ConnectorStyle::from_token(arrow, None)
+            let (bare, style) = crate::styles::connector::ConnectorStyle::from_token(arrow, None)
                 .expect("validated State connector");
             if let Some(color) = color {
                 let Some(value) = crate::styles::rgb(color) else {
@@ -464,9 +465,21 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                 }
             }
             presentation.connector(span, &style);
+            let sideways = presentation.sideways();
+            let length = crate::ast::shaft_length(&bare);
+            // The reverse spelling defaults to a leftward step regardless of
+            // shaft length. The endpoints are already in semantic order.
+            let track_hint = direction.or_else(|| bare.starts_with('<').then_some(Direction::Left));
+            let mut track = crate::ast::link_track(length, track_hint, sideways, false);
+            if matches!(direction, Some(Direction::Up | Direction::Down)) {
+                track.min_ranks = track.min_ranks.max(1);
+            }
+            presentation
+                .data_mut()
+                .relation_tracks
+                .insert(model.transitions.len(), track);
             if let Some(direction) = direction {
-                let direction =
-                    crate::ast::placement_direction(*direction, presentation.sideways(), false);
+                let direction = crate::ast::placement_direction(*direction, sideways, false);
                 presentation
                     .data_mut()
                     .relation_directions
@@ -474,6 +487,14 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             }
             relationship_positions.insert(span.bytes().start, model.transitions.len());
             model.transitions.push(transition);
+        }
+    }
+    if let [transition] = model.transitions.as_slice() {
+        if transition.direction.is_some() && transition.from != transition.to {
+            // The lone hint supplies the overall orientation in State presentation.
+            if let Some(track) = presentation.data_mut().relation_tracks.get_mut(&0) {
+                track.min_ranks = track.min_ranks.max(1);
+            }
         }
     }
     let mut hidden_states = HashSet::new();

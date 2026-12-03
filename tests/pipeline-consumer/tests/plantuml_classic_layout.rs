@@ -7,6 +7,7 @@ use diagrs::{
         OccurrenceId as Id, Presenter,
     },
     plantuml,
+    state::{StateMachine, StateObject},
     structural::{
         presentation::{
             uml::{CompoundFamily, CompoundPresenter, Diagram},
@@ -160,7 +161,9 @@ fn the_comparison_measures_authored_axes_ports_and_semantic_edges() {
 #[test]
 fn nested_plantuml_uses_rust_graphviz_and_honors_authored_elk() {
     let app = app();
-    for input in [CHECKOUT, CLASSES, COMPONENTS, NO_PORTS, DEPLOYMENT, OBJECT] {
+    for input in [
+        CHECKOUT, CLASSES, COMPONENTS, NO_PORTS, DEPLOYMENT, OBJECT, STATE,
+    ] {
         let annotated = input.replacen("@startuml\n", "@startuml\n!pragma layout elk\n", 1);
         let ordinary = prepare(&app, input, None);
         let elk = prepare(&app, &annotated, None);
@@ -176,8 +179,6 @@ fn nested_plantuml_uses_rust_graphviz_and_honors_authored_elk() {
             Svg.export(&elk.scene, &options).unwrap().bytes
         );
     }
-
-    assert_eq!(prepare(&app, STATE, None).engine, "elk");
 
     let source = SourceFile::new(
         "classic.puml",
@@ -270,14 +271,19 @@ fn rust_graphviz_layout_failure_reports_the_selected_engine() {
     let mut pipeline = structural_pipeline(font());
     pipeline.register_engine("graphviz-rust", Fails);
     app.register_pipeline(pipeline).unwrap();
-    for input in [
-        FLAT_COMPONENT.to_owned(),
-        FLAT_COMPONENT.replacen(
-            "@startuml\n",
-            "@startuml\n!pragma layout graphviz-rust\n",
-            1,
-        ),
-    ] {
+    let mut pipeline = compound_uml_pipeline::<StateMachine>(font());
+    pipeline.register_engine("graphviz-rust", Fails);
+    app.register_pipeline(pipeline).unwrap();
+    for input in [FLAT_COMPONENT, STATE].into_iter().flat_map(|source| {
+        [
+            source.to_owned(),
+            source.replacen(
+                "@startuml\n",
+                "@startuml\n!pragma layout graphviz-rust\n",
+                1,
+            ),
+        ]
+    }) {
         let source = SourceFile::new("failure.puml", input);
         let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
         let error = app
@@ -644,6 +650,163 @@ fn graphviz_self_relation_loops_outside_a_compound(engine: &str) {
     let label = shaft.label.unwrap();
     assert!(label.x > right);
     assert!(label.x + edge.label.as_ref().unwrap().size.width < placed.size.width);
+}
+
+#[test]
+fn rust_graphviz_preserves_state_occurrences_and_anchors() {
+    graphviz_preserves_state_occurrences_and_anchors("graphviz-rust");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+#[ignore = "requires a host Graphviz 13+ installation and plugins"]
+fn native_graphviz_preserves_state_occurrences_and_anchors() {
+    graphviz_preserves_state_occurrences_and_anchors("graphviz");
+}
+
+fn graphviz_preserves_state_occurrences_and_anchors(engine: &str) {
+    let app = app();
+    let nested = include_str!("../fixtures/classic-layout/state-nested.puml");
+    let explicit = nested.replacen(
+        "@startuml\n",
+        &format!("@startuml\n!pragma layout {engine}\n"),
+        1,
+    );
+    let dot = prepare(&app, &explicit, None);
+    assert_eq!(dot.engine, engine);
+    assert_eq!(prepare(&app, &explicit, Some("elk")).engine, "elk");
+    let elk = prepare(&app, nested, Some("elk"));
+    let view = dot.view::<Diagram<StateObject>>().unwrap();
+    let elk_view = elk.view::<Diagram<StateObject>>().unwrap();
+    let measured = compound::<StateMachine>(&dot);
+    let placed = placement(&dot);
+    assert_eq!(placed.nodes.len(), measured.nodes.len());
+    assert_eq!(placed.edges.len(), measured.edges.len());
+    assert_eq!(placed.edge_curves.len(), measured.edges.len());
+    for node in &measured.nodes {
+        assert_eq!(view.object(node.id), elk_view.object(node.id));
+        if let Some(parent) = node.parent {
+            let outer = placed.nodes[&parent].bounds;
+            let inner = placed.nodes[&node.id].bounds;
+            assert!(contains(outer, inner.origin));
+            assert!(contains(
+                outer,
+                inner.origin.offset(Point {
+                    x: inner.size.width,
+                    y: inner.size.height
+                })
+            ));
+        }
+    }
+    for edge in &measured.edges {
+        assert_eq!(view.object(edge.id), elk_view.object(edge.id));
+        let geometry = &placed.edges[&edge.id];
+        let from = placed.nodes[&edge.from].bounds;
+        let to = placed.nodes[&edge.to].bounds;
+        assert!(contains(from, geometry.route[0]));
+        assert!(contains(to, *geometry.route.last().unwrap()));
+        if edge.from == edge.to {
+            assert!(geometry.route.iter().any(|point| !contains(from, *point)));
+        } else {
+            assert!((geometry.route[0].y - from.origin.y - from.size.height).abs() < 0.8);
+            assert!((geometry.route.last().unwrap().y - to.origin.y).abs() < 0.8);
+        }
+        if let Some(label) = &edge.label {
+            let origin = geometry.label.unwrap();
+            let text = Rect {
+                origin,
+                size: label.size,
+            };
+            let overlaps = |bounds: Rect| {
+                text.origin.x < bounds.origin.x + bounds.size.width - 0.8
+                    && text.origin.x + text.size.width > bounds.origin.x + 0.8
+                    && text.origin.y < bounds.origin.y + bounds.size.height - 0.8
+                    && text.origin.y + text.size.height > bounds.origin.y + 0.8
+            };
+            for node in measured
+                .nodes
+                .iter()
+                .filter(|node| !measured.compound_terminals.contains_key(&node.id))
+            {
+                assert!(
+                    !overlaps(placed.nodes[&node.id].bounds),
+                    "{:?} overlaps {:?}",
+                    edge.id,
+                    node.id
+                );
+            }
+        }
+    }
+
+    let sideways = prepare(
+        &app,
+        include_str!("../fixtures/classic-layout/state-sideways.puml"),
+        Some(engine),
+    );
+    let measured = compound::<StateMachine>(&sideways);
+    let placed = placement(&sideways);
+    let bounds = |id: Id| placed.nodes[&id].bounds;
+    let [start, horizontal, vertical, end] = measured.edges.as_slice() else {
+        panic!("expected four State transitions")
+    };
+    for edge in [start, horizontal, end] {
+        assert!(bounds(edge.to).origin.x > bounds(edge.from).origin.x);
+    }
+    assert!(bounds(vertical.to).origin.y > bounds(vertical.from).origin.y);
+    assert!((bounds(vertical.to).origin.x - bounds(vertical.from).origin.x).abs() < 25.0);
+    let shaft = &placed.edges[&vertical.id];
+    let label = Rect {
+        origin: shaft.label.unwrap(),
+        size: vertical.label.as_ref().unwrap().size,
+    };
+    assert!(shaft.route.iter().all(|&point| !contains(label, point)));
+
+    for orientation in ["", "left to right direction"] {
+        let input = format!(
+            "@startuml\n{orientation}\nstate Alpha\nstate Beta\nAlpha <--- Beta : retry\n@enduml\n"
+        );
+        let reverse = prepare(&app, &input, Some(engine));
+        let measured = compound::<StateMachine>(&reverse);
+        let edge = &measured.edges[0];
+        assert_eq!(name(&measured, edge.from), "Beta");
+        assert_eq!(name(&measured, edge.to), "Alpha");
+        let placed = placement(&reverse);
+        let source = placed.nodes[&edge.from].bounds;
+        let target = placed.nodes[&edge.to].bounds;
+        let route = &placed.edges[&edge.id].route;
+        assert!(contains(source, route[0]));
+        assert!(contains(target, *route.last().unwrap()));
+        if orientation.is_empty() {
+            assert!(target.origin.x < source.origin.x);
+            assert!((target.origin.y - source.origin.y).abs() < 0.8);
+        } else {
+            assert!(target.origin.y < source.origin.y);
+            let center_x = |bounds: Rect| bounds.origin.x + bounds.size.width / 2.0;
+            assert!((center_x(target) - center_x(source)).abs() < 0.8);
+        }
+    }
+}
+
+#[test]
+fn graphviz_keeps_parallel_state_labels_out_of_compound_headers() {
+    let source = include_str!("../fixtures/classic-layout/state-parallel.puml");
+    let prepared = prepare(&app(), source, Some("graphviz-rust"));
+    let measured = compound::<StateMachine>(&prepared);
+    let placed = placement(&prepared);
+    for edge in measured.edges.iter().filter(|edge| {
+        measured.compound_terminals.contains_key(&edge.from)
+            && measured.compound_terminals.contains_key(&edge.to)
+    }) {
+        let target = &placed.nodes[&edge.to];
+        let label = placed.edges[&edge.id].label.unwrap();
+        let size = edge.label.as_ref().unwrap().size;
+        assert!(
+            label.y + size.height <= target.bounds.origin.y
+                || label.x + size.width <= target.bounds.origin.x
+                || label.x >= target.bounds.origin.x + target.bounds.size.width,
+            "external transition label overlaps the compound heading: {label:?}"
+        );
+    }
 }
 
 fn contains(bounds: Rect, point: Point) -> bool {

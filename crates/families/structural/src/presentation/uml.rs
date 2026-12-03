@@ -267,6 +267,7 @@ impl<O> Diagram<O> {
 /// A family maps its typed model to compound occurrences before measurement.
 pub trait CompoundFamily: Family {
     type Object: 'static;
+    const CLEAR_EDGE_LABELS: bool = false;
 
     fn compound(model: &Self::Model) -> Diagram<Self::Object>;
 
@@ -1456,8 +1457,21 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 }
             }
         }
+        let mut compound_terminals = BTreeMap::<Id, [Option<Id>; 2]>::new();
+        for ((_, node), measured) in view.nodes.iter().zip(&nodes) {
+            if let Some(parent) = measured.parent {
+                let index = match node.glyph {
+                    Glyph::Initial => 0,
+                    Glyph::Final => 1,
+                    _ => continue,
+                };
+                compound_terminals.entry(parent).or_default()[index] = Some(measured.id);
+            }
+        }
         MeasuredGraph {
             placement_links,
+            compound_terminals,
+            clear_edge_labels: F::CLEAR_EDGE_LABELS,
             conventional_layout: view.source.conventional_layout,
             nodes,
             edges,

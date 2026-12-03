@@ -379,6 +379,10 @@ pub struct MeasuredGraph {
     pub notes: Vec<MeasuredNote>,
     pub default_direction: Option<Direction>,
     pub conventional_layout: Option<ConventionalLayout>,
+    /// Internal entry and exit occurrences that guide external compound routes.
+    pub compound_terminals: BTreeMap<OccurrenceId, [Option<OccurrenceId>; 2]>,
+    /// Request edge label clearance around curved routes and compound headers.
+    pub clear_edge_labels: bool,
     /// Invisible constraints between sibling occurrences, with minimum rank separation.
     pub placement_links: Vec<(OccurrenceId, OccurrenceId, usize)>,
 }
