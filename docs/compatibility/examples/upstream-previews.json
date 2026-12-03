@@ -139,7 +139,7 @@
         {
           "file": "crates/notations/plantuml/stdlib/c4/C4_Container.puml",
           "name": "<stdlib>/C4/C4_Container.puml",
-          "sha256": "a8709bb91e214b2b1209671e670ab78e0a5b3266f03a9001c902589f8ddbeb35"
+          "sha256": "24fd15a1e7a39a9e12b77911406594b4573888f1fa9bff6b4e5445f251a03bcd"
         },
         {
           "file": "crates/notations/plantuml/stdlib/c4/C4_Context.puml",
@@ -219,7 +219,7 @@
         {
           "file": "crates/notations/plantuml/stdlib/c4/C4_Container.puml",
           "name": "<stdlib>/C4/C4_Container.puml",
-          "sha256": "a8709bb91e214b2b1209671e670ab78e0a5b3266f03a9001c902589f8ddbeb35"
+          "sha256": "24fd15a1e7a39a9e12b77911406594b4573888f1fa9bff6b4e5445f251a03bcd"
         },
         {
           "file": "crates/notations/plantuml/stdlib/c4/C4_Context.puml",
@@ -305,10 +305,10 @@
         "file": "tests/plantuml-baseline/cases/class-details/expected.json",
         "origin": {
           "origin": "Locally authored for expand-plantuml-class-input",
-          "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults. The quoted defaults continue to exercise diagrs recovery with and without a preceding Class family anchor.",
+          "review": "Facts annotated from the authored declarations. Java accepts all three blocks, including the generic type and quoted defaults. Diagrs retains the quoted defaults as text rows with and without a preceding Class family anchor.",
           "source": "input.puml"
         },
-        "sha256": "4bc08fffdedd8b0911fc863948a646db1edddfec78f14811934bd2e94782ff0e"
+        "sha256": "89551ecb3da70c7ff59edfdf02d9065bf3ac2485b74bbb2ff1f88fb6d8aa9a97"
       }
     },
     "class-er": {

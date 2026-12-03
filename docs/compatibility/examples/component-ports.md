@@ -102,7 +102,8 @@ Preview (`elk` layout)
     }
   ],
   "path_fills": [
-    "#465b73"
+    "#465b73",
+    "#aedae3"
   ]
 }
 ```

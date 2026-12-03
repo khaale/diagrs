@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "c4-macros-denied",
   "title": "C4 definitions loaded with macro calls denied",
-  "description": "The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. Analysis returns no structural model.",
+  "description": "The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. The partial Class model contains no elements or relations.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/c4-container/input.puml"
@@ -58,9 +58,14 @@
       ]
     },
     {
-      "label": "Family model",
+      "label": "Empty Class model",
       "at": "/blocks/1/model",
-      "equals": null
+      "matches": {
+        "kind": "class",
+        "elements": [],
+        "members": [],
+        "relations": []
+      }
     },
     {
       "label": "Block 1 diagnostic locations",
@@ -92,7 +97,7 @@
   ],
   "previews": [
     {
-      "unavailable": "no-family-model"
+      "engine": "elk"
     }
   ]
 }

@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "m6-shared-sequence",
   "title": "Theme and shared directives in a sequence diagram",
-  "description": "The Toy sequence box has a centered title. Billing keeps its normal participant styling inside a clickable SVG card. The green folded note spans the Billing and Ledger lifelines and contains a separate inline link to the operations guide. The authored hide footbox directive keeps only the top participant cards, and the post label shows the participant group colour underneath.",
+  "description": "The Toy sequence box has a centered title. Billing keeps its normal participant styling inside a clickable SVG card. The green folded note spans the Billing and Ledger lifelines and contains a separate inline link to the operations guide. The authored hide footbox directive keeps only the top participant cards. The post message label uses the Toy text colour.",
   "input": {
     "name": "input.puml",
     "file": "tests/plantuml-baseline/cases/m6-shared-sequence/input.puml"
@@ -41,7 +41,7 @@
           },
           {
             "text": "post",
-            "fill": "#1e2a39"
+            "fill": "#454645"
           },
           {
             "text": "See ",

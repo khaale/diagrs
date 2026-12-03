@@ -80,6 +80,8 @@ leaving the member text intact. Component interface sizing uses the
 authored minimum for the label envelope in ELK and keeps the measured
 circle diameter and endpoint associations. Wide compound headings reserve
 space inside the contour and canvas, including in the presence of a sibling.
+The [component style precedence example](examples/component-styles.md) shows
+how matching selectors combine fill and font settings across nested packages.
 
 ## Sequence style hosts
 

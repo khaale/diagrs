@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. Analysis returns no structural model.
+The bundled-library and evaluation grants load the same C4 definitions. Each authored call needs the independent macro grant and reports a policy denial. The partial Class model contains no elements or relations.
 
 ## Input
 
@@ -33,12 +33,17 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 **diagrs 0.1.0**
 
-No image. Analysis returned no family model.
+Partial preview (`elk` layout)
 
-- `Unrecognized` at `input.puml:0..113`. Could not identify the diagram family.
+[![diagrs, C4 definitions loaded with macro calls denied, block 1](c4-macros-denied-block-1.svg)](c4-macros-denied-block-1.svg)
+
+The SVG shows the surviving model. See diagnostics below.
+
 - `PolicyDenied` at `<stdlib>/C4/C4.puml:11945..12042`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Rel($from, $to, $label, $techn="", $descr="", $sprite="", $tags="", $link="")`.
 - `PolicyDenied` at `<stdlib>/C4/C4_Context.puml:580..675`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Person($alias, $label, $descr="", $sprite="", $tags="", $link="", $type="")`.
-- `PolicyDenied` at `<stdlib>/C4/C4_Container.puml:209..332`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Container($alias, $label, $techn="", $descr="", $sprite="", $tags="", $link="", $baseShape="rectangle")`.
+- `Unsupported` at `<stdlib>/C4/C4_Context.puml:1695..1722`. This presentation directive has no structural UML analysis support. Authored command `sprite $person [48x48/16] {`.
+- `PolicyDenied` at `<stdlib>/C4/C4_Container.puml:351..474`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Container($alias, $label, $techn="", $descr="", $sprite="", $tags="", $link="", $baseShape="rectangle")`.
+- `PolicyDenied` at `<stdlib>/C4/C4_Container.puml:597..724`. PlantUML input permission denied: macros_and_procedures. Authored command `!unquoted procedure Container_Ext($alias, $label, $techn="", $descr="", $sprite="", $tags="", $link="", $baseShape="rectangle")`.
 - `PolicyDenied` at `input.puml:37..54`. PlantUML input permission denied: macros_and_procedures. Authored command `Person(U, "User")`.
 - `PolicyDenied` at `input.puml:55..84`. PlantUML input permission denied: macros_and_procedures. Authored command `Container(Api, "API", "Rust")`.
 - `PolicyDenied` at `input.puml:85..105`. PlantUML input permission denied: macros_and_procedures. Authored command `Rel(U, Api, "calls")`.
@@ -52,7 +57,7 @@ No image. Analysis returned no family model.
 
 ## Observed diagrs analysis
 
-- Block 1 is **Partial** with no family model and 7 diagnostic(s).
+- Block 1 is **Partial** with `diagrs.structural.class` and 8 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
@@ -86,10 +91,15 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 ]
 ```
 
-### Family model
+### Empty Class model
 
 ```json
-null
+{
+  "kind": "class",
+  "elements": [],
+  "members": [],
+  "relations": []
+}
 ```
 
 ### Block 1 diagnostic locations

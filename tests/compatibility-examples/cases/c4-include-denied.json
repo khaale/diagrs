@@ -3,7 +3,7 @@
   "notation": "plantuml",
   "id": "c4-include-denied",
   "title": "C4 include denied by default",
-  "description": "The bundled-library request reaches the policy gate with all grants disabled. The resolver receives no requests. The block has diagnostics and no diagram model.",
+  "description": "The bundled-library request reaches the policy gate with all grants disabled. The resolver receives no requests. The partial Sequence model keeps the diagnostic and contains no participants or messages.",
   "input": {
     "file": "tests/plantuml-baseline/cases/c4-container/input.puml",
     "name": "input.puml"
@@ -11,7 +11,7 @@
   "upstream": "tests/plantuml-baseline/cases/c4-container/expected.json",
   "previews": [
     {
-      "unavailable": "no-family-model"
+      "engine": "sequence"
     }
   ],
   "assertions": [
@@ -21,11 +21,14 @@
       "equals": []
     },
     {
-      "label": "Partial block with no model",
+      "label": "Partial block with an empty Sequence model",
       "at": "/blocks/1",
       "matches": {
         "completeness": "Partial",
-        "model": null
+        "model": {
+          "participant_count": 0,
+          "messages": []
+        }
       }
     },
     {

@@ -619,20 +619,22 @@ end
         .items
         .iter()
         .find_map(|item| match &item.paint {
-            Paint::Box { bounds, fill, .. } if *fill == diagrs::graphics::Color(255, 249, 218) => {
-                Some(bounds)
-            }
+            Paint::Path {
+                commands,
+                fill: Some(diagrs::graphics::Color(255, 249, 218)),
+                ..
+            } => Some(commands.as_slice()),
             _ => None,
         })
-        .expect("attached note");
-    assert!(contains(local, note.origin));
-    assert!(contains(
-        local,
-        note.origin.offset(Point {
-            x: note.size.width,
-            y: note.size.height
-        })
-    ));
+        .expect("folded attached note");
+    let [PathCommand::Move(top_left), PathCommand::Line(fold_top), PathCommand::Line(fold_right), PathCommand::Line(bottom_right), PathCommand::Line(bottom_left), PathCommand::Close] =
+        note
+    else {
+        panic!("expected a closed folded outline");
+    };
+    for &point in [top_left, fold_top, fold_right, bottom_right, bottom_left] {
+        assert!(contains(local, point));
+    }
     let branch = &layout.branches[&view.branch_id(*empty_branch)];
     let guard = branch.label.unwrap();
     let guard_text = prepared

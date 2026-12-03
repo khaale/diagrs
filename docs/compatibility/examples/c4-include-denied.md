@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The bundled-library request reaches the policy gate with all grants disabled. The resolver receives no requests. The block has diagnostics and no diagram model.
+The bundled-library request reaches the policy gate with all grants disabled. The resolver receives no requests. The partial Sequence model keeps the diagnostic and contains no participants or messages.
 
 ## Input
 
@@ -31,13 +31,16 @@ See [reference provenance](upstream-previews.json) for fixture digests, the pinn
 
 **diagrs 0.1.0**
 
-No image. Analysis returned no family model.
+Partial preview (`sequence` layout)
 
-- `Unrecognized` at `input.puml:0..113`. Could not identify the diagram family.
+[![diagrs, C4 include denied by default, block 1](c4-include-denied-block-1.svg)](c4-include-denied-block-1.svg)
+
+The SVG shows the surviving model. See diagnostics below.
+
 - `PolicyDenied` at `input.puml:10..36`. PlantUML input permission denied: bundled_libraries. Authored command `!include <C4/C4_Container>`.
-- `Unrecognized` at `input.puml:37..54`. Unrecognized PlantUML command. Authored command `Person(U, "User")`.
-- `Unrecognized` at `input.puml:55..84`. Unrecognized PlantUML command. Authored command `Container(Api, "API", "Rust")`.
-- `Unrecognized` at `input.puml:85..105`. Unrecognized PlantUML command. Authored command `Rel(U, Api, "calls")`.
+- `Unsupported` at `input.puml:37..54`. Unsupported sequence arrow. Authored command `Person(U, "User")`.
+- `Unsupported` at `input.puml:55..84`. Unsupported sequence arrow. Authored command `Container(Api, "API", "Rust")`.
+- `Unsupported` at `input.puml:85..105`. Unsupported sequence arrow. Authored command `Rel(U, Api, "calls")`.
 
 **Java PlantUML 1.2026.2 (bb8550d) · Conventional**
 
@@ -48,7 +51,7 @@ No image. Analysis returned no family model.
 
 ## Observed diagrs analysis
 
-- Block 1 is **Partial** with no family model and 5 diagnostic(s).
+- Block 1 is **Partial** with `diagrs.sequence` and 4 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
@@ -58,12 +61,15 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 []
 ```
 
-### Partial block with no model
+### Partial block with an empty Sequence model
 
 ```json
 {
   "completeness": "Partial",
-  "model": null
+  "model": {
+    "participant_count": 0,
+    "messages": []
+  }
 }
 ```
 

@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-The Toy sequence box has a centered title. Billing keeps its normal participant styling inside a clickable SVG card. The green folded note spans the Billing and Ledger lifelines and contains a separate inline link to the operations guide. The authored hide footbox directive keeps only the top participant cards, and the post label shows the participant group colour underneath.
+The Toy sequence box has a centered title. Billing keeps its normal participant styling inside a clickable SVG card. The green folded note spans the Billing and Ledger lifelines and contains a separate inline link to the operations guide. The authored hide footbox directive keeps only the top participant cards. The post message label uses the Toy text colour.
 
 ## Input
 
@@ -79,7 +79,7 @@ Preview (`sequence` layout)
     },
     {
       "text": "post",
-      "fill": "#1e2a39"
+      "fill": "#454645"
     },
     {
       "text": "See ",

@@ -2,7 +2,7 @@
 
 [PlantUML support matrix](../plantuml.md) · [Example index](README.md)
 
-Classifier headers, enum literals, visibility, parameters and inheritance. Two later blocks show how supported members survive unsupported signatures.
+Classifier headers, enum literals, visibility, parameters and inheritance. Two later blocks preserve quoted defaults in free-form rows between typed operations.
 
 ## Input
 
@@ -76,15 +76,11 @@ Preview (`elk` layout)
 
 **diagrs 0.1.0**
 
-Partial preview (`elk` layout)
+Preview (`elk` layout)
 
 [![diagrs, Class compartments and signatures, block 2](class-details-block-2.svg)](class-details-block-2.svg)
 
 [PNG export](class-details-block-2.png)
-
-The SVG shows the surviving model. See diagnostics below.
-
-- `Unsupported` at `input.puml:346..369`. Command is outside the structural UML subset. Authored command `+broken(c : Char = '{')`.
 
 **Java PlantUML 1.2026.2 (bb8550d) · Conventional**
 
@@ -98,15 +94,11 @@ The SVG shows the surviving model. See diagnostics below.
 
 **diagrs 0.1.0**
 
-Partial preview (`elk` layout)
+Preview (`elk` layout)
 
 [![diagrs, Class compartments and signatures, block 3](class-details-block-3.svg)](class-details-block-3.svg)
 
 [PNG export](class-details-block-3.png)
-
-The SVG shows the surviving model. See diagnostics below.
-
-- `Unsupported` at `input.puml:468..491`. Command is outside the structural UML subset. Authored command `+broken(c : Char = '{')`.
 
 **Java PlantUML 1.2026.2 (bb8550d) · Conventional**
 
@@ -119,9 +111,9 @@ The SVG shows the surviving model. See diagnostics below.
 
 - Block 1 is **Complete** with `diagrs.structural.class` and 0 diagnostic(s).
 
-- Block 2 is **Partial** with `diagrs.structural.class` and 1 diagnostic(s).
+- Block 2 is **Complete** with `diagrs.structural.class` and 0 diagnostic(s).
 
-- Block 3 is **Partial** with `diagrs.structural.class` and 1 diagnostic(s).
+- Block 3 is **Complete** with `diagrs.structural.class` and 0 diagnostic(s).
 
 Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 
@@ -175,22 +167,25 @@ Source locations use zero-based UTF-8 byte ranges with an exclusive end.
 }
 ```
 
-### Recovered block status
+### Free-form row block status
 
 ```json
-"Partial"
+"Complete"
 ```
 
-### First unsupported signature location
+### Free-form operation row
 
 ```json
-"+broken(c : Char = '{')"
+{
+  "kind": "text_row",
+  "name": "+broken(c : Char = '{')"
+}
 ```
 
 ### Interface-first block status
 
 ```json
-"Partial"
+"Complete"
 ```
 
 </details>
