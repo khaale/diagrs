@@ -161,6 +161,21 @@ pub struct PlacedNote {
     pub leader: Vec<Point>,
 }
 
+impl PlacedNote {
+    /// Connect a reserved note body to its anchor using the standard leader.
+    pub fn from_anchor(anchor: Rect, side: &str, bounds: Rect) -> Self {
+        Self {
+            bounds,
+            leader: note_leader(anchor, side, bounds).to_vec(),
+        }
+    }
+
+    /// Viewport extent for an attached annotation, including its paint inset.
+    pub fn scene_extent(&self) -> Rect {
+        note_extent(self.bounds)
+    }
+}
+
 /// Paint an inline hyperlink with the shared text styling.
 pub fn paint_link(
     scene: &mut Scene,
@@ -502,6 +517,19 @@ fn envelope(first: Rect, second: Rect) -> Rect {
         size: Size {
             width: right(first).max(right(second)) - x,
             height: bottom(first).max(bottom(second)) - y,
+        },
+    }
+}
+
+fn note_extent(bounds: Rect) -> Rect {
+    Rect {
+        origin: bounds.origin.offset(Point {
+            x: -INSET,
+            y: -INSET,
+        }),
+        size: Size {
+            width: bounds.size.width + 2.0 * INSET,
+            height: bounds.size.height + 2.0 * INSET,
         },
     }
 }
@@ -1282,19 +1310,7 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                 pointer,
             );
             notes.push(bounds);
-            extent = envelope(
-                extent,
-                Rect {
-                    origin: bounds.origin.offset(Point {
-                        x: -INSET,
-                        y: -INSET,
-                    }),
-                    size: Size {
-                        width: bounds.size.width + 2.0 * INSET,
-                        height: bounds.size.height + 2.0 * INSET,
-                    },
-                },
-            );
+            extent = envelope(extent, note_extent(bounds));
             continue;
         }
         let label = label.clone();

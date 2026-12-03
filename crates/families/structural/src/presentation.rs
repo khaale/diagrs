@@ -484,6 +484,8 @@ pub struct MeasuredGraph {
     pub orientation: Option<Constraint<Direction>>,
     pub annotations: Vec<AnnotationLabel>,
     pub notes: Vec<MeasuredNote>,
+    /// Visible side notes whose targets are relation occurrences.
+    pub relation_notes: Vec<MeasuredNote>,
     /// External space for dense member annotations, keyed by their owning card.
     pub note_lanes: BTreeMap<OccurrenceId, Vec<MeasuredNoteLane>>,
     pub default_direction: Option<Direction>,
@@ -1765,6 +1767,42 @@ impl Presenter for StructuralPresenter {
                 })
             })
             .collect();
+        if !view.document.relationship_notes.is_empty() {
+            let relations: HashMap<_, _> = view
+                .edges
+                .iter()
+                .filter(|edge| !edge.hidden)
+                .filter_map(|edge| match view.association(edge.id)?.model {
+                    ModelObject::Relation(id) => Some((id.0, edge.id)),
+                    _ => None,
+                })
+                .collect();
+            result.relation_notes = view
+                .document
+                .annotations
+                .iter()
+                .enumerate()
+                .filter_map(|(index, annotation)| {
+                    if annotation.kind != AnnotationKind::Note || annotation.suppressed {
+                        return None;
+                    }
+                    let target = relations.get(view.document.relationship_notes.get(&index)?)?;
+                    let side = match annotation.placement.as_str() {
+                        "left" => Side::West,
+                        "right" | "" => Side::East,
+                        "top" => Side::North,
+                        "bottom" => Side::South,
+                        _ => return None,
+                    };
+                    Some(MeasuredNote {
+                        annotation: index,
+                        target: *target,
+                        side,
+                        size: result.annotations[index].note_size(),
+                    })
+                })
+                .collect();
+        }
         for node in &view.nodes {
             let width = widths
                 .get(&node.id)

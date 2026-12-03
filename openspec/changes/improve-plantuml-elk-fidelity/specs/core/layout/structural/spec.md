@@ -54,3 +54,30 @@ When a PlantUML Component diagram explicitly selects built-in ELK, graph prepara
 - **WHEN** a PlantUML Component diagram selects built-in ELK and has authored spacing, fixed ports, hidden ranking links or required endpoint attachments
 - **THEN** the common preparation applies those constraints while preserving semantic endpoint order
 - **AND** if geometry requires compatibility recovery, the result reports the reason
+
+### Requirement: Preserve verified PlantUML Component ELK request structure
+
+The explicit built-in PlantUML Component ELK adapter SHALL submit ranked relations to their closest common ELK container in source insertion order and preserve the measured geometry of nodes, relation labels and supported relation notes.
+
+#### Scenario: Nested, parallel and disconnected relations enter Layered
+
+- **WHEN** a graph has internal relations, relations across groups and parallel relations
+- **THEN** each relation submitted to Layered is emitted once in its closest common containing group or the root
+- **AND** submitted relations retain their insertion order within each container and retain their semantic endpoints in the rendered diagram
+
+#### Scenario: Measured entity and relation label metadata enters Layered
+
+- **WHEN** fixed-size cards or visible relation labels are prepared
+- **THEN** the request carries the measured boxes with the reference leaf and edge-label placeholders and edge-level inline setting
+- **AND** authored text, attachments and labels are preserved in presentation
+
+#### Scenario: A visible relation has an authored side note
+
+- **WHEN** a visible relation submitted to Layered has a left, right, top or bottom note, with or without a center label
+- **THEN** layout reserves the measured composite envelope at the relation
+- **AND** the placed note retains its authored side and presentation semantics, with scene note placement available when the reserved geometry cannot be used safely
+
+#### Scenario: An authored unranked relation has a note
+
+- **WHEN** a relation with an authored unranked constraint has a note
+- **THEN** layout retains the ranked graph and the presenter attaches the note to the unranked relation after routing

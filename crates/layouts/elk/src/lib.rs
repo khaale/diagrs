@@ -431,7 +431,7 @@ fn try_note_placement(
     let axis = previous_input.axis.for_notes(graph);
     let input = Input::new(graph, axis, previous_input.mode);
     let mut request = input.graph(options, PlacementProfile::FreeStandard);
-    add_reference_notes(graph, &mut request);
+    add_reference_notes(graph, &mut request, PlacementProfile::FreeStandard);
     let previous = routing::quality(&baseline.placement);
     let size = baseline.placement.size;
     let maximum_area = size.width * size.height * 1.35;
@@ -546,15 +546,19 @@ fn note_precedes_target(side: Side) -> bool {
     matches!(side, Side::North | Side::West)
 }
 
-fn add_reference_notes(graph: &MeasuredGraph, request: &mut Value) {
+fn add_reference_notes(graph: &MeasuredGraph, request: &mut Value, profile: PlacementProfile) {
     for note in &graph.notes {
         let (id, leader) = note_ids(note.annotation);
+        let mut node = json!({
+            "id": id, "width": note.size.width, "height": note.size.height,
+        });
+        if profile == PlacementProfile::PlantUml {
+            node["labels"] = json!([plantuml::leaf_label(note.size)]);
+        }
         request["children"]
             .as_array_mut()
             .expect("ELK root children")
-            .push(json!({
-                "id": id, "width": note.size.width, "height": note.size.height,
-            }));
+            .push(node);
         let target = name(note.target);
         let (from, to) = if note_precedes_target(note.side) {
             (id, target)
@@ -729,6 +733,10 @@ struct Input<'a> {
 
 fn name(id: Id) -> String {
     format!("o{}", id.0)
+}
+
+fn center_label_id(edge: Id) -> String {
+    format!("center-{}", edge.0)
 }
 
 fn endpoint_label_id(edge: Id, end: usize) -> String {
@@ -975,6 +983,8 @@ impl<'a> Input<'a> {
                     json!("[MINIMUM_SIZE, PORTS, PORT_LABELS, NODE_LABELS]");
             }
             result["children"] = Value::Array(children);
+        } else if profile == PlacementProfile::PlantUml {
+            result["labels"] = json!([plantuml::leaf_label(node.size)]);
         }
         result
     }
@@ -1004,20 +1014,32 @@ impl<'a> Input<'a> {
             .label
             .iter()
             .map(|text| {
-                let mut measured = label(text);
                 if profile == PlacementProfile::PlantUml {
-                    measured["width"] = json!(text.size.width + 2.0 * plantuml::LABEL_MARGIN);
-                    measured["height"] = json!(text.size.height + 2.0 * plantuml::LABEL_MARGIN);
+                    json!({
+                        "id": center_label_id(edge.id),
+                        "text": "X",
+                        "width": text.size.width + 2.0 * plantuml::LABEL_MARGIN,
+                        "height": text.size.height + 2.0 * plantuml::LABEL_MARGIN,
+                    })
+                } else {
+                    label(text)
                 }
-                measured
             })
             .collect();
         if let Some(ends) = self.endpoint_labels.get(&edge.id).filter(|_| !edge.hidden) {
             for (end, text) in ends.iter().enumerate() {
                 if let Some(text) = text {
-                    let mut value = label(text);
-                    value["id"] = json!(endpoint_label_id(edge.id, end));
                     let tail = (end == 0) != reversed;
+                    let mut value = if profile == PlacementProfile::PlantUml {
+                        json!({
+                            "text": if tail { "1" } else { "2" },
+                            "width": text.size.width,
+                            "height": text.size.height,
+                        })
+                    } else {
+                        label(text)
+                    };
+                    value["id"] = json!(endpoint_label_id(edge.id, end));
                     value["layoutOptions"]["elk.edgeLabels.placement"] =
                         json!(if tail { "TAIL" } else { "HEAD" });
                     labels.push(value);
@@ -1026,6 +1048,9 @@ impl<'a> Input<'a> {
         }
         if !labels.is_empty() {
             result["labels"] = json!(labels);
+            if profile == PlacementProfile::PlantUml {
+                result["layoutOptions"]["elk.edgeLabels.inline"] = json!(true);
+            }
         }
         result
     }
@@ -1198,7 +1223,16 @@ impl<'a> Geometry<'a> {
             let label = edge
                 .label
                 .as_ref()
-                .map(|_| point(&native["labels"][0]))
+                .map(|_| {
+                    let labels = &native["labels"];
+                    let center = if input.mode == LayoutMode::PlantUmlComponent {
+                        let id = center_label_id(edge.id);
+                        array(labels).iter().find(|label| label["id"] == id)
+                    } else {
+                        None
+                    };
+                    point(center.unwrap_or(&labels[0]))
+                })
                 .transpose()?;
             if graph.endpoint_labels.contains_key(&edge.id) {
                 let read = |end| {
@@ -1541,11 +1575,14 @@ mod tests {
             rank_spacing: Some(100.0),
             node_spacing: Some(20.0),
         };
-        let request = input.graph(options, PlacementProfile::Primary);
+        let request = input.graph(options, PlacementProfile::PlantUml);
         let edge = &request["edges"][0];
         assert_eq!(edge["sources"][0], name(to));
         assert_eq!(edge["targets"][0], name(from));
         assert_eq!(edge["labels"][0]["id"], endpoint_label_id(id, 0));
+        assert_eq!(edge["labels"][0]["text"], "2");
+        assert_eq!(edge["labels"][1]["text"], "1");
+        assert_eq!(edge["layoutOptions"]["elk.edgeLabels.inline"], true);
         assert_eq!(
             edge["labels"][0]["layoutOptions"]["elk.edgeLabels.placement"],
             "HEAD"

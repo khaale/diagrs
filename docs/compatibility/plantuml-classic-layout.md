@@ -172,7 +172,7 @@ with Java as described below.
 
 | Case | diagrs SVG at `4220112` → updated | Verified behavior |
 |---|---:|---|
-| Spring Boot | 1515×1624 → 1809×1557 | All four notes retain their sides and targets. “Sends notifications” goes from two bends to zero and the payment route from six to two. The heading pass removes two further bends from the DTO route. The repository route retains six visible bends. The 36 shafts have 90 bends and 18 proper crossings, compared with 94 bends and 13 crossings at baseline. |
+| Spring Boot | 1515×1624 → 1809×1557 | All four notes retain their sides and targets. “Sends notifications” goes from two bends to zero and the payment route from six to two. The heading pass removes two further bends from the DTO route. The repository route retains six visible bends. The 36 shafts have 100 bends and 20 proper crossings, compared with 108 bends and 15 crossings at baseline. |
 | Enterprise | 7545×3134 → 7545×3134 | The common request includes the four notes. Shaft clearance triggers compatibility recovery and both final export hashes match. The engines still differ on identical captured Java input. |
 | #001, #002, #023 | 2410×374 → 2410×374, 440×655 → 446×649, 1008×573 → 1016×567 | #001 retains the authored horizontal orientation and both export hashes. Both #002 rank pairs and all five #023 layers still match the Java ranks. #002 retains 19 bends and zero proper crossings. |
 | #098 | 713×534 → 721×544 | Seven single-line defaults and the seven authored width-60 wrap counts match Java. The default retains 12 bends, no proper crossings and a readable heading beside the badge. |
@@ -218,11 +218,51 @@ All 108 exports across three DOT selections and 16 exports of generic ELK
 and other family controls match the baseline bytes.
 
 The full Spring Boot shaft count includes the later dashed relations and
-excludes their separately painted arrowheads. The isolated two-route
-experiment used a shorter SVG path slice and reported 18 to 14 crossings.
-The full experiment counts the entire rendered graph. See the
+excludes their separately painted arrowheads. Counting all 36 shafts in the isolated
+two-route prototype gives 20 to 16 crossings. Its earlier path slice gave
+18 to 14. The complete patch gives 20 to 14 across the entire graph. See the
 [pinned adapter audit](plantuml-elk-java-audit.md) for controlled replays
 and presentation differences.
+
+### Relation containment and note measurement
+
+The explicit built-in Component adapter emits relations in their nearest
+common ELK container and preserves insertion order there. ELK receives
+the measured leaf box and reference label placeholders. Center and
+endpoint IDs are independent of placeholder text. The adapter sets
+`elk.edgeLabels.inline` on the edge, matching Java's request, and retains
+the Layered defaults. The presenter retains its own fonts, label wrapping
+and decoration geometry.
+
+For a side note on a ranked relation, ELK receives the combined measured
+envelope of the note, center label and existing leader gap. After
+placement the presenter draws the measured text and note separately. A
+labeled relation anchors the leader at the label, and an unlabeled
+relation anchors it on the shaft. If the combined box cannot serve the
+actual anchor, the adapter tries the ordinary adjacent note position.
+If neither position clears neighboring geometry and shafts, it retries
+common placement and lets the scene place the note. Authored unranked
+relations retain scene note placement after routing.
+
+| Paired case | Observation against `3145c5f` and Java 1.2026.2 |
+|---|---|
+| Nested and disconnected packages | Five relations now appear in group edge lists. The inner parallel pair keeps its order. SVG and native PNG match the previous diagrs export. |
+| Fan-out and parallel relations | Seven root relations retain insertion order, with byte-identical SVG and native PNG in diagrs. |
+| Relation note width | In the two-card probe, adding a right note increases the diagrs shaft from 57.60 to 85.60 px. The previous diagrs result stayed at 57.60 px. Java increases its shaft from 59.31 to 90.62 px. A Java card of 108.16×46.49 px corresponds to a diagrs card of 113.11×36.80 px. Each adapter measures its own visual geometry. |
+| Four note sides | The vertical chain reserves left, right, top and bottom notes, including an unlabeled relation. In the horizontal chain, the unlabeled top note uses the ordinary adjacent position and retains its shaft-midpoint leader. Java uses vertical flow for both inputs. |
+| Spring Boot and Enterprise | The revised requests contain 10 and 49 grouped relations, respectively. Both previous SVG and native PNG pairs match. |
+| Crowded relation-note leader | A note reservation that would put the leader through a foreign shaft triggers recovery. The control matches the previous SVG and native PNG bytes, and the diagnostic reports the blocked leader. |
+| Explicit ports and endpoint labels | The port fixture retains its attachments and compatibility recovery. The Class multiplicity-only control paints both labels in both renderers and matches both previous diagrs export bytes. Combined quantifier and role syntax requires separate Class support. |
+
+Six captured requests were replayed with each structural or metadata
+change reverted in isolation. Container ownership, leaf placeholders and
+edge-level inline metadata did not change nodes, relation shafts or
+label positions within 0.00001 px in these replays. The transfer records
+the verified request structure. Relation-note measurement accounts for
+the observed geometry change. The existing 28 Component, 108 DOT and 16
+generic and other family export comparisons match `3145c5f` byte for byte.
+See the [source audit](plantuml-elk-java-audit.md) for reproduction probes
+and the scope of the endpoint-label behavior.
 
 ## Portable backend qualification
 

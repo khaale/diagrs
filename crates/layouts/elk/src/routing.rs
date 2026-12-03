@@ -67,11 +67,11 @@ fn padded(bounds: Rect, clearance: f64) -> Rect {
     }
 }
 
-fn right(rect: Rect) -> f64 {
+pub(super) fn right(rect: Rect) -> f64 {
     rect.origin.x + rect.size.width
 }
 
-fn bottom(rect: Rect) -> f64 {
+pub(super) fn bottom(rect: Rect) -> f64 {
     rect.origin.y + rect.size.height
 }
 
@@ -1026,6 +1026,45 @@ pub(super) fn note_leaders_clear(graph: &MeasuredGraph, placed: &PlacedGraph) ->
                 )
         })
     })
+}
+
+pub(super) fn place_relation_note(
+    graph: &MeasuredGraph,
+    placed: &PlacedGraph,
+    edge: Id,
+    anchor: Rect,
+    side: &str,
+    reserved: Option<Rect>,
+    annotation: usize,
+) -> Option<diagrs_graphics::PlacedNote> {
+    let labels = graph.edges.iter().filter_map(|edge| label_obstacle(edge, placed));
+    let occupied: Vec<_> = obstacles(graph, placed).into_iter().chain(labels).collect();
+    let adjacent = || {
+        let bounds: Vec<_> = occupied.iter().map(|item| item.bounds).collect();
+        graph.annotations[annotation].note_bounds(anchor, side, &bounds, &[])
+    };
+    reserved
+        .into_iter()
+        .chain(std::iter::once_with(adjacent))
+        .map(|bounds| diagrs_graphics::PlacedNote::from_anchor(anchor, side, bounds))
+        .find(|note| {
+            if shaft_hits(placed, note.bounds)
+                || occupied.iter().any(|item| {
+                    overlaps(note.bounds, item.bounds)
+                        || (item.kind != ObstacleKind::EdgeLabel(edge)
+                            && note.leader.windows(2).any(|p| hits(p[0], p[1], item.bounds)))
+                })
+            {
+                return false;
+            }
+            let leader = simplify(note.leader.iter().copied());
+            placed.edges.iter().all(|(&id, shaft)| {
+                id == edge
+                    || shaft.route.windows(2).all(|s| {
+                        leader.windows(2).all(|p| !touches(p[0], p[1], s[0], s[1]))
+                    })
+            })
+        })
 }
 
 fn shaft_hits(placed: &PlacedGraph, bounds: Rect) -> bool {

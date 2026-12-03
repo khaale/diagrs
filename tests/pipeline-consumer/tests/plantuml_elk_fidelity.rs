@@ -1,7 +1,7 @@
 #![cfg(feature = "render")]
 
 use diagrs::{
-    graphics::{Paint, PathCommand, Point, Presenter, Rect},
+    graphics::{Item, OccurrenceId, Paint, PathCommand, Point, Presenter, Rect},
     plantuml,
     structural::presentation::{PlacedGraph, StructuralPresenter, View},
     structural_pipeline, Application, Prepared, RenderOptions, SourceFile,
@@ -387,4 +387,147 @@ fn explicit_elk_measures_the_lines_it_paints() {
         wrapped
     );
     assert_eq!(lines(&source.replace("60", "0")), lines(&default));
+}
+
+fn note_leader_tip(items: &[Item], id: OccurrenceId, start: Point) -> Option<Point> {
+    items.iter().find_map(|item| match &item.paint {
+        Paint::Group { items, .. } => note_leader_tip(items, id, start),
+        Paint::Path { commands, .. }
+            if item.occurrence == Some(id)
+                && commands.first() == Some(&PathCommand::Move(start)) =>
+        {
+            match commands.last() {
+                Some(PathCommand::Line(tip)) => Some(*tip),
+                _ => None,
+            }
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn explicit_elk_reserves_relation_notes_with_and_without_center_text() {
+    use diagrs::graphics::NoteTarget;
+
+    let (app, presenter) = app_with_elk(false);
+    let source = r#"@startuml
+!pragma layout elk
+left to right direction
+component A
+component B
+component C
+A --> B : Saves request
+B --> C
+@enduml
+"#;
+    let noted_source = source
+        .replace("A --> B : Saves request", "A --> B : Saves request\nnote bottom on link : Queues a copy")
+        .replace("B --> C", "B --> C\nnote top on link : Watches the retry queue");
+    let plain = prepare(&app, source, None);
+    let noted = prepare(&app, &noted_source, None);
+    let plain = plain.placement::<PlacedGraph>().unwrap();
+    let placed = noted.placement::<PlacedGraph>().unwrap();
+    let view = noted.view::<View>().unwrap();
+    let measured = presenter.measure(view);
+
+    assert_eq!(measured.relation_notes.len(), 2);
+    assert!(placed.size.width > plain.size.width);
+    for (index, edge) in measured.edges.iter().enumerate() {
+        let geometry = &placed.edges[&edge.id];
+        assert!(on_border(placed.nodes[&edge.from].bounds, geometry.route[0]));
+        assert!(on_border(
+            placed.nodes[&edge.to].bounds,
+            *geometry.route.last().unwrap()
+        ));
+        if let Some(label) = &edge.label {
+            let note = &placed.notes[&index];
+            let tip = note.leader[0];
+            assert!(on_border(note.bounds, *note.leader.last().unwrap()));
+            let origin = geometry.label.unwrap();
+            assert!((tip.y - (origin.y + label.size.height)).abs() < 0.001);
+            assert!(note.bounds.origin.y > tip.y);
+        } else {
+            // The native center-label box may be below a horizontal shaft.
+            // The final note uses the shaft midpoint and remains above the edge
+            // even if the reserved box cannot be used there.
+            assert!(geometry.label.is_none());
+            let anchor = NoteTarget::relationship(edge.id, &geometry.route, None)
+                .unwrap()
+                .bounds
+                .origin;
+            let tip = note_leader_tip(&noted.scene.items, edge.id, anchor).unwrap();
+            assert!(tip.y < anchor.y);
+            assert!(placed.notes[&index].bounds.origin.y > 0.0);
+        }
+    }
+}
+
+#[test]
+fn explicit_elk_recovers_from_a_relation_note_leader_crossing() {
+    let (app, _) = app_with_elk(false);
+    let source = r#"@startuml
+!pragma layout elk
+left to right direction
+component A
+component B
+component C
+component D
+component E
+component F
+B -[#ff0000]-> D
+note top on link : Copy operator.\nNext line.
+B -[#0000ff]-> A
+F -[#0000ff]-> D
+F -[#0000ff]-> E
+C -[#0000ff]-> D
+@enduml
+"#;
+    let noted = prepare_with_warnings(&app, source, None);
+    assert!(noted.warnings.iter().any(|issue| issue
+        .message
+        .contains("recovered with scene relation notes")));
+    let placed = noted.placement::<PlacedGraph>().unwrap();
+    let plain_source = source.replace("note top on link : Copy operator.\\nNext line.\n", "");
+    let plain = prepare(&app, &plain_source, None);
+    let plain = plain.placement::<PlacedGraph>().unwrap();
+    assert_eq!(placed.size, plain.size);
+    for (id, edge) in &placed.edges {
+        assert_eq!(edge.route, plain.edges[id].route);
+    }
+    let view = noted.view::<View>().unwrap();
+    let edge = &view.edges[0];
+    let route = &placed.edges[&edge.id].route;
+    let anchor = diagrs::graphics::NoteTarget::relationship(edge.id, route, None)
+        .unwrap()
+        .bounds
+        .origin;
+    let tip = note_leader_tip(&noted.scene.items, edge.id, anchor).unwrap();
+    assert!(tip.y < anchor.y);
+}
+
+#[test]
+fn explicit_elk_keeps_unranked_relation_notes_in_scene_placement() {
+    let (app, _) = app_with_elk(false);
+    let source = r#"@startuml
+!pragma layout elk
+component A
+component B
+A -[norank]-> B : reads
+@enduml
+"#;
+    let noted_source = source.replace(
+        "@enduml",
+        "note right on link : Leaves ranking unchanged\n@enduml",
+    );
+    let plain = prepare(&app, source, None);
+    let noted = prepare(&app, &noted_source, None);
+    let plain = plain.placement::<PlacedGraph>().unwrap();
+    let placed = noted.placement::<PlacedGraph>().unwrap();
+    assert_eq!(placed.size, plain.size);
+    assert!(placed.notes.is_empty());
+    let edge = &noted.view::<View>().unwrap().edges[0];
+    let geometry = &placed.edges[&edge.id];
+    assert_eq!(geometry.route, plain.edges[&edge.id].route);
+    assert_eq!(geometry.label, plain.edges[&edge.id].label);
+    assert!(noted.scene.size.width > placed.size.width);
 }

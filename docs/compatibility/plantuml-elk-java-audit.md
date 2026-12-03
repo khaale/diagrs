@@ -42,7 +42,7 @@ captured JSON. The difference remains in a replay without its note
 nodes. The adapter experiments do not attribute that engine difference
 to edge ownership, ordering, or measurement.
 
-## Further candidates
+## Relation note qualification and remaining family scope
 
 ### Relation note participation verified in a paired render
 
@@ -69,8 +69,14 @@ end note
 Render it with and without the four-line note block using Java
 `-pipe -tsvg` and diagrs `render --notation plantuml --format svg -`.
 Measure the relation path from the source exit to the target tip, omitting
-markers and any note leader. A follow-up can reserve the combined
-envelope while preserving diagrs note appearance and leader semantics.
+markers and any note leader. The subsequent adapter increment reserves the
+composite using diagrs dimensions and its existing leader gap. Its shaft
+measures 85.60 px with the note and 57.60 px without it. The composed
+label can be laid on either side of the shaft by Layered. If a standalone
+note would be on the wrong side of the actual shaft midpoint, diagrs
+tries its usual adjacent placement on the authored side. A blocked note
+body or foreign shaft crossing can still trigger scene placement through
+compatibility recovery.
 
 ### Two labels on one endpoint verified in the Class oracle
 
@@ -95,7 +101,10 @@ command populates only quantifiers. With two explicit components,
 `Controller "1" --> "0..*" Repository : reads` draws both quantifiers
 under pinned Java ELK, and diagrs reports an unrecognized relation.
 Transfer of the paired endpoint treatment requires Class syntax coverage
-and a measured representation for both fields.
+and a measured representation for both fields. The multiplicity-only
+Class control, `Customer "1" --> "0..*" Order : buys`, renders both texts
+in Java and diagrs. Its SVG and PNG remain unchanged in the Component
+adapter increment.
 
 ### Hypothesis for engine-level convergence
 

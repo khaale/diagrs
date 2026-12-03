@@ -34,6 +34,22 @@ Compare the current and pinned Java ELK requests before postprocessing. Map corr
 
 Use the verified preparation rules for every explicit built-in PlantUML Component ELK request, including note-aware placement and Java-style container geometry. Keep measurement consistent with what the presenter draws and preserve the authored side and attachment of notes, diagram orientation, endpoints, explicit ports and member rows, and existing compact-profile successes. Evaluate standard Layered defaults and stable ordering before adding search or route repairs. Adopt input changes supported by controlled replays and final visual comparisons. Use the presenter’s measured cards and labels so occupied geometry corresponds to what is drawn.
 
-The pinned Java adapter reserves space for the heading but submits no measured title obstacle. It paints package decorations before ordinary relations and draws the ELK bend points with terminal corrections. The Spring Boot Java export contains strokes through the actual titles of Data Access Layer and External Integration Layer. Treat package-title and title-decoration geometry as transparent to relation shafts in the explicit built-in PlantUML Component ELK policy. Keep measured containment and protect visual objects such as cards, ports, note bodies and relation labels. Preserve endpoints, decorations and independent note placement. Prefer the native route even where a heading-avoiding alternative has the same number of bends. The Spring Boot experiment with two restored native routes reduced proper link crossings from 18 to 14 without changing their bend counts. Verify Spring Boot in SVG and native PNG and retain Enterprise, generic ELK and authored constraints as controls.
+The pinned Java adapter reserves space for the heading but submits no measured title obstacle. It paints package decorations before ordinary relations and draws the ELK bend points with terminal corrections. The Spring Boot Java export contains strokes through the actual titles of Data Access Layer and External Integration Layer. Treat package-title and title-decoration geometry as transparent to relation shafts in the explicit built-in PlantUML Component ELK policy. Keep measured containment and protect visual objects such as cards, ports, note bodies and relation labels. Preserve endpoints, decorations and independent note placement. Prefer the native route even where a heading-avoiding alternative has the same number of bends. The Spring Boot experiment with two restored native routes reduced proper crossings across all 36 shafts from 20 to 16 without changing their bend counts. Verify Spring Boot in SVG and native PNG and retain Enterprise, generic ELK and authored constraints as controls.
 
 Audit further Java adapter behavior at the graph, Layered, and presentation boundaries. Establish which differences are explicit adapter policies, upstream defaults or incidental implementation details. Rank transferable candidates using paired inputs and concrete checks. Proposed follow-ups can remain separate from this heading change.
+
+Keep relations under their closest common ELK node. Resolve ports to their
+owning cards when choosing containment. Use the existing source insertion
+order per container and preserve the semantic endpoints and root-coordinate
+geometry when decoding. Continue to rely on Layered for crossing minimization.
+
+Use the reference placeholder metadata with the presenter's measured card
+and relation geometry. Keep real external glyph label envelopes and apply
+the inline option at edge level, where the pinned default leaves the
+label away from the shaft. Distinguish placeholder captions from label
+identities. For side notes attached to a relation, use a measured composite
+of the note and main label, including the space for the existing leader.
+Split the composite after placement and use the normal adjacent placement if it clears the
+protected geometry. When neither position can be used, retry with scene
+notes. Keep authored unranked relationships outside the ranked request. Keep the Class-specific
+paired quantifier and role handling as a separately qualified follow-up.
