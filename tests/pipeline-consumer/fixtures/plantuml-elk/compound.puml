@@ -1,0 +1,21 @@
+@startuml
+!pragma layout elk
+top to bottom direction
+component "Expedition desk" {
+  component "Survey intake" as Intake {
+    component "Receiver" as Receiver
+  }
+  component "Daily bulletin" as Bulletin
+}
+component "Weather archive" as Weather {
+  database "Records" as Records
+}
+component "Dispatch" as Dispatch
+component "Field crews" as Crews
+Receiver --> Dispatch : report observations
+Bulletin --> Weather : query history
+Intake --> Weather : send sample index
+Weather --> Crews : deliver forecast
+Dispatch --> Bulletin : publish advisory
+Dispatch --> Crews : schedule departure
+@enduml

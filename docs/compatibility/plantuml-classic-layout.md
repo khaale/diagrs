@@ -77,6 +77,53 @@ endpoint decorations from route tangents and retains cubic subpaths.
 Relationship note anchors skip gaps between those subpaths. ELK supplies
 its existing polylines to the same SVG and PNG exporters.
 
+## Explicit PlantUML Component ELK
+
+The `improve-plantuml-elk-fidelity` change qualifies a compact profile when
+a source pragma or render override selects built-in ELK for a vertical
+PlantUML Component graph. It tries standard Layered placement, free implicit
+attachment sides and compounds sized from their contents. It keeps measured
+edge labels and reserves the heading height in the compound padding. If a
+heading needs more width, ELK lays out the graph again with that extra
+horizontal reserve. Clear native shafts are retained. The candidate must
+pass clearance and containment checks and retain authored directional
+constraints.
+
+The profile is limited to 16 measured nodes and 16 links, with at least one
+compound and a labeled link. Explicit ports, hidden or unranked links,
+notes, member-row and endpoint-label attachments, and source spacing settings
+use the established placement. The default engine and other dialects retain
+their layout behavior. [Synthetic inputs](../../tests/pipeline-consumer/fixtures/plantuml-elk) · [Geometry and selection tests](../../tests/pipeline-consumer/tests/plantuml_elk_fidelity.rs)
+
+The Java 1.2026.2 oracle passes measured link labels and sets compound top
+padding from heading height. Its cluster label is a traversal placeholder.
+It paints native ELK sections with terminal corrections. Removing Java's
+inline flag from the edge left coordinates and label positions unchanged in
+three captured inputs. Moving the flag onto the label changed all three.
+
+| Private evaluation case | Java ELK SVG | diagrs ELK before → after | Observation |
+|---|---:|---:|---|
+| #098, nested components and cross-frame links | 729×566 | 569×911 → 565×589 | Seven visible routes. Proper crossings dropped from 3 to 0 and shaft bends from 22 to 14. The nested heading fits beside the component symbol. |
+| #002, actor and multiline links | 441×662 | 441×749 → 441×653 | Eight visible routes. Proper crossings dropped from 1 to 0. A repaired implicit actor shaft meets the glyph's side and avoids the group heading. |
+| Spring Boot | 2073×1649 | 1515×1624 → 1515×1624 | Identical diagrs SVG and native PNG bytes. |
+| Enterprise | 8055×3319 | 7545×3134 → 7545×3134 | Identical diagrs SVG and native PNG bytes. The unconstrained prototype increased crossings on this graph. |
+
+Viewports are rounded to logical pixels. Native PNGs confirm the visible
+routes and heading clearance. Font metrics, wrapping and exact geometry
+vary between the two renderers. The explicit-port Java run produced an
+error image from `EntityImagePort`. The two diagrs revisions produced
+identical SVG and native PNG bytes for that input. The verified left-to-right
+and local-direction holdouts also matched their previous explicit ELK bytes.
+
+The before/after DOT check compared 90 exact SVG and native PNG artifacts
+across ordinary selection, explicit native Graphviz and explicit Rust
+Graphviz. It covered nested Component and State, Class member anchors,
+explicit ports, and authored rank and spacing. Both synthetic ELK fixtures
+also displayed in the packed browser build with SVG and PNG bytes matching
+the native CLI. The three 305-input PlantUML replays retained 287 default,
+302 portal and 303 C4 successes. The SVG bytes matched the baseline and
+matched singleton output in ordered chunked and full batches.
+
 ## Portable backend qualification
 
 Both adapters run the same production DOT writer and JSON geometry decoder,

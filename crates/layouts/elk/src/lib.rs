@@ -15,7 +15,10 @@ use diagrs_structural::{
 };
 use serde_json::{json, Value};
 
+mod plantuml;
 mod routing;
+
+pub use plantuml::PlantUml;
 
 const CHANNEL_RESTARTS: u64 = 8;
 const MAX_RESTART_GRAPH_ITEMS: usize = 32;
@@ -39,6 +42,15 @@ impl Default for Elk {
     }
 }
 
+impl Elk {
+    fn with_spacing_defaults(&self, options: LayoutOptions) -> LayoutOptions {
+        LayoutOptions {
+            rank_spacing: options.rank_spacing.or(Some(self.rank_spacing)),
+            node_spacing: options.node_spacing.or(Some(self.node_spacing)),
+        }
+    }
+}
+
 impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
     fn capabilities(&self) -> LayoutCapabilities {
         LayoutCapabilities {
@@ -52,10 +64,7 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
         graph: &MeasuredGraph,
         options: LayoutOptions,
     ) -> Result<LayoutOutput<PlacedGraph>, LayoutIssue> {
-        let options = LayoutOptions {
-            rank_spacing: options.rank_spacing.or(Some(self.rank_spacing)),
-            node_spacing: options.node_spacing.or(Some(self.node_spacing)),
-        };
+        let options = self.with_spacing_defaults(options);
         options.validate(self.capabilities())?;
         if graph.edges.iter().any(|edge| edge.no_rank) {
             let mut ranked = graph.clone();
@@ -75,13 +84,7 @@ impl LayoutEngine<MeasuredGraph, PlacedGraph> for Elk {
             ranked.clear_diamond_labels(&mut result.placement);
             return Ok(result);
         }
-        let axis = graph
-            .orientation
-            .as_ref()
-            .or_else(|| graph.edges.iter().find_map(|edge| edge.direction.as_ref()))
-            .map(|hint| hint.value)
-            .or(graph.default_direction)
-            .map_or(Axis::Horizontal, Axis::of);
+        let axis = Axis::for_graph(graph);
         let input = Input::new(graph, axis);
         let best = match place_graph(graph, input.graph(options, PlacementProfile::Primary), axis) {
             Ok(placement) => placement,
@@ -596,6 +599,16 @@ enum Axis {
 }
 
 impl Axis {
+    fn for_graph(graph: &MeasuredGraph) -> Self {
+        graph
+            .orientation
+            .as_ref()
+            .or_else(|| graph.edges.iter().find_map(|edge| edge.direction.as_ref()))
+            .map(|hint| hint.value)
+            .or(graph.default_direction)
+            .map_or(Self::Horizontal, Self::of)
+    }
+
     fn of(direction: Direction) -> Self {
         match direction {
             Direction::Left | Direction::Right => Self::Horizontal,
@@ -617,6 +630,7 @@ enum PlacementProfile {
     FreeSimple,
     FreeStandard,
     Wide,
+    PlantUml,
 }
 
 struct Input<'a> {
@@ -857,7 +871,13 @@ impl<'a> Input<'a> {
             // ELK sizes a compound from its children. Represent the already
             // measured heading as an inside label so that size participates
             // in the parent and sibling layout. Vertical space is in padding.
-            if !node.labels.is_empty() {
+            if profile == PlacementProfile::PlantUml {
+                let options = result["layoutOptions"]
+                    .as_object_mut()
+                    .expect("layout options");
+                options.remove("elk.nodeSize.constraints");
+                options.remove("elk.nodeSize.minimum");
+            } else if !node.labels.is_empty() {
                 result["labels"] = json!([{
                     "text": "compound heading", "width": node.size.width, "height": 0.0,
                 }]);

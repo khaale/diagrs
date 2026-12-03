@@ -12,6 +12,9 @@ Use these matrices to check which input diagrams diagrs can parse and query. The
 paired PlantUML and bpmn-js references, diagrs SVG and PNG exports, diagnostics
 and verified public API observations.
 
+The [explicit PlantUML Component ELK profile](plantuml-classic-layout.md#explicit-plantuml-component-elk)
+records the qualified compound scope and comparisons with pinned Java.
+
 ## Portable PlantUML inspection
 
 The component, sequence, structural UML and behavioral UML subsets expose AST

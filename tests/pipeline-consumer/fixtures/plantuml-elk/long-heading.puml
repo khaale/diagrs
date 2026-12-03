@@ -1,0 +1,13 @@
+@startuml
+!pragma layout elk
+top to bottom direction
+component "Shared monitoring services for remote observatories" {
+  component "Independent telemetry collection and validation station" {
+    component Receiver
+  }
+  component Monitor
+}
+component Archive
+Receiver --> Monitor : sample
+Monitor --> Archive : store
+@enduml

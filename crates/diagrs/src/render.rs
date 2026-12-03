@@ -17,6 +17,7 @@ pub struct RenderPipeline<P: Presenter> {
     default_engine: Option<String>,
     library_engine: Option<String>,
     notation_default: Option<(&'static str, &'static str)>,
+    explicit_notation_engine: Option<(&'static str, &'static str, Box<Engine<P>>)>,
 }
 
 impl<P: Presenter> RenderPipeline<P> {
@@ -27,6 +28,7 @@ impl<P: Presenter> RenderPipeline<P> {
             default_engine: None,
             library_engine: None,
             notation_default: None,
+            explicit_notation_engine: None,
         }
     }
 
@@ -36,8 +38,15 @@ impl<P: Presenter> RenderPipeline<P> {
         name: impl Into<String>,
         engine: impl LayoutEngine<P::Measured, P::Placement> + 'static,
     ) {
-        self.engines
-            .insert(name.into().to_ascii_lowercase(), Box::new(engine));
+        let name = name.into().to_ascii_lowercase();
+        if self
+            .explicit_notation_engine
+            .as_ref()
+            .is_some_and(|&(_, key, _)| key == name)
+        {
+            self.explicit_notation_engine = None;
+        }
+        self.engines.insert(name, Box::new(engine));
     }
 
     pub fn set_default_engine(&mut self, name: impl Into<String>) {
@@ -284,6 +293,14 @@ pub fn structural_pipeline(
         diagrs_structural::presentation::StructuralPresenter::new(font),
     );
     pipeline.register_engine("elk", diagrs_elk::Elk::default());
+    #[cfg(feature = "plantuml")]
+    {
+        pipeline.explicit_notation_engine = Some((
+            diagrs_plantuml::NOTATION,
+            "elk",
+            Box::new(diagrs_elk::PlantUml),
+        ));
+    }
     pipeline.set_library_engine("elk");
     #[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
     pipeline.register_engine("graphviz", diagrs_graphviz::Graphviz);
@@ -454,6 +471,15 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
                     },
                 )
             })?;
+        let engine = self
+            .explicit_notation_engine
+            .as_ref()
+            .filter(|(notation, key, _)| {
+                (options.engine.is_some() || source.is_some())
+                    && block.notation() == Some(*notation)
+                    && *key == name
+            })
+            .map_or(engine, |(_, _, engine)| engine);
 
         let located = |issue: LayoutIssue| {
             let location = issue

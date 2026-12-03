@@ -6,8 +6,11 @@ use std::{
 };
 
 use diagrs_graphics::{OccurrenceId as Id, Point, Rect, Size};
-use diagrs_structural::presentation::{
-    MeasuredEdge, MeasuredGraph, MeasuredPort, PlacedEdge, PlacedGraph, Side, LABEL_INSET,
+use diagrs_structural::{
+    presentation::{
+        MeasuredEdge, MeasuredGraph, MeasuredPort, PlacedEdge, PlacedGraph, Side, LABEL_INSET,
+    },
+    Direction,
 };
 
 use super::{close, Axis, EPSILON};
@@ -284,6 +287,31 @@ fn repair_terminal(
         }
     }
     None
+}
+
+// A downward glyph tip may have no clear routing stub before its caption.
+// On an implicit actor endpoint the shaft can instead meet a visible side.
+fn actor_side_terminal(
+    id: Id,
+    original: Point,
+    graph: &MeasuredGraph,
+    placed: &PlacedGraph,
+    obstacles: &[Obstacle],
+) -> Option<Terminal> {
+    let node = graph
+        .nodes
+        .iter()
+        .find(|node| node.id == id && node.caption_anchor)?;
+    let bounds = placed.nodes.get(&id)?.bounds;
+    let mut anchors = [Direction::Left, Direction::Right].map(|side| {
+        let anchor = node.actor_glyph_anchor(bounds, side).expect("actor side");
+        let dx = if side == Direction::Left { -1.0 } else { 1.0 };
+        (anchor, anchor.offset(Point { x: dx, y: 0.0 }))
+    });
+    anchors.sort_by(|(a, _), (b, _)| distance(original, *a).total_cmp(&distance(original, *b)));
+    anchors
+        .into_iter()
+        .find_map(|(anchor, next)| terminal(id, anchor, next, &graph.ports, placed, obstacles))
 }
 
 impl Axis {
@@ -765,6 +793,7 @@ pub(super) fn route_unranked(
         &borders,
         Some(&preserved),
         true,
+        false,
     );
     for edge in &graph.edges {
         let Some(mut layout) = placed.edges.remove(&edge.id) else {
@@ -825,17 +854,25 @@ pub(super) fn repair_native_shaft_clearance(
     graph: &MeasuredGraph,
     placed: &mut PlacedGraph,
 ) -> bool {
-    repair_shaft_clearance(graph, placed, false)
+    repair_shaft_clearance(graph, placed, false, false)
 }
 
 pub(super) fn repair_compact_clearance(graph: &MeasuredGraph, placed: &mut PlacedGraph) -> bool {
-    repair_shaft_clearance(graph, placed, true)
+    repair_shaft_clearance(graph, placed, true, false)
+}
+
+pub(super) fn repair_plantuml_shaft_clearance(
+    graph: &MeasuredGraph,
+    placed: &mut PlacedGraph,
+) -> bool {
+    repair_shaft_clearance(graph, placed, false, true)
 }
 
 fn repair_shaft_clearance(
     graph: &MeasuredGraph,
     placed: &mut PlacedGraph,
     preserve_lanes: bool,
+    free_actor_sides: bool,
 ) -> bool {
     let shapes = obstacles(graph, placed);
     let interfaces = graph
@@ -886,6 +923,7 @@ fn repair_shaft_clearance(
             &[],
             Some(&preserved),
             preserve_lanes,
+            free_actor_sides,
         );
         if repaired(&candidate) {
             *placed = candidate;
@@ -899,6 +937,7 @@ fn repair_shaft_clearance(
         &[],
         Some(&preserved),
         preserve_lanes,
+        free_actor_sides,
     );
     repaired(placed)
 }
@@ -1223,7 +1262,15 @@ fn refine_routes(graph: &MeasuredGraph, placed: &mut PlacedGraph, preserve_lanes
             .iter()
             .filter_map(|edge| label_obstacle(edge, placed)),
     );
-    refine_fixed(graph, placed, occupied, &borders, None, preserve_lanes);
+    refine_fixed(
+        graph,
+        placed,
+        occupied,
+        &borders,
+        None,
+        preserve_lanes,
+        false,
+    );
 
     // Check shorter lanes against the finalized fixed-anchor routes. Moving
     // anchors during the grid search could perturb another edge's route.
@@ -1385,6 +1432,7 @@ fn refine_fixed(
     borders: &[Rect],
     preserve: Option<&BTreeSet<Id>>,
     preserve_lanes: bool,
+    free_actor_sides: bool,
 ) {
     let mut used = preserve
         .into_iter()
@@ -1444,25 +1492,25 @@ fn refine_fixed(
                 .iter()
                 .rev()
                 .find(|&&point| distance(end, point) > 1e-5)?;
+            let find_terminal = |id, anchor, adjacent| {
+                repair_terminal(
+                    id,
+                    anchor,
+                    adjacent,
+                    graph,
+                    placed,
+                    &obstacles,
+                    preserve.is_some(),
+                )
+                .or_else(|| {
+                    free_actor_sides
+                        .then(|| actor_side_terminal(id, anchor, graph, placed, &obstacles))
+                        .flatten()
+                })
+            };
             Some((
-                repair_terminal(
-                    edge.from,
-                    start,
-                    next,
-                    graph,
-                    placed,
-                    &obstacles,
-                    preserve.is_some(),
-                )?,
-                repair_terminal(
-                    edge.to,
-                    end,
-                    previous,
-                    graph,
-                    placed,
-                    &obstacles,
-                    preserve.is_some(),
-                )?,
+                find_terminal(edge.from, start, next)?,
+                find_terminal(edge.to, end, previous)?,
             ))
         });
         let candidate = endpoints
