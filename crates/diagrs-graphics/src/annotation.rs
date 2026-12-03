@@ -10,7 +10,9 @@ use crate::{
 
 const INSET: f64 = 12.0;
 const NOTE_GAP: f64 = 22.0;
+const NOTE_SIDE_INSET: f64 = 8.0;
 const NOTE_PADDING_Y: f64 = 12.0;
+const FOLDED_NOTE_RIGHT_INSET: f64 = 11.0;
 const ANNOTATION_WRAP: f64 = 360.0;
 const NOTE_FILL: Color = Color(255, 249, 218);
 const LINK_INK: Color = Color(0, 76, 158);
@@ -402,7 +404,7 @@ impl AnnotationLabel {
 
     pub fn note_size(&self) -> Size {
         Size {
-            width: self.size.width + 16.0,
+            width: self.size.width + 2.0 * NOTE_SIDE_INSET,
             height: self.note_height(),
         }
     }
@@ -614,16 +616,21 @@ impl NotePaint {
             dash: style.dash.as_ref().and_then(|v| v.value),
             shadow: style.shadow.as_ref().map_or(0.0, |v| v.value),
             shape,
-            folded: shape == NoteShape::Default
-                && (style.fill.is_some()
-                    || style.transparent_fill.is_some()
-                    || style.stroke.is_some()
-                    || style.has_transparent_stroke()
-                    || style.text.is_some()
-                    || style.font_size.is_some()
-                    || style.stroke_width.is_some()
-                    || style.dash.is_some()
-                    || style.stroke_opacity.is_some()),
+            folded: match shape {
+                NoteShape::Folded => true,
+                NoteShape::Default => {
+                    style.fill.is_some()
+                        || style.transparent_fill.is_some()
+                        || style.stroke.is_some()
+                        || style.has_transparent_stroke()
+                        || style.text.is_some()
+                        || style.font_size.is_some()
+                        || style.stroke_width.is_some()
+                        || style.dash.is_some()
+                        || style.stroke_opacity.is_some()
+                }
+                NoteShape::Rectangle | NoteShape::Hexagon => false,
+            },
         }
     }
 
@@ -652,7 +659,7 @@ impl NotePaint {
         }
         let Point { x, y } = bounds.origin;
         let (right, lower) = (right(bounds), bottom(bounds));
-        if self.shape != NoteShape::Default {
+        if matches!(self.shape, NoteShape::Rectangle | NoteShape::Hexagon) {
             let path = if self.shape == NoteShape::Hexagon {
                 let half = bounds.size.height / 2.0;
                 let tip = half.min(7.0);
@@ -1192,7 +1199,9 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
             let style = NotePaint::new(&annotation.style, NOTE_FILL, annotation.note_shape);
             let side = annotation.placement.as_str();
             let with_leader = !annotation.without_leader && !matches!(side, "over" | "across");
-            let tapered = tapered && with_leader && style.shape == NoteShape::Default;
+            let tapered = tapered
+                && with_leader
+                && matches!(style.shape, NoteShape::Default | NoteShape::Folded);
             let mut leader_style = style;
             let geometry = placed(index);
             if dashed || annotation.note_alias.is_some() && geometry.is_none() {
@@ -1329,12 +1338,21 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
         .chain(&below)
         .map(|(label, annotation)| {
             let (padding, margin) = band_insets(annotation);
+            let right_inset = if annotation.kind == AnnotationKind::Note
+                && annotation.note_shape == NoteShape::Folded
+                && !annotation.style.has_transparent_stroke()
+            {
+                let stroke_width = annotation.style.stroke_width.as_ref().map_or(1.0, |v| v.value);
+                INSET.max(FOLDED_NOTE_RIGHT_INSET + stroke_width / 2.0)
+            } else {
+                INSET
+            };
             label.size.width
                 + padding.left
                 + padding.right
                 + margin.left
                 + margin.right
-                + 2.0 * INSET
+                + (INSET + right_inset)
         })
         .fold(scene.size.width, f64::max);
     let mut y = 0.0;
@@ -1406,8 +1424,17 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                         ),
                     });
                 } else {
+                    let folded = annotation.note_shape == NoteShape::Folded;
+                    let mut bounds = bounds;
+                    let default_fill = if folded {
+                        // Keep the text origin and reserve room to its right for the seam.
+                        bounds.size.width += FOLDED_NOTE_RIGHT_INSET - 5.0;
+                        NOTE_FILL
+                    } else {
+                        LightTheme::GROUP
+                    };
                     let paint =
-                        NotePaint::new(&annotation.style, LightTheme::GROUP, annotation.note_shape);
+                        NotePaint::new(&annotation.style, default_fill, annotation.note_shape);
                     if paint.folded || annotation.note_shape != NoteShape::Default {
                         paint.draw(&mut bands, None, bounds);
                     } else {
@@ -1707,9 +1734,22 @@ fn paint_note_body_with_tip(
     pointer: Option<NotePointer>,
 ) {
     appearance.draw_with_tip(&mut scene.items, Some(id), bounds, pointer);
-    scene
-        .items
-        .push(label.place(bounds.origin.offset(Point { x: 8.0, y: 6.0 }), Some(id)));
+    let left_inset = if appearance.shape == NoteShape::Folded {
+        // Use the existing horizontal padding to clear the fold seam without
+        // changing note bounds or the geometry of the attachment.
+        let min_left = 2.0 * NOTE_SIDE_INSET - FOLDED_NOTE_RIGHT_INSET;
+        (bounds.size.width - label.size.width - FOLDED_NOTE_RIGHT_INSET)
+            .clamp(min_left, NOTE_SIDE_INSET)
+    } else {
+        NOTE_SIDE_INSET
+    };
+    scene.items.push(label.place(
+        bounds.origin.offset(Point {
+            x: left_inset,
+            y: 6.0,
+        }),
+        Some(id),
+    ));
 }
 
 #[cfg(test)]

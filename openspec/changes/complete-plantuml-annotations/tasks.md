@@ -23,3 +23,9 @@ The [structural callout examples](../../../docs/compatibility/plantuml-note-call
 - [x] 8. Inventory default Component package tabs, explicit `packageStyle` variants and folder headers in pinned Java. Keep empty packages distinguishable from ordinary boxes, and preserve nesting, connected container anchors and authored shapes.
 - [x] 9. Resolve quoted or styled Class member note targets to measured rows. Verify densely repeated member notes, separate structural notes on groups, and same-fill pointers on verified single-target Component notes. Preserve dashed leaders for the verified separate or multi-target forms.
 - [x] 10. Compare before, after and Java at a common scale. Check rotated and nested groups, relation and note clearance, output bounds, SVG and PNG, replay parity, and document remaining syntax separately. Obtain Luna High verification and Sol High review before a scoped commit.
+
+## Default folded note outline
+
+- [x] Verify the default folded silhouette in pinned Java for ordinary note forms, including standalone, message, participant, group and relationship notes. Keep the explicitly authored `rnote` and `hnote` silhouettes and independent leader/pointer policies.
+- [x] Render the default folded note regardless of whether an authored color or a pointer is present. Verify top-right fold stroke, fill, readable text near the fold, connector suppression for ordinary Sequence notes, and preserved group/member attachment and colors. Scope any default change to the verified PlantUML behavior.
+- [x] Publish paired synthetic SVG and PNG, retain ordered replay and cross-notation holdouts, and pass strict validation, Luna High acceptance and Sol High review.

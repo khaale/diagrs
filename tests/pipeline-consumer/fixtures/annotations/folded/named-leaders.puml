@@ -1,0 +1,8 @@
+@startuml
+component Sorting
+component Dispatch
+Sorting --> Dispatch : Receives
+note "Shared policy" as Policy
+Policy .. Sorting
+Policy .. Dispatch
+@enduml

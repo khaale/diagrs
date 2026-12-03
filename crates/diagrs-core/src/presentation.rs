@@ -216,6 +216,8 @@ pub enum NoteShape {
     Default,
     Rectangle,
     Hexagon,
+    /// A note body with a folded top-right corner, independent of its attachment.
+    Folded,
 }
 
 /// Authored text and its resolved family-local targets.

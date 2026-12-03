@@ -1,0 +1,15 @@
+@startuml
+package Shipping {
+  class Parcel {
+    + weight : int
+  }
+}
+class Depot
+Parcel --> Depot : arrives
+note right on link : Relationship note
+note top of Shipping : Container note
+note left of Parcel::weight #PaleGreen
+  Member note
+end note
+note "Standalone note" as Memo
+@enduml

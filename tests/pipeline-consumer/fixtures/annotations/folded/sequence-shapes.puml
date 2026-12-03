@@ -1,0 +1,7 @@
+@startuml
+participant Planner
+participant Courier
+Planner -> Courier : Dispatch
+rnote right #LightBlue: Rectangular control
+hnote over Planner: Hexagonal control
+@enduml

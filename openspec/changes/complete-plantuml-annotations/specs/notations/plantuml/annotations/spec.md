@@ -14,6 +14,12 @@ The implementation SHALL provide the following behavior for the pinned compatibi
 - **WHEN** titles, headers, footers, legends and captions combine with alignment, markup and overrides
 - **THEN** each applicable family exports the correct text, order, alignment and bounds, including on multiline input.
 
+#### Scenario: Ordinary folded note outlines
+
+- **WHEN** a supported PlantUML note uses the ordinary silhouette, with or without an authored fill or attachment
+- **THEN** SVG and PNG show a folded top-right corner and readable note text, preserving the effective fill, the authored origin and the attachment's connector policy.
+- **AND** ordinary Sequence notes omit attachment connectors and the supported authored `rnote` and `hnote` forms retain their respective rectangular and hexagonal outlines.
+
 ### Requirement: Render verified structural note callout pointers
 
 The structural presenter SHALL retain the attachment of each supported note and render the verified filled pointer style where applicable.

@@ -7,7 +7,7 @@
 
 use diagrs::{
     activity::{Activity, NodeId, Presentation as ActivityPresentation},
-    graphics::{Color, Item, Paint, Point, Rect},
+    graphics::{Color, Item, Paint, PathCommand, Point, Rect, Size},
     plantuml::{PlantUml, NOTATION},
     rich_text::RichBlock,
     sequence::{presentation::PlacedSequence, ParticipantId, Presentation, Sequence},
@@ -161,17 +161,31 @@ fn across_and_bare_side_keep_their_own_targets_sources_and_rows() {
     let across: Vec<_> = items
         .iter()
         .filter_map(|(item, offset)| {
-            let Paint::Box {
-                bounds,
-                fill: Color(255, 249, 218),
+            let Paint::Path {
+                commands,
+                fill: Some(Color(255, 249, 218)),
                 ..
-            } = item.paint
+            } = &item.paint
             else {
                 return None;
             };
-            (bounds.size.width > rightmost - left).then_some(Rect {
-                origin: bounds.origin.offset(*offset),
-                ..bounds
+            let [
+                PathCommand::Move(top_left),
+                PathCommand::Line(_),
+                PathCommand::Line(_),
+                PathCommand::Line(bottom_right),
+                PathCommand::Line(_),
+                PathCommand::Close,
+            ] = commands.as_slice() else {
+                return None;
+            };
+            let width = bottom_right.x - top_left.x;
+            (width > rightmost - left).then_some(Rect {
+                origin: top_left.offset(*offset),
+                size: Size {
+                    width,
+                    height: bottom_right.y - top_left.y,
+                },
             })
         })
         .collect();

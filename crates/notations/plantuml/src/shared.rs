@@ -1,6 +1,6 @@
 use diagrs_core::{
     Annotation, AnnotationKind, Diagnostic, DiagnosticKind, DocumentPresentation, Hyperlink,
-    InlineLink, Sprite, StyleProperty, TextReference, TextReferenceKind,
+    InlineLink, NoteShape, Sprite, StyleProperty, TextReference, TextReferenceKind,
 };
 
 use crate::ast::{
@@ -82,7 +82,7 @@ pub(crate) fn collect<Id>(
                         NoteBinding::Default => true,
                     };
                     if !valid
-                        || *note_shape != diagrs_core::NoteShape::Default
+                        || *note_shape != NoteShape::Default
                             && family != DiagramKind::Sequence
                     {
                         diagnostics.push(Diagnostic::located(
@@ -152,7 +152,10 @@ pub(crate) fn collect<Id>(
                         rich: None,
                         targets,
                         without_leader: false,
-                        note_shape: *note_shape,
+                        note_shape: match (*kind, *note_shape) {
+                            (AnnotationKind::Note, NoteShape::Default) => NoteShape::Folded,
+                            (_, shape) => shape,
+                        },
                         note_alias: match binding {
                             NoteBinding::Alias(alias) => Some(alias.clone()),
                             _ => None,

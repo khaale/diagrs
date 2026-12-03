@@ -1,0 +1,11 @@
+@startuml
+right header Dispatch checklist
+<style>
+note {
+  LineThickness 8
+  LineColor red
+}
+</style>
+component Sorting
+note "A standalone note with a long label" as Memo
+@enduml

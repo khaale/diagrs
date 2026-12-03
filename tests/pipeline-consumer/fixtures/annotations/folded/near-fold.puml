@@ -1,0 +1,11 @@
+@startuml
+participant Planner
+participant Courier
+Planner -> Courier : Dispatch
+note right: //Å//
+Courier --> Planner : Confirmed
+note right
+|= Status |= Unit |
+| Ready | Count |
+end note
+@enduml

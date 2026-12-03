@@ -5,6 +5,7 @@ use std::io::Cursor;
 use diagrs::{
     graphics::{
         Color, ExportOptions, Exporter, Font, Item, OccurrenceId, Paint, PathCommand, Point, Rect,
+        Size,
     },
     plantuml::{
         BundledLibraries, IncludeResolver, InputOptions, InputPermissions, PlantUml, ResourceError,
@@ -86,13 +87,37 @@ fn items(scene: &Prepared) -> Vec<&Item> {
 fn note(prepared: &Prepared) -> (OccurrenceId, Rect) {
     items(prepared)
         .iter()
-        .find_map(|item| match item.paint {
-            Paint::Box {
-                fill: NOTE, bounds, ..
-            } => Some((item.occurrence.unwrap(), bounds)),
-            _ => None,
-        })
+        .find_map(|item| Some((item.occurrence?, folded_note_bounds(item)?)))
         .unwrap()
+}
+
+fn folded_note_bounds(item: &Item) -> Option<Rect> {
+    let Paint::Path { commands, fill: Some(NOTE), .. } = &item.paint else {
+        return None;
+    };
+    let [
+        PathCommand::Move(origin),
+        PathCommand::Line(top_fold),
+        PathCommand::Line(right_fold),
+        PathCommand::Line(bottom_right),
+        PathCommand::Line(bottom_left),
+        PathCommand::Close,
+    ] = commands.as_slice() else {
+        return None;
+    };
+    assert_eq!(top_fold.y, origin.y);
+    assert!(top_fold.x > origin.x && top_fold.x < right_fold.x);
+    assert!(right_fold.y > origin.y && right_fold.y < bottom_right.y);
+    assert_eq!(right_fold.x, bottom_right.x);
+    assert_eq!(bottom_left.x, origin.x);
+    assert_eq!(bottom_left.y, bottom_right.y);
+    Some(Rect {
+        origin: *origin,
+        size: Size {
+            width: bottom_right.x - origin.x,
+            height: bottom_right.y - origin.y,
+        },
+    })
 }
 
 fn structural_note_leader(prepared: &Prepared, id: OccurrenceId) -> &[PathCommand] {
@@ -316,6 +341,80 @@ fn sequence_notes_reserve_rows_in_expanded_command_order() {
 }
 
 #[test]
+fn folded_sequence_notes_keep_content_clear_of_the_seam() {
+    let fixture = include_str!("../fixtures/annotations/folded/near-fold.puml");
+    let body = fixture
+        .strip_prefix("@startuml\n")
+        .unwrap()
+        .strip_suffix("@enduml\n")
+        .unwrap();
+    let prepared = prepare(body);
+    let scene = items(&prepared);
+    let mut notes = 0;
+    for window in scene.windows(3) {
+        if folded_note_bounds(window[0]).is_none() {
+            continue;
+        }
+        let Paint::Path { commands, fill: None, stroke: Some(_) } = &window[1].paint else {
+            panic!("expected a stroked fold seam");
+        };
+        let [PathCommand::Move(fold), PathCommand::Line(corner), PathCommand::Line(_)] =
+            commands.as_slice()
+        else {
+            panic!("expected an L-shaped fold seam");
+        };
+        assert_eq!(fold.x, corner.x);
+        let Paint::Text { origin, text, .. } = &window[2].paint else {
+            panic!("expected measured note content");
+        };
+        assert!(origin.x + text.size.width <= fold.x - 1.0);
+        notes += 1;
+    }
+    assert_eq!(notes, 2);
+}
+
+#[test]
+fn folded_standalone_note_viewport_contains_the_authored_border() {
+    let fixture = include_str!("../fixtures/annotations/folded/standalone-stroke.puml");
+    let body = fixture
+        .strip_prefix("@startuml\n")
+        .unwrap()
+        .strip_suffix("@enduml\n")
+        .unwrap();
+    let prepared = prepare(body);
+    let border_right = items(&prepared)
+        .into_iter()
+        .find_map(|item| {
+            let Paint::StyledPath {
+                commands,
+                stroke: Some((Color(255, 0, 0), width)),
+                fill: Some(_),
+                ..
+            } = &item.paint else {
+                return None;
+            };
+            let PathCommand::Line(right_fold) = commands[2] else {
+                panic!("expected the right edge of the folded outline");
+            };
+            Some(right_fold.x + width / 2.0)
+        })
+        .unwrap();
+    assert!(border_right <= prepared.scene.size.width + 1e-9);
+    let header_right = items(&prepared)
+        .into_iter()
+        .find_map(|item| match &item.paint {
+            Paint::Text { origin, text, .. }
+                if text.lines.first().is_some_and(|line| line.text == "Dispatch checklist") =>
+            {
+                Some(origin.x + text.size.width)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!((prepared.scene.size.width - header_right - 12.0).abs() < 1e-9);
+}
+
+#[test]
 fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
     use diagrs::graphics::FragmentPaint;
 
@@ -378,11 +477,10 @@ fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
     let (long_id, long) = messages.next().unwrap();
     let (following_id, following) = messages.next().unwrap();
     let scene = items(&prepared);
-    let request_notes: Vec<_> = scene.iter().filter_map(|item| match &item.paint {
-        Paint::Box { bounds, fill: NOTE, .. }
-            if item.occurrence == Some(*request_id) => Some(bounds),
-        _ => None,
-    }).collect();
+    let request_notes: Vec<_> = scene.iter()
+        .filter(|item| item.occurrence == Some(*request_id))
+        .filter_map(|item| folded_note_bounds(item))
+        .collect();
     let [right, left, below] = request_notes.as_slice() else {
         panic!("expected both sides and the second left note");
     };
@@ -391,11 +489,10 @@ fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
     assert!((right.origin.y - left.origin.y).abs() < 1e-9);
     assert!(left.origin.y + left.size.height < below.origin.y);
 
-    let long_note = scene.iter().find_map(|item| match &item.paint {
-        Paint::Box { bounds, fill: NOTE, .. }
-            if item.occurrence == Some(*long_id) => Some(bounds),
-        _ => None,
-    }).unwrap();
+    let long_note = scene.iter()
+        .filter(|item| item.occurrence == Some(*long_id))
+        .find_map(|item| folded_note_bounds(item))
+        .unwrap();
     let following_label = following.label.unwrap();
     let frame = layout.fragments.values().next().unwrap();
     assert!(!scene.iter().any(|item| item.occurrence == Some(*long_id)

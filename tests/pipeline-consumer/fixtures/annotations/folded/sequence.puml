@@ -1,0 +1,13 @@
+@startuml
+participant Planner
+participant Courier
+note left of Planner: Participant note
+Planner -> Courier : Dispatch
+note right: Message note reaching near the fold
+note over Planner,Courier #LightBlue: Colored note
+group Confirmation
+  Courier --> Planner : Confirmed
+end
+note right: Group note
+note across: Across both lanes
+@enduml
