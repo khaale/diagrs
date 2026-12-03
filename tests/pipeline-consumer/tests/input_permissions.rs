@@ -1064,3 +1064,141 @@ fn interpolation_cannot_replace_the_authored_directive_keyword() {
     );
     assert!(resolver.0.lock().unwrap().requests.is_empty());
 }
+
+#[test]
+fn invalid_named_calls_leave_argument_state_untouched() {
+    for (call, in_conditional) in [
+        (
+            r#"$procedure(%set_variable_value("$changed", "yes"), $unknown="wrong")"#,
+            false,
+        ),
+        (
+            r#"$procedure($id="first", $id=%set_variable_value("$changed", "yes"))"#,
+            false,
+        ),
+        (
+            r#"$procedure($label=%set_variable_value("$changed", "yes"))"#,
+            false,
+        ),
+        (
+            r#"$function(%set_variable_value("$changed", "yes"), $unknown="wrong")"#,
+            false,
+        ),
+        (
+            r#"component $function($id="first", $id=%set_variable_value("$changed", "yes"))"#,
+            false,
+        ),
+        (
+            r#"component $function($label=%set_variable_value("$changed", "yes"))"#,
+            false,
+        ),
+        (
+            r#"Unquoted(P, Gateway API, %set_variable_value("$changed", "yes"), $unknown="wrong")"#,
+            true,
+        ),
+    ] {
+        let statement = if in_conditional {
+            format!("!if 1\n{call}\n!endif")
+        } else {
+            call.to_owned()
+        };
+        let authored = source(&format!(
+            "!procedure $procedure($id, $label = \"Default\")\ncomponent $label as $id\n!endprocedure\n\
+             !unquoted procedure Unquoted($id, $label, $note = \"\")\ncomponent $label as $id\n!endprocedure\n\
+             !function $function($id, $label = \"Default\") !return $id\n{statement}\n\
+             !ifdef $changed\ncomponent Unwanted\n!endif\ncomponent After"
+        ));
+        let expanded = Document::scan(&authored)
+            .expand_with_options(
+                0,
+                &Resolver::default(),
+                grants(InputPermissions {
+                    macros_and_procedures: true,
+                    functions_and_expressions: true,
+                    conditionals: true,
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
+        let diagnostics: Vec<_> = expanded.diagnostics().collect();
+        let [diagnostic] = diagnostics.as_slice() else {
+            panic!("expected one diagnostic for {call}, got {diagnostics:?}");
+        };
+        assert_eq!(diagnostic.kind, DiagnosticKind::Unsupported);
+        assert_eq!(
+            authored.slice(diagnostic.source.as_ref().unwrap()),
+            Some(call)
+        );
+        assert_eq!(names(&expanded.analyze()), ["After"], "{call}");
+    }
+}
+
+#[test]
+fn theme_object_define_captures_the_caller_value_and_retains_its_origin() {
+    let source = SourceFile::new(
+        "trusted/theme-capture.puml",
+        include_str!("../fixtures/library-preprocessing/theme-capture.puml"),
+    );
+    let theme = SourceFile::new(
+        "trusted/puml-theme-capture.puml",
+        include_str!("../fixtures/library-preprocessing/puml-theme-capture.puml"),
+    );
+    let resolver = |_: &std::path::Path, path: &std::path::Path| {
+        assert_eq!(path, std::path::Path::new("puml-theme-capture.puml"));
+        Some(theme.clone())
+    };
+    let permissions = InputPermissions {
+        local_files: true,
+        macros_and_procedures: true,
+        functions_and_expressions: true,
+        conditionals: true,
+        ..Default::default()
+    };
+    let document = Document::scan(&source);
+    let expanded = document
+        .expand_with_options(0, &resolver, grants(permissions))
+        .unwrap();
+    assert_eq!(
+        expanded.diagnostics().count(),
+        0,
+        "{:?}",
+        expanded.diagnostics().collect::<Vec<_>>()
+    );
+    let block = expanded.analyze();
+    block.validate_strict().unwrap();
+    assert_eq!(expanded.text().text().trim(), "component Example #EAF2F8");
+    let element = &block.model::<Structural>().unwrap().elements()[0];
+    let [invocation] = element.origin.invocations.as_slice() else {
+        panic!("expected the macro invocation");
+    };
+    assert_eq!(
+        theme.slice(&invocation.definition),
+        Some("!define THM_BG #$color")
+    );
+    assert_eq!(
+        source.slice(&invocation.site),
+        Some("component Example THM_BG")
+    );
+    assert_eq!(invocation.includes.len(), 1);
+
+    let denied = document
+        .expand_with_options(
+            0,
+            &resolver,
+            grants(InputPermissions {
+                functions_and_expressions: false,
+                ..permissions
+            }),
+        )
+        .unwrap();
+    assert!(denied.diagnostics().any(|diagnostic| {
+        diagnostic.kind == DiagnosticKind::PolicyDenied
+            && diagnostic.message.ends_with("functions_and_expressions")
+            && diagnostic
+                .source
+                .as_ref()
+                .and_then(|span| theme.slice(span))
+                == Some("!define THM_BG #$color")
+    }));
+    assert!(!denied.text().text().contains("component Example #"));
+}

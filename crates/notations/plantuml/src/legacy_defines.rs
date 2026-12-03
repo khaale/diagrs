@@ -2,7 +2,10 @@ use std::{borrow::Cow, rc::Rc};
 
 use diagrs_core::{DiagnosticKind, Invocation, Origin};
 
-use super::{has_expression, identifier, push_bounded, variable, BodyLine, Effect, Expander};
+use super::{
+    has_expression, identifier, push_bounded, tim_runtime::Scope, variable, BodyLine, Effect,
+    Expander,
+};
 
 pub(super) struct LegacyDefine {
     parameters: Option<Vec<String>>,
@@ -18,7 +21,7 @@ enum ExpansionError {
 const OUTPUT_LIMIT: ExpansionError = ExpansionError::Limit("Expansion output limit reached");
 
 impl Expander<'_> {
-    pub(super) fn define_legacy(&mut self, line: BodyLine, depth: usize) {
+    pub(super) fn define_legacy(&mut self, line: BodyLine, scope: &Scope, depth: usize) {
         if let Some(denial) = Effect::Macros.denial(self.permissions) {
             self.deny(line, denial);
             return;
@@ -47,6 +50,22 @@ impl Expander<'_> {
                 Err(error) => {
                     self.legacy_problem(line, error);
                     return;
+                }
+            }
+
+            if has_expression(&definition.replacement) {
+                match self.interpolate(
+                    &definition.replacement,
+                    &line,
+                    scope,
+                    depth + 1,
+                    &mut definition.origin.invocations,
+                ) {
+                    Ok(replacement) => definition.replacement = replacement,
+                    Err(diagnostic) => {
+                        self.emit(line, Some(diagnostic));
+                        return;
+                    }
                 }
             }
         }
@@ -282,9 +301,6 @@ impl LegacyDefine {
             return None;
         }
         let replacement = tail.trim_start();
-        if parameters.is_none() && has_expression(replacement) {
-            return None;
-        }
         Some((
             name,
             Self {

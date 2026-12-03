@@ -460,6 +460,12 @@ diagnostic and the following independent block still renders.
 [Pinned Java SVG](../../tests/plantuml-baseline/cases/c4-external-containers/java.svg) ·
 [Consumer tests](../../tests/pipeline-consumer/tests/c4_presentation.rs)
 
+Direct calls to bundled unquoted procedures accept multiword labels composed
+of identifiers alongside named literal arguments, including inside an active
+conditional. Paired SVGs check the element labels,
+descriptions, technology and comma-bearing relationship label.
+[Library preprocessing evidence](plantuml-library-preprocessing.md)
+
 The five grants are `bundled_libraries`, `macros_and_procedures`,
 `functions_and_expressions`, `conditionals` and `loops`. The two-grant
 portal profile enables only the first two. Alternate shapes, sprite and tag

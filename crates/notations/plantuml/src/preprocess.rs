@@ -278,29 +278,59 @@ struct PendingOrigin {
 struct Procedure {
     parameters: Vec<Parameter>,
     body: Vec<BodyLine>,
+    unquoted: bool,
 }
 
 impl Procedure {
-    fn bind(&self, arguments: &[Argument<'_, Value>]) -> Option<Vec<Value>> {
-        let mut positional = arguments.iter().filter(|arg| arg.name.is_none());
+    fn literal_arguments<'a>(&self, arguments: Vec<&'a str>) -> Option<Vec<Argument<'a, Value>>> {
+        arguments
+            .into_iter()
+            .map(|text| {
+                let (name, value) = tim_expression::named_argument(text)
+                    .map_or((None, text), |(name, value)| (Some(name), value));
+                (literal(value) || (self.unquoted && unquoted_words(value))).then(|| Argument {
+                    name,
+                    value: scalar_argument(value),
+                })
+            })
+            .collect()
+    }
+
+    fn bind<T>(&self, arguments: &[Argument<'_, T>]) -> Option<Vec<Option<usize>>> {
+        let mut positional = Vec::new();
         let mut named = HashMap::new();
-        for arg in arguments.iter().filter(|arg| arg.name.is_some()) {
-            if named.insert(arg.name.unwrap(), &arg.value).is_some() {
-                return None;
+        for (index, argument) in arguments.iter().enumerate() {
+            if let Some(name) = argument.name {
+                if named.insert(name, index).is_some() {
+                    return None;
+                }
+            } else {
+                positional.push(index);
             }
         }
+        let mut positional = positional.into_iter();
         let mut bound = Vec::with_capacity(self.parameters.len());
         for parameter in &self.parameters {
-            let value = named
+            let index = named
                 .remove(parameter.name.as_str())
-                .or_else(|| positional.next().map(|arg| &arg.value));
-            let value = match value {
-                Some(value) => value.clone(),
-                None => scalar_argument(parameter.default.as_deref()?),
-            };
-            bound.push(value);
+                .or_else(|| positional.next());
+            if index.is_none() && parameter.default.is_none() {
+                return None;
+            }
+            bound.push(index);
         }
         (named.is_empty() && positional.next().is_none()).then_some(bound)
+    }
+
+    fn bound_values(&self, binding: Vec<Option<usize>>, values: Vec<Value>) -> Vec<Value> {
+        self.parameters
+            .iter()
+            .zip(binding)
+            .map(|(parameter, index)| match index {
+                Some(index) => values[index].clone(),
+                None => scalar_argument(parameter.default.as_deref().unwrap()),
+            })
+            .collect()
     }
 }
 
@@ -611,6 +641,7 @@ impl<'a> Expander<'a> {
             let mut declaration = line.text.split_whitespace();
             let declaration = (declaration.next(), declaration.next());
             let function = keyword == "!function";
+            let unquoted = declaration.0 == Some("!unquoted");
             let inline = function.then(|| inline_return(signature)).flatten();
             let signature = inline.map_or(signature, |(signature, _)| signature);
             let parameters = match declaration {
@@ -667,7 +698,11 @@ impl<'a> Expander<'a> {
                             let functions = self.tim_functions.entry(name.to_owned()).or_default();
                             functions
                                 .retain(|defined| defined.parameters.len() != parameters.len());
-                            functions.push(Rc::new(Procedure { parameters, body }));
+                            functions.push(Rc::new(Procedure {
+                                parameters,
+                                body,
+                                unquoted,
+                            }));
                         } else {
                             self.problem(
                                 line,
@@ -676,7 +711,16 @@ impl<'a> Expander<'a> {
                             );
                         }
                     } else {
-                        self.define(name.to_owned(), parameters, line, body, terminator);
+                        self.define(
+                            name.to_owned(),
+                            Procedure {
+                                parameters,
+                                body,
+                                unquoted,
+                            },
+                            line,
+                            terminator,
+                        );
                     }
                 }
             } else if let Some(denial) =
@@ -728,9 +772,8 @@ impl<'a> Expander<'a> {
     fn define(
         &mut self,
         name: String,
-        parameters: Vec<Parameter>,
+        procedure: Procedure,
         line: BodyLine,
-        body: Vec<BodyLine>,
         closing: Option<&str>,
     ) {
         match closing {
@@ -748,8 +791,7 @@ impl<'a> Expander<'a> {
                 return;
             }
         }
-        self.procedures
-            .insert(name, Rc::new(Procedure { parameters, body }));
+        self.procedures.insert(name, Rc::new(procedure));
     }
 
     fn expand_line(&mut self, line: BodyLine, depth: usize) {
@@ -758,7 +800,7 @@ impl<'a> Expander<'a> {
         };
         let keyword = directive(&line.text);
         match keyword {
-            "!define" => self.define_legacy(line, depth),
+            "!define" => self.define_legacy(line, &tim_runtime::Scope::default(), depth),
             "!undef" => self.undefine_legacy(line, depth),
             _ if Self::tim_assignment(&line.text) => self.run_assignment(line, depth),
             _ if resource_directive(keyword) => self.resource(line, depth),
@@ -1155,40 +1197,25 @@ impl<'a> Expander<'a> {
             }
             return;
         };
-        let arguments: Option<Vec<_>> = arguments
-            .into_iter()
-            .map(|text| {
-                let (name, value) = tim_expression::named_argument(text)
-                    .map_or((None, text), |(name, value)| (Some(name), value));
-                literal(value).then(|| Argument {
-                    name,
-                    value: scalar_argument(value),
-                })
-            })
-            .collect();
-        let Some(arguments) = arguments else {
+        let Some(procedure) = self.procedures.get(name).cloned() else {
+            self.problem(line, DiagnosticKind::Unrecognized, "Unknown procedure");
+            return;
+        };
+        let Some(arguments) = procedure.literal_arguments(arguments) else {
             self.run_interpolation(line, depth);
             return;
         };
-        self.invoke_values(name, arguments, &line, depth);
+        self.invoke_literals(&procedure, arguments, &line, depth);
     }
 
-    fn invoke_values(
+    fn invoke_literals(
         &mut self,
-        name: &str,
+        procedure: &Procedure,
         arguments: Vec<Argument<'_, Value>>,
         line: &BodyLine,
         depth: usize,
     ) {
-        let Some(procedure) = self.procedures.get(name).cloned() else {
-            self.problem(
-                line.clone(),
-                DiagnosticKind::Unrecognized,
-                "Unknown procedure",
-            );
-            return;
-        };
-        let Some(arguments) = procedure.bind(&arguments) else {
+        let Some(binding) = procedure.bind(&arguments) else {
             self.problem(
                 line.clone(),
                 DiagnosticKind::Unsupported,
@@ -1196,12 +1223,31 @@ impl<'a> Expander<'a> {
             );
             return;
         };
+        let values = arguments
+            .into_iter()
+            .map(|argument| argument.value)
+            .collect();
+        self.invoke_bound(
+            procedure,
+            procedure.bound_values(binding, values),
+            line,
+            depth,
+        );
+    }
+
+    fn invoke_bound(
+        &mut self,
+        procedure: &Procedure,
+        arguments: Vec<Value>,
+        line: &BodyLine,
+        depth: usize,
+    ) {
         if let Err(message) = self.budget.charge_operation(depth) {
             self.limit(line.clone(), message);
             return;
         }
         if procedure.body.iter().any(|item| self.needs_tim(&item.text)) {
-            self.run_tim_procedure(&procedure, line, arguments, depth + 1);
+            self.run_tim_procedure(procedure, line, arguments, depth + 1);
             return;
         }
         let values: HashMap<_, _> = procedure
@@ -1665,6 +1711,13 @@ fn literal(arg: &str) -> bool {
         || arg
             .parse::<i64>()
             .is_ok_and(|value| value.to_string() == arg)
+}
+
+fn unquoted_words(text: &str) -> bool {
+    let mut words = text.split_whitespace();
+    words.next().is_some_and(identifier)
+        && words.next().is_some_and(identifier)
+        && words.all(identifier)
 }
 
 fn identifier(text: &str) -> bool {

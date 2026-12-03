@@ -1,0 +1,6 @@
+@startuml
+!$color = "EAF2F8"
+!theme capture from ./
+!$color = "DDEEAA"
+component Example THM_BG
+@enduml

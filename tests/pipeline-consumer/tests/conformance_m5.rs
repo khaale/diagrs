@@ -536,3 +536,51 @@ fn bundled_container_accepts_named_label_and_technology_in_either_order() {
         (visitor.id, checkout.id, Some("places order"))
     );
 }
+
+#[test]
+fn bundled_container_accepts_unquoted_multiword_text_and_named_arguments() {
+    let source = SourceFile::new(
+        "c4-arguments.puml",
+        include_str!("../fixtures/library-preprocessing/c4-arguments.puml"),
+    );
+    let blocks = app(BundledLibraries, c4_permissions())
+        .analyze(NOTATION, &source)
+        .unwrap();
+    blocks[0].validate_strict().unwrap();
+    let model = blocks[0].model::<Structural>().unwrap();
+    let [reader, api] = model.elements() else {
+        panic!("expected two elements");
+    };
+    assert_eq!(api.name, "Gateway API");
+    assert_eq!(api.roles, ["container"]);
+    let call = r#"Container(Api, Gateway API, $descr="Receives calls", $techn="Rust")"#;
+    assert_eq!(source.slice(api.origin.location()), Some(call));
+    let [relation] = model.relations() else {
+        panic!("expected one relationship");
+    };
+    assert_eq!((relation.from, relation.to), (reader.id, api.id));
+    assert!(relation.label.as_ref().unwrap().contains("calls, reads"));
+
+    let denied = Document::scan(&source)
+        .expand_with_options(
+            0,
+            &BundledLibraries,
+            InputOptions {
+                permissions: InputPermissions {
+                    macros_and_procedures: false,
+                    ..c4_permissions()
+                },
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(denied.diagnostics().any(|diagnostic| {
+        diagnostic.kind == DiagnosticKind::PolicyDenied
+            && diagnostic.message.ends_with("macros_and_procedures")
+            && diagnostic
+                .source
+                .as_ref()
+                .and_then(|span| source.slice(span))
+                == Some(call)
+    }));
+}

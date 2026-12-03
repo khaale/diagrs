@@ -1,0 +1,8 @@
+@startuml
+!include <C4/C4_Container>
+Person(U, Reader, $descr="Reads, writes")
+!if 1
+Container(Api, Gateway API, $descr="Receives calls", $techn="Rust")
+!endif
+Rel(U, Api, $label="calls, reads", $techn="HTTPS")
+@enduml

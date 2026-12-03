@@ -1,0 +1,3 @@
+!ifndef THM_BG
+!define THM_BG #$color
+!endif

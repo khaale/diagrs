@@ -26,6 +26,11 @@ CASES = {
     "named-macro-only": ([MACROS], ["Arrival, north", "Relay", "dispatches", "continues"]),
     "control": ([LOCAL, EXPRESSIONS, CONDITIONALS, LOOPS], ["Hub", "West", "East"]),
     "foreach-scope": ([EXPRESSIONS, CONDITIONALS, LOOPS], ["West station 1 -2 East"]),
+    "theme-capture": ([LOCAL, MACROS, EXPRESSIONS, CONDITIONALS], ["Example"]),
+    "c4-arguments": (
+        ["bundled_libraries", MACROS, EXPRESSIONS, CONDITIONALS, LOOPS],
+        ["Reader", "Reads, writes", "Gateway API", "Receives calls", "[Rust]", "calls, reads", "[HTTPS]"],
+    ),
     "c4-named": (
         ["bundled_libraries", MACROS, EXPRESSIONS, CONDITIONALS, LOOPS],
         ["«person»", "Site visitor", "«container»", "Checkout API", "[Rust]", "places order"],
@@ -54,6 +59,9 @@ def check_image(process, renderer, case, labels):
         assert label in text, (renderer, case, label, text)
     if case == "definition-guards":
         assert "Closed" not in text, (renderer, case, text)
+    if case == "theme-capture":
+        fills = {item.get("fill", "").lower() for item in svg.iter()}
+        assert "#eaf2f8" in fills and "#ddeeaa" not in fills, (renderer, case, fills)
     if case == "control":
         component_fills = [
             box.get("fill", "").lower() for box in svg.iter(SVG + "rect")
