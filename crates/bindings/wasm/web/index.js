@@ -1,4 +1,4 @@
-import init, { inspect, render } from "./diagrs.js";
+import init, { inspect, render, UrlSession } from "./diagrs.js";
 
 let ready;
 
@@ -9,15 +9,8 @@ function ownData(value) {
     return value;
   }
   if (Array.isArray(value)) {
-    const bytes = Object.setPrototypeOf([], null);
-    for (let index = 0; index < value.length; index++) {
-      const byte = Object.getOwnPropertyDescriptor(value, index)?.value;
-      if (!Number.isInteger(byte) || byte < 0 || byte > 255) {
-        throw new TypeError("Expected a dense array of image bytes");
-      }
-      bytes[index] = byte;
-    }
-    return bytes;
+    return ownArray(value, item => Number.isInteger(item) && item >= 0 && item <= 255,
+      "Expected a dense array of image bytes");
   }
   if (typeof value !== "object") {
     throw new TypeError("Expected plain input data");
@@ -29,9 +22,83 @@ function ownData(value) {
   return record;
 }
 
+function ownArray(value, valid, message) {
+  if (!Array.isArray(value)) throw new TypeError(message);
+  const items = Object.setPrototypeOf([], null);
+  for (let index = 0; index < value.length; index++) {
+    const item = Object.getOwnPropertyDescriptor(value, index)?.value;
+    if (!valid(item)) throw new TypeError(message);
+    items[index] = item;
+  }
+  return items;
+}
+
 function input(value) {
   if (value === undefined) throw new TypeError("Expected an input value");
   return JSON.stringify(ownData(value));
+}
+
+async function loadUrl({ url, maxBytes }, deadline) {
+  const controller = new AbortController();
+  const remaining = deadline - performance.now();
+  if (remaining <= 0) return ["missing"];
+  const timeout = setTimeout(() => controller.abort(), remaining);
+  try {
+    const response = await fetch(url, {
+      credentials: "omit",
+      redirect: "manual",
+      referrerPolicy: "no-referrer",
+      signal: controller.signal,
+    });
+    if (response.type === "opaqueredirect" || response.redirected) return ["denied"];
+    if (!response.ok) return ["missing"];
+    if (Number(response.headers.get("content-length")) > maxBytes) return ["limit"];
+    if (!response.body) return ["ok", ""];
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const reader = response.body.getReader();
+    let bytes = 0;
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return ["ok", text + decoder.decode()];
+      bytes += value.byteLength;
+      if (bytes > maxBytes) return ["limit"];
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return ["missing"];
+  } finally {
+    clearTimeout(timeout);
+    controller.abort();
+  }
+}
+
+async function withUrls(source, options, execute) {
+  const { urlOrigins = [], ...inputs } = { ...options };
+  const origins = ownArray(urlOrigins, item => typeof item === "string",
+    "Expected a dense array of HTTP(S) origins");
+  const session = new UrlSession(input(source), input(inputs), JSON.stringify(origins));
+  const deadline = performance.now() + 5000;
+  try {
+    for (let pending = session.next(); pending; pending = session.next()) {
+      session.reply(...await loadUrl(pending, deadline));
+    }
+    return execute(session);
+  } finally {
+    session.free();
+  }
+}
+
+function checkSchemaVersion(schemaVersion) {
+  if (schemaVersion !== 1 && schemaVersion !== 2) {
+    throw new RangeError("Unsupported inspection schema version");
+  }
+}
+
+function checkBlockId(blockId) {
+  if (!Number.isInteger(blockId) || blockId < 1 || blockId > 0xffffffff) {
+    throw new RangeError("Expected a positive 32-bit block id");
+  }
 }
 
 /** Initialize the browser build once per loaded ES module. */
@@ -64,16 +131,22 @@ export async function initialize(module) {
       };
     },
     inspect(source, options = {}, view = "model", schemaVersion = 1) {
-      if (schemaVersion !== 1 && schemaVersion !== 2) {
-        throw new RangeError("Unsupported inspection schema version");
-      }
+      checkSchemaVersion(schemaVersion);
       return inspect(input(source), input(options), input(view), schemaVersion);
     },
     render(source, blockId, options = {}, settings = {}) {
-      if (!Number.isInteger(blockId) || blockId < 1 || blockId > 0xffffffff) {
-        throw new RangeError("Expected a positive 32-bit block id");
-      }
+      checkBlockId(blockId);
       return render(input(source), blockId, input(options), input(settings));
+    },
+    async inspectAsync(source, options = {}, view = "model", schemaVersion = 1) {
+      checkSchemaVersion(schemaVersion);
+      if (view !== "model" && view !== "ast") throw new TypeError("Expected model or ast");
+      return withUrls(source, options, session => session.inspect(input(view), schemaVersion));
+    },
+    async renderAsync(source, blockId, options = {}, settings = {}) {
+      checkBlockId(blockId);
+      const encoded = input(settings);
+      return withUrls(source, options, session => session.render(blockId, encoded));
     },
   };
 }

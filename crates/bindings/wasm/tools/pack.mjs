@@ -9,7 +9,7 @@ const binding = fileURLToPath(new URL("../", import.meta.url));
 const root = resolve(binding, "../../..");
 const target = "wasm32-unknown-unknown";
 function cargo(...args) {
-  return execFileSync("cargo", args, { cwd: root, encoding: "utf8" });
+  return execFileSync("cargo", args, { cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
 }
 
 const metadata = JSON.parse(cargo("metadata", "--locked", "--format-version", "1", "--filter-platform", target));

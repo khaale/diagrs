@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+diagrs-plantuml-url = { path = "../plantuml-url" }
 diagrs = { path = "../../diagrs", features = ["uml-render", "graphviz", "graphviz-rust", "sequence-render", "activity-render", "data-render", "svg", "png"] }
 glob = "0.3"
 tempfile = "3"

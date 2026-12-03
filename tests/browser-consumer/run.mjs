@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { testUrlResources } from "./url-resources.mjs";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
 const root = resolve(here, "../..");
@@ -145,6 +146,9 @@ try {
   const mediaTypes = { ".wasm": "application/wasm", ".js": "text/javascript", ".html": "text/html" };
   server = createServer((request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
+    if (path === "/url-resource-tests") {
+      return response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>");
+    }
     const file = staticFiles.get(path);
     if (!file) {
       response.writeHead(404).end();
@@ -162,6 +166,7 @@ try {
 
   browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined });
   const origin = `http://127.0.0.1:${server.address().port}`;
+  await testUrlResources(browser, origin);
   for (const mode of ["default", "url", "bytes"]) {
     const page = await browser.newPage();
     const seen = [];

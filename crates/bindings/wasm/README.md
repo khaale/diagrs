@@ -84,10 +84,32 @@ Macro, expression, conditional and loop grants follow the ordinary PlantUML
 frontend policy and supported syntax. Resource maps, grants and expansion
 limits are scoped to one call. Pass PNG, JPEG, GIF, or supported self-contained SVG byte arrays under `images` and grant
 `permissions.localFiles` to embed them. Inline hyperlinks are navigation data
-and only permitted HTTPS targets become SVG anchors. The browser resolver refuses URL destinations
-even when their grant is enabled. Diagram text never triggers a network or
-filesystem read.
-A frontend can fetch approved text itself before passing the snapshots in.
+and only permitted HTTPS targets become SVG anchors.
+
+Use `inspectAsync` and `renderAsync` with `permissions.urls` and explicit
+`urlOrigins` to load HTTP(S) text includes and themes. The synchronous methods
+perform no URL requests. The browser transport uses credential-free Fetch and
+requires CORS for cross-origin resources. It refuses redirects because Fetch
+withholds the redirect destination for manual requests.
+
+```ts
+const config = {
+  permissions: { urls: true },
+  urlOrigins: ["https://diagrams.example"],
+};
+const source = {
+  id: "main.puml",
+  text: "@startuml\n!include https://diagrams.example/components.iuml\n@enduml",
+};
+const inspection = await app.inspectAsync(source, config);
+const rendered = await app.renderAsync(source, inspection.blocks[0].id, config);
+```
+
+Each async call owns its snapshots. It fetches up to 64 distinct resources and
+bounds reads by the remaining expansion budget, an 8 MiB snapshot cache,
+and a five-second fetch deadline.
+Relative child directives resolve from the canonical URL of the containing
+snapshot. [URL acceptance](../../../docs/compatibility/plantuml-url-resources.md)
 
 ## Build and verification
 

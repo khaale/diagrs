@@ -26,7 +26,7 @@ use diagrs_core::{Block, Diagnostic, DiagnosticKind, Frontend, SourceFile};
 pub use document::{AuthoredBlock, Dialect, Document};
 pub use input::{
     ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, LocalIncludeSelection,
-    ResourceError, ResourceRequest, ResourceTarget,
+    ResourceError, ResourceRequest, ResourceTarget, UrlResourceError,
 };
 pub use preprocess::{ExpandedBlock, OriginEntry};
 pub use stdlib::BundledLibraries;

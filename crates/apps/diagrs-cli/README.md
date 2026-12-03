@@ -61,11 +61,17 @@ All seven effects start disabled on each invocation.
 | --- | --- |
 | `--allow-local DIR` | Relative includes scoped to the granted directory handle, with symlinks confined inside that directory. Repeat to add roots. |
 | `--allow-bundled-libraries` | The embedded PlantUML standard library subset. |
-| `--allow-urls` | Enables the frontend permission gate for URLs. The native CLI resolver supplies local and bundled resources and refuses URL destinations. |
+| `--allow-urls` | Grants HTTP(S) text includes and themes. |
+| `--allow-url-origin ORIGIN` | Permits one scheme, host and port for URL retrieval. Repeat for additional origins. Requires `--allow-urls`. |
 | `--allow-macros-and-procedures` | Macro definitions and procedure calls. |
 | `--allow-functions-and-expressions` | Built-in functions and expression evaluation. |
 | `--allow-conditionals` | Conditional evaluation. |
 | `--allow-loops` | Bounded loops. |
+
+URL destinations, including each redirect hop, must match a granted origin.
+The native transport uses credential-free GET, follows up to five approved
+redirects within five seconds per resource and bounds reads by the remaining
+expansion budget and an 8 MiB total snapshot budget per input. A URL snapshot uses the final response URL as its source ID.
 
 Unlisted targets and local paths that escape all granted roots are denied.
 Each grant covers its own effect, so C4 procedures may require both the bundled

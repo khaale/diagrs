@@ -22,6 +22,7 @@ Usage: plantuml [options] [file|directory|glob]...
   -noerror, --no-error-image        Suppress syntax error images in file mode
   --ignore-startuml-filename       Derive all output names from input filenames
   --diagrs-allow PERMISSION         Enable one input permission (repeatable)
+  --diagrs-url-origin ORIGIN        Permit an HTTP(S) origin (repeatable)
   --                              End option parsing
 
 Permissions (all off by default):
@@ -30,7 +31,7 @@ Permissions (all off by default):
 
 Local includes are confined to the input directory (cwd for stdin).
 Bundled libraries and evaluation features depend on the frontend's capabilities.
-URL loading is unavailable.
+URL includes and themes require both the urls permission and an allowed origin.
 ";
 
 pub enum Command {
@@ -49,6 +50,7 @@ pub struct Options {
     pub format: Format,
     pub output_dir: Option<PathBuf>,
     pub permissions: InputPermissions,
+    pub url_origins: Vec<String>,
     pub operands: Vec<PathBuf>,
 }
 
@@ -132,6 +134,12 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Argume
                     )));
                 }
             }
+            "--diagrs-url-origin" => {
+                let origin = value()?.into_string().map_err(|_| {
+                    ArgumentError::unsupported("Expected a UTF-8 URL origin".into())
+                })?;
+                options.url_origins.push(origin);
+            }
             "--diagrs-allow" => {
                 let name = value()?;
                 let permission = match name.to_str() {
@@ -193,6 +201,11 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, Argume
                 )))
             }
         }
+    }
+    if !options.url_origins.is_empty() && !options.permissions.urls {
+        return Err(ArgumentError::unsupported(
+            "--diagrs-url-origin requires --diagrs-allow urls".into(),
+        ));
     }
     Ok(Command::Run(options))
 }

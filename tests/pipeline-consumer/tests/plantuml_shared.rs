@@ -106,6 +106,43 @@ fn url_chain_is_located_and_bounded_by_the_caller_policy() {
 }
 
 #[test]
+fn legacy_url_resolver_receives_literal_exclamation_in_snapshot_identity() {
+    struct OfflineSnapshot;
+
+    impl IncludeResolver for OfflineSnapshot {
+        fn resolve_resource(
+            &self,
+            request: ResourceRequest<'_>,
+        ) -> Result<SourceFile, ResourceError> {
+            let url = "https://fixtures.invalid/a!b.iuml";
+            assert_eq!(request.target, ResourceTarget::Url(url));
+            Ok(SourceFile::new(url, "component Offline"))
+        }
+    }
+
+    let source = SourceFile::new(
+        "input.puml",
+        "@startuml\n!include https://fixtures.invalid/a!b.iuml\n@enduml\n",
+    );
+    let options = InputOptions {
+        permissions: InputPermissions {
+            urls: true,
+            ..InputPermissions::default()
+        },
+        ..InputOptions::default()
+    };
+    let block = Document::scan(&source)
+        .expand_with_options(0, &OfflineSnapshot, options)
+        .unwrap()
+        .analyze();
+    assert!(block.validate_strict().is_ok());
+    assert_eq!(
+        block.model::<Structural>().unwrap().elements()[0].name,
+        "Offline"
+    );
+}
+
+#[test]
 fn include_inside_procedure_keeps_invocation_definition_and_include_sites() {
     use std::path::Path;
     let source = SourceFile::new(

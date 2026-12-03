@@ -11,10 +11,12 @@ use cap_std::{
 use diagrs::{
     plantuml::{
         BundledLibraries, IncludeResolver, InputOptions, InputPermissions, ResourceError,
-        ResourceRequest, ResourceTarget,
+        ResourceRequest, ResourceTarget, UrlResourceError,
     },
     SourceFile,
 };
+
+use diagrs_plantuml_url::UrlResources;
 
 use crate::{args::Grants, Failure};
 
@@ -36,6 +38,7 @@ pub(crate) fn read_input(path: &Path) -> Result<SourceFile, Failure> {
 
 pub(crate) struct Resources {
     roots: Vec<Root>,
+    urls: UrlResources,
 }
 
 struct Root {
@@ -69,7 +72,9 @@ impl Resources {
             },
             ..InputOptions::default()
         };
-        Ok((Self { roots }, options))
+        let urls = UrlResources::new(&grants.allow_url_origin)
+            .map_err(|error| Failure::io("configure URL origins", io::Error::other(error)))?;
+        Ok((Self { roots, urls }, options))
     }
 
     fn local_path(
@@ -109,6 +114,17 @@ impl IncludeResolver for Resources {
             ResourceTarget::BundledLibrary(_) => BundledLibraries.resolve_resource(request),
             ResourceTarget::Url(_) => Err(ResourceError::Denied),
         }
+    }
+
+    fn resolve_url(
+        &self,
+        request: ResourceRequest<'_>,
+        max_bytes: usize,
+    ) -> Option<Result<SourceFile, UrlResourceError>> {
+        Some(match request.target {
+            ResourceTarget::Url(url) => self.urls.resolve(url, max_bytes),
+            _ => Err(UrlResourceError::Denied),
+        })
     }
 
     fn resolve_image(

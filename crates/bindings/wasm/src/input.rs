@@ -1,13 +1,15 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use diagrs::{
     plantuml::{
         BundledLibraries, ExpansionLimits, IncludeResolver, InputOptions, InputPermissions,
-        ResourceError, ResourceRequest, ResourceTarget,
+        ResourceError, ResourceRequest, ResourceTarget, UrlResourceError,
     },
     SourceFile,
 };
 use serde::Deserialize;
+
+use crate::urls::UrlSnapshots;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,8 +69,9 @@ impl Input {
         };
         Ok((
             VirtualFiles {
-                sources: self.files,
-                images: self.images,
+                sources: Arc::new(self.files),
+                images: Arc::new(self.images),
+                urls: None,
             },
             InputOptions {
                 permissions,
@@ -98,9 +101,11 @@ struct Limits {
     max_output_bytes: Option<usize>,
 }
 
+#[derive(Clone)]
 pub struct VirtualFiles {
-    sources: BTreeMap<String, String>,
-    images: BTreeMap<String, Vec<u8>>,
+    sources: Arc<BTreeMap<String, String>>,
+    images: Arc<BTreeMap<String, Vec<u8>>>,
+    pub urls: Option<Arc<UrlSnapshots>>,
 }
 
 fn relative_key(request: ResourceRequest<'_>, relative: &Path) -> Result<String, ResourceError> {
@@ -125,6 +130,17 @@ impl IncludeResolver for VirtualFiles {
             ResourceTarget::BundledLibrary(_) => BundledLibraries.resolve_resource(request),
             ResourceTarget::Url(_) => Err(ResourceError::Denied),
         }
+    }
+
+    fn resolve_url(
+        &self,
+        request: ResourceRequest<'_>,
+        max_bytes: usize,
+    ) -> Option<Result<SourceFile, UrlResourceError>> {
+        Some(match (request.target, &self.urls) {
+            (ResourceTarget::Url(url), Some(snapshots)) => snapshots.resolve(url, max_bytes),
+            _ => Err(UrlResourceError::Denied),
+        })
     }
 
     fn resolve_image(

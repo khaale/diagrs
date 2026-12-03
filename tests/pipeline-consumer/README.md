@@ -150,12 +150,19 @@ must check canonical paths and any redirect before reading the destination,
 and return the resolved identity for nested requests. The existing path-based
 resolver and closure forms adapt to relative file requests. Callers remain
 responsible for enforcing their resource restrictions with those forms as well.
-An HTTP(S) snapshot identifies itself by its canonical URL so relative child requests stay in the URL class. A hyperlink is source data and never triggers a resolver call.
+An HTTP(S) snapshot identifies itself by its canonical URL so relative child
+requests stay in the URL class. A network resolver can implement
+`resolve_url` to receive the remaining byte budget and report
+`UrlResourceError::LimitExceeded` apart from denial and unavailability.
+The default URL method returns `None` to delegate to `resolve_resource`
+with the legacy URL identity, including literal exclamation marks. A hyperlink is source data and never triggers a resolver call.
 
 `ExpansionLimits` defaults to 32 simultaneous include and procedure frames,
 10,000 resolver attempts and procedure expansions, and 8 MiB of included and
 substituted command bytes. The byte budget counts a newline per command and
-includes intermediate generated input. The depth cap can be lowered. The
+includes intermediate generated input. A separate counter uses the same byte
+ceiling for all URL snapshots, including unselected frames and comments. The
+depth cap can be lowered. The
 facade shares the budget across all blocks in the current document. Direct
 expansion has a fresh budget for the selected block. A limit hit reports a
 located `ExpansionLimit` diagnostic and leaves analysis incomplete.

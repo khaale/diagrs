@@ -20,13 +20,23 @@ pub(super) struct Selection {
 }
 
 pub(super) fn block(file: &SourceFile, suffix: Option<&str>) -> Option<Selection> {
+    select_block(file, suffix, false)
+}
+
+pub(super) fn url_block(file: &SourceFile, suffix: Option<&str>) -> Option<Selection> {
+    select_block(file, suffix, true)
+}
+
+fn select_block(file: &SourceFile, suffix: Option<&str>, remote: bool) -> Option<Selection> {
     let index = suffix
         .filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
         .map(str::parse::<usize>);
+    let start = if remote { after_bom(file) } else { 0 };
+    let end = file.text().len();
     let mut frames = 0;
     let mut opening = None;
     let mut artwork = None;
-    for (text, span, next) in lines(file, file.full_span()) {
+    for (text, span, next) in lines(file, file.span(start..end).unwrap()) {
         if text.jaws_payload || sprites::literal_line(&mut artwork, &text) {
             continue;
         }
@@ -46,15 +56,54 @@ pub(super) fn block(file: &SourceFile, suffix: Option<&str>) -> Option<Selection
             if let Some((start, true)) = opening.take() {
                 return Some(Selection {
                     key: SelectionKey::Body(start),
-                    ranges: std::iter::once(start..span.bytes().start).collect(),
+                    ranges: std::iter::once(body_range(file, start..span.bytes().start, remote))
+                        .collect(),
                 });
             }
         }
     }
-    (frames == 0 && suffix.is_none()).then(|| Selection {
+    if let (true, Some((start, true))) = (remote, opening) {
+        return Some(Selection {
+            key: SelectionKey::Body(start),
+            ranges: std::iter::once(without_metadata(file, start..end)).collect(),
+        });
+    }
+    (frames == 0 && (remote || suffix.is_none())).then(|| Selection {
         key: SelectionKey::Whole,
-        ranges: std::iter::once(0..file.text().len()).collect(),
+        ranges: std::iter::once(body_range(file, start..end, remote)).collect(),
     })
+}
+
+fn body_range(file: &SourceFile, range: Range<usize>, remote: bool) -> Range<usize> {
+    if remote {
+        without_metadata(file, range)
+    } else {
+        range
+    }
+}
+
+pub(super) fn after_bom(file: &SourceFile) -> usize {
+    const BOM: char = '\u{feff}';
+    if file.text().starts_with(BOM) {
+        BOM.len_utf8()
+    } else {
+        0
+    }
+}
+
+pub(super) fn without_metadata(file: &SourceFile, range: Range<usize>) -> Range<usize> {
+    let mut offset = range.start;
+    let mut lines = file.text()[range.clone()].split_inclusive('\n');
+    if let Some(first) = lines.next().filter(|line| line.trim() == "---") {
+        offset += first.len();
+        for line in lines {
+            offset += line.len();
+            if line.trim() == "---" {
+                return offset..range.end;
+            }
+        }
+    }
+    range
 }
 
 fn header_id(header: &str) -> Option<&str> {

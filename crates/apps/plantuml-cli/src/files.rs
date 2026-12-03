@@ -13,10 +13,11 @@ use std::os::unix::fs::PermissionsExt;
 use diagrs::{
     plantuml::{
         BundledLibraries, Dialect, Document, ExpansionLimits, IncludeResolver, ResourceError,
-        ResourceRequest, ResourceTarget,
+        ResourceRequest, ResourceTarget, UrlResourceError,
     },
     SourceFile, SourceSpan,
 };
+use diagrs_plantuml_url::UrlResources;
 use glob::{glob_with, MatchOptions};
 
 pub fn discover(operands: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
@@ -89,24 +90,75 @@ fn directory_extension(path: &Path) -> bool {
 #[derive(Clone)]
 pub struct Resolver {
     root: PathBuf,
-    sources: Arc<Mutex<HashMap<PathBuf, SourceFile>>>,
+    urls: UrlResources,
+    sources: Arc<Mutex<Snapshots>>,
+}
+
+#[derive(Default)]
+struct Snapshots {
+    files: HashMap<PathBuf, SourceFile>,
+    urls: HashMap<OsString, SourceFile>,
 }
 
 impl Resolver {
-    pub fn new(base: &Path) -> io::Result<Self> {
+    pub fn new(base: &Path, url_origins: &[String]) -> io::Result<Self> {
         Ok(Self {
             root: base.canonicalize()?,
+            urls: UrlResources::new(url_origins).map_err(io::Error::other)?,
             sources: Arc::default(),
         })
     }
 
     pub fn line(&self, span: &SourceSpan) -> Option<usize> {
         let sources = self.sources.lock().unwrap();
-        line_at(sources.get(span.path())?, span.bytes().start)
+        let source = sources
+            .urls
+            .get(span.path().as_os_str())
+            .or_else(|| sources.files.get(span.path()))?;
+        line_at(source, span.bytes().start)
+    }
+
+    pub fn clear_url_sources(&self) {
+        self.sources.lock().unwrap().urls.clear();
+    }
+
+    fn url_snapshot(&self, url: &str, max_bytes: usize) -> Result<SourceFile, UrlResourceError> {
+        let mut sources = self.sources.lock().unwrap();
+        let urls = &mut sources.urls;
+        if let Some(snapshot) = urls.get(OsStr::new(url)) {
+            return if snapshot.text().len() <= max_bytes {
+                Ok(snapshot.clone())
+            } else {
+                Err(UrlResourceError::LimitExceeded)
+            };
+        }
+        let source = self.urls.resolve(url, max_bytes)?;
+        // Re-analysis of the same input must see the same snapshot. Keep the
+        // final identity for diagnostics and the requested URL for replay.
+        let snapshot = urls
+            .entry(source.path().as_os_str().to_owned())
+            .or_insert(source)
+            .clone();
+        urls.insert(OsString::from(url), snapshot.clone());
+        if snapshot.text().len() > max_bytes {
+            return Err(UrlResourceError::LimitExceeded);
+        }
+        Ok(snapshot)
     }
 }
 
 impl IncludeResolver for Resolver {
+    fn resolve_url(
+        &self,
+        request: ResourceRequest<'_>,
+        max_bytes: usize,
+    ) -> Option<Result<SourceFile, UrlResourceError>> {
+        Some(match request.target {
+            ResourceTarget::Url(url) => self.url_snapshot(url, max_bytes),
+            _ => Err(UrlResourceError::Denied),
+        })
+    }
+
     fn resolve_resource(&self, request: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
         match request.target {
             ResourceTarget::BundledLibrary(_) => {
@@ -114,11 +166,10 @@ impl IncludeResolver for Resolver {
                 self.sources
                     .lock()
                     .unwrap()
+                    .files
                     .insert(source.path().to_path_buf(), source.clone());
                 Ok(source)
             }
-            // A frontend grant lets the request reach this host resolver.
-            // The shim has no configured remote destinations or transport.
             ResourceTarget::Url(_) => Err(ResourceError::Denied),
             ResourceTarget::LocalFile(relative) => {
                 let base = request.site.path().parent().ok_or(ResourceError::Denied)?;
@@ -130,6 +181,7 @@ impl IncludeResolver for Resolver {
                     return Err(ResourceError::Denied);
                 }
                 let mut sources = self.sources.lock().unwrap();
+                let sources = &mut sources.files;
                 if let Some(source) = sources.get(&target) {
                     return Ok(source.clone());
                 }

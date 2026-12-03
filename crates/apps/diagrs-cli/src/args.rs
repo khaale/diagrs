@@ -70,9 +70,12 @@ pub(crate) struct Grants {
     /// Permit includes from the embedded standard library subset.
     #[arg(long)]
     pub(crate) allow_bundled_libraries: bool,
-    /// Grant URL input permission. This CLI uses a local and bundled resource resolver.
+    /// Grant permission for HTTP(S) includes and themes.
     #[arg(long)]
     pub(crate) allow_urls: bool,
+    /// Permit a specific URL origin. Repeat for additional origins.
+    #[arg(long, value_name = "ORIGIN", requires = "allow_urls")]
+    pub(crate) allow_url_origin: Vec<String>,
     /// Permit macro definitions and procedure calls.
     #[arg(long)]
     pub(crate) allow_macros_and_procedures: bool,

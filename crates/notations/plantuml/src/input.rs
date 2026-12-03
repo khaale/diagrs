@@ -21,7 +21,8 @@ pub struct ExpansionLimits {
     pub max_depth: usize,
     /// Resolver attempts, procedure calls and bounded TIM evaluation operations.
     pub max_operations: usize,
-    /// Bytes in included and substituted commands and intermediate TIM text values.
+    /// Byte ceiling for expanded commands and intermediate TIM text values.
+    /// The same ceiling independently bounds the total retained URL text.
     pub max_output_bytes: usize,
 }
 
@@ -74,6 +75,23 @@ pub enum ResourceError {
     Denied,
 }
 
+/// Failure to obtain a permitted HTTP(S) snapshot.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UrlResourceError {
+    NotFound,
+    Denied,
+    LimitExceeded,
+}
+
+impl From<ResourceError> for UrlResourceError {
+    fn from(error: ResourceError) -> Self {
+        match error {
+            ResourceError::NotFound => Self::NotFound,
+            ResourceError::Denied => Self::Denied,
+        }
+    }
+}
+
 /// Supplies resource snapshots for explicitly permitted operations.
 pub trait IncludeResolver: Send + Sync {
     /// Supplies authorized binary image bytes without navigating hyperlinks.
@@ -84,6 +102,20 @@ pub trait IncludeResolver: Send + Sync {
         _max_bytes: usize,
     ) -> Result<Vec<u8>, ResourceError> {
         Err(ResourceError::NotFound)
+    }
+
+    /// Supplies a granted HTTP(S) text resource. The target excludes the
+    /// PlantUML selector. Bound the response before reading it and return
+    /// the canonical final URL as its source identity.
+    ///
+    /// Return `None` to use the original `resolve_resource` contract,
+    /// including verbatim URL paths that contain a literal `!`.
+    fn resolve_url(
+        &self,
+        _request: ResourceRequest<'_>,
+        _max_bytes: usize,
+    ) -> Option<Result<SourceFile, UrlResourceError>> {
+        None
     }
 
     /// Supplies a relative include for callers using the original path-based interface.

@@ -68,7 +68,10 @@ fn finish(result: io::Result<u8>) -> u8 {
 
 fn stdin_mode(options: &Options, stdout: &mut impl Write) -> io::Result<u8> {
     let path = env::current_dir()?.join("<stdin>");
-    let resolver = Resolver::new(path.parent().expect("stdin has a base directory"))?;
+    let resolver = Resolver::new(
+        path.parent().expect("stdin has a base directory"),
+        &options.url_origins,
+    )?;
     let font = app::font();
     let application = app::application(&font, options.permissions, resolver.clone());
     let mut input = io::stdin().lock();
@@ -172,6 +175,7 @@ fn process_stdin(
     stdout: &mut impl Write,
     line_offset: usize,
 ) -> io::Result<bool> {
+    resolver.clear_url_sources();
     let blocks = match application.analyze(NOTATION, source) {
         Ok(blocks) => blocks,
         Err(problem) => {
@@ -316,7 +320,7 @@ fn process_file(
     let base = absolute
         .parent()
         .ok_or_else(|| io::Error::other("input has no parent directory"))?;
-    let resolver = Resolver::new(base)?;
+    let resolver = Resolver::new(base, &options.url_origins)?;
     let source = SourceFile::new(&absolute, files::without_bom(fs::read_to_string(path)?));
     let parent = path.parent().unwrap_or_else(|| Path::new(""));
     let output_root = options

@@ -1,0 +1,4 @@
+!include ./nested/../nested/child.iuml?from=https://unused.invalid
+!theme lagoon from ../themes
+component Remote
+Remote --> Child

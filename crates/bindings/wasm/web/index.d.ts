@@ -35,6 +35,11 @@ export interface InputOptions {
   files?: Record<string, string>;
 }
 
+export interface NetworkInputOptions extends InputOptions {
+  /** Exact HTTP(S) origins for this call. Requires permissions.urls to perform a fetch. */
+  urlOrigins?: readonly string[];
+}
+
 export type Engine = "elk" | "graphviz-rust" | "sequence" | "activity" | "timing" | "outline";
 export type Format = "svg" | "png";
 
@@ -95,6 +100,12 @@ export interface BrowserApplication {
   inspect<V extends InspectionView | undefined, S extends 1 | 2>(
     source: Source, options: InputOptions | undefined, view: V, schemaVersion: S,
   ): VersionedInspection<V extends InspectionView ? V : "model", S>;
+  inspectAsync(source: Source, options?: NetworkInputOptions, view?: undefined, schemaVersion?: 1): Promise<Inspection<"model">>;
+  inspectAsync<V extends InspectionView>(source: Source, options: NetworkInputOptions | undefined, view: V, schemaVersion?: 1): Promise<Inspection<V>>;
+  inspectAsync<V extends InspectionView | undefined, S extends 1 | 2>(
+    source: Source, options: NetworkInputOptions | undefined, view: V, schemaVersion: S,
+  ): Promise<VersionedInspection<V extends InspectionView ? V : "model", S>>;
+  renderAsync(source: Source, blockId: number, options?: NetworkInputOptions, settings?: RenderSettings): Promise<RenderResult>;
   /** Uses the 1-based id returned by inspect for the same source and input options. */
   render(source: Source, blockId: number, options?: InputOptions, settings?: RenderSettings): RenderResult;
 }

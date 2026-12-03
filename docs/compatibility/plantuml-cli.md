@@ -91,11 +91,10 @@ workflow alone.
   and `!while` loops. Their scalar predicates also require
   `functions_and_expressions`. The process suite checks each grant alone
   as well as successful branch selection and loop expansion with both grants.
-- `urls` authorizes the frontend to ask its host resolver for a remote
-  include or theme. The shim's resolver refuses all URL destinations.
-  For a URL nested in an allowed local include, the diagnostic identifies
-  the missing URL grant or the resolver refusal at the requesting file
-  and line. Both cases make zero network requests.
+- `--diagrs-allow urls` and repeatable `--diagrs-url-origin ORIGIN` grant
+  HTTP(S) text includes and themes. Every redirect requires an allowed
+  destination. The shim reports denied, unavailable and over-budget responses
+  at the requesting file and line. [URL acceptance](plantuml-url-resources.md)
 
 The scalar, conditional and bounded-loop cases produced matching syntax
 counts and SVG labels when run against the pinned Java executable.

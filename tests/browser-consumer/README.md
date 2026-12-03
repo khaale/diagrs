@@ -17,7 +17,9 @@ Set `BROWSER_CONSUMER_KEEP=1` to retain the temporary project for debugging.
 
 The fixture compares AST and model results against the native facade and the packaged v1 schema. It also compares shared-language AST and model results against the native CLI for v1 and v2 and validates both packaged schemas. It checks ordered component and sequence facts,
 multibyte authored ranges, recoverable document errors, per-call permissions
-and limits, nested virtual includes, bundled C4, and zero implicit fetches.
+and limits, nested virtual includes, bundled C4, and zero implicit fetches. Async URL tests use separate loopback
+origins to check nested includes and themes, preserved source ranges, bounded
+responses and zero requests to denied destinations.
 SVGs must display with shaped text and PNGs must decode in the browser. Files and JSON cases compare both inspection versions against the native CLI and render a valid sibling after a malformed JSON block.
 
 The runner also opens the generated compatibility gallery from disk. It

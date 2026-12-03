@@ -26,7 +26,7 @@ use crate::document::{lines, project, AuthoredBlock, Document};
 
 use crate::input::{
     ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, LocalIncludeSelection,
-    ResourceError, ResourceRequest, ResourceTarget,
+    ResourceRequest, ResourceTarget, UrlResourceError,
 };
 
 pub struct ExpandedBlock {
@@ -313,6 +313,7 @@ pub(crate) struct Budget {
     depth: usize,
     operations: usize,
     output_bytes: usize,
+    url_bytes: usize,
     output_exhausted: bool,
 }
 
@@ -322,6 +323,7 @@ impl Budget {
             depth: limits.max_depth.min(ExpansionLimits::default().max_depth),
             operations: limits.max_operations,
             output_bytes: limits.max_output_bytes,
+            url_bytes: limits.max_output_bytes,
             output_exhausted: false,
         }
     }
@@ -353,6 +355,23 @@ impl Budget {
     }
 }
 
+#[derive(Clone, Eq, Hash, PartialEq)]
+enum ResourceIdentity {
+    File(PathBuf),
+    Url(String),
+}
+
+impl ResourceIdentity {
+    fn new(path: &Path) -> Self {
+        match path.to_str().filter(|value| http_url(value).is_some()) {
+            // Path equality treats repeated separators as equivalent. URL paths
+            // can distinguish them even after canonicalization.
+            Some(url) => Self::Url(url.to_owned()),
+            None => Self::File(path.to_owned()),
+        }
+    }
+}
+
 struct Expander<'a> {
     resolver: &'a dyn IncludeResolver,
     permissions: InputPermissions,
@@ -366,7 +385,7 @@ struct Expander<'a> {
     tim_globals: HashMap<String, Value>,
     procedure_names: HashSet<String>,
     included: HashSet<PathBuf>,
-    active_resources: HashSet<(PathBuf, SelectionKey)>,
+    active_resources: HashSet<(ResourceIdentity, SelectionKey)>,
     subparts: HashMap<String, (PathBuf, Rc<Vec<BodyLine>>)>,
     text: String,
     entries: Vec<PendingOrigin>,
@@ -424,7 +443,7 @@ impl<'a> Expander<'a> {
             }
         } else {
             self.active_resources.insert((
-                source.path().to_owned(),
+                ResourceIdentity::new(source.path()),
                 SelectionKey::Body(block.body.bytes().start),
             ));
             self.expand_file(source, block.body.clone(), None, None, 0);
@@ -787,7 +806,10 @@ impl<'a> Expander<'a> {
         }
         let path = line.origin.authored.path().to_owned();
         let body = Rc::new(body);
-        let key = (path.clone(), SelectionKey::Subpart(name.to_owned()));
+        let key = (
+            ResourceIdentity::new(&path),
+            SelectionKey::Subpart(name.to_owned()),
+        );
         if !self.active_resources.insert(key.clone()) {
             self.problem(line, DiagnosticKind::Include, "Recursive subpart");
             return;
@@ -838,7 +860,10 @@ impl<'a> Expander<'a> {
             );
             return;
         };
-        let key = (path.clone(), SelectionKey::Subpart(name.to_owned()));
+        let key = (
+            ResourceIdentity::new(path),
+            SelectionKey::Subpart(name.to_owned()),
+        );
         let body = Rc::clone(body);
         if let Err(message) = self.budget.charge_operation(depth) {
             self.limit(line, message);
@@ -870,16 +895,17 @@ impl<'a> Expander<'a> {
         }
         let (target, mut suffix) = match keyword {
             "!includesub" => argument.split_once('!'),
-            "!include" | "!include_once" | "!include_many" => argument.rsplit_once('!'),
+            "!include" | "!includeurl" | "!include_once" | "!include_many" => {
+                if unquote(argument).is_some() {
+                    None
+                } else {
+                    argument.rsplit_once('!')
+                }
+            }
             _ => None,
         }
         .map_or((argument, None), |(target, suffix)| (target, Some(suffix)));
-        let mut address = ResourceAddress::parse(keyword, target, &line.origin.authored);
-        if suffix.is_some() && keyword != "!includesub" && matches!(address.effect, Effect::Urls) {
-            // This change handles local selectors. Preserve URL snapshot addresses verbatim.
-            address = ResourceAddress::parse(keyword, argument, &line.origin.authored);
-            suffix = None;
-        }
+        let address = ResourceAddress::parse(keyword, target, &line.origin.authored);
         let effect = resource_effect(address.target());
         if let Some(denial) = effect.denial(self.permissions) {
             self.deny(line, denial);
@@ -898,7 +924,10 @@ impl<'a> Expander<'a> {
                 | "!includesub"
                 | "!theme"
         ) || !address.valid()
-            || (suffix.is_some() && !matches!(address.target(), ResourceTarget::LocalFile(_)))
+            || (suffix.is_some()
+                && !matches!(address.target(), ResourceTarget::LocalFile(_))
+                && (!matches!(address.target(), ResourceTarget::Url(_))
+                    || keyword == "!includesub"))
         {
             self.problem(
                 line,
@@ -913,12 +942,15 @@ impl<'a> Expander<'a> {
         {
             suffix = None;
         }
-        if suffix.is_some_and(|suffix| {
-            suffix.is_empty()
-                || suffix.contains(['!', '"'])
-                || suffix.contains(char::is_whitespace)
-                || (keyword == "!includesub" && !include_selection::subpart_name(suffix))
-        }) {
+        let remote = matches!(address.target(), ResourceTarget::Url(_));
+        if !remote
+            && suffix.is_some_and(|suffix| {
+                suffix.is_empty()
+                    || suffix.contains(['!', '"'])
+                    || suffix.contains(char::is_whitespace)
+                    || (keyword == "!includesub" && !include_selection::subpart_name(suffix))
+            })
+        {
             self.problem(line, DiagnosticKind::Include, "Invalid include selector");
             return;
         }
@@ -930,7 +962,36 @@ impl<'a> Expander<'a> {
             target: address.target(),
             site: &line.origin.authored,
         };
-        match self.resolver.resolve_resource(request) {
+        let max_url_bytes = self.budget.remaining_bytes().min(self.budget.url_bytes);
+        let mut resource_name = &address.name;
+        let legacy_address;
+        let snapshot = if remote {
+            if max_url_bytes == 0 {
+                Err(UrlResourceError::LimitExceeded)
+            } else if let Some(result) = self.resolver.resolve_url(request, max_url_bytes) {
+                result
+            } else {
+                legacy_address = suffix
+                    .take()
+                    .map(|_| ResourceAddress::parse(keyword, argument, &line.origin.authored))
+                    .filter(|legacy| {
+                        legacy.valid() && matches!(legacy.target(), ResourceTarget::Url(_))
+                    });
+                let request = if let Some(legacy) = &legacy_address {
+                    resource_name = &legacy.name;
+                    ResourceRequest {
+                        target: legacy.target(),
+                        ..request
+                    }
+                } else {
+                    request
+                };
+                self.resolver.resolve_resource(request).map_err(Into::into)
+            }
+        } else {
+            self.resolver.resolve_resource(request).map_err(Into::into)
+        };
+        match snapshot {
             Ok(file) => {
                 if !address.matches_identity(&file) {
                     self.deny(
@@ -939,9 +1000,18 @@ impl<'a> Expander<'a> {
                     );
                     return;
                 }
-                let local_include =
-                    matches!(address.target(), ResourceTarget::LocalFile(_)) && keyword != "!theme";
-                let (span, selection) = if local_include {
+                if remote {
+                    let size = file.text().len();
+                    if size > max_url_bytes {
+                        self.limit(line, "Resource response exceeds resolver limit");
+                        return;
+                    }
+                    // Count the retained snapshot, including unselected frames and comments.
+                    self.budget.url_bytes -= size;
+                }
+                let file_include = keyword != "!theme"
+                    && (remote || matches!(address.target(), ResourceTarget::LocalFile(_)));
+                let (span, selection) = if file_include {
                     let selection = if keyword == "!includesub" {
                         match include_selection::subpart(&file, suffix.unwrap_or_default()) {
                             Ok(selection) => selection,
@@ -956,6 +1026,8 @@ impl<'a> Expander<'a> {
                                 return;
                             }
                         }
+                    } else if remote {
+                        include_selection::url_block(&file, suffix)
                     } else {
                         include_selection::block(&file, suffix)
                     };
@@ -967,10 +1039,25 @@ impl<'a> Expander<'a> {
                         );
                         return;
                     };
-                    (file.full_span(), Some(selection))
+                    let span = if remote {
+                        // A URL block is one contiguous range after its framing and metadata.
+                        file.span(selection.ranges[0].clone()).unwrap()
+                    } else {
+                        file.full_span()
+                    };
+                    (span, Some(selection))
                 } else {
                     let span = if keyword == "!theme" {
-                        theme_body(&file)
+                        let start = if remote {
+                            include_selection::after_bom(&file)
+                        } else {
+                            0
+                        };
+                        file.span(include_selection::without_metadata(
+                            &file,
+                            start..file.text().len(),
+                        ))
+                        .unwrap()
                     } else {
                         file.full_span()
                     };
@@ -978,15 +1065,15 @@ impl<'a> Expander<'a> {
                 };
                 let (selected, ranges) = selection
                     .map_or((SelectionKey::Whole, None), |Selection { key, ranges }| {
-                        (key, Some(ranges))
+                        (key, (!remote).then_some(ranges))
                     });
-                let key = (file.path().to_owned(), selected);
+                let key = (ResourceIdentity::new(file.path()), selected);
                 if self.active_resources.contains(&key) {
                     self.problem(line, DiagnosticKind::Include, "Recursive include");
                     return;
                 }
-                // Java 1.2026.2 expands repeated local includes in all three modes.
-                if !local_include
+                // Java 1.2026.2 expands repeated URL and local includes in all three modes.
+                if !file_include
                     && keyword != "!theme"
                     && !self.included.insert(file.path().to_owned())
                 {
@@ -1014,11 +1101,21 @@ impl<'a> Expander<'a> {
                 );
                 self.active_resources.remove(&key);
             }
-            Err(ResourceError::NotFound) => {
-                let message = format!("Could not resolve resource '{}'", address.name);
-                self.problem(line, DiagnosticKind::Include, message);
+            Err(UrlResourceError::NotFound) => {
+                let message = format!("Could not resolve resource '{resource_name}'");
+                let location = if remote {
+                    &line.origin.authored
+                } else {
+                    line.origin.location()
+                };
+                let diagnostic =
+                    Diagnostic::located(DiagnosticKind::Include, message, location.clone());
+                self.emit(line, Some(diagnostic));
             }
-            Err(ResourceError::Denied) => {
+            Err(UrlResourceError::LimitExceeded) => {
+                self.limit(line, "Resource response exceeds resolver limit");
+            }
+            Err(UrlResourceError::Denied) => {
                 let capability = format!("{} (destination refused by resolver)", effect.name());
                 self.deny(line, &capability);
             }
@@ -1279,8 +1376,8 @@ struct ResourceAddress {
 impl ResourceAddress {
     fn parse(keyword: &str, argument: &str, site: &SourceSpan) -> Self {
         let (theme, target) = if keyword == "!theme" {
-            match argument.split_once(" from ") {
-                Some((name, base)) => (Some(name), base.trim()),
+            match argument.to_ascii_lowercase().find(" from ") {
+                Some(index) => (Some(argument[..index].trim()), argument[index + 6..].trim()),
                 None => return Self::bundled(format!("themes/{argument}"), valid_name(argument)),
             }
         } else {
@@ -1299,12 +1396,9 @@ impl ResourceAddress {
         let valid_theme = theme.is_none_or(valid_name);
         let theme_file = theme.map(|name| format!("puml-theme-{name}.puml"));
         if keyword == "!includeurl" || target.contains("://") || base_url.is_some() {
-            let url = if target.contains("://") {
-                http_url(target)
-            } else {
-                base_url
-                    .and_then(|base| base.join(target).ok())
-                    .filter(is_http)
+            let url = match base_url {
+                Some(base) => base.join(target).ok().filter(is_http),
+                None => http_url(target),
             };
             let url = url.and_then(|mut url| {
                 if let Some(file) = &theme_file {
@@ -1397,21 +1491,6 @@ fn is_http(url: &Url) -> bool {
 
 fn safe_url(url: &Url) -> bool {
     url.fragment().is_none() && url.username().is_empty() && url.password().is_none()
-}
-
-fn theme_body(file: &SourceFile) -> SourceSpan {
-    let mut offset = 0;
-    let mut lines = file.text().split_inclusive('\n');
-    if let Some(first) = lines.next().filter(|line| line.trim() == "---") {
-        offset += first.len();
-        for line in lines {
-            offset += line.len();
-            if line.trim() == "---" {
-                return file.span(offset..file.text().len()).unwrap();
-            }
-        }
-    }
-    file.full_span()
 }
 
 fn directive(line: &str) -> &str {

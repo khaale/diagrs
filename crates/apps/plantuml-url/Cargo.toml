@@ -1,0 +1,11 @@
+[package]
+name = "diagrs-plantuml-url"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+diagrs-core = { path = "../../diagrs-core" }
+diagrs-plantuml = { path = "../../notations/plantuml" }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+url = "2"

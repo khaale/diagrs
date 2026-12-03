@@ -1,0 +1,9 @@
+﻿@startuml(id=first)
+component Unselected
+@enduml
+@startuml(id=second)
+---
+name: Selected
+---
+component Child
+@enduml
