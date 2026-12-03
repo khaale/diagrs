@@ -1,6 +1,7 @@
 use diagrs_core::{
-    Annotation, AnnotationKind, Diagnostic, DiagnosticKind, DocumentPresentation, Hyperlink,
-    InlineLink, NoteShape, Sprite, StyleProperty, TextReference, TextReferenceKind,
+    rich_text::RichBlock, Annotation, AnnotationKind, Diagnostic, DiagnosticKind,
+    DocumentPresentation, Hyperlink, InlineLink, NoteShape, Sprite, StyleProperty, TextReference,
+    TextReferenceKind,
 };
 
 use crate::ast::{
@@ -82,8 +83,7 @@ pub(crate) fn collect<Id>(
                         NoteBinding::Default => true,
                     };
                     if !valid
-                        || *note_shape != NoteShape::Default
-                            && family != DiagramKind::Sequence
+                        || *note_shape != NoteShape::Default && family != DiagramKind::Sequence
                     {
                         diagnostics.push(Diagnostic::located(
                             DiagnosticKind::Unsupported,
@@ -210,7 +210,9 @@ pub(crate) fn collect<Id>(
                 _ => {}
             }
         }
-        if jaws_payload {
+        if jaws_payload
+            || ast.expanded.creole && !matches!(node.kind, NodeKind::Shared(Command::TextLine(_)))
+        {
             continue;
         }
         let association = match &node.kind {
@@ -259,6 +261,7 @@ pub(crate) fn collect<Id>(
             });
         }
     }
+    let mut literal_sources = Vec::new();
     for (annotation, (source, literal, compact_opening)) in
         presentation.annotations.iter_mut().zip(sources)
     {
@@ -274,27 +277,78 @@ pub(crate) fn collect<Id>(
         } else {
             source.parse(true)
         };
+        let mut has_code = false;
+        for block in &rich.blocks {
+            if let RichBlock::Code(lines) = &block.value {
+                has_code = true;
+                literal_sources.extend(lines.iter().flat_map(|line| {
+                    line.origins
+                        .iter()
+                        .filter_map(|origin| origin.expanded.as_ref().map(|span| span.bytes()))
+                }));
+            }
+        }
         let compact_display;
         let label = if compact_side {
             compact_display = crate::creole::note_lines(&annotation.text)
                 .collect::<Vec<_>>()
                 .join("\n");
             &compact_display
+        } else if has_code {
+            &source.text
         } else {
             &annotation.text
         };
-        annotation.display = display_with_references(
-            label,
+        let mut tail = 0;
+        if has_code {
+            for range in crate::creole::literal_code_ranges(label, compact_side) {
+                append_annotation_display(
+                    &mut annotation.display,
+                    &mut annotation.links,
+                    &label[tail..range.start],
+                    !compact_side,
+                );
+                annotation.display.push_str(&label[range.clone()]);
+                tail = range.end;
+            }
+        }
+        append_annotation_display(
+            &mut annotation.display,
+            &mut annotation.links,
+            &label[tail..],
             !compact_side,
-            |_, _| {},
-            |range, link| {
-                annotation.links.push(InlineLink { range, link });
-            },
         );
         if crate::creole::styled(&rich, &annotation.text) {
             annotation.rich = Some(rich);
         }
     }
+    literal_sources.sort_unstable_by_key(|range| range.start);
+    presentation.references.retain(|reference| {
+        let range = reference.expanded.bytes();
+        let index = literal_sources.partition_point(|literal| literal.start <= range.start);
+        index == 0 || literal_sources[index - 1].end < range.end
+    });
+}
+
+fn append_annotation_display(
+    display: &mut String,
+    links: &mut Vec<InlineLink>,
+    text: &str,
+    breaks: bool,
+) {
+    let offset = display.len();
+    let part = display_with_references(
+        text,
+        breaks,
+        |_, _| {},
+        |range, link| {
+            links.push(InlineLink {
+                range: offset + range.start..offset + range.end,
+                link,
+            });
+        },
+    );
+    display.push_str(&part);
 }
 
 pub(crate) fn annotations<'a>(ast: &'a Ast<'_>) -> impl Iterator<Item = &'a crate::ast::Node> {

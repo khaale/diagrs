@@ -27,9 +27,14 @@ presenter. The [literal Unicode emoji fixture](../../../docs/compatibility/examp
 checks the Spring and ETL code points in native and browser exports.
 Source graphemes remain readable in analysis and the existing shared text
 measurement selects bounded offline artwork when needed. Joined and out-of-catalog
-emoji remain dependent on the supplied font. Task 2.1 remains open for missing presenter coverage such as Activity
-annotations, unsupported sequence lifetime combinations and Java-accepted
-contexts without a matching family renderer. General SVG and archive-backed
+emoji remain dependent on the supplied font. [Activity annotations](../../../tests/rich-text/activity-annotations.puml)
+have paired evidence for current and legacy notes, title, legend and
+block-scoped sprites. [Literal code](../../../tests/rich-text/literal-code.puml)
+retains markup and source ranges in standalone Creole and attached notes.
+[Standalone comments and includes](../../../tests/rich-text/standalone-comments.puml)
+have paired SVG and decoded PNG evidence and graphics-free permission and
+provenance checks. Task 2.1 remains open for unsupported sequence lifetime
+combinations and Java-accepted contexts without a matching family renderer. General SVG and archive-backed
 sprites are intentional resource boundaries. See
 [PlantUML Creole compatibility](../../../docs/compatibility/plantuml-creole.md).
 

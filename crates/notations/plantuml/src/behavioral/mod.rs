@@ -88,6 +88,8 @@ pub(crate) fn lower(ast: &Ast<'_>) -> Block {
             }
             kind if ast.diagram_kind() != DiagramKind::Activity
                 && crate::uml_presentation::handles(kind) => {}
+            NodeKind::Shared(crate::ast::shared::Command::Sprite { .. })
+                if ast.diagram_kind() == DiagramKind::Activity => {}
             NodeKind::Shared(
                 crate::ast::shared::Command::Annotation { .. }
                 | crate::ast::shared::Command::TextLine(_)

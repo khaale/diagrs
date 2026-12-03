@@ -19,7 +19,11 @@ use crate::{
 pub(crate) fn standalone(expanded: &ExpandedBlock) -> crate::ast::Ast<'_> {
     use crate::ast::{shared::Command, Ast, DiagramKind, Node, NodeKind};
     let mut nodes = Vec::new();
-    if let Some(first) = expanded.origin_map().first() {
+    if let Some(first) = expanded
+        .origin_map()
+        .iter()
+        .find(|entry| entry.diagnostic.is_none())
+    {
         nodes.push(Node {
             span: first.expanded.clone(),
             multiline: None,
@@ -37,9 +41,15 @@ pub(crate) fn standalone(expanded: &ExpandedBlock) -> crate::ast::Ast<'_> {
     nodes.extend(expanded.origin_map().iter().map(|entry| Node {
         span: entry.expanded.clone(),
         multiline: None,
-        kind: NodeKind::Shared(Command::TextLine(
-            expanded.text().slice(&entry.expanded).unwrap().to_owned(),
-        )),
+        kind: if let Some(diagnostic) = &entry.diagnostic {
+            NodeKind::Recovery {
+                diagnostic: diagnostic.clone(),
+            }
+        } else {
+            NodeKind::Shared(Command::TextLine(
+                expanded.text().slice(&entry.expanded).unwrap().to_owned(),
+            ))
+        },
     }));
     Ast {
         expanded,
@@ -566,6 +576,34 @@ pub(crate) fn note_lines(text: &str) -> impl Iterator<Item = &str> {
         .map(move |line| &line[indent(line).min(columns)..])
 }
 
+fn document_lines(text: &str, multiline_note: bool) -> impl Iterator<Item = &str> {
+    let mut notes = note_lines(if multiline_note { text } else { "" });
+    let mut blocks = block_lines(text);
+    std::iter::from_fn(move || {
+        if multiline_note {
+            notes.next()
+        } else {
+            blocks.next()
+        }
+    })
+}
+
+pub(crate) fn literal_code_ranges(
+    text: &str,
+    multiline_note: bool,
+) -> impl Iterator<Item = Range<usize>> + '_ {
+    let base = text.as_ptr() as usize;
+    let mut lines = document_lines(text, multiline_note);
+    std::iter::from_fn(move || {
+        let open = lines.find(|line| line.trim().eq_ignore_ascii_case("<code>"))?;
+        let start = open.as_ptr() as usize - base + open.len();
+        let end = lines
+            .find(|line| line.trim().eq_ignore_ascii_case("</code>"))
+            .map_or(text.len(), |close| close.as_ptr() as usize - base);
+        Some(start..end)
+    })
+}
+
 impl Parser<'_> {
     fn document(&self, blocks: bool) -> RichDocument {
         let text = &self.input.text;
@@ -576,16 +614,7 @@ impl Parser<'_> {
                     .located(text, RichBlock::Paragraph(self.inlines(text, 0)))],
             };
         }
-        let mut physical_note_lines = note_lines(if self.multiline_note { text } else { "" });
-        let mut creole_lines = block_lines(text);
-        let mut lines = std::iter::from_fn(|| {
-            if self.multiline_note {
-                physical_note_lines.next()
-            } else {
-                creole_lines.next()
-            }
-        })
-        .peekable();
+        let mut lines = document_lines(text, self.multiline_note).peekable();
         let mut output = Vec::new();
         while let Some(line) = lines.next() {
             let trimmed = line.trim();

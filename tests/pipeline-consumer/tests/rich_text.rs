@@ -966,3 +966,227 @@ end
         .count();
     assert_eq!(repeated_links, 2);
 }
+
+#[test]
+fn shared_code_runs_keep_markup_literal_in_analysis() {
+    use diagrs::{plantuml::Document, structural::Presentation, TextReferenceKind};
+
+    let source = SourceFile::new(
+        "literal-code.puml",
+        include_str!("../../rich-text/literal-code.puml"),
+    );
+    let blocks = PlantUml::default().analyze(&source).unwrap();
+    assert_eq!(Document::scan(&source).blocks().len(), 2);
+    for block in blocks {
+        block.validate_strict().unwrap();
+        let doc = &block.presentation::<Presentation>().unwrap().document;
+        let [annotation] = doc.annotations.as_slice() else {
+            panic!("Expected one rich annotation");
+        };
+        let code = annotation
+            .rich
+            .as_ref()
+            .unwrap()
+            .blocks
+            .iter()
+            .find_map(|block| match &block.value {
+                RichBlock::Code(lines) => Some(lines),
+                _ => None,
+            })
+            .unwrap();
+        let literal =
+            "**literal** <$unused> [[https://example.test/inside Code]] <img:missing.png>";
+        assert_eq!(code[0].value, format!("  {literal}"));
+        assert_eq!(code[1].value, "");
+        assert_eq!(code[2].value, "    second");
+        assert!(annotation
+            .display
+            .contains(&format!("  {literal}\n\n    second")));
+        assert_eq!(
+            source
+                .slice(code[0].origins[0].source.as_ref().unwrap())
+                .map(str::trim_start),
+            Some(literal)
+        );
+        assert_eq!(annotation.links.len(), 1);
+        assert_eq!(
+            annotation.links[0].link.destination,
+            "https://example.test/outside"
+        );
+        let mapped = annotation.links[0].range.clone();
+        assert_eq!(&annotation.display[mapped], "Outside");
+        assert!(doc.references.iter().any(|reference| {
+            matches!(&reference.kind, TextReferenceKind::Link { target, .. } if target == "https://example.test/outside")
+                && source.slice(reference.source.as_ref().unwrap())
+                    == Some("[[https://example.test/outside Outside]]")
+        }));
+        assert!(!doc.references.iter().any(|reference| {
+            reference.authored.contains("inside")
+                || matches!(&reference.kind, TextReferenceKind::Sprite { name } if name == "unused")
+        }));
+    }
+}
+
+#[test]
+fn standalone_creole_includes_share_permissions_recovery_and_literal_origins() {
+    use diagrs::structural::Presentation;
+
+    const TEXT: &str = include_str!("../../rich-text/standalone-literal.txt");
+    const FILE: &str = "standalone-literal.txt";
+    const URL: &str = "https://example.test/standalone-literal.txt";
+    struct Snapshot {
+        local: bool,
+        urls: bool,
+    }
+
+    impl IncludeResolver for Snapshot {
+        fn resolve_resource(
+            &self,
+            request: ResourceRequest<'_>,
+        ) -> Result<SourceFile, ResourceError> {
+            assert!(self.local, "Ungranted local file request");
+            let path = std::path::Path::new(FILE);
+            assert!(matches!(request.target, ResourceTarget::LocalFile(file) if file == path));
+            Ok(SourceFile::new(path, TEXT))
+        }
+
+        fn resolve_url(
+            &self,
+            request: ResourceRequest<'_>,
+            max_bytes: usize,
+        ) -> Option<Result<SourceFile, diagrs::plantuml::UrlResourceError>> {
+            assert!(self.urls, "Ungranted URL request");
+            assert!(matches!(request.target, ResourceTarget::Url(url) if url == URL));
+            assert!(max_bytes >= TEXT.len());
+            Some(Ok(SourceFile::new(URL, TEXT)))
+        }
+
+        fn resolve_image(
+            &self,
+            _: ResourceRequest<'_>,
+            _: usize,
+        ) -> Result<Vec<u8>, ResourceError> {
+            panic!("Image syntax in literal code must not request an image");
+        }
+    }
+
+    let fixture = include_str!("../../rich-text/standalone-comments.puml");
+    let source = SourceFile::new(
+        "standalone-comments.puml",
+        fixture.replace(
+            "!include standalone-literal.txt",
+            &format!("!include {FILE}\n!includeurl {URL}"),
+        ),
+    );
+    for (local, urls) in [(false, false), (true, false), (false, true), (true, true)] {
+        let options = InputOptions {
+            permissions: InputPermissions {
+                local_files: local,
+                urls,
+                ..InputPermissions::default()
+            },
+            ..InputOptions::default()
+        };
+        let block = PlantUml::with_options(Snapshot { local, urls }, options)
+            .analyze(&source)
+            .unwrap()
+            .remove(0);
+        let doc = &block.presentation::<Presentation>().unwrap().document;
+        assert!(doc.references.is_empty());
+        assert!(doc.annotations[0].links.is_empty());
+        let rich = doc.annotations[0].rich.as_ref().unwrap();
+        let RichBlock::Code(code) = &rich.blocks[2].value else {
+            panic!("Expected a literal code block");
+        };
+        assert_eq!(code[0].value, "code /' inline '/ tail");
+        let plain = rich.plain_text();
+        let mut visible = plain.lines().map(str::trim_end);
+        assert_eq!(visible.next(), Some("Before /' inline '/ After"));
+        assert_eq!(visible.next(), Some("After a comment"));
+        assert_eq!(visible.next_back(), Some("!literal text"));
+        let mut lines = code[1..].iter();
+        let mut diagnostics = block.diagnostics().iter();
+        for (allowed, path, directive) in [(local, FILE, "!include"), (urls, URL, "!includeurl")] {
+            let site = format!("{directive} {path}");
+            if allowed {
+                let line = lines.next().unwrap();
+                assert_eq!(line.value, TEXT.trim_end());
+                let origin = &line.origins[0];
+                assert_eq!(
+                    origin.source.as_ref().unwrap().path(),
+                    std::path::Path::new(path)
+                );
+                assert_eq!(
+                    source.slice(&origin.origin.includes[0]),
+                    Some(site.as_str())
+                );
+            } else {
+                let diagnostic = diagnostics.next().unwrap();
+                assert_eq!(diagnostic.kind, DiagnosticKind::PolicyDenied);
+                assert_eq!(
+                    source.slice(diagnostic.source.as_ref().unwrap()),
+                    Some(site.as_str())
+                );
+            }
+        }
+        assert!(lines.next().is_none());
+        assert!(diagnostics.next().is_none());
+    }
+}
+
+#[test]
+fn standalone_creole_leaves_resources_inside_unsupported_control_blocks_inert() {
+    use diagrs::structural::Presentation;
+
+    struct NoReads;
+    impl IncludeResolver for NoReads {
+        fn resolve_resource(&self, _: ResourceRequest<'_>) -> Result<SourceFile, ResourceError> {
+            panic!("Standalone Creole dispatched a read from an unevaluated TIM block");
+        }
+    }
+
+    let source = SourceFile::new(
+        "standalone-conditional.puml",
+        "@startcreole\nBefore\n  !if (0)\n !while (0)\n!include inactive.txt\n!endwhile\n\
+         !else\n!includeurl https://example.test/inactive.txt\n  !endif\nAfter\n@endcreole\n",
+    );
+    let options = InputOptions {
+        permissions: InputPermissions {
+            local_files: true,
+            urls: true,
+            conditionals: true,
+            loops: true,
+            ..InputPermissions::default()
+        },
+        ..InputOptions::default()
+    };
+    let block = PlantUml::with_options(NoReads, options)
+        .analyze(&source)
+        .unwrap()
+        .remove(0);
+    let [diagnostic] = block.diagnostics() else {
+        panic!("Expected a located standalone TIM diagnostic");
+    };
+    assert_eq!(diagnostic.kind, DiagnosticKind::Unsupported);
+    assert_eq!(
+        source.slice(diagnostic.source.as_ref().unwrap()),
+        Some("  !if (0)")
+    );
+    let doc = &block.presentation::<Presentation>().unwrap().document;
+    assert_eq!(doc.annotations[0].display, "Before\nAfter");
+
+    let source = SourceFile::new(
+        "standalone-lexical.puml",
+        "@startcreole\nHeader\\\n!include continued.txt\n\u{a0}/'\n!include commented.txt\n'/\n\u{2003}!include literal.txt\nTail\n@endcreole\n",
+    );
+    let block = PlantUml::with_options(NoReads, options)
+        .analyze(&source)
+        .unwrap()
+        .remove(0);
+    block.validate_strict().unwrap();
+    let doc = &block.presentation::<Presentation>().unwrap().document;
+    assert_eq!(
+        doc.annotations[0].display,
+        "Header!include continued.txt\n\u{2003}!include literal.txt\nTail"
+    );
+}

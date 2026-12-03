@@ -57,7 +57,8 @@ try {
     ["mixed.puml", "rich-mixed.puml"], ["component.puml", "rich-component.puml"],
     ...["chip.png", "chip.jpg", "chip.gif", "chip-vector.svg", "image-attributes.puml",
       "resources.puml", "artwork.puml", "file-sprites.puml", "delay-return.puml", "colored-returns.puml",
-      "linked-card.puml", "chip.webp", "webp.puml", "activity.puml", "component-shapes.puml", "unicode-emoji.puml"]
+      "linked-card.puml", "chip.webp", "webp.puml", "activity.puml", "component-shapes.puml", "unicode-emoji.puml",
+      "activity-annotations.puml", "standalone-comments.puml", "standalone-literal.txt"]
       .map((file) => [file, file]),
   ];
   for (const [source, target] of richFixtures) {

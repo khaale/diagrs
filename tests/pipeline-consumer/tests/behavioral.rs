@@ -1082,3 +1082,111 @@ fn activity_multiline_scan_respects_component_actor_shorthand() {
         assert!(block.model::<structural::Structural>().is_some());
     }
 }
+
+#[test]
+fn rich_activity_document_retains_source_without_an_image_grant() {
+    use diagrs::{
+        activity::{NodeId, Presentation},
+        plantuml::{IncludeResolver, InputOptions, ResourceError, ResourceRequest},
+        AnnotationKind, TextReferenceKind,
+    };
+    struct NoReads;
+    impl IncludeResolver for NoReads {
+        fn resolve_image(
+            &self,
+            _: ResourceRequest<'_>,
+            _: usize,
+        ) -> Result<Vec<u8>, ResourceError> {
+            panic!("An ungranted Activity image reached the resolver");
+        }
+    }
+    let source = SourceFile::new(
+        "activity-annotations.puml",
+        include_str!("../../rich-text/activity-annotations.puml"),
+    );
+    let blocks = PlantUml::with_options(NoReads, InputOptions::default())
+        .analyze(&source)
+        .unwrap();
+    let data = blocks[0].presentation::<Presentation>().unwrap();
+    let doc = &data.document;
+    assert_eq!(doc.annotations[0].kind, AnnotationKind::Title);
+    assert!(doc.annotations[1].targets.is_empty());
+    assert!(doc.annotations[1].without_leader);
+    assert!(doc.annotations[2].suppressed);
+    assert_eq!(doc.annotations[3].targets, [NodeId(1)]);
+    let model = blocks[0].model::<Activity>().unwrap();
+    let [decision] = doc.annotations[6].targets.as_slice() else {
+        panic!("Expected a note attached to the preceding conditional");
+    };
+    assert!(matches!(
+        &model.nodes[decision.0].kind,
+        activity::NodeKind::Decision(text) if text == "Documents ready?"
+    ));
+    assert_eq!(
+        source.slice(&doc.annotations[6].origin.authored),
+        Some("note right: **Conditional summary**")
+    );
+    assert!(doc.annotations[5].without_leader);
+    assert_eq!(
+        doc.annotations[3].style.fill.as_ref().unwrap().value,
+        [173, 216, 230]
+    );
+    assert!(doc.annotations[3]
+        .rich
+        .as_ref()
+        .unwrap()
+        .plain_text()
+        .contains("Guide"));
+    assert!(doc.references.iter().any(|reference| {
+        matches!(&reference.kind, TextReferenceKind::Link { target, .. } if target == "https://example.test/guide")
+            && source.slice(reference.source.as_ref().unwrap()) == Some("[[https://example.test/guide Guide]]")
+    }));
+    assert_eq!(doc.annotations.last().unwrap().kind, AnnotationKind::Legend);
+    assert!(doc.sprites[1].image.is_none());
+    assert_eq!(blocks[0].diagnostics().len(), 2);
+    assert!(blocks[0]
+        .diagnostics()
+        .iter()
+        .all(|d| d.kind == DiagnosticKind::PolicyDenied));
+    blocks[1].validate_strict().unwrap();
+    let legacy = &blocks[1].presentation::<Presentation>().unwrap().document;
+    assert_eq!(legacy.annotations[0].targets, [NodeId(0)]);
+    assert!(!legacy.annotations[0].without_leader);
+    assert_eq!(legacy.sprites.len(), 1);
+    assert_eq!(doc.sprites[0].name, legacy.sprites[0].name);
+    assert_ne!(doc.sprites[0].format, legacy.sprites[0].format);
+
+    let application = app();
+    let ast = application
+        .inspect_versioned(
+            NOTATION,
+            &source,
+            InspectionView::Ast,
+            InspectionVersion::V2,
+        )
+        .unwrap();
+    assert_eq!(ast.blocks.len(), 2);
+    let modern = ast.blocks[0].block.data.as_ref().unwrap();
+    assert_eq!(modern["diagram_kind"], "activity");
+    let nodes = modern["nodes"].as_array().unwrap();
+    assert!(nodes.iter().any(|node| {
+        node["text"] == "note right: **Conditional summary**"
+            && node["syntax"]["command"]["kind"] == "annotation"
+            && node["origin"]["location"]["source_id"] == "activity-annotations.puml"
+    }));
+    let portable = application
+        .inspect_versioned(
+            NOTATION,
+            &source,
+            InspectionView::Model,
+            InspectionVersion::V2,
+        )
+        .unwrap();
+    assert_eq!(
+        portable.blocks[0].block.data.as_ref().unwrap()["nodes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        model.nodes.len()
+    );
+}

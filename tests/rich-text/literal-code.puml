@@ -1,0 +1,19 @@
+@startcreole
+<code>
+  **literal** <$unused> [[https://example.test/inside Code]] <img:missing.png>
+
+    second
+</code>
+[[https://example.test/outside Outside]]
+@endcreole
+@startuml
+component C
+note right of C
+<code>
+  **literal** <$unused> [[https://example.test/inside Code]] <img:missing.png>
+
+    second
+</code>
+[[https://example.test/outside Outside]]
+end note
+@enduml

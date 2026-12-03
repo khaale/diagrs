@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use diagrs_core::{
     rich_text::{RichDocument, TextStyle},
-    Block, Insets, Origin,
+    AnnotationKind, Block, Insets, Origin,
 };
 use diagrs_graphics::{
     annotate_with_note_anchors, AnnotationLabel, Color, Font, Item, LightTheme, MeasuredText,
@@ -28,6 +28,10 @@ impl View {
         OccurrenceId(self.model.nodes.len() + index)
     }
 
+    fn annotation_occurrence(&self, index: usize) -> OccurrenceId {
+        OccurrenceId(self.model.nodes.len() + self.model.flows.len() + index)
+    }
+
     pub fn node(&self, occurrence: OccurrenceId) -> Option<(NodeId, &Node)> {
         Some((NodeId(occurrence.0), self.model.nodes.get(occurrence.0)?))
     }
@@ -41,6 +45,10 @@ impl View {
         self.node(occurrence)
             .map(|(_, node)| &node.origin)
             .or_else(|| self.flow(occurrence).map(|(_, flow)| &flow.origin))
+            .or_else(|| {
+                let index = occurrence.0.checked_sub(self.annotation_occurrence(0).0)?;
+                Some(&self.styles.document.annotations.get(index)?.origin)
+            })
     }
 }
 
@@ -173,7 +181,7 @@ impl Presenter for ActivityPresenter {
                         italic: Some(italic),
                         ..Default::default()
                     },
-                    &[],
+                    &view.styles.document.sprites,
                     alignment,
                 ),
                 None => {
@@ -410,14 +418,35 @@ impl Presenter for ActivityPresenter {
                 .chain(flow_labels.values().copied())
                 .map(shift_bounds)
                 .collect();
+            let mut annotations = std::borrow::Cow::Borrowed(document.annotations.as_slice());
+            let leading = document.annotations.iter().position(|note| {
+                note.kind == AnnotationKind::Note
+                    && note.targets.is_empty()
+                    && note.without_leader
+                    && !note.suppressed
+            });
+            if let Some(index) = leading {
+                annotations.to_mut()[index].placement = "top".to_owned();
+            }
             annotate_with_note_anchors(
                 &mut scene,
-                &document.annotations,
+                &annotations,
                 &measured.annotations,
                 &obstacles,
                 &[],
                 |_| None,
                 |index, annotation| {
+                    if leading == Some(index) {
+                        return Some(placed.nodes.get(&view.node_occurrence(NodeId(0))).map(
+                            |first| {
+                                NoteTarget {
+                                    occurrence: view.annotation_occurrence(index),
+                                    bounds: shift_bounds(first.bounds),
+                                }
+                                .into()
+                            },
+                        ));
+                    }
                     if let Some(&relation) = document.relationship_notes.get(&index) {
                         let occurrence = view.flow_occurrence(relation);
                         return Some(placed.flows.get(&occurrence).and_then(|flow| {
@@ -432,10 +461,29 @@ impl Presenter for ActivityPresenter {
                     }
                     NoteTarget::from_targets(annotation, |id| {
                         let occurrence = view.node_occurrence(id);
-                        Some(NoteTarget {
-                            occurrence,
-                            bounds: shift_bounds(placed.nodes.get(&occurrence)?.bounds),
-                        })
+                        let mut bounds = shift_bounds(placed.nodes.get(&occurrence)?.bounds);
+                        if annotation.without_leader {
+                            let side = &annotation.placement;
+                            let label = &measured.annotations[index];
+                            // Keep a floating note on its action's row when the
+                            // neighboring branch occupies its preferred position.
+                            let mut body = label.note_bounds(bounds, side, &[], &[]);
+                            while let Some(obstacle) = obstacles.iter().find(|obstacle| {
+                                obstacle.origin.x < body.origin.x + body.size.width
+                                    && body.origin.x < obstacle.origin.x + obstacle.size.width
+                                    && obstacle.origin.y < body.origin.y + body.size.height
+                                    && body.origin.y < obstacle.origin.y + obstacle.size.height
+                            }) {
+                                let offset = if side == "left" {
+                                    obstacle.origin.x - body.origin.x - body.size.width - 5.0
+                                } else {
+                                    obstacle.origin.x + obstacle.size.width - body.origin.x + 5.0
+                                };
+                                bounds.origin.x += offset;
+                                body.origin.x += offset;
+                            }
+                        }
+                        Some(NoteTarget { occurrence, bounds })
                     })
                 },
             );

@@ -4,7 +4,9 @@ import argparse
 import concurrent.futures
 from collections import Counter
 import hashlib
+import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -265,6 +267,127 @@ def verify_file_sprites(reference, native, block):
     assert sum(e.get(XLINK).startswith("data:image/svg+xml;base64,") for e in images) == [2, 1][block - 1]
 
 
+def label_positions(doc):
+    """Track absolute positions of diagrs SVG text groups."""
+    positions = {}
+
+    def visit(node, x, y):
+        transform = node.get("transform", "")
+        move = re.fullmatch(r"translate\(([^, ]+)[ ,]+([^ )]+)\)", transform)
+        if move:
+            x += float(move[1])
+            y += float(move[2])
+        for child in node:
+            if child.tag == f"{{{NAMESPACE['s']}}}title":
+                positions[child.text] = (x, y)
+            visit(child, x, y)
+
+    visit(doc, 0, 0)
+    return positions
+
+
+def verify_activity_annotations(reference, native, block):
+    labels = [
+        ("Activity desk", "Before work", "Evidence", "Decision note", "Conditional summary", "Legend item"),
+        ("Legacy activity", "Legacy left", "Legacy right", "Legacy prelude"),
+    ][block - 1]
+    for label in labels:
+        assert content(reference, "text", label).get("font-weight") == "bold"
+        content(native, "title", label)
+    for svg, tag in ((reference, "text"), (native, "title")):
+        assert all((node.text or "").strip() != "Superseded leading note" for node in elements(svg, tag))
+
+    java = {e.text.strip(): (float(e.get("x")), float(e.get("y")))
+            for e in elements(reference, "text") if e.text and e.text.strip()}
+    candidate = label_positions(native)
+    for positions in (java, candidate):
+        x = lambda name: positions[name][0]
+        y = lambda name: positions[name][1]
+        if block == 1:
+            assert y("Activity desk") < y("Before work") < y("Load")
+            assert x("Evidence") < x("Load")
+            assert x("Decision note") > x("Ready?")
+            assert x("Conditional summary") > x("Documents ready?")
+            assert y("Conditional summary") < y("Archive")
+            assert x("Review reminder") > x("Review")
+            assert y("Ready?") < y("Review reminder") < y("Documents ready?")
+            assert y("Finish") < y("Legend item")
+        else:
+            assert y("Legacy prelude") < y("Legacy activity")
+            assert x("Legacy right") > x("Legacy activity")
+            assert x("Legacy left") < x("Finish")
+            assert y("Legacy right") < y("Legacy left")
+
+    svg_sizes = lambda svg: {(e.get("width"), e.get("height")) for e in elements(svg, "image")}
+    sprite_cells = [e for e in elements(native, "rect") if e.get("opacity") == "1"]
+    if block == 1:
+        assert {("6", "6"), ("3", "3"), ("16", "12")} <= svg_sizes(reference)
+        assert svg_sizes(native) == {("8", "6"), ("16", "12")}
+        assert Counter(e.get("width") for e in sprite_cells) == {"1": 10, "2": 5}
+        assert content(reference, "text", "Review reminder").get("font-style") == "italic"
+        assert any(e.get("href") == "https://example.test/guide" for e in elements(native, "a"))
+    else:
+        assert svg_sizes(reference) == {("2", "2")}
+        assert Counter(e.get("width") for e in sprite_cells) == {"1": 2}
+
+
+def verify_literal(reference, native, fixture):
+    if fixture == "standalone-comments":
+        code = (HERE / "standalone-literal.txt").read_text().strip()
+        expected = ["Before /' inline '/ After", "After a comment", "code /' inline '/ tail",
+                    code, "Joined!include inactive.txt", "!literal text"]
+        java = [" ".join((node.text or "").split()) for node in elements(reference, "text")]
+        assert java == expected
+        links = set()
+    else:
+        code = "**literal** <$unused> [[https://example.test/inside Code]] <img:missing.png>"
+        expected = [code, "second", "Outside"]
+        java = [" ".join((node.text or "").split()) for node in elements(reference, "text")]
+        assert java[-4:] == [code, "", "second", "Outside"]
+        links = {"https://example.test/outside"}
+
+    visible = "".join(node.text or "" for node in elements(native, "title"))
+    assert "".join(expected).replace(" ", "") in visible.replace(" ", "")
+    for svg in (reference, native):
+        assert {e.get("href") or e.get(XLINK) for e in elements(svg, "a")} == links
+        assert not elements(svg, "image")
+
+
+def verify_integration(java, cli, output):
+    from PIL import Image, ImageChops
+
+    for name in ("activity-annotations", "literal-code", "standalone-comments"):
+        source = (HERE / f"{name}.puml").read_bytes()
+        start = 0
+        ends = re.finditer(rb"^@end(?:uml|creole)[ \t]*$", source, re.MULTILINE)
+        for block, end in enumerate(ends, 1):
+            body = source[start:end.end()].strip() + b"\n"
+            start = end.end()
+            flags = ["--block", str(block), f"{name}.puml"]
+            upstream = run(java + ["-tsvg", "-pipe"], body).stdout
+            native = run(cli + ["--format", "svg", *flags], None).stdout
+            reference, candidate = parsed(upstream), parsed(native)
+            if name == "activity-annotations":
+                verify_activity_annotations(reference, candidate, block)
+            else:
+                verify_literal(reference, candidate, name)
+            java_png = run(java + ["-tpng", "-pipe"], body).stdout
+            native_png = run(cli + ["--format", "png", *flags], None).stdout
+            for label, svg, png in (("upstream", upstream, java_png), ("diagrs", native, native_png)):
+                with Image.open(io.BytesIO(png)) as image:
+                    rgb = image.convert("RGB")
+                    difference = ImageChops.difference(rgb, Image.new("RGB", rgb.size, "white"))
+                    assert difference.getbbox(), (name, block, label)
+                    if name == "activity-annotations" and block == 1:
+                        assert any(color == (173, 216, 230) for _, color in rgb.getcolors(rgb.width * rgb.height)), label
+                    if label == "diagrs":
+                        assert image.size == tuple(math.ceil(float(candidate.get(dim)))
+                                                   for dim in ("width", "height"))
+                (output / f"{name}-{block}-{label}.svg").write_bytes(svg)
+                (output / f"{name}-{block}-{label}.png").write_bytes(png)
+            print(f"{name} block {block}: paired SVG and decoded PNG verified", flush=True)
+
+
 def native_return_rows(doc, stroke):
     paths = elements(doc, "path")
     call, = [
@@ -403,6 +526,7 @@ def main():
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--diagrs", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--integration-only", action="store_true")
     parser.add_argument("--update-appendix", action="store_true")
     args = parser.parse_args()
     args.output = args.output.resolve()
@@ -410,6 +534,9 @@ def main():
     assert hashlib.sha256(args.jar.read_bytes()).hexdigest() == ORACLE_SHA, "Unexpected oracle JAR"
     java = [args.java, "-Djava.awt.headless=true", "-jar", str(args.jar.resolve())]
     cli = [str(args.diagrs.resolve()), "render", "--notation", "plantuml", "--allow-local", str(HERE)]
+    verify_integration(java, cli, args.output)
+    if args.integration_only:
+        return
     for name in CASES:
         path = HERE / f"{name}.puml"
         source = path.read_bytes()

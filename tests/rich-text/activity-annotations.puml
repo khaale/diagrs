@@ -1,0 +1,52 @@
+@startuml
+sprite $badge [3x3/16] {
+F0F
+0F0
+F0F
+}
+sprite $snapshot chip.png
+title **Activity desk** <$badge*2>
+floating note left: **Before work**
+note right: **Superseded leading note**
+start
+:**Load** <$badge> <$snapshot>;
+note left #lightblue
+**Evidence** and plain text
+|= Field |= State |
+| <img:chip.png{scale=2}> | [[https://example.test/guide Guide]] |
+end note
+if (**Ready?**) then (//yes//)
+note right: **Decision note**
+:Review;
+floating note right: //Review reminder//
+else (//no//)
+:Wait;
+endif
+if (Documents ready?) then (yes)
+:Archive;
+else (no)
+:Escalate;
+endif
+note right: **Conditional summary**
+:Finish;
+stop
+legend right
+* **Legend item** <$badge>
+* //Resources checked//
+end legend
+@enduml
+
+@startuml
+sprite $badge [2x2/16] {
+0F
+F0
+}
+note right: **Legacy prelude**
+(*) --> "**Legacy activity** <$badge>"
+note right: **Legacy right**
+--> "Finish"
+note left
+**Legacy left**
+end note
+--> (*)
+@enduml

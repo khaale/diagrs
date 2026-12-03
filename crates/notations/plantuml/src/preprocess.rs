@@ -22,7 +22,7 @@ use diagrs_core::{
     SourceSpan,
 };
 
-use crate::document::{lines, project, AuthoredBlock, Document};
+use crate::document::{expansion_lines, java_trim_space, project, AuthoredBlock, Document};
 
 use crate::input::{
     ExpansionLimits, IncludeResolver, InputOptions, InputPermissions, LocalIncludeSelection,
@@ -390,6 +390,7 @@ struct Expander<'a> {
     text: String,
     entries: Vec<PendingOrigin>,
     diagnostics: Vec<Diagnostic>,
+    creole: bool,
     sprite_payload: Option<&'static str>,
 }
 
@@ -419,35 +420,19 @@ impl<'a> Expander<'a> {
             text: String::new(),
             entries: Vec::new(),
             diagnostics: Vec::new(),
+            creole: false,
             sprite_payload: None,
         }
     }
 
     fn expand(mut self, source: &SourceFile, block: &AuthoredBlock) -> ExpandedBlock {
         self.diagnostics.extend(block.diagnostics.iter().cloned());
-        if block.dialect == crate::Dialect::Creole {
-            let mut start = block.body.bytes().start;
-            for raw in source.slice(&block.body).unwrap().split_inclusive('\n') {
-                let text = raw.trim_end_matches(['\r', '\n']);
-                let span = source.span(start..start + text.len()).unwrap();
-                self.emit(
-                    BodyLine {
-                        text: text.to_owned(),
-                        origin: Origin::direct(span),
-                        fragments: Vec::new(),
-                        jaws_payload: false,
-                    },
-                    None,
-                );
-                start += raw.len();
-            }
-        } else {
-            self.active_resources.insert((
-                ResourceIdentity::new(source.path()),
-                SelectionKey::Body(block.body.bytes().start),
-            ));
-            self.expand_file(source, block.body.clone(), None, None, 0);
-        }
+        self.creole = block.dialect == crate::Dialect::Creole;
+        self.active_resources.insert((
+            ResourceIdentity::new(source.path()),
+            SelectionKey::Body(block.body.bytes().start),
+        ));
+        self.expand_file(source, block.body.clone(), None, None, 0);
         let text = ExpandedText::new(self.text);
         let map = self
             .entries
@@ -478,9 +463,9 @@ impl<'a> Expander<'a> {
         ranges: Option<&[Range<usize>]>,
         depth: usize,
     ) {
-        let mut input = lines(source, span);
+        let mut input = expansion_lines(source, span, self.creole);
         let mut ranges = ranges.map(|ranges| ranges.iter().peekable());
-        self.expand_lines(depth, |bytes| {
+        let mut next = |bytes| {
             let (text, span, _) = loop {
                 if ranges
                     .as_mut()
@@ -518,7 +503,35 @@ impl<'a> Expander<'a> {
             } else {
                 Err(origin)
             })
-        });
+        };
+        if self.creole {
+            while let Some(mut line) = self.next_line(depth, &mut next) {
+                let command = line.text.trim_start_matches(java_trim_space);
+                let (keyword, argument) = block_directive(command);
+                let compound = compound_end(keyword)
+                    .filter(|_| keyword != "!function" || inline_return(argument).is_none());
+                if let Some(end) = compound {
+                    // This path expands standalone includes only. A body with
+                    // unknown execution state must never dispatch a resource read.
+                    self.collect_body(depth, &mut next, end, None);
+                    self.problem(
+                        line,
+                        DiagnosticKind::Unsupported,
+                        "Unsupported standalone Creole preprocessor block",
+                    );
+                } else if matches!(
+                    directive(command),
+                    "!include" | "!include_once" | "!include_many" | "!includeurl" | "!includesub"
+                ) {
+                    line.text = command.to_owned();
+                    self.resource(line, depth);
+                } else {
+                    self.emit(line, None);
+                }
+            }
+        } else {
+            self.expand_lines(depth, next);
+        }
     }
 
     // Generated commands are charged as they arrive, including commands buffered
@@ -690,10 +703,10 @@ impl<'a> Expander<'a> {
         let mut ends = vec![end];
         let mut artwork = None;
         while let Some(item) = self.next_line(depth, input) {
-            let (keyword, argument) = if item.is_literal(&mut artwork) {
+            let (keyword, argument) = if !self.creole && item.is_literal(&mut artwork) {
                 ("", "")
             } else {
-                block_directive(&item.text)
+                block_directive(item.text.trim_start_matches(java_trim_space))
             };
             if ends.last() == Some(&keyword) {
                 ends.pop();

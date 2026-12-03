@@ -232,6 +232,7 @@ struct Pending {
 }
 
 struct Branch {
+    decision: NodeId,
     other: Option<Pending>,
     first_exit: Option<Pending>,
     origin: Origin,
@@ -250,6 +251,7 @@ struct Lowerer {
     next_flow: usize,
     tail: Option<Pending>,
     last_node: Option<NodeId>,
+    note_target: Option<NodeId>,
     branches: Vec<Branch>,
     legacy_actions: HashMap<String, NodeId>,
     syntax: Option<Syntax>,
@@ -346,6 +348,7 @@ impl Lowerer {
         origin: &Origin,
         rich: impl Fn(&str, bool, bool) -> Option<RichDocument>,
     ) -> Result<(), &'static str> {
+        let mut conditional_note = None;
         if let Some(syntax) = command.syntax() {
             if self.syntax.is_some_and(|previous| previous != syntax) {
                 self.tail = None;
@@ -423,6 +426,7 @@ impl Lowerer {
                 self.tail = Some(next);
                 let other = self.pending(id, None, origin);
                 self.branches.push(Branch {
+                    decision: id,
                     other: Some(other),
                     first_exit: None,
                     origin: origin.clone(),
@@ -438,6 +442,11 @@ impl Lowerer {
             }
             Command::EndIf => {
                 let branch = self.branches.pop().ok_or("Endif without if")?;
+                conditional_note = if self.syntax == Some(Syntax::Legacy) {
+                    self.note_target
+                } else {
+                    Some(branch.decision)
+                };
                 let first = branch.first_exit.or(branch.other);
                 if self.tail.is_some() || first.is_some() {
                     let id = self.node(Fact::Merge, origin);
@@ -448,6 +457,9 @@ impl Lowerer {
                 }
             }
         }
+        self.note_target = conditional_note
+            .or_else(|| self.tail.as_ref().map(|pending| pending.from))
+            .or(self.last_node);
         Ok(())
     }
 }
@@ -464,6 +476,8 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
 
     let mut annotation_index = 0;
     let mut targets = Vec::new();
+    let mut leading_notes = Vec::new();
+    let mut current_only_notes = Vec::new();
     let mut relationship_orders = Vec::new();
     for node in ast.nodes() {
         let origin = node.origin(ast.expanded).unwrap();
@@ -530,13 +544,15 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
                         if names.is_empty()
                             && matches!(placement.as_str(), "" | "left" | "right") =>
                     {
-                        if let Some(node) = graph
-                            .tail
-                            .as_ref()
-                            .map(|pending| pending.from)
-                            .or(graph.last_node)
-                        {
+                        let current_only =
+                            *binding == NoteBinding::Floating || placement.is_empty();
+                        if current_only {
+                            current_only_notes.push(index);
+                        }
+                        if let Some(node) = graph.note_target {
                             targets.push((index, node, *binding == NoteBinding::Floating));
+                        } else if graph.model.nodes.is_empty() {
+                            leading_notes.push((index, current_only));
                         } else {
                             diagnostics.push(located(
                                 origin,
@@ -555,6 +571,7 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
             NodeKind::Recovery { .. } => {
                 graph.tail = None;
                 graph.last_node = None;
+                graph.note_target = None;
             }
             _ => {}
         }
@@ -575,6 +592,32 @@ pub(super) fn lower(ast: &Ast<'_>, diagnostics: &mut Vec<Diagnostic>) -> Block {
         &rules,
         "activitydiagram",
     );
+    let legacy = graph.syntax == Some(Syntax::Legacy);
+    for (order, (index, current_only)) in leading_notes.into_iter().enumerate() {
+        let annotation = &mut graph.presentation.document.annotations[index];
+        if legacy {
+            annotation.suppressed = current_only;
+            if !current_only {
+                annotation.targets.push(NodeId(0));
+            }
+            continue;
+        }
+        annotation.without_leader = true;
+        annotation.suppressed = order > 0;
+        if annotation.placement.is_empty() {
+            annotation.placement = "left".to_owned();
+        }
+    }
+    if legacy {
+        for index in current_only_notes {
+            let annotation = &graph.presentation.document.annotations[index];
+            diagnostics.push(located(
+                &annotation.origin,
+                DiagnosticKind::Unsupported,
+                "Legacy Activity notes require an explicit side and cannot float",
+            ));
+        }
+    }
     for (index, node, floating) in targets {
         let annotation = &mut graph.presentation.document.annotations[index];
         annotation.targets.push(node);

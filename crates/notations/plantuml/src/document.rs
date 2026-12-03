@@ -171,18 +171,26 @@ impl Document {
                 let was_in_comment = scanner.in_comment;
                 let mut first_comment: Option<SourceSpan> = None;
                 let uml = start.is_some_and(|(_, _, dialect)| dialect == Dialect::Uml);
-                let command = scan_line(raw, &mut input, &mut next, &mut scanner, uml, |range| {
-                    let span = source
-                        .span(start_offset + range.start..start_offset + range.end)
-                        .unwrap();
-                    if first_comment
-                        .as_ref()
-                        .is_none_or(|first| span.bytes().start < first.bytes().start)
-                    {
-                        first_comment = Some(span.clone());
-                    }
-                    document.comments.push(span);
-                });
+                let command = scan_line(
+                    raw,
+                    &mut input,
+                    &mut next,
+                    &mut scanner,
+                    uml,
+                    true,
+                    |range| {
+                        let span = source
+                            .span(start_offset + range.start..start_offset + range.end)
+                            .unwrap();
+                        if first_comment
+                            .as_ref()
+                            .is_none_or(|first| span.bytes().start < first.bytes().start)
+                        {
+                            first_comment = Some(span.clone());
+                        }
+                        document.comments.push(span);
+                    },
+                );
                 if scanner.in_comment && !was_in_comment {
                     comment_open = first_comment;
                 } else if !scanner.in_comment {
@@ -341,6 +349,14 @@ pub(crate) fn lines(
     source: &SourceFile,
     span: SourceSpan,
 ) -> impl Iterator<Item = (ScannedLine<'_>, SourceSpan, usize)> {
+    expansion_lines(source, span, false)
+}
+
+pub(crate) fn expansion_lines(
+    source: &SourceFile,
+    span: SourceSpan,
+    creole: bool,
+) -> impl Iterator<Item = (ScannedLine<'_>, SourceSpan, usize)> {
     let mut offset = span.bytes().start;
     let mut scanner = CommentScanner::default();
     let mut input = source
@@ -351,9 +367,17 @@ pub(crate) fn lines(
     std::iter::from_fn(move || {
         while let Some(raw) = input.next() {
             let start = offset;
-            if let Some(command) =
-                scan_line(raw, &mut input, &mut offset, &mut scanner, true, |_| {})
-            {
+            // Standalone Creole retains blank rows and indentation after lexical filtering.
+            let command = scan_line(
+                raw,
+                &mut input,
+                &mut offset,
+                &mut scanner,
+                !creole,
+                !creole,
+                |_| {},
+            );
+            if let Some(command) = command {
                 let range = command.authored_range();
                 let span = source.span(start + range.start..start + range.end).unwrap();
                 return Some((command, span, offset));
@@ -369,6 +393,7 @@ fn scan_line<'a>(
     offset: &mut usize,
     scanner: &mut CommentScanner,
     uml: bool,
+    trim: bool,
     mut comment: impl FnMut(Range<usize>),
 ) -> Option<ScannedLine<'a>> {
     let line_start = *offset;
@@ -383,7 +408,7 @@ fn scan_line<'a>(
             if uml && scanner.jaws.literal && !scanner.in_comment && raw.trim().is_empty() {
                 borrowed_line(raw, 0..raw.len(), false)?
             } else {
-                scanner.scan(raw, comment)?
+                scanner.scan_with_options(raw, trim, true, comment)?
             };
         line.uml_opening_before_comments = physical_opening(raw) == Some(Dialect::Uml);
         if uml {
@@ -434,7 +459,7 @@ fn scan_line<'a>(
         }
     }
 
-    let scanned = scanner.scan(&text, |range| {
+    let scanned = scanner.scan_with_options(&text, trim, true, |range| {
         for part in project(&parts, range) {
             comment(part);
         }
@@ -644,12 +669,22 @@ impl CommentScanner {
         &mut self,
         raw: &'a str,
         trim: bool,
+        comment: impl FnMut(Range<usize>),
+    ) -> Option<ScannedLine<'a>> {
+        self.scan_with_options(raw, trim, trim, comment)
+    }
+
+    fn scan_with_options<'a>(
+        &mut self,
+        raw: &'a str,
+        trim: bool,
+        tim: bool,
         mut comment: impl FnMut(Range<usize>),
     ) -> Option<ScannedLine<'a>> {
         let line = raw.trim_end_matches(['\r', '\n']);
         let inner = visible_range(line, java_trim_space);
         if self.in_comment {
-            let close = if trim {
+            let close = if tim {
                 visible_range(line, |ch| matches!(ch, ' ' | '\t' | '\r' | '\n' | '\0'))
             } else {
                 inner.clone()
@@ -663,7 +698,7 @@ impl CommentScanner {
 
         // TIM's line classifier recognizes a different whitespace set from
         // the inner-comment pass and the filter on continuation tails.
-        let classified = if trim {
+        let classified = if tim {
             visible_range(line, |ch| ch == '\u{a0}' || matches!(ch, ' ' | '\t'..='\r'))
         } else {
             inner.clone()
@@ -671,7 +706,7 @@ impl CommentScanner {
         let visible = &line[classified.clone()];
         let starts_block = visible.starts_with("/'");
         if visible.starts_with('\'')
-            || starts_block && visible.ends_with("'/") && (!trim || visible.len() >= 4)
+            || starts_block && visible.ends_with("'/") && (!tim || visible.len() >= 4)
         {
             comment(classified);
             return None;
@@ -729,7 +764,7 @@ impl CommentScanner {
     }
 }
 
-fn java_trim_space(ch: char) -> bool {
+pub(super) fn java_trim_space(ch: char) -> bool {
     ch <= ' '
 }
 

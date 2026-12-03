@@ -1,0 +1,19 @@
+@startcreole
+Before /' inline '/ After
+' comment in document
+After a comment /' trailing '/
+<code>
+code /' inline '/ tail
+' comment in code
+/'
+!include inactive.txt
+'/
+!include standalone-literal.txt
+</code>
+Joined\
+!include inactive.txt
+ /'
+!include inactive.txt
+'/
+!literal text
+@endcreole

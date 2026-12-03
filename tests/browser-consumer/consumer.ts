@@ -478,6 +478,45 @@ async function exercise() {
   const componentShapesCreole = await resourceSignature(componentShapesSource);
   assert(activityCreole.runs.some(({text}) => text === "Rule Title") && activityCreole.images.length === 1,
     "Activity Creole blocks did not reach the shared text renderer");
+  const activityNotes = await source("activity-annotations.puml");
+  const activityNotesAst = app.inspect(activityNotes, resourceOptions, "ast", 2);
+  const activityNotesModel = app.inspect(activityNotes, resourceOptions, "model", 2);
+  assert([activityNotesAst, activityNotesModel].every(({blocks}) =>
+    blocks.length === 2 && blocks.every(({family, projection, diagnostics}) =>
+      family === "diagrs.activity" && projection.status === "available" && diagnostics.length === 0)),
+    "Current and legacy Activity annotations must preserve both portable projections");
+  const notes = await resourceSignature(activityNotes);
+  assert(notes.images.length === 2 && notes.links[0]?.target === "https://example.test/guide"
+    && notes.runs.some(({text}) => text === "Conditional summary"),
+    "Activity notes lost granted images, their link or the conditional label");
+  const legacyNotes = await resourceSignature(activityNotes, 2);
+  assert(legacyNotes.images.length === 0
+    && legacyNotes.runs.some(({text}) => text === "Legacy left"),
+    "Legacy Activity inherited an image or lost its note");
+
+  const standalone = await source("standalone-comments.puml");
+  const literal = await fetchFile("/fixtures/standalone-literal.txt").then((response) => response.text());
+  const standaloneFiles = { files: { "standalone-literal.txt": literal } };
+  const deniedStandalone = app.inspect(standalone, standaloneFiles, "ast", 2).blocks[0];
+  assert(deniedStandalone.diagnostics.some(({kind, source}) =>
+    kind === "policy_denied" && source?.source_id === standalone.id),
+    "A denied standalone include must retain its authored site");
+  const standaloneOptions = { ...standaloneFiles, permissions: { localFiles: true } };
+  const standaloneAst = app.inspect(standalone, standaloneOptions, "ast", 2).blocks[0];
+  const standaloneData = standaloneAst.data;
+  assert(standaloneData?.kind === "plantuml_ast", "Expected standalone PlantUML syntax");
+  const includedLine = standaloneData.nodes.find(({text}) => text === literal.trimEnd());
+  const includeSite = includedLine?.origin?.includes[0];
+  assert(standaloneAst.projection.status === "available" && standaloneAst.diagnostics.length === 0
+    && includedLine?.origin?.authored.source_id === "standalone-literal.txt"
+    && includeSite && authored(standalone, includeSite) === "!include standalone-literal.txt",
+    "The standalone include must expose its literal syntax in portable inspection");
+  const standaloneSvg = rendered(app.render(standalone, 1, standaloneOptions));
+  assert(standaloneSvg.artifact.format === "svg", "Expected standalone Creole SVG");
+  const standaloneSignature = richSignature(standaloneSvg.artifact.text);
+  assert(standaloneSignature.images.length === 0 && standaloneSignature.links.length === 0
+    && standaloneSignature.runs.some(({text}) => text === "!literal text"),
+    "Included code created an active reference or lost a following sibling");
   assert(componentShapesCreole.runs.some(({text}) => text === "Small heading"),
     "Missing heading inside a typed component shape");
   const spriteSource = await source("file-sprites.puml");
