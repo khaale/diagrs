@@ -1,0 +1,7 @@
+@startuml
+!include <C4/C4_Container>
+Person(U, Reader, $descr="Reads, writes", $tags="verified+internal")
+Container(Api, Gateway API, $descr="Receives calls", $techn="Rust")
+Rel(U, Api, $label="calls, reads", $techn="HTTPS")
+Container(Next, Next)
+@enduml

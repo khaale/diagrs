@@ -24,6 +24,10 @@ try {
   for (const fixture of fixtures) {
     copyFileSync(join(root, "tests/portable-inspection", fixture), join(temp, "fixtures", fixture));
   }
+  const c4TagFixture = "c4-tag-order.puml";
+  fixtures.push(c4TagFixture);
+  copyFileSync(join(root, "tests/pipeline-consumer/fixtures/library-preprocessing", c4TagFixture),
+    join(temp, "fixtures", c4TagFixture));
 
   const uml = ["class-details", "m7p-object", "m7p-use-case", "m7p-deployment", "state-transitions", "timing-events"];
   for (const name of ["m8-mixed", "m7p-mixed", "mixed-sequence-activity", "activity-style", ...uml]) {

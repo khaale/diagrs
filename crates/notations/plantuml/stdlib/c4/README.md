@@ -11,7 +11,7 @@ The bounded presentation projections are appended after those lines.
 |---|---|---|
 | `C4/C4_Container` | 1, 11–13, 19–21, 71–73, 83–85 | Transitive include, default internal and external container colors, `Container` and `Container_Ext` |
 | `C4/C4_Context` | 1, 11–13, 108, 114, 163–181 | Transitive include, default person colors and settings, `$getPerson` and `Person` |
-| `C4/C4` | 58, 60–61, 122, 124, 126, 146–147, 171, 185–187, 201–205, 310–432, 687–696, 1137–1243, 1249–1255, 1276–1312, 1380–1389, 1727–1770, 1779–1781 | Scalar defaults, rectangle and arrow appearance, and the original element, stereotype, label and relationship helpers including `Rel` |
+| `C4/C4` | 58, 60–61, 122, 124, 126, 146–147, 171, 185–187, 201–205, 310–432, 623–628, 643–669, 687–696, 1137–1243, 1249–1255, 1276–1312, 1380–1389, 1727–1770, 1779–1781 | Scalar defaults, rectangle and arrow appearance, original element, stereotype, label and relationship helpers including `Rel`, and the mask helpers used by ordered element tags |
 
 The frontend evaluates the retained procedure and function bodies, including
 the default person shape branch. Java and diagrs expansion produce these

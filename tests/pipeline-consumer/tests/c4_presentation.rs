@@ -24,6 +24,7 @@ const EXTERNAL: &str =
     include_str!("../../plantuml-baseline/cases/c4-external-containers/input.puml");
 const CONTAINER_LIBRARY: &str =
     include_str!("../../../crates/notations/plantuml/stdlib/c4/C4_Container.puml");
+const TAG_ORDER: &str = include_str!("../fixtures/library-preprocessing/c4-tag-order.puml");
 
 fn c4_permissions() -> InputPermissions {
     InputPermissions {
@@ -82,6 +83,67 @@ fn card(prepared: &Prepared, fill: Color) -> Rect {
             _ => None,
         })
         .unwrap()
+}
+
+#[test]
+fn c4_element_tags_keep_role_order_and_model_identities() {
+    let source = SourceFile::new("input.puml", TAG_ORDER);
+    let expanded = Document::scan(&source)
+        .expand_with_options(
+            0,
+            &BundledLibraries,
+            InputOptions {
+                permissions: c4_permissions(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let block = expanded.analyze();
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let [reader, api, next] = model.elements() else {
+        panic!("expected three elements");
+    };
+    assert_eq!(reader.roles, ["verified", "internal", "person"]);
+    assert_eq!(reader.alias.as_deref(), Some("U"));
+    assert_eq!(reader.name, "Reader");
+    assert_eq!(api.roles, ["container"]);
+    assert_eq!(next.roles, ["container"]);
+
+    let origin = &reader.origin;
+    assert_eq!(
+        source.slice(origin.location()),
+        Some(r#"Person(U, Reader, $descr="Reads, writes", $tags="verified+internal")"#)
+    );
+    assert_eq!(
+        source.slice(&origin.includes[0]),
+        Some("!include <C4/C4_Container>")
+    );
+    assert_eq!(
+        expanded.authored_slice(&origin.invocations[0].definition),
+        CONTEXT.lines().nth(178).map(str::trim)
+    );
+
+    let untagged = TAG_ORDER.replace(r#", $tags="verified+internal""#, "");
+    let untagged = analyze(&untagged, &BundledLibraries, c4_permissions());
+    let untagged_model = untagged.model::<Structural>().unwrap();
+    assert!(model
+        .elements()
+        .iter()
+        .map(|element| element.id)
+        .eq(untagged_model.elements().iter().map(|element| element.id)));
+    let [relation] = model.relations() else {
+        panic!("expected one relation");
+    };
+    assert_eq!((relation.from, relation.to), (reader.id, api.id));
+    assert_eq!(
+        relation.label.as_deref(),
+        Some(r"**calls, reads**\n//<size:12>[HTTPS]</size>//")
+    );
+    assert_eq!(
+        source.slice(relation.origin.location()),
+        Some(r#"Rel(U, Api, $label="calls, reads", $techn="HTTPS")"#)
+    );
 }
 
 #[test]

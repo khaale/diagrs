@@ -469,11 +469,18 @@ conditional. Paired SVGs check the element labels,
 descriptions, technology and comma-bearing relationship label.
 [Library preprocessing evidence](plantuml-library-preprocessing.md)
 
+The bundled `Person` example with `$tags="verified+internal"` retains the roles
+`verified`, `internal` and `person` in order. Native and WASM preserve the authored
+invocation and render the ordered stereotypes. The paired Java and diagrs
+SVGs also show the default person and container colors. Custom tag styles,
+legends and property tables remain open.
+[Synthetic input](../../tests/pipeline-consumer/fixtures/library-preprocessing/c4-tag-order.puml) ·
+[Java oracle and property-table gap](../../openspec/changes/complete-plantuml-themes-and-stdlib/evidence/c4-legacy-draft.md)
+
 The five grants are `bundled_libraries`, `macros_and_procedures`,
 `functions_and_expressions`, `conditionals` and `loops`. The two-grant
-portal profile enables only the first two. Alternate shapes, sprite and tag
-arguments, legends, other C4 macros and exact geometry remain outside the
-verified scope.
+portal profile enables only the first two. Alternate shapes, custom sprite
+arguments, other C4 macros and exact geometry remain outside the verified scope.
 
 [Default-off bundled include](examples/c4-include-denied.md) ·
 [Independent macro grant](examples/c4-macros-denied.md)

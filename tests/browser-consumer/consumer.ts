@@ -276,16 +276,37 @@ async function exercise() {
     .blocks[0].diagnostics.some(refusedUrl), "Accepted a same-origin URL include");
 
   const c4 = { id: "c4.puml", text: '@startuml\n!include <C4/C4_Container>\nContainer(web, "Web", "Rust")\n@enduml' };
-  const c4Model = app.inspect(c4, { permissions: {
+  const c4Permissions = {
     bundledLibraries: true, macrosAndProcedures: true, functionsAndExpressions: true,
     conditionals: true, loops: true,
-  } });
+  };
+  const c4Model = app.inspect(c4, { permissions: c4Permissions });
   assert(component(c4Model, "Web").origin.authored.source_id.startsWith("<stdlib>/C4/"),
     "Bundled C4 snapshot missing");
   const bundledId = "<stdlib>/C4/C4_Container.puml";
   expectThrow(() => app.inspect({ ...c4, id: bundledId }), "Accepted a reserved source id");
   expectThrow(() => app.inspect(c4, { files: { [bundledId]: "component Shadow" } }),
     "Accepted a reserved virtual file key");
+
+  const taggedC4 = await source("c4-tag-order.puml");
+  const taggedModel = app.inspect(taggedC4, { permissions: c4Permissions });
+  assert(taggedModel.blocks[0].completeness === "complete", "Tagged C4 was incomplete");
+  const reader = component(taggedModel, "Reader");
+  assert(reader.roles.join("+") === "verified+internal+person", "Lost C4 role order");
+  const untaggedC4 = { ...taggedC4, text: taggedC4.text.replace(', $tags="verified+internal"', "") };
+  assert(component(app.inspect(untaggedC4, { permissions: c4Permissions }), "Reader").id === reader.id,
+    "C4 tags changed the reader identity");
+  const readerCall = reader.origin.invocations[0]?.site;
+  assert(readerCall && authored(taggedC4, readerCall) ===
+    'Person(U, Reader, $descr="Reads, writes", $tags="verified+internal")', "Lost C4 call origin");
+  const taggedRender = rendered(app.render(taggedC4, 1, { permissions: c4Permissions }));
+  assert(taggedRender.artifact.format === "svg", "Expected tagged C4 SVG");
+  const tagSvg = new DOMParser().parseFromString(taggedRender.artifact.text, "image/svg+xml");
+  assert([...tagSvg.querySelectorAll("title")].some((item) =>
+    item.textContent === "«verified» «internal» «person»"), "Lost rendered C4 tag order");
+  const deniedC4 = app.inspect(taggedC4, { permissions: { ...c4Permissions, loops: false } });
+  assert(deniedC4.blocks[0].diagnostics.some(({ kind, message }) =>
+    kind === "policy_denied" && message.endsWith("loops")), "Tagged C4 accepted without loops grant");
 
   expectThrow(() => app.render(mixed, 2 ** 32 + 1), "Accepted a block id that truncates at the WASM boundary");
   expectThrow(() => app.render(mixed, 3), "Accepted an absent block id");
