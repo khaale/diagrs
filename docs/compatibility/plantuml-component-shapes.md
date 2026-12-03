@@ -21,7 +21,7 @@ one declaration per shape. The table records the remaining coverage per shape.
 | `circle` | Circular glyph with a centered label below | Additional size and label placement options |
 | `cloud` | Scalloped outline with bounded lobes on both ETL clouds and the leaf probe | Upstream contour details and corner attachments |
 | `collections` | Two offset rounded sheets | Alternate styles |
-| `component` | Existing component symbol and label | Component style variants |
+| `component` | UML2 badge, UML1 leaf tabs and plain rectangle, with authored style origins | Exact geometry and additional shape options |
 | `control` | Circle and control arrow with a centered label below | Exact arrow shape |
 | `database` | Cylinder and lid, with selector colors, resolved relations and a targeted note | Nested visuals and alternate skin settings |
 | `entity` | Circle with a baseline and a centered label below | Exact baseline shape |
@@ -31,7 +31,7 @@ one declaration per shape. The table records the remaining coverage per shape.
 | `hexagon` | Six-sided outline | Exact proportions and nested visuals |
 | `interface` | Circular glyph and centered label below, with socket links | Other endpoint decorations |
 | `label` | Text with a transparent shape area | Additional label positions and styles |
-| `node` | Box with depth edges in Component blocks | Exact face proportions and nested visuals |
+| `node` | Box with depth edges in Component blocks, with compact inline fill and border | Exact face proportions and other nested visuals |
 | `package` | Aliased leaves show an identifier tab above the display name | Compound tabs and package style variants |
 | `person` | Single joined head and rounded body contour | Exact geometry and multiline label placement |
 | `port` | Existing boundary port with owner and label | Additional placement options |
@@ -42,8 +42,10 @@ one declaration per shape. The table records the remaining coverage per shape.
 | `rectangle` | Existing outline and label | Nested visual and style variants |
 | `stack` | Open U-shaped outline with top rails | Alternate styles and nested visuals |
 | `storage` | Rounded capsule | Exact corner geometry and nested visuals |
-| `usecase` | Ellipse and label in Component blocks | Exact proportions and multiline placement |
+| `usecase` | Ellipse and label in Component blocks, including the quoted-label `as (Alias)` form | Exact proportions and multiline placement |
 | `usecase/` | Business slash within the ellipse | Business shorthand and exact slash placement |
+
+The [Component presentation follow-up](plantuml-component-style-gaps.md) compares the new forms against pinned Java SVG and PNG output.
 
 The audit also checks bracketed components, lollipop interfaces, colon-delimited
 actors and parenthesized use cases. A Sequence block still treats its database,

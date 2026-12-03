@@ -1,0 +1,13 @@
+@startuml
+skinparam NodeBackgroundColor Gold
+skinparam NodeBorderColor Blue
+node "Crane cabinet" as Cabinet #Application{
+  component Controller
+}
+node "Spare cabinet" as Spare
+node "Panel rack" as Rack #back:Pink;line:Green{
+  component Panel
+}
+Controller --> Spare
+Panel --> Cabinet
+@enduml

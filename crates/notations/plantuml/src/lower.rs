@@ -2,8 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use diagrs_core::{Block, Diagnostic, DiagnosticKind, EngineRequest, Family, Origin};
 use diagrs_structural::{
-    Declaration as ElementDeclaration, Direction, ElementId, ElementKind, LabelAlignment, Model,
-    PortKind, Presentation, Relation, RelationId, RelationKind, Sockets, Structural, Symbol,
+    ComponentStyle, Declaration as ElementDeclaration, Direction, ElementId, ElementKind,
+    LabelAlignment, Model, PortKind, Presentation, Relation, RelationId, RelationKind, Sockets,
+    Structural, Symbol,
 };
 
 use diagrs_core::{Styled, VisualGroup};
@@ -125,6 +126,7 @@ struct Lowerer<'a> {
     scopes: Vec<bool>,
     groups: Vec<VisualGroup<ElementId>>,
     inline: HashMap<ElementId, (String, Origin)>,
+    component_style: Option<Styled<ComponentStyle>>,
     legacy_arrow_stroke: diagrs_core::ElementStyle,
 }
 
@@ -143,6 +145,7 @@ impl<'a> Lowerer<'a> {
             scopes: Vec::new(),
             groups: Vec::new(),
             inline: HashMap::new(),
+            component_style: None,
             legacy_arrow_stroke: diagrs_core::ElementStyle::default(),
         }
     }
@@ -281,14 +284,17 @@ impl<'a> Lowerer<'a> {
                         origin: origin.clone(),
                     });
                 }
-                NodeKind::Shared(Command::SkinParam { scope, name, .. })
+                NodeKind::Shared(Command::SkinParam { scope, name, value })
                     if scope.is_empty() && name.eq_ignore_ascii_case("componentStyle") =>
                 {
-                    self.problem(
-                        DiagnosticKind::Unsupported,
-                        "Unsupported structural shape skin parameter",
-                        origin,
-                    );
+                    self.component_style = Some(Styled {
+                        value: match value.to_ascii_lowercase().as_str() {
+                            "uml1" => ComponentStyle::Uml1,
+                            "rectangle" => ComponentStyle::Rectangle,
+                            _ => ComponentStyle::Uml2,
+                        },
+                        origin: origin.clone(),
+                    });
                 }
                 NodeKind::Shared(Command::Visibility {
                     show,
@@ -608,6 +614,7 @@ impl<'a> Lowerer<'a> {
             origin.clone(),
         );
         if let Some(id) = id {
+            self.set_component_style(id, kind);
             self.names.insert(
                 key.clone(),
                 NamedElement {
@@ -623,6 +630,14 @@ impl<'a> Lowerer<'a> {
             );
         }
         id
+    }
+
+    fn set_component_style(&mut self, id: ElementId, kind: ElementKind) {
+        if kind == ElementKind::Component {
+            if let Some(style) = &self.component_style {
+                self.presentation.component_styles.insert(id, style.clone());
+            }
+        }
     }
 
     fn relate(&mut self, scope: Scope, arrow: &Arrow, origin: &Origin) {
@@ -698,6 +713,7 @@ impl<'a> Lowerer<'a> {
                 origin.clone(),
             )
             .unwrap();
+        self.set_component_style(id, kind);
         self.names.insert(
             endpoint.name.clone(),
             NamedElement {

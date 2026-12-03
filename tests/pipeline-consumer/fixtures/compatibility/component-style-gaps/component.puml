@@ -1,0 +1,11 @@
+@startuml
+skinparam componentStyle uml2
+skinparam ComponentBackgroundColor Gold
+component "Route planner" as Planner #Pink
+[Schedule] #SkyBlue
+rectangle "Dispatch desk" as Desk #Khaki
+interface Clock
+Planner --> Schedule
+Desk --> Clock
+[Forecast] --> Planner
+@enduml

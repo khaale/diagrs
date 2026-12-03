@@ -885,10 +885,11 @@ impl<'a> Geometry<'a> {
             let native = lookup(&geometry.nodes, node.id)?;
             let bounds = rect(native)?;
             let mut cursor = bounds.origin.offset(Point {
-                x: LABEL_INSET,
+                x: node.label_left_inset,
                 y: LABEL_INSET,
             });
-            let mut label_width = bounds.size.width - LABEL_INSET - node.label_right_inset();
+            let mut label_width =
+                bounds.size.width - node.label_left_inset - node.label_right_inset();
             if node.interface_diameter.is_some() {
                 interfaces.insert(node.id, bounds);
             }

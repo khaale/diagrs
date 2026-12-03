@@ -1123,6 +1123,7 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                     } else {
                         LabelAlignment::Left
                     },
+                    label_left_inset: LABEL_INSET,
                     component_symbol: None,
                     interface_diameter: None,
                     external_glyph,
@@ -1358,6 +1359,7 @@ fn symbol_node(id: Id, node: &Node, authored: &ElementStyle) -> ViewNode {
             },
             ElementKind::Symbol,
         ),
+        component_style: Default::default(),
         side: None,
         labels: Vec::new(),
         label_bands: None,

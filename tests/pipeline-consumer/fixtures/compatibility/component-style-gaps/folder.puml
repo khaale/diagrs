@@ -1,0 +1,13 @@
+@startuml
+skinparam componentStyle uml2
+package Assets {
+  folder Index {
+    file "Depot list" as List
+  }
+}
+component "Plan store" as Store #SkyBlue {
+  component "Index reader" as Reader #Pink
+}
+note right of List : Depot coordinates
+Reader --> List : read
+@enduml

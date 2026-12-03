@@ -866,3 +866,239 @@ fn socket_labels_cannot_be_consumed_as_parenthesized_endpoints() {
         ElementKind::Symbol(Symbol::UseCase)
     );
 }
+
+#[test]
+fn component_style_keeps_identity_and_the_active_setting_origin() {
+    use diagrs::structural::ComponentStyle;
+
+    let fixture = include_str!("../fixtures/compatibility/component-style-gaps/component.puml");
+    let ordered = fixture
+        .replace("componentStyle uml2", "componentStyle UmL1")
+        .replacen(
+            "[Schedule]",
+            "skinparam componentStyle rectangle\n[Schedule]",
+            1,
+        );
+    let source = SourceFile::new("component-style.puml", ordered);
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let presentation = block.presentation::<Presentation>().unwrap();
+    let planner = model.element(model.relations()[0].from).unwrap();
+    let schedule = model.element(model.relations()[0].to).unwrap();
+    let forecast = model.element(model.relations()[2].from).unwrap();
+    let desk = model.element(model.relations()[1].from).unwrap();
+    assert_eq!(model.relations()[2].to, planner.id);
+    assert_eq!(planner.alias.as_deref(), Some("Planner"));
+    assert_eq!(planner.name, "Route planner");
+    assert_eq!(desk.kind, ElementKind::Rectangle);
+    assert!(!presentation.component_styles.contains_key(&desk.id));
+
+    for (element, expected, declaration, implicit) in [
+        (
+            planner,
+            ComponentStyle::Uml1,
+            "component \"Route planner\" as Planner #Pink",
+            false,
+        ),
+        (
+            schedule,
+            ComponentStyle::Rectangle,
+            "[Schedule] #SkyBlue",
+            false,
+        ),
+        (
+            forecast,
+            ComponentStyle::Rectangle,
+            "[Forecast] --> Planner",
+            true,
+        ),
+    ] {
+        assert_eq!(element.kind, ElementKind::Component);
+        assert_eq!(element.implicit, implicit);
+        assert_eq!(source.slice(element.origin.location()), Some(declaration));
+        let style = &presentation.component_styles[&element.id];
+        assert_eq!(style.value, expected);
+        let setting = if expected == ComponentStyle::Uml1 {
+            "skinparam componentStyle UmL1"
+        } else {
+            "skinparam componentStyle rectangle"
+        };
+        assert_eq!(source.slice(style.origin.location()), Some(setting));
+    }
+}
+
+#[test]
+fn compact_node_colors_preserve_containment_and_channel_origins() {
+    let source = SourceFile::new(
+        "node-colors.puml",
+        include_str!("../fixtures/compatibility/component-style-gaps/node.puml"),
+    );
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let presentation = block.presentation::<Presentation>().unwrap();
+    let cabinet = inspect_symbol(
+        &source,
+        model,
+        "Cabinet",
+        "Crane cabinet",
+        Symbol::Node,
+        "node \"Crane cabinet\" as Cabinet #Application{",
+    );
+    let rack = inspect_symbol(
+        &source,
+        model,
+        "Rack",
+        "Panel rack",
+        Symbol::Node,
+        "node \"Panel rack\" as Rack #back:Pink;line:Green{",
+    );
+    let style = &presentation.elements[&cabinet];
+    let cabinet_fill = style.fill.as_ref().unwrap();
+    let cabinet_stroke = style.stroke.as_ref().unwrap();
+    assert_eq!(cabinet_fill.value, [194, 240, 255]);
+    assert_eq!(cabinet_stroke.value, [0, 0, 255]);
+    assert_eq!(
+        source.slice(cabinet_fill.origin.location()),
+        source.slice(model.element(cabinet).unwrap().origin.location()),
+    );
+    assert_eq!(
+        source.slice(cabinet_stroke.origin.location()),
+        Some("skinparam NodeBorderColor Blue"),
+    );
+    let rack_style = &presentation.elements[&rack];
+    let rack_fill = rack_style.fill.as_ref().unwrap();
+    let rack_stroke = rack_style.stroke.as_ref().unwrap();
+    assert_eq!(rack_fill.value, [255, 192, 203]);
+    assert_eq!(rack_stroke.value, [0, 128, 0]);
+    assert_eq!(rack_fill.origin.location(), rack_stroke.origin.location());
+    let relations = model.relations();
+    assert_eq!(
+        model.element(relations[0].from).unwrap().parent,
+        Some(cabinet)
+    );
+    assert_eq!(model.element(relations[1].from).unwrap().parent, Some(rack));
+    assert_eq!(relations[1].to, cabinet);
+
+    let invalid = SourceFile::new(
+        "invalid-node-color.puml",
+        source.text().replace("#Application{", "#NoSuchColor{"),
+    );
+    let block = analyze(&invalid);
+    assert!(block.validate_strict().is_err());
+    let [diagnostic] = block.diagnostics() else {
+        panic!("unexpected diagnostics: {:?}", block.diagnostics());
+    };
+    assert!(diagnostic.message.contains("Unsupported inline colors"));
+    assert_eq!(
+        invalid.slice(diagnostic.source.as_ref().unwrap()),
+        Some("node \"Crane cabinet\" as Cabinet #NoSuchColor{"),
+    );
+}
+
+#[test]
+fn quoted_label_with_parenthesized_alias_is_an_explicit_description_symbol() {
+    let source = SourceFile::new(
+        "description-use-case.puml",
+        include_str!("../fixtures/compatibility/component-style-gaps/use-case.puml"),
+    );
+    let block = analyze(&source);
+    block.validate_strict().unwrap();
+    let model = block.model::<Structural>().unwrap();
+    let reserve = inspect_symbol(
+        &source,
+        model,
+        "Reserve",
+        "Reserve bay",
+        Symbol::UseCase,
+        "\"Reserve bay\" as (Reserve) #Pink",
+    );
+    let open = inspect_symbol(
+        &source,
+        model,
+        "Open",
+        "Open gate",
+        Symbol::UseCase,
+        "\"Open gate\" as (Open)",
+    );
+    assert_eq!(model.elements().len(), 2);
+    let [relation] = model.relations() else {
+        panic!("expected exactly one dependency");
+    };
+    assert_eq!((relation.from, relation.to), (reserve, open));
+    assert_eq!(relation.label.as_deref(), Some("after approval"));
+
+    // Java rejects the missing closer. A space before a closer changes the
+    // Java alias, so recovery must never bind it as the unspaced identifier.
+    for spelling in ["as (Reserve", "as (Reserve )"] {
+        let variant = SourceFile::new(
+            "alias-recovery.puml",
+            source.text().replace("as (Reserve)", spelling),
+        );
+        let block = analyze(&variant);
+        assert!(block.validate_strict().is_err());
+        let command = format!("\"Reserve bay\" {spelling} #Pink");
+        assert!(block.diagnostics().iter().any(|diagnostic| {
+            diagnostic
+                .source
+                .as_ref()
+                .and_then(|location| variant.slice(location))
+                == Some(command.as_str())
+        }));
+        let model = block.model::<Structural>().unwrap();
+        assert!(!model
+            .elements()
+            .iter()
+            .any(|element| element.name == "Reserve bay"));
+    }
+}
+
+#[cfg(feature = "render")]
+#[test]
+fn uml1_tabs_reserve_left_space_without_shifting_right_aligned_labels() {
+    use diagrs::{
+        graphics::{Font, OccurrenceId, Paint},
+        structural::presentation::{PlacedGraph, LABEL_INSET},
+        Application, RenderOptions,
+    };
+
+    let font = Font::new(include_bytes!("../fixtures/m3/font/GolosText.ttf").as_slice()).unwrap();
+    let mut app = Application::new();
+    app.register_pipeline(diagrs::structural_pipeline(font))
+        .unwrap();
+    let source = SourceFile::new(
+        "uml1-right-alignment.puml",
+        "@startuml\nskinparam componentStyle uml1\nskinparam defaultTextAlignment right\nskinparam minClassWidth 120\ncomponent Route\n@enduml",
+    );
+    let block = analyze(&source);
+    let engines = [
+        "elk",
+        #[cfg(feature = "classic-layout")]
+        "graphviz-rust",
+    ];
+    for engine in engines {
+        let options = RenderOptions {
+            engine: Some(engine),
+            ..RenderOptions::default()
+        };
+        let prepared = app.prepare(&block, options).unwrap();
+        let id = OccurrenceId(0);
+        let placed = &prepared.placement::<PlacedGraph>().unwrap().nodes[&id];
+        let width = prepared
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { text, .. } if item.occurrence == Some(id) => Some(text.size.width),
+                _ => None,
+            })
+            .unwrap();
+        let right_inset =
+            placed.bounds.origin.x + placed.bounds.size.width - (placed.labels[0].x + width);
+        assert!(
+            (right_inset - LABEL_INSET).abs() < 1e-8,
+            "{engine}: {right_inset}"
+        );
+    }
+}

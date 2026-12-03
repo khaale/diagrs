@@ -379,7 +379,7 @@ fn enclose_notes(placed: &mut PlacedGraph) {
 #[cfg(test)]
 mod tests {
     use diagrs_graphics::OccurrenceId;
-    use diagrs_structural::presentation::{MeasuredNode, PlacedEdge, PlacedNode};
+    use diagrs_structural::presentation::{MeasuredNode, PlacedEdge, PlacedNode, LABEL_INSET};
 
     use super::*;
 
@@ -401,6 +401,7 @@ mod tests {
                 size: bounds.size,
                 labels: Vec::new(),
                 label_alignment: Default::default(),
+                label_left_inset: LABEL_INSET,
                 component_symbol: None,
                 interface_diameter: None,
                 external_glyph: None,

@@ -20,8 +20,8 @@ use diagrs_graphics::{
 };
 
 use crate::{
-    Direction, Element, ElementId, ElementKind, LabelAlignment, LabelBand, Model, PortKind,
-    Presentation, RelationId, RelationKind, Sockets, Structural, Symbol,
+    ComponentStyle, Direction, Element, ElementId, ElementKind, LabelAlignment, LabelBand, Model,
+    PortKind, Presentation, RelationId, RelationKind, Sockets, Structural, Symbol,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -89,6 +89,7 @@ pub struct ViewNode {
     pub id: OccurrenceId,
     pub parent: Option<OccurrenceId>,
     pub kind: ElementKind,
+    pub component_style: ComponentStyle,
     pub side: Option<Constraint<Side>>,
     pub labels: Vec<String>,
     /// Formatting metadata associated with the original label values and positions.
@@ -195,6 +196,8 @@ pub struct MeasuredNode {
     pub size: Size,
     pub labels: Vec<MeasuredLabel>,
     pub label_alignment: LabelAlignment,
+    /// Left inset between the layout bounds and the available label area.
+    pub label_left_inset: f64,
     /// Size of the UML symbol reserved in a gutter to the right of the label bands.
     pub component_symbol: Option<Size>,
     /// Diameter of a circular glyph with labels below it.
@@ -363,6 +366,7 @@ fn group_nodes(nodes: &mut Vec<MeasuredNode>, base: usize, groups: &[Vec<Occurre
             size: Size::default(),
             labels: Vec::new(),
             label_alignment: LabelAlignment::Left,
+            label_left_inset: LABEL_INSET,
             component_symbol: None,
             interface_diameter: None,
             external_glyph: None,
@@ -704,10 +708,21 @@ impl StructuralPresenter {
                     } else {
                         LabelAlignment::Left
                     });
+                let component_style = presentation
+                    .and_then(|data| data.component_styles.get(&element.id))
+                    .map_or(ComponentStyle::default(), |style| style.value);
+                // Java uses the UML2 badge for an expanded UML1 container.
+                let component_style =
+                    if component_style == ComponentStyle::Uml1 && parents.contains(&element.id) {
+                        ComponentStyle::Uml2
+                    } else {
+                        component_style
+                    };
                 ViewNode {
                     id,
                     parent,
                     kind: element.kind,
+                    component_style,
                     side,
                     style,
                     stereotype,
@@ -964,6 +979,11 @@ impl StructuralPresenter {
                     );
                 } else if measured_node.is_some_and(|node| node.interface_diameter.is_some()) {
                     draw_interface(&mut scene, node, geometry.bounds);
+                } else if node.uses_component_tabs() {
+                    symbol_outlines.insert(
+                        node.id,
+                        draw_component_tabs(&mut scene, node, geometry.bounds),
+                    );
                 } else {
                     draw_box(&mut scene, node, geometry.bounds);
                 }
@@ -1625,8 +1645,9 @@ impl Presenter for StructuralPresenter {
                     label: label.clone(),
                 });
             } else {
-                let component_symbol =
-                    (node.kind == ElementKind::Component).then_some(COMPONENT_SYMBOL);
+                let component_symbol = (node.kind == ElementKind::Component
+                    && node.component_style == ComponentStyle::Uml2)
+                    .then_some(COMPONENT_SYMBOL);
                 // The pinned glyphs are defined relative to the 14 px label
                 // baseline. Authored font sizing scales the glyph with its text.
                 let scale = node.style.font_size / LightTheme::LABEL_SIZE;
@@ -1654,6 +1675,7 @@ impl Presenter for StructuralPresenter {
                     size: Size::default(),
                     labels,
                     label_alignment: node.label_alignment,
+                    label_left_inset: LABEL_INSET + node.component_tab_inset(),
                     component_symbol,
                     interface_diameter,
                     external_glyph,
@@ -1666,7 +1688,9 @@ impl Presenter for StructuralPresenter {
                     }
                 } else {
                     Size {
-                        width: label.width + LABEL_INSET + measured.label_right_inset(),
+                        width: label.width
+                            + measured.label_left_inset
+                            + measured.label_right_inset(),
                         height: measured.header_height() + 2.0 * LABEL_INSET,
                     }
                 };
@@ -1749,6 +1773,55 @@ const COMPONENT_SYMBOL: Size = Size {
     height: 12.0,
 };
 const SYMBOL_GAP: f64 = 8.0;
+const COMPONENT_TAB_OVERHANG: f64 = 5.0;
+
+impl ViewNode {
+    fn uses_component_tabs(&self) -> bool {
+        self.kind == ElementKind::Component && self.component_style == ComponentStyle::Uml1
+    }
+
+    fn component_tab_inset(&self) -> f64 {
+        if self.uses_component_tabs() {
+            COMPONENT_TAB_OVERHANG
+        } else {
+            0.0
+        }
+    }
+}
+
+fn draw_component_tabs(scene: &mut Scene, node: &ViewNode, bounds: Rect) -> Vec<PathCommand> {
+    let body = Rect {
+        origin: bounds.origin.offset(Point {
+            x: COMPONENT_TAB_OVERHANG,
+            y: 0.0,
+        }),
+        size: Size {
+            width: bounds.size.width - COMPONENT_TAB_OVERHANG,
+            height: bounds.size.height,
+        },
+    };
+    draw_box(scene, node, body);
+    let outline = |rect| {
+        let Paint::Path { commands, .. } = Paint::frame(rect, 0.0, None, node.style.stroke) else {
+            unreachable!("frame path")
+        };
+        commands
+    };
+    let mut contours = outline(body);
+    let tab_height = 5.0;
+    for y in [5.0, bounds.size.height - 10.0] {
+        let tab = Rect {
+            origin: bounds.origin.offset(Point { x: 0.0, y }),
+            size: Size {
+                width: 2.0 * COMPONENT_TAB_OVERHANG,
+                height: tab_height,
+            },
+        };
+        draw_box(scene, node, tab);
+        contours.extend(outline(tab));
+    }
+    contours
+}
 
 fn draw_component_symbol(scene: &mut Scene, node: &ViewNode, bounds: Rect, size: Size) {
     let origin = bounds.origin.offset(Point {

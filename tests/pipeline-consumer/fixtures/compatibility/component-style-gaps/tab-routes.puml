@@ -1,0 +1,11 @@
+@startuml
+!pragma layout elk
+left to right direction
+skinparam componentStyle uml1
+skinparam ArrowColor Green
+component Sink #Pink
+[Source0] --> Sink
+[Source1] --> Sink
+[Source2] --> Sink
+[Source3] --> Sink
+@enduml

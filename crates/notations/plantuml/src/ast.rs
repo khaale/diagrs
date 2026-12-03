@@ -825,6 +825,12 @@ fn command(line: &str) -> Result<NodeKind, Failure> {
     if let Some(arrow) = relation(line)? {
         return Ok(NodeKind::Relation(arrow));
     }
+    if line.starts_with('"')
+        && name_token(line).is_ok_and(|(_, tail)| use_case_alias(tail).is_some())
+    {
+        return declaration(DeclarationKind::Symbol(Symbol::UseCase), line)
+            .map(NodeKind::Declaration);
+    }
     if let Some((symbol, name, suffix)) = shorthand_name(line).filter(|_| !line.ends_with(';')) {
         let input = format!("\"{name}\" {suffix}");
         return declaration(DeclarationKind::Symbol(symbol), &input).map(NodeKind::Declaration);
@@ -897,7 +903,13 @@ fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failur
             if alias.is_some() {
                 return Err((Unsupported, "Multiple aliases on one declaration"));
             }
-            let (value, tail) = name_token(tail.trim_start())
+            let parenthesized = (kind == DeclarationKind::Symbol(Symbol::UseCase)
+                && input.starts_with('"'))
+            .then(|| use_case_alias(rest))
+            .flatten();
+            let (value, tail) = parenthesized
+                .map(Ok)
+                .unwrap_or_else(|| name_token(tail.trim_start()))
                 .map_err(|_| (Syntax, "Expected a name after 'as'"))?;
             let delimited_name = input.starts_with(['"', '[']);
             let delimited_rhs = rest[2..].trim_start().starts_with(['"', '[']);
@@ -929,7 +941,11 @@ fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failur
         if let Some(tail) = after_link(rest) {
             rest = tail;
         } else if let Some(tail) = rest.strip_prefix('#') {
-            let end = tail.find(char::is_whitespace).unwrap_or(tail.len());
+            let end = tail
+                .find(|ch: char| {
+                    ch.is_whitespace() || ch == '{' && kind == DeclarationKind::Symbol(Symbol::Node)
+                })
+                .unwrap_or(tail.len());
             color = Some(rest[..end + 1].to_owned());
             rest = tail[end..].trim_start();
         } else {
@@ -953,6 +969,18 @@ fn declaration(kind: DeclarationKind, input: &str) -> Result<Declaration, Failur
         opens_container,
         color,
     })
+}
+
+fn use_case_alias(input: &str) -> Option<(&str, &str)> {
+    let tail = input.strip_prefix("as")?;
+    if !tail.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let tail = tail.trim_start().strip_prefix('(')?;
+    let (alias, _) = name_token(tail).ok()?;
+    // Whitespace inside the parentheses is part of the Java alias.
+    let rest = tail.strip_prefix(alias)?.strip_prefix(')')?;
+    Some((alias, rest.trim_start()))
 }
 
 pub(super) fn after_link(text: &str) -> Option<&str> {

@@ -1,0 +1,5 @@
+@startuml
+"Reserve bay" as (Reserve) #Pink
+"Open gate" as (Open)
+Reserve ..> Open : after approval
+@enduml

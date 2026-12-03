@@ -2005,6 +2005,7 @@ mod tests {
                 size,
                 labels: Vec::new(),
                 label_alignment: LabelAlignment::Center,
+                label_left_inset: LABEL_INSET,
                 component_symbol: None,
                 interface_diameter: None,
                 external_glyph: None,

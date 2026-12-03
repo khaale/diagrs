@@ -300,10 +300,10 @@ fn compound_loops(
 
 fn node_labels(node: &MeasuredNode, bounds: Rect) -> Vec<Point> {
     let mut cursor = bounds.origin.offset(Point {
-        x: LABEL_INSET,
+        x: node.label_left_inset,
         y: LABEL_INSET,
     });
-    let mut available = bounds.size.width - LABEL_INSET - node.label_right_inset();
+    let mut available = bounds.size.width - node.label_left_inset - node.label_right_inset();
     if node.glyph_size().is_some() {
         available = node.label_size().width;
         cursor = Point {

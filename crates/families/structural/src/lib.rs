@@ -365,12 +365,22 @@ impl LabelBand {
 
 pub use diagrs_core::rich_text::TextAlign as LabelAlignment;
 
+/// Presentation of a component occurrence, independent of its model kind.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ComponentStyle {
+    Uml1,
+    #[default]
+    Uml2,
+    Rectangle,
+}
+
 #[derive(Default, Debug)]
 pub struct Presentation {
     pub rich_elements: std::collections::HashMap<ElementId, diagrs_core::rich_text::RichDocument>,
     pub rich_relations: std::collections::HashMap<RelationId, diagrs_core::rich_text::RichDocument>,
     pub styles: Vec<StyleProperty>,
     pub elements: std::collections::HashMap<ElementId, ElementStyle>,
+    pub component_styles: std::collections::HashMap<ElementId, Styled<ComponentStyle>>,
     pub document: diagrs_core::DocumentPresentation<ElementId>,
     pub element_labels: std::collections::HashMap<ElementId, String>,
     pub label_bands: std::collections::HashMap<ElementId, Vec<LabelBand>>,
