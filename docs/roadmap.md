@@ -37,7 +37,7 @@ Follow the rows from top to bottom for a single implementation stream. The depen
 | BPMN input | [analyze-bpmn-xml](../openspec/changes/archive/2026-12-02-analyze-bpmn-xml/proposal.md) | Uses the M7i projector contract. Independent of PlantUML presentation fixes. Authored-plane rendering follows this analysis slice. |
 | BPMN rendering | [render-bpmn-di](../openspec/changes/archive/2026-12-02-render-bpmn-di/proposal.md) | After analyze-bpmn-xml. Render the selected authored plane through shared SVG/PNG exporters. |
 | Non-UML Files and JSON | [support-plantuml-files-and-json](../openspec/changes/archive/2026-12-02-support-plantuml-files-and-json/proposal.md) | Uses the existing projector, scene and gallery. Can proceed alongside UML family rendering. |
-| PlantUML batch compatibility | [improve-plantuml-batch-compatibility](../openspec/changes/improve-plantuml-batch-compatibility/proposal.md) | Verify the SVG pipe invocation and establish the reusable batch acceptance gate. Continue in the order below. |
+| PlantUML batch compatibility | [improve-plantuml-batch-compatibility](../openspec/changes/archive/2026-12-03-improve-plantuml-batch-compatibility/proposal.md) | Verify the SVG pipe invocation and establish the reusable batch acceptance gate. Continue in the order below. |
 
 ## PlantUML compatibility implementation order
 
@@ -45,18 +45,18 @@ Finish and review the current implementation checkpoint first. Continue one chan
 
 | Order | Change | Acceptance focus |
 |---|---|---|
-| 1 | [Batch CLI](../openspec/changes/improve-plantuml-batch-compatibility/proposal.md) | Exact SVG pipe invocation and ordered batch output. |
-| 2 | [Sequence syntax](../openspec/changes/expand-plantuml-sequence-syntax/proposal.md) | Complete numbering, combined fragments, arrow grammar and lifetimes. |
-| 3 | [Style cascade](../openspec/changes/complete-plantuml-style-cascade/proposal.md) | Complete the style inventory, including strokes, named colors, branch fills and structural label width. |
-| 4 | [Visibility and grouping](../openspec/changes/complete-plantuml-visibility-and-groups/proposal.md) | Complete the view directive inventory, including participant boxes, structural direction hints and the Use Case layout regression. |
-| 5 | [Comments](../openspec/changes/complete-plantuml-comments/proposal.md) | Verify the comment scanner and data block framing before the YAML adapter. |
-| 6 | [Class and ER](../openspec/changes/expand-plantuml-class-er-input/proposal.md) | Complete the reproduced classifier and ER syntax with typed and rendered evidence. |
-| 7 | [State](../openspec/changes/expand-plantuml-state-input/proposal.md) | Correct alias-first declarations and triage remaining behavioral inputs. |
-| 8 | [YAML and JSON presentation](../openspec/changes/support-plantuml-yaml-input/proposal.md) | Inspect basic YAML, render shared JSON and YAML tables, and verify mixed batch framing. |
-| 9 | [Bounded preprocessing](../openspec/changes/complete-plantuml-library-preprocessing/proposal.md) | Complete the bounded library profile, including simple literal definitions under opt-in permissions. |
+| 1 | [Batch CLI](../openspec/changes/archive/2026-12-03-improve-plantuml-batch-compatibility/proposal.md) | Exact SVG pipe invocation and ordered batch output. |
+| 2 | [Sequence syntax](../openspec/changes/archive/2026-12-03-expand-plantuml-sequence-syntax/proposal.md) | Complete numbering, combined fragments, arrow grammar and lifetimes. |
+| 3 | [Style cascade](../openspec/changes/archive/2026-12-03-complete-plantuml-style-cascade/proposal.md) | Complete the style inventory, including strokes, named colors, branch fills and structural label width. |
+| 4 | [Visibility and grouping](../openspec/changes/archive/2026-12-03-complete-plantuml-visibility-and-groups/proposal.md) | Complete the view directive inventory, including participant boxes, structural direction hints and the Use Case layout regression. |
+| 5 | [Comments](../openspec/changes/archive/2026-12-03-complete-plantuml-comments/proposal.md) | Verify the comment scanner and data block framing before the YAML adapter. |
+| 6 | [Class and ER](../openspec/changes/archive/2026-12-03-expand-plantuml-class-er-input/proposal.md) | Complete the reproduced classifier and ER syntax with typed and rendered evidence. |
+| 7 | [State](../openspec/changes/archive/2026-12-03-expand-plantuml-state-input/proposal.md) | Correct alias-first declarations and triage remaining behavioral inputs. |
+| 8 | [YAML and JSON presentation](../openspec/changes/archive/2026-12-03-support-plantuml-yaml-input/proposal.md) | Inspect basic YAML, render shared JSON and YAML tables, and verify mixed batch framing. |
+| 9 | [Bounded preprocessing](../openspec/changes/archive/2026-12-03-complete-plantuml-library-preprocessing/proposal.md) | Complete the bounded library profile, including simple literal definitions under opt-in permissions. |
 | 10 | [Creole](../openspec/changes/support-rich-text-and-plantuml-creole/proposal.md) | Verify the applicable text integration points for annotation completion. |
 | 11 | [Annotations](../openspec/changes/complete-plantuml-annotations/proposal.md) | Complete note attachments across families, including colored notes on sequence messages. |
-| 12 | [Conventional structural layout](../openspec/changes/add-plantuml-classic-layout/proposal.md) | Compare conventional graph layout with ELK on shared views and verify host defaults and the explicit ELK pragma. |
+| 12 | [Conventional structural layout](../openspec/changes/archive/2026-12-03-add-plantuml-classic-layout/proposal.md) | Compare conventional graph layout with ELK on shared views and verify host defaults and the explicit ELK pragma. |
 | 13 | [TALA evaluation](#tala-evaluation) | Compare an optional TALA adapter with ELK and Graphviz on the same measured architecture graphs. |
 
 Continue the remaining shared-feature changes in dependency order. The [style authoring and host follow-up](../openspec/changes/complete-plantuml-style-authoring-and-hosts/proposal.md) tracks the visual cases deferred at Style Cascade acceptance. Keep Mindmap as a separate follow-up.
@@ -73,12 +73,12 @@ Start comments and include selection in parallel. Keep the existing Creole owner
 
 | Change | Dependencies and parallel ownership |
 |---|---|
-| [Inline and multiline comments](../openspec/changes/complete-plantuml-comments/proposal.md) | Ready. Own the comment scanner in document.rs. Coordinate block framing with Files/JSON. |
+| [Inline and multiline comments](../openspec/changes/archive/2026-12-03-complete-plantuml-comments/proposal.md) | Ready. Own the comment scanner in document.rs. Coordinate block framing with Files/JSON. |
 | [Local include selectors and subparts](../openspec/changes/archive/2026-12-02-complete-plantuml-include-selection/proposal.md) | Ready. Own selection and resource identities in preprocess.rs. Coordinate scanner interfaces with the comments owner. |
-| [Stereotype visibility and structural grouping](../openspec/changes/complete-plantuml-visibility-and-groups/proposal.md) | After the initial wave; coordinate structural presenter edits with remaining UML rendering. Can overlap URL and TIM work. |
-| [Style selectors and skin parameters](../openspec/changes/complete-plantuml-style-cascade/proposal.md) | After the initial wave. Coordinate glyph and measurement contracts with UML and Creole; avoid simultaneous edits to the same presenters. |
-| [Opt-in URL resources](../openspec/changes/complete-plantuml-url-resources/proposal.md) | After include selection settles resolver identity. Native and browser host changes can overlap style work. |
-| [Bounded library preprocessing](../openspec/changes/complete-plantuml-library-preprocessing/proposal.md) | After include selection; serialize edits to the preprocessing runtime. Themes and catalog consumers provide the acceptance corpus. |
+| [Stereotype visibility and structural grouping](../openspec/changes/archive/2026-12-03-complete-plantuml-visibility-and-groups/proposal.md) | After the initial wave; coordinate structural presenter edits with remaining UML rendering. Can overlap URL and TIM work. |
+| [Style selectors and skin parameters](../openspec/changes/archive/2026-12-03-complete-plantuml-style-cascade/proposal.md) | After the initial wave. Coordinate glyph and measurement contracts with UML and Creole; avoid simultaneous edits to the same presenters. |
+| [Opt-in URL resources](../openspec/changes/archive/2026-12-03-complete-plantuml-url-resources/proposal.md) | After include selection settles resolver identity. Native and browser host changes can overlap style work. |
+| [Bounded library preprocessing](../openspec/changes/archive/2026-12-03-complete-plantuml-library-preprocessing/proposal.md) | After include selection; serialize edits to the preprocessing runtime. Themes and catalog consumers provide the acceptance corpus. |
 | [Pinned themes and standard library](../openspec/changes/complete-plantuml-themes-and-stdlib/proposal.md) | Inventory and probe resources independently; implementation follows the style cascade and bounded library preprocessing. Consume URL support for remote themes. |
 | [Document annotations and attached notes](../openspec/changes/complete-plantuml-annotations/proposal.md) | After active Creole Activity work and the relevant family presenters. Reuse their implementation and evidence. |
 | [Remaining sprite and image resources](../openspec/changes/complete-plantuml-sprite-resources/proposal.md) | After Creole resource work. Coordinate missing formats with its owner; reuse the current image resolver, grants and budgets. |

@@ -20,3 +20,17 @@ The frontend SHALL resolve each call against the loaded definitions and derive s
 
 - **WHEN** a separate document includes a local procedure named `Person` whose body emits a rectangle with the stereotype `<<service>>` and invokes it once
 - **THEN** structural queries return the generated rectangle with the service stereotype and its authored invocation span. The name of the procedure contributes no person role.
+
+### Requirement: Bundled C4 external container
+
+The frontend SHALL expand verified Container_Ext calls against the pinned bundled definition when the caller grants the required bounded library permissions. It SHALL retain the external container role, authored call origin and resolved relationships and render the verified default presentation.
+
+#### Scenario: An external container calls an internal container
+
+- **WHEN** a C4 block includes C4_Container and relates an external container to an internal container with all required grants
+- **THEN** inspection exposes both roles, endpoints and authored invocation origins, and rendering distinguishes their defaults
+
+#### Scenario: A required permission is denied
+
+- **WHEN** a caller omits a required permission
+- **THEN** the frontend reports the existing policy diagnostic and retains applicable source origins

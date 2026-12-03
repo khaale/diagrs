@@ -1,6 +1,6 @@
 # PlantUML library preprocessing
 
-[OpenSpec change](../../openspec/changes/complete-plantuml-library-preprocessing/proposal.md) · [PlantUML support matrix](plantuml.md) · [Java PlantUML 1.2026.2 oracle](../../tests/plantuml-baseline/README.md)
+[OpenSpec change](../../openspec/changes/archive/2026-12-03-complete-plantuml-library-preprocessing/proposal.md) · [PlantUML support matrix](plantuml.md) · [Java PlantUML 1.2026.2 oracle](../../tests/plantuml-baseline/README.md)
 
 The inventory follows the original C4 Container, Context and shared C4
 definitions retained from the pinned JAR, the bounded local-theme path, and

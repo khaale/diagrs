@@ -28,7 +28,7 @@ variants of wildcard patterns, and the separate `remove` and `restore`
 commands remain outside this verified inventory. The structural `together`
 checks cover direct siblings and real containers nested inside them.
 Alternative layout behavior for nested `together` blocks and exact cross-axis
-ranking within one graph belongs to [conventional structural layout](../../openspec/changes/add-plantuml-classic-layout/proposal.md).
+ranking within one graph belongs to [conventional structural layout](../../openspec/changes/archive/2026-12-03-add-plantuml-classic-layout/proposal.md).
 ELK reports a located preference warning when it cannot honor a directional
 hint. This can leave endpoints on different ranks from the conventional Java
 render. The checkout oracle additionally shows that Java ELK ignores the

@@ -69,3 +69,87 @@ SHALL pass the visible shape and its authored style through to SVG and PNG expor
 
 - **WHEN** a component diagram contains elongated cloud containers or a Person glyph
 - **THEN** cloud lobes remain bounded by the placed container, and the Person head and body share a continuous contour.
+
+### Requirement: Class and ER declaration and relationship forms
+
+The frontend SHALL preserve the verified Class member types, colored spot stereotypes, composition and multiplicities. It SHALL recognize entity bodies and the verified crow's-foot relations in structural diagrams while retaining sequence entity participants in sequence context.
+
+#### Scenario: Distinct structural and sequence entities
+
+- **WHEN** an input includes an entity relationship diagram and a separate sequence with an entity participant
+- **THEN** the first diagram retains its fields, relationship endpoints and cardinality markers, and the second retains its sequence participant and messages
+
+### Requirement: Class sections and scope
+
+The frontend SHALL retain pinned Class section separators, captioned sections, free-form member rows and declaration inheritance forms. Names and aliases SHALL resolve within their authored scope.
+
+#### Scenario: Class members in a hyphenated package
+
+- **WHEN** an accepted Class block uses a package with a hyphenated name or alias and a classifier with a captioned member section
+- **THEN** analysis retains containment and member origins and rendering preserves section order and caption text
+
+### Requirement: Object relationship forms
+
+The frontend SHALL preserve authored Object field text and supported composition endpoints and multiplicities in analysis and rendering.
+
+#### Scenario: Object composition inside a package
+
+- **WHEN** a package contains an accepted Object composition with quoted end labels
+- **THEN** the objects stay in the package and each end label and composition marker appears at its authored semantic endpoint
+
+### Requirement: Residual Class family and mixed structural evidence
+
+The frontend SHALL select Class when the authored evidence meets the pinned Class compatibility inventory. It SHALL preserve the declaration identity, source ranges and supported presentation of verified mixed elements in a Class block.
+
+#### Scenario: An accepted Class block contains competing syntax cues
+
+- **WHEN** an input contains a verified Class form alongside syntax shared with Sequence, State or Deployment
+- **THEN** the block is analyzed and rendered as Class with the verified entities and relations
+- **AND** standalone blocks of neighboring families retain their independent dispatch
+
+#### Scenario: An accepted Class block mixes structural shapes
+
+- **WHEN** a Class block contains an allowed mixed Queue or Rectangle declaration linked to a classifier
+- **THEN** the relation resolves to the intended declaration and the rendered shape and source origins are preserved
+
+### Requirement: Residual Class classifier syntax
+
+The PlantUML frontend SHALL analyze and render classifier declaration and member forms established by the pinned compatibility inventory. Analysis SHALL preserve classifier identity, source origins and the distinction between typed members and authored display rows.
+
+#### Scenario: An accepted Class block combines typed and display syntax
+
+- **WHEN** a Class block combines a verified residual classifier or member form with existing typed members
+- **THEN** inspection preserves the authored origins and typed facts, and the renderer retains authored row order and visible text
+
+### Requirement: Residual Object endpoint syntax
+
+The PlantUML frontend SHALL resolve qualified Object endpoints and preserve direction, quoted multiplicities and endpoint decorations for the forms established by the pinned compatibility inventory.
+
+#### Scenario: An Object relation names scoped instances
+
+- **WHEN** an accepted Object relation uses scoped instance names and a verified directional or decorated form
+- **THEN** the relation resolves to the intended instances, and rendering places labels and markers at their semantic endpoints
+
+#### Scenario: A malformed form accompanies a valid block
+
+- **WHEN** a source file contains a malformed Class or Object form and a valid sibling block
+- **THEN** the diagnostic identifies the authored range and the valid sibling remains available for inspection and rendering
+
+### Requirement: Render resolved member links and verified Entity generalization
+
+The PlantUML analysis and rendering pipeline SHALL preserve qualified Object link endpoints at their visible member rows and support verified Entity-to-Entity generalization.
+
+#### Scenario: Relationship between Object members
+
+- **WHEN** a relationship identifies two Object members with qualified endpoints
+- **THEN** the rendered link touches the resolved member rows at the authored sides where applicable, retaining the relation direction, decorations and source references
+
+#### Scenario: Generalization between entities
+
+- **WHEN** two entities use a verified generalization arrow
+- **THEN** typed inspection exposes the inheritance and rendering places the hollow triangle at the general endpoint
+
+#### Scenario: An endpoint has a multiplicity and decoration
+
+- **WHEN** an Object relationship contains an authored multiplicity at a decorated endpoint
+- **THEN** the multiplicity remains next to its endpoint with measurable clearance from the decoration and node boundary
