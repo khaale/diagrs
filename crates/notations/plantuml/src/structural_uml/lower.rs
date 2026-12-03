@@ -33,7 +33,7 @@ where
     let mut diagnostics = ast.expanded.diagnostics.clone();
     let scoped = matches!(ast.diagram_kind(), DiagramKind::Class | DiagramKind::Object);
     let mut names = ScopedNames::default();
-    let mut bodies = Vec::<(Option<_>, &Origin, String)>::new();
+    let mut bodies = Vec::<(Option<_>, &Origin, String, DeclarationKind)>::new();
     let mut relations = Vec::new();
     let mut relationship_positions = std::collections::BTreeMap::new();
     let mut entity_positions = std::collections::BTreeMap::new();
@@ -71,7 +71,7 @@ where
             }) => {
                 let package = bodies
                     .last()
-                    .map(|(_, _, name)| name.clone())
+                    .map(|(_, _, name, _)| name.clone())
                     .unwrap_or_default();
                 let selector = Selector::parse(selector, *entity_only);
                 if let Selector::Portion { target, portion } = selector {
@@ -105,14 +105,14 @@ where
                     origin,
                     position: node.span.bytes().start,
                     package,
-                    scope: bodies.last().and_then(|(id, _, _)| *id),
+                    scope: bodies.last().and_then(|(id, ..)| *id),
                 });
                 continue;
             }
             NodeKind::Shared(crate::ast::shared::Command::Annotation { .. }) => {
                 annotation_scopes.insert(
                     node.span.bytes().start,
-                    bodies.last().and_then(|(id, _, _)| *id),
+                    bodies.last().and_then(|(id, ..)| *id),
                 );
                 continue;
             }
@@ -150,17 +150,17 @@ where
                 let qualified = if scoped {
                     bodies
                         .last()
-                        .map_or_else(|| key.to_owned(), |(_, _, name)| format!("{name}.{key}"))
+                        .map_or_else(|| key.to_owned(), |(_, _, name, _)| format!("{name}.{key}"))
                 } else {
                     key.to_owned()
                 };
-                if !matches!(bodies.last(), Some((None, _, _))) {
+                if !matches!(bodies.last(), Some((None, ..))) {
                     let enclosure = (ast.diagram_kind() == DiagramKind::Class && *opens_body)
                         .then(|| class_enclosure(*declaration_kind))
                         .flatten();
                     let is_package =
                         *declaration_kind == DeclarationKind::Package || enclosure.is_some();
-                    let parent = bodies.last().and_then(|(id, _, _)| *id);
+                    let parent = bodies.last().and_then(|(id, ..)| *id);
                     let scope = parent.filter(|_| scoped);
                     let duplicate_element = (!is_package || enclosure.is_some())
                         && names.elements.contains_key(&(scope, key));
@@ -287,7 +287,7 @@ where
                     }
                 }
                 if *opens_body {
-                    bodies.push((id, origin, qualified));
+                    bodies.push((id, origin, qualified, *declaration_kind));
                 }
             }
             Command::AllowMixing => {}
@@ -311,7 +311,7 @@ where
                 right_multiplicity,
                 color,
                 label,
-            } if !matches!(bodies.last(), Some((None, _, _))) => {
+            } if !matches!(bodies.last(), Some((None, ..))) => {
                 relations.push(PendingRelation {
                     left,
                     declared_source: None,
@@ -326,7 +326,7 @@ where
                     origin,
                     span: &node.span,
                     context: RelationContext {
-                        parent: bodies.last().and_then(|(id, _, _)| *id),
+                        parent: bodies.last().and_then(|(id, ..)| *id),
                         group: groups.last().map(|group| group.origin.clone()),
                     },
                 });
@@ -340,7 +340,7 @@ where
             | Command::TextRow { .. }
             | Command::MapEntry { .. }
             | Command::Field { .. } => {
-                if let Some((Some(owner), _, _)) = bodies.last() {
+                if let Some((Some(owner), _, _, kind)) = bodies.last() {
                     if ast.diagram_kind() == DiagramKind::Class
                         && match command {
                             Command::Separator { .. } => ast
@@ -360,8 +360,54 @@ where
                     {
                         sectioned_bodies.insert(*owner);
                     }
-                    model.add_member(*owner, command, origin);
+                    let member = model.add_member(*owner, command, origin).filter(|_| {
+                        matches!(
+                            kind,
+                            DeclarationKind::Class
+                                | DeclarationKind::AbstractClass
+                                | DeclarationKind::Entity
+                        )
+                    });
                     match command {
+                        Command::Attribute { visibility, .. }
+                        | Command::Operation { visibility, .. }
+                        | Command::EntityField { visibility, .. } => {
+                            if let Some(member) = member {
+                                let raw = ast.expanded.text().slice(&node.span).unwrap();
+                                let body = match command {
+                                    Command::EntityField { required, .. }
+                                        if *required || visibility.is_some() =>
+                                    {
+                                        raw[1..].trim_start()
+                                    }
+                                    Command::EntityField { .. } => raw,
+                                    _ => super::member_prefix(raw).0,
+                                };
+                                let marker = visibility.and_then(|visibility| {
+                                    let symbol = match visibility {
+                                        class::Visibility::Public => '+',
+                                        class::Visibility::Private => '-',
+                                        class::Visibility::Protected => '#',
+                                        class::Visibility::Package => '~',
+                                    };
+                                    raw[..raw.len() - body.len()]
+                                        .find(symbol)
+                                        .map(|index| &raw[index..index + 1])
+                                });
+                                let stereotypes = matches!(command,
+                                    Command::EntityField { stereotypes, .. }
+                                    if !stereotypes.is_empty()
+                                );
+                                presentation.class_member_label(
+                                    &node.span,
+                                    member.index(),
+                                    raw,
+                                    body,
+                                    marker,
+                                    stereotypes,
+                                );
+                            }
+                        }
                         Command::Field { name, value, text } => {
                             let raw = ast.expanded.text().slice(&node.span).unwrap();
                             let display = text
@@ -370,7 +416,26 @@ where
                             presentation.label(&node.span, raw, &display, false);
                         }
                         Command::TextRow { text } => {
-                            presentation.label(&node.span, text, text, false);
+                            if let Some(member) = member {
+                                if text.len() >= 5 && text.bytes().all(|byte| byte == b'*') {
+                                    presentation.class_member_stars(
+                                        &node.span,
+                                        member.index(),
+                                        text,
+                                    );
+                                } else {
+                                    presentation.class_member_label(
+                                        &node.span,
+                                        member.index(),
+                                        text,
+                                        text,
+                                        None,
+                                        false,
+                                    );
+                                }
+                            } else {
+                                presentation.label(&node.span, text, text, false);
+                            }
                         }
                         Command::Separator { caption, .. } if !caption.is_empty() => {
                             presentation.label(&node.span, caption, caption, false);
@@ -389,7 +454,7 @@ where
             "Unclosed together group",
         ));
     }
-    for (_, origin, _) in bodies {
+    for (_, origin, ..) in bodies {
         diagnostics.push(located(origin, DiagnosticKind::Syntax, "Unclosed UML body"));
     }
     for relation in &mut relations {
@@ -1349,7 +1414,14 @@ trait UmlModel: Default {
 
     fn set_spot(&mut self, _owner: Self::Id, _spot: class::Spot) {}
 
-    fn add_member(&mut self, _owner: Self::Id, _command: &Command, _origin: &Origin) {}
+    fn add_member(
+        &mut self,
+        _owner: Self::Id,
+        _command: &Command,
+        _origin: &Origin,
+    ) -> Option<class::MemberId> {
+        None
+    }
 
     fn note_member(
         &self,
@@ -1471,9 +1543,14 @@ impl UmlModel for class::Model {
         }
     }
 
-    fn add_member(&mut self, owner: Self::Id, command: &Command, origin: &Origin) {
+    fn add_member(
+        &mut self,
+        owner: Self::Id,
+        command: &Command,
+        origin: &Origin,
+    ) -> Option<class::MemberId> {
         let ClassItem::Classifier(owner) = owner else {
-            return;
+            return None;
         };
         let (member, details) = match command {
             Command::Attribute {
@@ -1614,6 +1691,7 @@ impl UmlModel for class::Model {
         if let Some(member) = member {
             self.set_member_details(member, details);
         }
+        member
     }
 
     fn note_member(
@@ -1663,7 +1741,8 @@ impl UmlModel for class::Model {
                         let matches_prefix = |row: &str| row.starts_with(target);
                         matches_prefix(&member.name)
                             || labels
-                                .label(&member.origin, &member.name)
+                                .member_label(member.id.index())
+                                .or_else(|| labels.label(&member.origin, &member.name))
                                 .is_some_and(|label| matches_prefix(&label.plain_text()))
                     })
                     .last()
@@ -1767,7 +1846,12 @@ impl UmlModel for object::Model {
         }
     }
 
-    fn add_member(&mut self, owner: Self::Id, command: &Command, origin: &Origin) {
+    fn add_member(
+        &mut self,
+        owner: Self::Id,
+        command: &Command,
+        origin: &Origin,
+    ) -> Option<class::MemberId> {
         let Command::Field { name, value, text } = command else {
             unreachable!("object field");
         };
@@ -1778,6 +1862,7 @@ impl UmlModel for object::Model {
             text.clone(),
             origin.clone(),
         );
+        None
     }
 
     fn add_relation(

@@ -1,0 +1,29 @@
+@startuml
+class Specimen {
+  +mass : Decimal <i>Observed
+  +ratio : Decimal <i>Paired</i> remainder
+  {static} +read(input : Decimal) : Sample<i>Result
+  shape : Map<i>
+  Terminal style of untyped prose <i>
+  checkpoint : Text <i>First\nNext</i>end
+  explanation : The default width fits this long unstyled class member on one line even when several words take it beyond the previous automatic wrapping threshold
+}
+entity Sample {
+  *café : Decimal <i>Relevé
+  count : Decimal <b>Measured
+  state : Text <i>Derived</i> from the reading
+  escaped : Text ~<i>example
+  unknown : Text <quartz>untouched
+  code : Text ""~<i>literal""
+  html : Text <i>one<br>line
+  literalBreak : Text <i>one\\nline
+  escapedThenBreak : Text <i>one\\\nline
+  empty : Text <i></i>end
+  next : Decimal
+  ******
+  ***
+  break : first line\nsecond line
+  description : This long unstyled entity field also stays on one line by default even though it has enough words to reach the previous automatic wrapping threshold
+}
+Specimen -- Sample
+@enduml

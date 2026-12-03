@@ -810,7 +810,7 @@ fn section(line: &str) -> Option<Command> {
     })
 }
 
-fn member(mut line: &str, parameter_origin: impl Fn(&str) -> Origin) -> Option<Command> {
+fn member_prefix(mut line: &str) -> (&str, Option<Visibility>, bool, bool) {
     let mut is_static = false;
     let mut is_abstract = false;
     let mut visibility = None;
@@ -825,11 +825,11 @@ fn member(mut line: &str, parameter_origin: impl Fn(&str) -> Origin) -> Option<C
             is_abstract = true;
             line = rest.trim_start();
         } else if visibility.is_none() {
-            visibility = match line.chars().next()? {
-                '+' => Some(Visibility::Public),
-                '-' => Some(Visibility::Private),
-                '#' => Some(Visibility::Protected),
-                '~' => Some(Visibility::Package),
+            visibility = match line.as_bytes().first() {
+                Some(b'+') => Some(Visibility::Public),
+                Some(b'-') => Some(Visibility::Private),
+                Some(b'#') => Some(Visibility::Protected),
+                Some(b'~') => Some(Visibility::Package),
                 _ => None,
             };
             if visibility.is_none() {
@@ -840,7 +840,11 @@ fn member(mut line: &str, parameter_origin: impl Fn(&str) -> Origin) -> Option<C
             break;
         }
     }
+    (line, visibility, is_static, is_abstract)
+}
 
+fn member(line: &str, parameter_origin: impl Fn(&str) -> Origin) -> Option<Command> {
+    let (line, visibility, is_static, is_abstract) = member_prefix(line);
     if let Some((head, signature)) = line.split_once('(') {
         let (name, prefix_type) = typed_name(head.trim())?;
         let (arguments, result) = signature.split_once(')')?;

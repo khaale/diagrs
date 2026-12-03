@@ -13,7 +13,7 @@ defines the inventory.
 
 | Guide section or variation | Evidence | Verified scope and boundaries |
 | --- | --- | --- |
-| Emphasis and style equivalence | Mixed, legacy, background, permutations, sequence delays | Bold, italic, nested bold/italic, monospace, strike, underline and wave. Creole and HTML markup remain inspectable through authored ranges. The `__` shortcut stays literal on structural relations, where the legacy `<u>` tag still underlines. Delay captions retain wave, size, hard breaks and source ranges. |
+| Emphasis and style equivalence | Mixed, legacy, background, permutations, sequence delays, [Class and Entity rows](#class-and-entity-member-rows) | Bold, italic, nested bold/italic, monospace, strike, underline and wave. Creole and HTML markup remain inspectable through authored ranges. The `__` shortcut stays literal on structural relations, where the legacy `<u>` tag still underlines. Delay captions retain wave, size, hard breaks and source ranges. Class and Entity members support paired and open legacy tags within each row. |
 | Lists | Component note and legend, standalone, participant, appendix | Bullets and numbers through three levels, including ordered depth and numbering. The mixed bullet and numbered case is covered by the appendix fixture. Nested markers inside class/object members can behave differently in Java. |
 | Tilde escapes | Legacy, permutations | Tilde protects one recognized character. Three underscores after a tilde leave a literal underscore followed by active underline. The style-equivalence examples include escaped inline monospace, HTML tags and waves written with Unicode code points. More delimiter combinations than the reviewed cases may differ. |
 | Headings | Standalone, multiline participant, component note, use-case probe | Four levels have measured heights. The smallest is italic. The exact guide’s multiline use-case label and a component-anchored use-case symbol have paired evidence. |
@@ -92,3 +92,28 @@ The unchanged [mixed message](../../tests/rich-text/mixed.puml) at diagrs
 markers in visible text, printed the legacy size and color tags, and emitted
 no anchor for the message link. Java rendered nested bold/italic, strike, wave,
 a red 24 px run, a linked literal label and a hard break.
+
+## Class and Entity member rows
+
+The member fixture was compared in native SVG and PNG with Java PlantUML
+**1.2026.2**.
+Paired and open legacy emphasis tags style the authored member text. Open tags
+end with the row. The next member starts with its own style. Escaped and
+unknown tags stay visible, including the escaped tag in a monospace run.
+An opening tag at the end of a row with no following text remains literal,
+as in `Map<i>`. Explicit `\n` breaks reset the inline style. The reviewed
+inline `<br>` spelling remains literal. The analyzer retains member kinds, visibility,
+required-field markers, types and parameter facts. Rich runs carry the exact
+authored ranges of their text and delimiters.
+[Member fixture](../../tests/pipeline-consumer/fixtures/compatibility/composition/class-member-rich-text.puml)
+
+Class and Entity member rows use their natural measured widths by default.
+They retain explicit line breaks and respect the authored maximum or wrap
+width in diagrs. Rows consisting entirely of asterisks follow the verified
+Java behavior. Each group of five contributes one bold asterisk and any
+remaining asterisks are displayed literally.
+
+The consumer checks the member occurrences, source ranges, line bounds and
+the effects of an authored width. Class legend tables and member anchors
+retain their native SVG and PNG output in the comparison fixtures.
+[Rendered scene checks](../../tests/pipeline-consumer/tests/uml_render.rs)

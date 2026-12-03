@@ -38,3 +38,9 @@ sprites are intentional resource boundaries. See
 - [x] 3.1 Publish paired upstream and diagrs examples across label, message, note and document contexts. Check inspectable facts, placement, visual distinctions, safe SVG links and decoded PNG at native resolution. Regressions that flatten emphasis or omit table/list layout must fail.
 - [x] 3.2 Run the same mixed-style case in native and browser consumers with pinned resources. Verify no unrequested I/O, output link policy, and consistent text bounds and line breaks.
 - [x] 3.3 Update the compatibility matrix per inventory with examples. Require complete evidence for full Creole status and leave future notation claims with their own frontend acceptance.
+
+## Class member rich text and width
+
+- [x] Verify paired and unclosed legacy emphasis tags at the end of individual Class and Entity rows with pinned Java PlantUML. Compare an escaped tag, an unknown tag, literal code, paired tags followed by plain text and an unclosed tag followed by another row. Inventory a row consisting only of asterisks separately.
+- [x] Use the verified rich row representation for Class and Entity fields so literal markup does not leak into display. Keep the scope of emphasis within the authored row, preserve exact source spans and member facts, and measure verified natural widths before structural layout. Preserve explicit width and wrapping styles.
+- [x] Compare native SVG and PNG, retain literal and mixed-notation holdouts, verify three-profile replay coverage and ordered output, and pass strict validation, Luna High acceptance and Sol High review before a scoped commit.

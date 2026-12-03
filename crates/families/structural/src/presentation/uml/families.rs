@@ -76,7 +76,14 @@ impl Diagram<ClassObject> {
             };
             let class_header = icon_size.is_some() && default_spot.is_some();
             let member_icon_size = icon_size.filter(|&size| size > 0.0 && default_spot.is_some());
-            let row = |member| member_label(member, member_icon_size, icon_size == Some(0.0));
+            let row = |member: &class::Member| {
+                let mut label = member_label(member, member_icon_size, icon_size == Some(0.0));
+                label.member = Some(member.id);
+                label.natural_width = class_header
+                    && matches!(classifier.kind, Class | AbstractClass | Entity)
+                    && member.kind != class::MemberKind::Separator;
+                label
+            };
             let hide_methods = source
                 .is_some_and(|source| source.hidden_class_methods.contains(&classifier.id.into()));
             let members = || {

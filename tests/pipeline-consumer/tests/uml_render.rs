@@ -25,14 +25,203 @@ fn font() -> Font {
 
 fn render(body: &str) -> (Block, Rendered) {
     let source = SourceFile::new("uml.puml", format!("@startuml\n{body}\n@enduml"));
+    render_source(&source)
+}
+
+fn render_source(source: &SourceFile) -> (Block, Rendered) {
     let mut app = Application::new();
     app.register_frontend(plantuml::NOTATION, plantuml::PlantUml::default());
     app.register_uml_renderers(&font()).unwrap();
-    let mut blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let mut blocks = app.analyze(plantuml::NOTATION, source).unwrap();
     let block = blocks.pop().unwrap();
     block.validate_strict().unwrap();
     let rendered = app.render(&block, None, &Svg).unwrap();
     (block, rendered)
+}
+
+#[test]
+fn class_members_measure_source_linked_rich_rows_at_the_authored_width() {
+    use diagrs::{
+        graphics::{FragmentPaint, MeasuredText},
+        rich_text::{Inline, RichBlock},
+        structural::{
+            presentation::uml::ClassObject,
+            uml::class::{Class, Member, MemberKind, Visibility},
+        },
+        UmlPresentation,
+    };
+
+    let fixture = include_str!("../fixtures/compatibility/composition/class-member-rich-text.puml");
+    let body = fixture.strip_prefix("@startuml\n").unwrap().trim_end();
+    let body = body.strip_suffix("\n@enduml").unwrap();
+    let source = SourceFile::new("uml.puml", format!("@startuml\n{body}\n@enduml"));
+    let (block, natural) = render_source(&source);
+    let model = block.model::<Class>().unwrap();
+    let presentation = block.presentation::<UmlPresentation>().unwrap();
+    let member = |name| model.members().iter().find(|row| row.name == name).unwrap();
+    let view = natural.view::<Diagram<ClassObject>>().unwrap();
+    let row_text = |row: &Member| {
+        natural
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { text, .. }
+                    if item.occurrence.and_then(|id| view.object(id))
+                        == Some(&ClassObject::Member(row.id)) =>
+                {
+                    Some(text)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let rich = |name| presentation.member_label(member(name).id.index()).unwrap();
+
+    let mass = member("mass");
+    assert_eq!(mass.kind, MemberKind::Attribute);
+    assert_eq!(mass.visibility, Some(Visibility::Public));
+    assert_eq!(mass.type_name.as_deref(), Some("Decimal <i>Observed"));
+    let field = member("café");
+    assert!(field.details.required);
+    assert_eq!(
+        source.slice(&field.origin.authored),
+        Some("*café : Decimal <i>Relevé")
+    );
+    let operation = member("read");
+    assert_eq!(operation.kind, MemberKind::Operation);
+    assert!(operation.details.is_static);
+    assert_eq!(operation.parameters[0].name, "input");
+    assert_eq!(operation.parameters[0].type_name, "Decimal");
+    let checkpoint = "checkpoint : Text <i>First\\nNext</i>end";
+    assert_eq!(member(checkpoint).kind, MemberKind::TextRow);
+
+    for (name, authored, value) in [
+        ("mass", "<i>Observed", "Observed"),
+        ("café", "<i>Relevé", "Relevé"),
+        ("read", "<i>Result", "Result"),
+        ("state", "<i>Derived</i>", "Derived"),
+        (checkpoint, "<i>First", "First"),
+    ] {
+        let RichBlock::Paragraph(content) = &rich(name).blocks[0].value else {
+            panic!("expected member paragraph")
+        };
+        let (node, inner) = content
+            .iter()
+            .find_map(|node| match &node.value {
+                Inline::Styled { style, content } if style.italic == Some(true) => {
+                    Some((node, content))
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            source.slice(node.origins[0].source.as_ref().unwrap()),
+            Some(authored)
+        );
+        assert_eq!(
+            source.slice(inner[0].origins[0].source.as_ref().unwrap()),
+            Some(value)
+        );
+        let text = row_text(member(name));
+        assert!(text.rich.iter().any(|fragment| {
+            matches!(&fragment.paint, FragmentPaint::Text(run) if run.text == value)
+                && fragment.bounds.origin.x + fragment.bounds.size.width <= text.size.width + 0.001
+        }));
+    }
+
+    assert_eq!(
+        rich("state").plain_text(),
+        "state : Text Derived from the reading"
+    );
+    assert_eq!(rich("escaped").plain_text(), "escaped : Text <i>example");
+    assert_eq!(rich("code").plain_text(), "code : Text <i>literal");
+    assert_eq!(
+        rich(checkpoint).plain_text(),
+        "checkpoint : Text First\nNext</i>end"
+    );
+    assert_eq!(rich("html").plain_text(), "html : Text one<br>line");
+    assert_eq!(
+        rich("literalBreak").plain_text(),
+        r"literalBreak : Text one\nline"
+    );
+    assert_eq!(
+        rich("escapedThenBreak").plain_text(),
+        "escapedThenBreak : Text one\\\nline"
+    );
+    let RichBlock::Paragraph(empty_pair) = &rich("empty").blocks[0].value else {
+        panic!("expected member paragraph")
+    };
+    assert!(
+        matches!(&empty_pair[1].value, Inline::Styled { style, content }
+        if style.italic == Some(true)
+        && matches!(&content[0].value, Inline::Text(text) if text == "</i>end"))
+    );
+    let visible = |text: &MeasuredText| {
+        if text.rich.is_empty() {
+            return text
+                .lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<String>();
+        }
+        text.rich
+            .iter()
+            .filter_map(|fragment| match &fragment.paint {
+                FragmentPaint::Text(run) => Some(run.text.as_str()),
+                _ => None,
+            })
+            .collect()
+    };
+    for (name, value) in [
+        ("shape", "shape : Map<i>"),
+        (
+            "Terminal style of untyped prose <i>",
+            "Terminal style of untyped prose <i>",
+        ),
+        ("unknown", "unknown : Text <quartz>untouched"),
+        ("next", "next : Decimal"),
+        ("******", "**"),
+        ("***", "***"),
+    ] {
+        assert_eq!(visible(row_text(member(name))), value);
+    }
+    let wide_rows = ["explanation", "description"];
+    for name in wide_rows {
+        let text = row_text(member(name));
+        assert_eq!(text.lines.len(), 1);
+        assert!(text.size.width > 360.0);
+    }
+    assert_eq!(
+        rich("break").plain_text(),
+        "break : first line\nsecond line"
+    );
+    let (_, constrained) = render(&format!(
+        "skinparam classAttributeIconSize 0\n<style>\nclass {{\nMaximumWidth 180\n}}\n</style>\n{body}"
+    ));
+    let constrained_view = constrained.view::<Diagram<ClassObject>>().unwrap();
+    for name in wide_rows {
+        let member = member(name);
+        let text = constrained
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { text, .. }
+                    if item.occurrence.and_then(|id| constrained_view.object(id))
+                        == Some(&ClassObject::Member(member.id)) =>
+                {
+                    Some(text)
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert!(text.lines.len() > 1);
+        assert!(text.size.width <= 180.0);
+    }
+    assert!(constrained.scene.size.height > natural.scene.size.height);
+    let svg = std::str::from_utf8(&constrained.artifact.bytes).unwrap();
+    assert!(svg.contains("<title>+</title>"));
 }
 
 #[test]

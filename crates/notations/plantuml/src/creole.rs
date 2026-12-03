@@ -346,6 +346,8 @@ impl<'a> LabelSource<'a> {
             input: self,
             literal_underline: false,
             multiline_note: false,
+            member_row: false,
+            member_stereotypes: false,
         }
         .document(blocks)
     }
@@ -355,6 +357,8 @@ impl<'a> LabelSource<'a> {
             input: self,
             literal_underline: false,
             multiline_note: true,
+            member_row: false,
+            member_stereotypes: false,
         }
         .document(true)
     }
@@ -427,8 +431,107 @@ pub(crate) fn relation_label(
         input: &source,
         literal_underline: true,
         multiline_note: false,
+        member_row: false,
+        member_stereotypes: false,
     }
     .document(false)
+}
+
+pub(crate) fn class_member_label(
+    expanded: &ExpandedBlock,
+    command: &ExpansionSpan,
+    raw: &str,
+    body: &str,
+    marker: Option<&str>,
+    stereotypes: bool,
+) -> Option<RichDocument> {
+    let mut source = LabelSource::new(expanded);
+    source.append(raw, command, false);
+    let parser = Parser {
+        input: &source,
+        literal_underline: false,
+        multiline_note: false,
+        member_row: true,
+        member_stereotypes: stereotypes,
+    };
+    let authored = |slice: &str| {
+        let start = slice.as_ptr() as usize - raw.as_ptr() as usize;
+        &source.text[start..start + slice.len()]
+    };
+    let body = authored(body);
+    let mut content = Vec::new();
+    let mut start = 0;
+    // Paired backslashes are literal; only an unpaired one can start a break.
+    for (offset, marker) in body.match_indices(r"\n") {
+        let preceding = body[..offset]
+            .bytes()
+            .rev()
+            .take_while(|&ch| ch == b'\\')
+            .count();
+        if preceding % 2 == 0 {
+            content.extend(parser.inlines(&body[start..offset], 0));
+            start = offset + marker.len();
+            content.push(source.located(&body[offset..start], Inline::Break));
+        }
+    }
+    content.extend(parser.inlines(&body[start..], 0));
+    let mut document = RichDocument {
+        blocks: vec![source.located(body, RichBlock::Paragraph(content))],
+    };
+    let plain;
+    let comparison = if stereotypes {
+        plain = body.replace("<<", "«").replace(">>", "»");
+        &plain
+    } else {
+        body
+    };
+    if !styled(&document, comparison) {
+        return None;
+    }
+    if let Some(marker) = marker {
+        if let RichBlock::Paragraph(content) = &mut document.blocks[0].value {
+            content.insert(
+                0,
+                source.located(authored(marker), Inline::Text(marker.to_owned())),
+            );
+        }
+        document.blocks[0].origins = source.located(&source.text, ()).origins;
+    }
+    Some(document)
+}
+
+pub(crate) fn class_member_stars(
+    expanded: &ExpandedBlock,
+    command: &ExpansionSpan,
+    raw: &str,
+) -> RichDocument {
+    let mut source = LabelSource::new(expanded);
+    source.append(raw, command, false);
+    // Java consumes each group of five as a bold asterisk and shows the remainder literally.
+    let mut chunks = source.text.as_bytes().chunks_exact(5);
+    let mut content = Vec::new();
+    for (index, _) in chunks.by_ref().enumerate() {
+        let start = index * 5;
+        content.push(source.located(
+            &source.text[start..start + 5],
+            Inline::Styled {
+                style: TextStyle {
+                    bold: Some(true),
+                    ..Default::default()
+                },
+                content: vec![
+                    source.located(&source.text[start + 2..start + 3], Inline::Text("*".into())),
+                ],
+            },
+        ));
+    }
+    let remainder = &source.text[source.text.len() - chunks.remainder().len()..];
+    if !remainder.is_empty() {
+        content.push(source.located(remainder, Inline::Text(remainder.to_owned())));
+    }
+    RichDocument {
+        blocks: vec![source.located(&source.text, RichBlock::Paragraph(content))],
+    }
 }
 
 /// Keep the established plain layout for labels that only contain literal runs.
@@ -443,6 +546,8 @@ struct Parser<'a> {
     input: &'a LabelSource<'a>,
     literal_underline: bool,
     multiline_note: bool,
+    member_row: bool,
+    member_stereotypes: bool,
 }
 
 pub(crate) fn note_lines(text: &str) -> impl Iterator<Item = &str> {
@@ -678,10 +783,22 @@ impl Parser<'_> {
     }
 
     fn token(&self, input: &str, depth: usize, preceded_by_colon: bool) -> Option<(usize, Inline)> {
-        if let Some(token) = [r"\n", "<br/>", "<br>", "\n"]
-            .into_iter()
-            .find(|&token| (token != r"\n" || !self.multiline_note) && input.starts_with(token))
-        {
+        if self.member_row && input.starts_with(r"\\") {
+            return Some((2, Inline::Text("\\".to_owned())));
+        }
+        if self.member_stereotypes {
+            if let Some((role, _)) = input
+                .strip_prefix("<<")
+                .and_then(|text| text.split_once(">>"))
+            {
+                return Some((role.len() + 4, Inline::Text(format!("«{}»", role.trim()))));
+            }
+        }
+        if let Some(token) = [r"\n", "<br/>", "<br>", "\n"].into_iter().find(|&token| {
+            (token != r"\n" || !self.multiline_note)
+                && (!self.member_row || !token.starts_with('<'))
+                && input.starts_with(token)
+        }) {
             return Some((token.len(), Inline::Break));
         }
         if let Some(escaped) = input.strip_prefix('~') {
@@ -763,7 +880,11 @@ impl Parser<'_> {
                 style(&name, argument)
             };
             if let Some(style) = format {
-                let close = closing_tag(rest, &name);
+                if self.member_row && rest.is_empty() {
+                    return None;
+                }
+                let close =
+                    closing_tag(rest, &name).filter(|&(start, _)| !self.member_row || start != 0);
                 let contents = &rest[..close.map_or(rest.len(), |(start, _)| start)];
                 let consumed = close.map_or(input.len(), |(_, end)| tag_len + end);
                 return Some((

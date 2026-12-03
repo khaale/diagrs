@@ -53,6 +53,41 @@ fn slice<'a>(source: &'a SourceFile, span: &Value) -> &'a str {
 }
 
 #[test]
+fn repeated_class_star_rows_keep_separate_expansion_spans() {
+    let source = SourceFile::new(
+        "repeated-star-rows.puml",
+        "@startuml\nclass Ledger {\n!foreach $i in [1,2]\n  ******\n!endfor\n}\n@enduml\n",
+    );
+    let app = application(plantuml::PlantUml::with_options(
+        plantuml::BundledLibraries,
+        plantuml::InputOptions {
+            permissions: plantuml::InputPermissions {
+                macros_and_procedures: true,
+                functions_and_expressions: true,
+                loops: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ));
+    let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
+    let block = &blocks[0];
+    block.validate_strict().unwrap();
+    let members = block.model::<class::Class>().unwrap().members();
+    let [first, second] = members else {
+        panic!("expected two authored star row occurrences")
+    };
+    assert_eq!(first.origin, second.origin);
+    let labels = block.presentation::<diagrs::UmlPresentation>().unwrap();
+    let expanded = |member: &class::Member| {
+        let label = labels.member_label(member.id.index()).unwrap();
+        assert_eq!(label.plain_text(), "**");
+        label.blocks[0].origins[0].expanded.as_ref().unwrap().bytes()
+    };
+    assert_ne!(expanded(first), expanded(second));
+}
+
+#[test]
 fn nested_class_packages_keep_identity_relationship_and_origins() {
     let source = SourceFile::new(
         "class-packages.puml",

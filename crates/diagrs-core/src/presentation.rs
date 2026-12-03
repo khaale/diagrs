@@ -474,9 +474,20 @@ pub struct UmlPresentation {
     pub connector_styles: std::collections::HashMap<Origin, ElementStyle>,
     labels: Vec<crate::rich_text::RichDocument>,
     label_indexes: std::collections::HashMap<Origin, Vec<(String, usize)>>,
+    member_labels: std::collections::HashMap<usize, usize>,
 }
 
 impl UmlPresentation {
+    /// Associate authored rich content with a typed Class member occurrence.
+    pub fn insert_member_label(&mut self, member: usize, document: crate::rich_text::RichDocument) {
+        self.member_labels.insert(member, self.labels.len());
+        self.labels.push(document);
+    }
+
+    pub fn member_label(&self, member: usize) -> Option<&crate::rich_text::RichDocument> {
+        self.labels.get(*self.member_labels.get(&member)?)
+    }
+
     pub fn insert(
         &mut self,
         origin: Origin,

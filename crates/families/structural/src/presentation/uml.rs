@@ -90,6 +90,8 @@ pub struct Label {
     pub entity_field_required: Option<bool>,
     member_icon: Option<(crate::uml::class::Visibility, bool)>,
     member_icon_gutter: bool,
+    member: Option<crate::uml::class::MemberId>,
+    natural_width: bool,
     pub divider: bool,
     pub section_rule: Option<crate::uml::class::SectionRule>,
     pub centered: bool,
@@ -106,6 +108,8 @@ impl Label {
             entity_field_required: None,
             member_icon: None,
             member_icon_gutter: false,
+            member: None,
+            natural_width: false,
             divider: false,
             section_rule: None,
             centered: false,
@@ -373,7 +377,10 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
         let alignment = style
             .and_then(ElementStyle::line_alignment)
             .unwrap_or_default();
-        let rich = view.source.label(&label.origin, &label.text);
+        let rich = label
+            .member
+            .and_then(|member| view.source.member_label(member.index()))
+            .or_else(|| view.source.label(&label.origin, &label.text));
         let measured = if rich.is_some() || label.underline {
             let plain;
             let document = if let Some(rich) = rich {
@@ -1279,7 +1286,11 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                                 role.and_then(|style| style.wrap_width.as_ref())
                                     .map(|value| value.value)
                             })
-                            .unwrap_or(360.0);
+                            .unwrap_or(if label.natural_width {
+                                f64::INFINITY
+                            } else {
+                                360.0
+                            });
                         let mut text = self.text(view, label, font_size, width, role);
                         if stereotype {
                             text = text.with_foreground_opacity(

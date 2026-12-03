@@ -107,6 +107,28 @@ impl<'a, 'text> Source<'a, 'text> {
         self.store_label(span, raw, raw, rich);
     }
 
+    pub fn class_member_label(
+        &mut self,
+        span: &ExpansionSpan,
+        member: usize,
+        raw: &str,
+        body: &str,
+        marker: Option<&str>,
+        stereotypes: bool,
+    ) {
+        let marker = marker.filter(|_| self.data.class_member_icon_size == Some(0.0));
+        if let Some(document) =
+            creole::class_member_label(self.ast.expanded, span, raw, body, marker, stereotypes)
+        {
+            self.data.insert_member_label(member, document);
+        }
+    }
+
+    pub fn class_member_stars(&mut self, span: &ExpansionSpan, member: usize, raw: &str) {
+        let rich = creole::class_member_stars(self.ast.expanded, span, raw);
+        self.data.insert_member_label(member, rich);
+    }
+
     fn store_label(&mut self, span: &ExpansionSpan, raw: &str, key: &str, rich: RichDocument) {
         if creole::styled(&rich, raw) {
             self.data.insert(
