@@ -1,0 +1,14 @@
+@startuml
+skinparam componentStyle rectangle
+package Producer {
+  component EventSource {
+    portout Publish
+  }
+}
+package Consumer {
+  component EventSink {
+    portin Subscribe
+  }
+}
+Publish --> Subscribe : event
+@enduml

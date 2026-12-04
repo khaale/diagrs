@@ -1,0 +1,16 @@
+@startuml
+left to right direction
+skinparam componentStyle rectangle
+component Ingress
+component Authenticate
+component Validate
+component Queue
+component Process
+component Store
+Ingress --> Authenticate : session
+Ingress --> Validate : payload
+Authenticate --> Queue : claims
+Validate --> Queue : validated
+Queue --> Process : work
+Process --> Store : result
+@enduml

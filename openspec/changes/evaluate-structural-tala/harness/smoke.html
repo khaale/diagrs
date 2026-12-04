@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Structural TALA WASM smoke test</title>
+<pre id="result">Running…</pre>
+<script type="module">
+import init, { evaluate } from "./evaluation.js";
+
+const result = document.querySelector("#result");
+try {
+    await init();
+    const status = evaluate();
+    result.textContent = status === 0
+        ? "PASS: full TALA and ELK plus TALA routing rendered both public controls"
+        : `FAIL: evaluation returned ${status}`;
+} catch (error) {
+    result.textContent = `FAIL: ${error}`;
+}
+</script>
+</html>

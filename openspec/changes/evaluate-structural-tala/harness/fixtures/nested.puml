@@ -1,0 +1,26 @@
+@startuml
+skinparam componentStyle rectangle
+package "Customer platform" {
+  package "Web applications" {
+    component Portal
+    component Admin
+  }
+  component Gateway
+}
+package "Transaction processing" {
+  package "Payments and settlement" {
+    component Ledger
+    component Audit
+  }
+  component Worker
+}
+Portal --> Gateway : submit transaction
+Admin --> Audit : read records
+Gateway --> Worker : validated transaction
+Worker --> Ledger : post entry
+Ledger --> Audit : publish entry
+Audit --> Portal : delivery status
+note right of Worker
+  Retry pending entries
+end note
+@enduml

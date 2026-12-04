@@ -14,6 +14,8 @@ and verified public API observations.
 
 The [explicit PlantUML Component ELK profile](plantuml-classic-layout.md#explicit-plantuml-component-elk)
 records the qualified compound scope and comparisons with pinned Java.
+The [experimental TALA comparison](structural-tala-evaluation.md) records
+matched Component measurements, fixed ELK bounds, and native and WASM evidence.
 
 ## Portable PlantUML inspection
 
