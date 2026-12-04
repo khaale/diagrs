@@ -1,0 +1,23 @@
+direction: right
+Intake: Intake {
+  R: Reader
+  I: Input caption {
+    shape: circle
+    label.near: outside-bottom-center
+  }
+  R -- I
+}
+DB: Storage { shape: cylinder }
+Q: Retry queue { shape: queue }
+W: Worker
+Intake.R -> W: read request {
+  style: { stroke: "#336699"; stroke-width: 4; stroke-dash: 3 }
+  target-arrowhead.shape: arrow
+}
+W -> DB: write record { target-arrowhead.shape: arrow }
+W <-> Q: retry / ack {
+  source-arrowhead.shape: arrow
+  target-arrowhead.shape: arrow
+}
+DB -> DB: compact { target-arrowhead.shape: arrow }
+Q -> Intake.R: resubmit { target-arrowhead.shape: arrow }

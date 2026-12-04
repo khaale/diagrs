@@ -43,6 +43,9 @@ diagrs = {{ path = {json.dumps(str(repo / 'crates/diagrs'))}, features = ["graph
 d2-rs-tala = {{ path = {json.dumps(str(reference / 'crates/d2-rs-tala'))} }}
 serde_json = "1"
 
+[features]
+traces = ["d2-rs-tala/diagnostic-traces"]
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"
 
@@ -60,10 +63,11 @@ case "$mode" in
             2) set -- spring "$1" enterprise "$2" ;;
             *) echo "Supply both Spring and Enterprise inputs, or omit both" >&2; exit 2 ;;
         esac
-        cargo +1.99.0 build --locked --target-dir "$scratch/target" -j "${JOBS:-5}"
+        cargo +1.99.0 build --locked --features traces --target-dir "$scratch/target" -j "${JOBS:-5}"
         "$scratch/target/debug/diagrs-tala-evaluation" "$scratch/gallery" \
             layered "$harness/fixtures/layered.puml" nested "$harness/fixtures/nested.puml" \
-            anchor "$harness/fixtures/anchor.puml" "$@"
+            anchor "$harness/fixtures/anchor.puml" \
+            fan "$harness/fixtures/fan.puml" styles "$harness/fixtures/styles.puml" "$@"
         python3 "$harness/gallery.py" "$scratch/gallery"
         ;;
     wasm)

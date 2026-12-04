@@ -1,4 +1,5 @@
 mod adapter;
+mod d2_input;
 
 use diagrs::{
     Application, Block, RenderOptions, SourceFile,
@@ -128,6 +129,8 @@ pub struct Layout {
     pub placed: PlacedGraph,
     pub warnings: Vec<String>,
     pub frozen_max_delta: Option<f64>,
+    pub tala_report: Option<d2_rs_tala::LayoutReport>,
+    pub label_projection_errors: Vec<f64>,
 }
 
 #[derive(Clone, Copy)]
@@ -136,10 +139,22 @@ pub enum Variant {
     Dot,
     Tala,
     Hybrid,
+    EnrichedTala,
+    EnrichedMulti,
+    EnrichedHybrid,
+    SelectedHybrid,
 }
 
 impl Variant {
-    pub const ALL: [Self; 4] = [Self::Elk, Self::Dot, Self::Tala, Self::Hybrid];
+    pub const ALL: [Self; 7] = [
+        Self::Elk,
+        Self::Dot,
+        Self::Tala,
+        Self::EnrichedTala,
+        Self::EnrichedMulti,
+        Self::Hybrid,
+        Self::EnrichedHybrid,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -147,14 +162,26 @@ impl Variant {
             Self::Dot => "dot",
             Self::Tala => "tala",
             Self::Hybrid => "hybrid",
+            Self::EnrichedTala => "tala-enriched",
+            Self::EnrichedMulti => "tala-enriched-three",
+            Self::EnrichedHybrid => "hybrid-enriched",
+            Self::SelectedHybrid => "hybrid-selected",
         }
     }
 
-    pub fn fit(self) -> bool {
-        matches!(self, Self::Tala | Self::Hybrid)
+    pub fn is_hybrid(self) -> bool {
+        matches!(
+            self,
+            Self::Hybrid | Self::EnrichedHybrid | Self::SelectedHybrid
+        )
     }
 
-    pub fn place(self, measured: &MeasuredGraph, elk: Option<&Layout>) -> Result<Layout, String> {
+    pub fn fit(self) -> bool {
+        !matches!(self, Self::Elk | Self::Dot)
+    }
+
+    pub fn place(self, fixture: &Fixture, elk: Option<&Layout>) -> Result<Layout, String> {
+        let measured = &fixture.measured;
         match self {
             Self::Elk | Self::Dot => {
                 let output = match self {
@@ -170,22 +197,81 @@ impl Variant {
                         .map(|issue| issue.message)
                         .collect(),
                     frozen_max_delta: None,
+                    tala_report: None,
+                    label_projection_errors: Vec::new(),
                 })
             }
-            Self::Tala | Self::Hybrid => {
+            _ => {
                 let frozen = match self {
-                    Self::Hybrid => Some(&elk.ok_or("requires successful ELK placement")?.placed),
+                    Self::Hybrid | Self::EnrichedHybrid | Self::SelectedHybrid => {
+                        Some(&elk.ok_or("requires successful ELK placement")?.placed)
+                    }
                     _ => None,
                 };
-                let result = adapter::Input::new(measured, frozen)?.place(measured, frozen)?;
+                let view = (!matches!(self, Self::Tala | Self::Hybrid)).then_some(&fixture.view);
+                let seeds = match self {
+                    Self::EnrichedMulti => adapter::D2_SEEDS,
+                    _ if frozen.is_some() => &[],
+                    _ => &[adapter::SEED],
+                };
+                let selected: Vec<_> = if matches!(self, Self::SelectedHybrid) {
+                    measured
+                        .edges
+                        .iter()
+                        .filter(|edge| !edge.hidden)
+                        .rev()
+                        .take(2)
+                        .map(|edge| edge.id)
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let selection = matches!(self, Self::SelectedHybrid).then_some(selected.as_slice());
+                let result = adapter::Input::new(measured, frozen, view)?
+                    .place(measured, frozen, seeds, selection)?;
+                if let (Some(frozen), Some(selection)) = (frozen, selection) {
+                    assert_unselected(measured, frozen, &result.placement, selection)?;
+                }
                 Ok(Layout {
                     placed: result.placement,
                     warnings: result.warnings,
                     frozen_max_delta: result.frozen_max_delta,
+                    tala_report: Some(result.report),
+                    label_projection_errors: result.label_projection_errors,
                 })
             }
         }
     }
+}
+
+fn assert_unselected(
+    measured: &MeasuredGraph,
+    original: &PlacedGraph,
+    rerouted: &PlacedGraph,
+    selection: &[diagrs::graphics::OccurrenceId],
+) -> Result<(), String> {
+    let original = geometry(measured, original)?;
+    let rerouted = geometry(measured, rerouted)?;
+    for (before, after) in original["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(rerouted["edges"].as_array().unwrap())
+    {
+        if selection.iter().all(|id| before["id"] != json!(id.0)) && before != after {
+            return Err(format!(
+                "selected reroute changed unselected edge {}",
+                before["id"]
+            ));
+        }
+    }
+    if original["nodes"] != rerouted["nodes"]
+        || original["ports"] != rerouted["ports"]
+        || original["notes"] != rerouted["notes"]
+    {
+        return Err("selected reroute changed frozen non-edge geometry".into());
+    }
+    Ok(())
 }
 
 pub fn svg(scene: &Scene) -> Result<Vec<u8>, String> {
@@ -313,15 +399,16 @@ pub fn evaluate() -> u32 {
         let Ok(fixture) = Fixture::parse("wasm-control.puml", input.into(), false) else {
             return offset + 1;
         };
-        let Ok(elk) = Variant::Elk.place(&fixture.measured, None) else {
+        let Ok(elk) = Variant::Elk.place(&fixture, None) else {
             return offset + 2;
         };
-        for (variant, code) in [(Variant::Tala, 3), (Variant::Hybrid, 6)] {
-            let Ok(layout) = variant.place(&fixture.measured, Some(&elk)) else {
+        for (variant, code) in [(Variant::EnrichedMulti, 3), (Variant::EnrichedHybrid, 6)] {
+            let Ok(layout) = variant.place(&fixture, Some(&elk)) else {
                 return offset + code;
             };
             if geometry(&fixture.measured, &layout.placed).is_err()
-                || (matches!(variant, Variant::Hybrid) && layout.frozen_max_delta != Some(0.0))
+                || (matches!(variant, Variant::EnrichedHybrid)
+                    && layout.frozen_max_delta != Some(0.0))
             {
                 return offset + code + 1;
             }
@@ -332,4 +419,43 @@ pub fn evaluate() -> u32 {
         }
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use diagrs::structural::{presentation::uml::CompoundPresenter, uml::object::Object};
+
+    #[test]
+    fn exact_member_offset_cannot_be_substituted_with_a_tala_shape_port() {
+        let font = diagrs::graphics::Font::new(FONT).unwrap();
+        let mut app = Application::new();
+        app.register_frontend(NOTATION, PlantUml::default());
+        app.register_family::<Object>().unwrap();
+        let blocks = app
+            .analyze(
+                NOTATION,
+                &SourceFile::new("member.puml", include_str!("fixtures/member.puml")),
+            )
+            .unwrap();
+        blocks[0].validate_strict().unwrap();
+        let block = &blocks[0];
+        let presenter = CompoundPresenter::<Object>::new(font);
+        let view = presenter.view_with_source(block.model::<Object>().unwrap(), block);
+        let measured = presenter.measure(&view);
+        let placed = diagrs::elk::Elk::default()
+            .place(&measured, LayoutOptions::default())
+            .unwrap()
+            .placement;
+        let edge = &measured.edges[0];
+        let anchor = measured.row_anchors[&edge.id][1].unwrap();
+        let target = placed.nodes[&edge.to].bounds;
+        let tip = placed.edges[&edge.id].route.last().unwrap();
+        assert!((tip.y - target.origin.y - anchor.offset_y).abs() < 0.02);
+        assert!(anchor.offset_y > 0.0 && anchor.offset_y < target.size.height);
+        for frozen in [None, Some(&placed)] {
+            let error = adapter::Input::new(&measured, frozen, None).err().unwrap();
+            assert!(error.contains("unsupported exact row anchor"), "{error}");
+        }
+    }
 }

@@ -6,29 +6,41 @@ use diagrs::{
     structural::{
         Direction,
         presentation::{
-            INTERFACE_LABEL_GAP, LABEL_INSET, MeasuredGraph, PlacedEdge, PlacedGraph, PlacedNode,
+            INTERFACE_LABEL_GAP, LABEL_INSET, MeasuredGraph, MeasuredNode, PlacedEdge, PlacedGraph,
+            PlacedNode, View,
         },
     },
 };
 
+use crate::d2_input;
+
 pub const SEED: i64 = 1;
+pub const D2_SEEDS: &[i64] = &[1, 2, 3];
 
 pub struct Input {
     graph: tala::Graph,
     nodes: BTreeMap<Id, tala::NodeId>,
     edges: BTreeMap<Id, tala::EdgeId>,
+    stroke_widths: BTreeMap<Id, f64>,
+    label_projection_errors: Vec<f64>,
 }
 
 pub struct Result {
     pub placement: PlacedGraph,
     pub warnings: Vec<String>,
     pub frozen_max_delta: Option<f64>,
+    pub report: tala::LayoutReport,
+    pub label_projection_errors: Vec<f64>,
 }
 
 // Retain ELK notes and label bands in their original root frame. Only rendering
 // may translate the canvas if a route extends above or left of that frame.
 impl Input {
-    pub fn new(measured: &MeasuredGraph, frozen: Option<&PlacedGraph>) -> ResultOf<Self> {
+    pub fn new(
+        measured: &MeasuredGraph,
+        frozen: Option<&PlacedGraph>,
+        view: Option<&View>,
+    ) -> ResultOf<Self> {
         for edge in measured.edges.iter().filter(|edge| !edge.hidden) {
             if let Some(port) = measured
                 .ports
@@ -77,7 +89,33 @@ impl Input {
         };
         let mut graph = tala::Graph::with_direction(direction);
         let mut nodes = BTreeMap::new();
-        for node in &measured.nodes {
+        let ordered = if view.is_some() {
+            depth_first(measured)?
+        } else {
+            measured.nodes.iter().collect()
+        };
+        let node_views: BTreeMap<_, _> = view
+            .into_iter()
+            .flat_map(|view| view.nodes.iter())
+            .map(|node| (node.id, node))
+            .collect();
+        let edge_views: BTreeMap<_, _> = view
+            .into_iter()
+            .flat_map(|view| view.edges.iter())
+            .map(|edge| (edge.id, edge))
+            .collect();
+        let visible_edges: Vec<_> = measured.edges.iter().filter(|edge| !edge.hidden).collect();
+        let node_entities = if view.is_some() {
+            allocate_entities(ordered.iter().map(|node| node.id))?
+        } else {
+            Vec::new()
+        };
+        let edge_entities = if view.is_some() {
+            allocate_entities(visible_edges.iter().map(|edge| edge.id))?
+        } else {
+            Vec::new()
+        };
+        for (index, node) in ordered.into_iter().enumerate() {
             let size = match frozen {
                 Some(placement) => match placement.nodes.get(&node.id) {
                     Some(placed) => placed.bounds.size,
@@ -108,7 +146,43 @@ impl Input {
                 input.fixed_width = true;
                 input.fixed_height = true;
             }
+            let source = node_views.get(&node.id).copied();
+            if view.is_some() {
+                if let Some(source) = source {
+                    input.shape = d2_input::shape(source, node);
+                }
+                if label.height > 0.0 && node.glyph_size().is_none() {
+                    input.label_size = Some(to_size(label));
+                    input.label_position = match node.label_alignment {
+                        diagrs::rich_text::TextAlign::Left => tala::LabelPosition::InsideTopLeft,
+                        diagrs::rich_text::TextAlign::Center => {
+                            tala::LabelPosition::InsideTopCenter
+                        }
+                        diagrs::rich_text::TextAlign::Right => tala::LabelPosition::InsideTopRight,
+                    };
+                }
+                input.parent = node.parent.map(|id| nodes[&id]);
+            }
             let id = graph.add_node(input);
+            if let Some(view) = view {
+                if graph.tala_id_overrides.len() <= index {
+                    graph.tala_id_overrides.resize(index + 1, None);
+                }
+                graph.tala_id_overrides[index] = Some(node_entities[index]);
+                if let Some(source) = source {
+                    graph.set_node_label(id, source.labels.join("\n"));
+                    d2_input::node_style(&mut graph, id, source, view);
+                } else {
+                    // Measurement can introduce invisible layout-only groups.
+                    graph.set_node_label(id, "");
+                    graph.set_node_invisible(id, true);
+                    graph.node_mut(id).unwrap().d2_tala_attributes =
+                        Some(tala::D2TalaObjectAttributes {
+                            unpainted_body: true,
+                            ..Default::default()
+                        });
+                }
+            }
             if let Some(placement) = frozen {
                 graph.set_initial_position(
                     id,
@@ -122,25 +196,63 @@ impl Input {
         }
 
         let mut edges = BTreeMap::new();
-        for edge in measured.edges.iter().filter(|edge| !edge.hidden) {
+        let mut stroke_widths = BTreeMap::new();
+        let mut label_projection_errors = Vec::new();
+        for (index, edge) in visible_edges.into_iter().enumerate() {
             let (Some(&source), Some(&target)) = (nodes.get(&edge.from), nodes.get(&edge.to))
             else {
                 return Err(format!("unsupported endpoint on edge {}", edge.id.0));
             };
             let id = graph.add_edge(tala::Edge { source, target });
+            if view.is_some() {
+                graph.tala_edge_ids[id.0 as usize] = Some(edge_entities[index]);
+            }
+            let style = edge_views.get(&edge.id).copied();
+            let stroke = if let Some(style) = style {
+                d2_input::edge_style(&mut graph, id, style, edge, measured);
+                d2_input::stroke_width(style, measured)
+            } else {
+                measured
+                    .edge_shaft_extents
+                    .get(&edge.id)
+                    .map_or(2.0, |w| w * 2.0)
+            };
+            stroke_widths.insert(edge.id, stroke);
+            let base_edge = frozen.and_then(|base| base.edges.get(&edge.id));
+            let mut route = base_edge.map_or_else(Vec::new, |placed| {
+                placed.route.iter().copied().map(to_point).collect()
+            });
+            if view.is_some() {
+                route.dedup();
+            }
             if let Some(label) = &edge.label {
+                let position = style
+                    .and(base_edge)
+                    .and_then(|placed| placed.label)
+                    .and_then(|origin| {
+                        d2_input::import_label(&route, origin, to_size(label.size), stroke)
+                    });
+                let (position, percentage) = if let Some((position, percentage, error)) = position {
+                    label_projection_errors.push(error);
+                    graph.set_edge_label_percentage_present(id, true);
+                    (position, percentage)
+                } else {
+                    (tala::LabelPosition::Unset, 0.5)
+                };
                 graph.set_edge_label(
                     id,
                     Some(tala::EdgeLabel {
-                        text: format!("occurrence-{}", edge.id.0),
+                        text: style
+                            .and_then(|edge| edge.label.clone())
+                            .unwrap_or_else(|| format!("occurrence-{}", edge.id.0)),
                         size: to_size(label.size),
-                        position: tala::LabelPosition::Unset,
-                        percentage: 0.5,
+                        position,
+                        percentage,
                     }),
                 );
             }
-            if let Some(placed) = frozen.and_then(|base| base.edges.get(&edge.id)) {
-                graph.set_edge_route(id, placed.route.iter().copied().map(to_point).collect());
+            if base_edge.is_some() {
+                graph.set_edge_route(id, route);
             }
             edges.insert(edge.id, id);
         }
@@ -148,6 +260,8 @@ impl Input {
             graph,
             nodes,
             edges,
+            stroke_widths,
+            label_projection_errors,
         })
     }
 
@@ -155,14 +269,33 @@ impl Input {
         &self,
         measured: &MeasuredGraph,
         frozen: Option<&PlacedGraph>,
+        seeds: &[i64],
+        selection: Option<&[Id]>,
     ) -> ResultOf<Result> {
         let options = tala::LayoutOptions {
-            seeds: vec![SEED],
+            seeds: seeds.to_vec(),
             max_concurrency: 1,
         };
-        let output = match frozen {
-            Some(_) => tala::Engine.route_edges(&self.graph, &options),
-            None => tala::Engine.layout(&self.graph, &options),
+        let requested = selection
+            .map(|selection| {
+                selection
+                    .iter()
+                    .map(|id| {
+                        self.edges
+                            .get(id)
+                            .copied()
+                            .ok_or_else(|| format!("unknown selected edge {}", id.0))
+                    })
+                    .collect::<ResultOf<Vec<_>>>()
+            })
+            .transpose()?;
+        let output = match (frozen, &requested) {
+            (Some(_), Some(edges)) => {
+                tala::Engine.route_edges_selected(&self.graph, &options, edges)
+            }
+            (Some(_), None) => tala::Engine.route_edges(&self.graph, &options),
+            (None, None) => tala::Engine.layout(&self.graph, &options),
+            (None, Some(_)) => return Err("selected rerouting requires frozen placement".into()),
         }
         .map_err(|error| error.to_string())?;
         if output.boxes.len() != self.nodes.len() || output.routes.len() != self.edges.len() {
@@ -253,6 +386,12 @@ impl Input {
                 .routes
                 .get(&id)
                 .ok_or_else(|| format!("TALA omitted route {}", edge.id.0))?;
+            if requested.as_ref().is_some_and(|edges| !edges.contains(&id)) {
+                if points != self.graph.edge_route(id) {
+                    return Err(format!("TALA changed an unselected route {}", edge.id.0));
+                }
+                continue;
+            }
             let mut points = points.clone();
             points.dedup();
             if points.len() < 2 || !points.iter().copied().map(from_point).all(finite) {
@@ -267,10 +406,7 @@ impl Input {
                     tala::LabelPosition::Unset => tala::LabelPosition::InsideMiddleCenter,
                     position => position,
                 };
-                let width = measured
-                    .edge_shaft_extents
-                    .get(&edge.id)
-                    .map_or(2.0, |w| w * 2.0);
+                let width = self.stroke_widths[&edge.id];
                 let top_left = tala::route_label::top_left(
                     &points,
                     position,
@@ -295,7 +431,7 @@ impl Input {
             placement.edge_curves.remove(&edge.id);
         }
 
-        let mut warnings = output.report.warnings;
+        let mut warnings = output.report.warnings.clone();
         for (count, message) in [
             (
                 measured.edges.iter().filter(|edge| edge.hidden).count(),
@@ -347,6 +483,8 @@ impl Input {
             placement,
             warnings,
             frozen_max_delta: frozen.map(|_| max_delta),
+            report: output.report,
+            label_projection_errors: self.label_projection_errors.clone(),
         })
     }
 }
@@ -357,7 +495,7 @@ fn finite(point: Point) -> bool {
     point.x.is_finite() && point.y.is_finite()
 }
 
-fn to_size(size: Size) -> tala::Size {
+pub(crate) fn to_size(size: Size) -> tala::Size {
     tala::Size {
         width: size.width,
         height: size.height,
@@ -383,4 +521,32 @@ fn from_point(point: tala::Point) -> Point {
         x: point.x,
         y: point.y,
     }
+}
+
+fn depth_first(graph: &MeasuredGraph) -> ResultOf<Vec<&MeasuredNode>> {
+    let mut children = BTreeMap::<Option<Id>, Vec<&MeasuredNode>>::new();
+    for node in &graph.nodes {
+        children.entry(node.parent).or_default().push(node);
+    }
+    let mut stack = children.remove(&None).unwrap_or_default();
+    stack.reverse();
+    let mut ordered = Vec::with_capacity(graph.nodes.len());
+    while let Some(node) = stack.pop() {
+        ordered.push(node);
+        if let Some(children) = children.remove(&Some(node.id)) {
+            stack.extend(children.into_iter().rev());
+        }
+    }
+    if ordered.len() != graph.nodes.len() {
+        return Err("invalid measured containment tree".into());
+    }
+    Ok(ordered)
+}
+
+fn allocate_entities(ids: impl Iterator<Item = Id>) -> ResultOf<Vec<i64>> {
+    let names = ids
+        .map(|id| format!("occurrence-{}", id.0))
+        .collect::<Vec<_>>();
+    let bytes = names.iter().map(String::as_bytes).collect::<Vec<_>>();
+    tala::identity::allocate(&bytes).map_err(|index| format!("duplicate {}", names[index]))
 }

@@ -9,6 +9,7 @@ use diagrs_tala_evaluation::{Fixture, Layout, Variant, geometry, svg};
 use serde_json::{Value, json};
 
 const REPEATS: usize = 3;
+const RASTER_LIMIT: f64 = 128.0 * 1024.0 * 1024.0;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args_os().skip(1);
@@ -19,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let name = name.to_str().ok_or("bad fixture name")?;
         if !matches!(
             name,
-            "layered" | "nested" | "anchor" | "spring" | "enterprise"
+            "layered" | "nested" | "anchor" | "fan" | "styles" | "spring" | "enterprise"
         ) {
             return Err(format!("unknown fixture: {name}").into());
         }
@@ -43,7 +44,11 @@ fn evaluate(output: &Path, name: &str, fixture: &Fixture) -> Result<Value, Strin
     let production = fixture.production_elk_svg();
     let mut elk = None;
     let mut runs = Vec::new();
-    for variant in Variant::ALL {
+    let mut variants = Variant::ALL.to_vec();
+    if matches!(name, "fan" | "styles") {
+        variants.push(Variant::SelectedHybrid);
+    }
+    for variant in variants {
         let key = variant.name();
         let (layout, mut result) = compare(fixture, variant, elk.as_ref());
         if let Some(layout) = layout {
@@ -51,12 +56,48 @@ fn evaluate(output: &Path, name: &str, fixture: &Fixture) -> Result<Value, Strin
             let svg = svg(&scene)?;
             let svg_file = format!("{name}-{key}.svg");
             fs::write(output.join(&svg_file), &svg).map_err(|error| error.to_string())?;
+            let bytes = 4.0 * scene.size.width.ceil() * scene.size.height.ceil();
+            let scale = if bytes > RASTER_LIMIT {
+                // A fixed preview scale with margin for rounding and varied aspect ratios.
+                0.9 * (RASTER_LIMIT / bytes).sqrt()
+            } else {
+                1.0
+            };
             let png = diagrs::png::Png::default()
-                .export(&scene, &ExportOptions::default())
+                .export(
+                    &scene,
+                    &ExportOptions {
+                        scale,
+                        ..Default::default()
+                    },
+                )
                 .map_err(|error| error.to_string())?;
             fs::write(output.join(format!("{name}-{key}.png")), png.bytes)
                 .map_err(|error| error.to_string())?;
             result["svg"] = json!(svg_file);
+            result["png_scale"] = json!(scale);
+            result["native_raster_bytes"] = json!(bytes as u64);
+            if variant.is_hybrid() {
+                let elk_samples: Vec<f64> = runs
+                    .first()
+                    .and_then(|run: &Value| run["ms"].as_array())
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_f64)
+                    .collect();
+                let increments = result["ms"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(Value::as_f64);
+                result["total_ms"] = json!(
+                    elk_samples
+                        .into_iter()
+                        .zip(increments)
+                        .map(|(elk, increment)| elk + increment)
+                        .collect::<Vec<_>>()
+                );
+            }
             result["canvas"] = json!([scene.size.width, scene.size.height]);
             if matches!(variant, Variant::Elk) {
                 result["matches_production"] = json!(
@@ -90,7 +131,7 @@ fn compare(fixture: &Fixture, variant: Variant, elk: Option<&Layout>) -> (Option
     let mut repeat_matches = true;
     for _ in 0..REPEATS {
         let start = Instant::now();
-        let run = variant.place(&fixture.measured, elk);
+        let run = variant.place(fixture, elk);
         samples.push(start.elapsed().as_secs_f64() * 1000.0);
         match run
             .and_then(|layout| geometry(&fixture.measured, &layout.placed).map(|g| (layout, g)))
@@ -108,6 +149,8 @@ fn compare(fixture: &Fixture, variant: Variant, elk: Option<&Layout>) -> (Option
         result["geometry"] = first_geometry;
         result["repeat_matches"] = json!(repeat_matches && errors.is_empty());
         result["warnings"] = json!(layout.warnings);
+        result["tala_report"] = json!(layout.tala_report);
+        result["imported_label_residuals_px"] = json!(layout.label_projection_errors);
         result["frozen_max_delta"] = json!(layout.frozen_max_delta);
     } else {
         result["error"] = json!(errors[0]);

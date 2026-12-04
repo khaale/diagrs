@@ -1,0 +1,18 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam ArrowThickness 2
+left to right direction
+package "Intake" {
+  component "Reader" as R
+  interface "Input caption" as I
+  R -- I
+}
+database "Storage" as DB
+queue "Retry queue" as Q
+component "Worker" as W
+R -[#336699,dashed,thickness=4]-> W : read request
+W --> DB : write record
+W <--> Q : retry / ack
+DB --> DB : compact
+Q --> R : resubmit
+@enduml

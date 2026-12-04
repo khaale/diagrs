@@ -18,3 +18,9 @@ The structural layout evaluation SHALL compare full TALA placement and TALA rout
 
 - **WHEN** the evaluation is run on nested architecture and layered control graphs
 - **THEN** the comparison records visible geometry, correctness, reproducibility and layout cost alongside existing ELK and Graphviz results
+
+#### Scenario: D2-compatible preparation and refinements are evaluated
+
+- **WHEN** the experiment runs full TALA or fixed-position TALA routing using the richer D2 input contract
+- **THEN** it applies the verified applicable D2 preparation, candidate selection and refinement behavior, reports unsupported semantics and excluded passes, and compares the output with the minimal adapter under matched conditions
+- **AND** the frozen-routing variant preserves ELK node and container geometry and authored endpoint identity

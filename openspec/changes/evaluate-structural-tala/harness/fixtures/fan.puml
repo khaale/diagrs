@@ -1,0 +1,17 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam componentBorderThickness 2
+skinparam ArrowThickness 2
+top to bottom direction
+component "Feed A" as A
+component "Feed B" as B
+component "Feed C" as C
+component "Hub" as Hub
+component "Sink A" as X
+component "Sink B" as Y
+Hub --> X
+Hub --> Y
+A --> Hub
+B --> Hub
+C --> Hub
+@enduml

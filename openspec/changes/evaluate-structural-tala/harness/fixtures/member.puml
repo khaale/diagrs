@@ -1,0 +1,11 @@
+@startuml
+object Account {
+  first = 0
+  second = 1
+}
+object Client {
+  first = 0
+  second = 1
+}
+Client::first --> Account::second
+@enduml

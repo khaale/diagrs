@@ -11,8 +11,11 @@ from statistics import median
 import xml.etree.ElementTree as ET
 
 NAMES = {
-    "elk": "PlantUML ELK", "dot": "Rust DOT", "tala": "Full TALA",
-    "hybrid": "ELK + TALA routing", "baseline": "Optional baseline",
+    "elk": "PlantUML ELK", "dot": "Rust DOT", "tala": "Full TALA · minimal · seed 1",
+    "tala-enriched": "Full TALA · enriched · seed 1",
+    "tala-enriched-three": "Full TALA · enriched · seeds 1–3",
+    "hybrid": "ELK + TALA · minimal", "hybrid-enriched": "ELK + TALA · enriched",
+    "hybrid-selected": "ELK + TALA · selected routes", "baseline": "Optional baseline",
 }
 EPS = 1e-6
 
@@ -80,6 +83,7 @@ def metrics(run):
                              if math.dist(a, b) > EPS] for edge in edges}
     labels = [(edge["id"], edge["label"]) for edge in edges if edge["label"] is not None]
     obstacle_labels = [label for node in nodes.values() for label in node["labels"]]
+    note_boxes = [note["bounds"] for note in geometry["notes"]]
     endpoints = {
         edge["id"]: {ports.get(edge[key], {}).get("owner", edge[key]) for key in ("source", "target")}
         for edge in edges
@@ -94,7 +98,15 @@ def metrics(run):
     return {
         "canvas": run["canvas"],
         "nodes": len(nodes), "ports": len(ports), "routes": len(edges), "labels": len(labels),
-        "engine_placed_notes": len(geometry["notes"]),
+        "engine_placed_notes": len(note_boxes),
+        "routes_entering_engine_placed_notes": sum(
+            any(segment_enters(a, b, note) for note in note_boxes for a, b in pieces)
+            for pieces in segments.values()),
+        "labels_over_engine_placed_notes": sum(
+            any(rect_overlap(label, note) for note in note_boxes) for _, label in labels),
+        "sibling_box_overlaps": sum(
+            a["parent"] == b["parent"] and rect_overlap(a["bounds"], b["bounds"])
+            for a, b in combinations(nodes.values(), 2)),
         "turns": sum(angle(a, b, c) > math.pi / 12 for path in paths
                      for a, b, c in zip(path, path[1:], path[2:])),
         "route_length": sum(math.dist(a, b) for pieces in segments.values() for a, b in pieces),
@@ -120,6 +132,12 @@ def metrics(run):
         "max_frozen_delta": run["frozen_max_delta"],
         "median_ms": median(run["ms"]),
         "ms": run["ms"],
+        "total_ms": run.get("total_ms"),
+        "median_total_ms": median(run["total_ms"]) if "total_ms" in run else None,
+        "tala_report": run.get("tala_report"),
+        "imported_label_residuals_px": run.get("imported_label_residuals_px"),
+        "png_scale": run["png_scale"],
+        "native_raster_bytes": run["native_raster_bytes"],
         "repeat_matches": run["repeat_matches"],
         "matches_production": run.get("matches_production"),
         "warnings": run["warnings"],
@@ -140,10 +158,17 @@ def card(run, stat):
     )
     if stat["max_frozen_delta"] is not None:
         details += f' · frozen delta {stat["max_frozen_delta"]:g} px'
+    if stat["median_total_ms"] is not None:
+        details += f' increment / {stat["median_total_ms"]:.2f} ms total'
+    report = stat["tala_report"]
+    if report and not variant.startswith("hybrid"):
+        seeds = ", ".join(str(candidate["seed"]) for candidate in report["candidates"])
+        details += f' · seed {report["selected_seed"]} of {{{seeds}}}'
     warnings = "".join(f"<li>{escape(warning)}</li>" for warning in stat["warnings"])
     errors = "".join(f"<li>{escape(error)}</li>" for error in stat["errors"])
     flags = f'<details><summary>Diagnostics</summary><ul>{warnings}{errors}</ul></details>' if warnings or errors else ""
-    files = f'<a href="{svg}">SVG</a> · <a href="{svg.removesuffix(".svg")}.png">PNG</a>'
+    png_label = "PNG" if stat["png_scale"] == 1 else f'PNG preview ({stat["png_scale"]:.1%})'
+    files = f'<a href="{svg}">SVG</a> · <a href="{svg.removesuffix(".svg")}.png">{png_label}</a>'
     return (f'<article><h3>{title}</h3><p>{details} · {files}</p>{flags}'
             f'<div class="frame"><a href="{svg}"><img src="{svg}" alt="{title}" '
             f'style="--w:{width};--h:{height}" loading="lazy"></a></div></article>')
