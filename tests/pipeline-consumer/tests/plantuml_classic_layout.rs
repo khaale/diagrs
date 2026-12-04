@@ -49,6 +49,13 @@ fn app() -> Application {
     app
 }
 
+fn with_optional_native_graphviz<const N: usize>(
+    engines: [&'static str; N],
+) -> impl Iterator<Item = &'static str> {
+    let enabled = std::env::var_os("DIAGRS_TEST_NATIVE_GRAPHVIZ").is_some();
+    engines.into_iter().chain(enabled.then_some("graphviz"))
+}
+
 fn prepare(app: &Application, input: &str, engine: Option<&str>) -> Prepared {
     let source = SourceFile::new("classic.puml", input);
     let blocks = app.analyze(plantuml::NOTATION, &source).unwrap();
@@ -1615,7 +1622,7 @@ fn object_rows_and_diamond_labels_use_measured_geometry() {
     let app = app();
     let fixture = include_str!("../../plantuml-baseline/cases/class-object-attachments/input.puml");
     let blocks: Vec<_> = fixture.split_inclusive("@enduml").take(5).collect();
-    for engine in ["graphviz-rust", "graphviz", "elk"] {
+    for engine in with_optional_native_graphviz(["graphviz-rust", "elk"]) {
         for block in [blocks[0], blocks[4]] {
             let prepared = prepare(&app, block.trim(), Some(engine));
             let measured = compound::<Object>(&prepared);
@@ -1799,7 +1806,7 @@ fn object_row_routes_keep_outward_stubs_in_transverse_and_unranked_links() {
     use diagrs::structural::uml::object::Object;
     let app = app();
     let cards = "object A {\n first = 0\n second = 1\n}\nobject B {\n first = 0\n second = 1\n}";
-    for engine in ["graphviz-rust", "graphviz", "elk"] {
+    for engine in with_optional_native_graphviz(["graphviz-rust", "elk"]) {
         for (setup, arrow) in [
             ("skinparam linetype ortho", "-right->"),
             ("skinparam linetype ortho", "-->"),
@@ -1870,7 +1877,7 @@ fn dot_reserves_space_for_wide_cardinalities_on_tall_sibling_cards() {
             String::new()
         };
         let input = format!("@startuml\nobject A {{\n{fields}}}\nobject B {{\n{fields}}}\nA \"{whole}\" *- \"{part}\" B\n{extension}@enduml");
-        for engine in ["graphviz", "graphviz-rust"] {
+        for engine in with_optional_native_graphviz(["graphviz-rust"]) {
             let rendered = prepare(&app, &input, Some(engine));
             let graph = compound::<Object>(&rendered);
             let placed = placement(&rendered);
@@ -1931,7 +1938,7 @@ fn parallel_lateral_diamonds_keep_distinct_routes() {
     use diagrs::structural::uml::object::Object;
     let app = app();
     let input = "@startuml\nobject A\nobject B\nA \"1\" *- \"*\" B\nA \"2\" o- \"0..1\" B\n@enduml";
-    for engine in ["graphviz", "graphviz-rust"] {
+    for engine in with_optional_native_graphviz(["graphviz-rust"]) {
         let rendered = prepare(&app, input, Some(engine));
         let graph = compound::<Object>(&rendered);
         let placed = placement(&rendered);
