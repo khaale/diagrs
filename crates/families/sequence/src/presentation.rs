@@ -318,10 +318,7 @@ impl MeasuredSequence {
             return Some(NoteTarget {
                 occurrence: message,
                 bounds: Rect {
-                    origin: Point {
-                        x: left,
-                        y,
-                    },
+                    origin: Point { x: left, y },
                     size: Size {
                         width: right - left,
                         height: 0.0,

@@ -749,7 +749,10 @@ impl PlacedGraph {
             shift(&mut port.label);
         }
         for edge in self.edges.values_mut() {
-            edge.route.iter_mut().chain(edge.label.iter_mut()).for_each(shift);
+            edge.route
+                .iter_mut()
+                .chain(edge.label.iter_mut())
+                .for_each(shift);
         }
         for labels in self.endpoint_labels.values_mut() {
             labels.iter_mut().flatten().for_each(shift);
@@ -2151,7 +2154,10 @@ impl Presenter for StructuralPresenter {
                 symbols::package_padding(node.style.package_shape, &mut measured.size);
                 measured.size.width = measured.size.width.max(node.style.minimum_width);
                 let tab = node.package_tab.is_some()
-                    || node.style.package_shape.is_some_and(diagrs_core::PackageShape::has_tab);
+                    || node
+                        .style
+                        .package_shape
+                        .is_some_and(diagrs_core::PackageShape::has_tab);
                 if parents.contains(&node.id)
                     && !matches!(node.kind, ElementKind::Symbol(_))
                     && !matches!(

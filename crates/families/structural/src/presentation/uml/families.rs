@@ -123,9 +123,9 @@ impl Diagram<ClassObject> {
                     }
                     labels.push((label, ClassObject::Member(member.id)));
                 }
-                for compartment in labels[1..].chunk_by_mut(|_, (next, _)| {
-                    !next.divider && next.section_rule.is_none()
-                }) {
+                for compartment in labels[1..]
+                    .chunk_by_mut(|_, (next, _)| !next.divider && next.section_rule.is_none())
+                {
                     let required = compartment
                         .iter()
                         .any(|(label, _)| label.entity_field_required == Some(true));

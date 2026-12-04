@@ -82,7 +82,11 @@ fn repeated_class_star_rows_keep_separate_expansion_spans() {
     let expanded = |member: &class::Member| {
         let label = labels.member_label(member.id.index()).unwrap();
         assert_eq!(label.plain_text(), "**");
-        label.blocks[0].origins[0].expanded.as_ref().unwrap().bytes()
+        label.blocks[0].origins[0]
+            .expanded
+            .as_ref()
+            .unwrap()
+            .bytes()
     };
     assert_ne!(expanded(first), expanded(second));
 }

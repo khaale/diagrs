@@ -325,18 +325,30 @@ mod render {
         let observer = Recording::default();
         pipeline.register_engine("record", observer.clone());
         app.register_pipeline(pipeline).unwrap();
-        let mut renders = vec![];
         for (notation, input) in [(NOTATION, PAIRED), ("markdown-sequence", MARKDOWN)] {
             let source = SourceFile::new(format!("{notation}.diagram"), input);
             let block = app.analyze(notation, &source).unwrap().pop().unwrap();
             let rendered = app.render(&block, Some("record"), &Svg).unwrap();
             let view = rendered.prepared.view::<View>().unwrap();
             assert!(view.association(view.event_id(EventId(0))).is_some());
-            renders.push(rendered.artifact.bytes);
+            let svg = std::str::from_utf8(&rendered.artifact.bytes).unwrap();
+            let xml = roxmltree::Document::parse(svg).unwrap();
+            let titles: Vec<_> = xml
+                .descendants()
+                .filter(|node| node.has_tag_name("title"))
+                .filter_map(|node| node.text())
+                .collect();
+            assert!(
+                titles
+                    .windows(3)
+                    .any(|runs| runs == ["Meet ", "Café", " now"]),
+                "{notation} preserves the rich message runs: {titles:?}"
+            );
         }
-        assert_eq!(renders[0], renders[1]);
         let observed = observer.0.lock().unwrap();
         assert_eq!(observed.len(), 4);
+        assert_eq!(observed[1].0, observed[3].0);
+        assert_eq!(observed[1].1.size, observed[3].1.size);
         for pair in observed.chunks_exact(2) {
             assert_eq!(pair[0].0, pair[1].0);
             assert_eq!(pair[0].1.size, pair[1].1.size);
@@ -709,7 +721,7 @@ fn rich_runs_paint_only_authored_backgrounds_and_bold_glyphs_over_colored_materi
             let Some(plain) = find("plain") else { continue };
             let marked = find("marked").unwrap();
             let (keyword, size, background) = if index == 1 {
-                ("post", 13.0, [231, 240, 249, 255])
+                ("post", 13.0, [255, 255, 255, 255])
             } else if find("Billing").is_some() {
                 ("Billing", 14.0, [173, 216, 230, 255])
             } else {

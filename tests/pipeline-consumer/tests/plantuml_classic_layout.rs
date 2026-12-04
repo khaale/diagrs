@@ -1960,31 +1960,50 @@ fn component_package_headers_keep_their_roles_in_each_engine() {
     }
     for engine in engines {
         for (input, group, leaf, folder, rectangle) in [
-            (include_str!("../fixtures/annotations/packages/default.puml"),
-             "Dispatch hub", "Vacant", "Job archive", false),
-            (include_str!("../fixtures/annotations/packages/rectangle.puml"),
-             "Supply depot", "Queue", "Audit cabinet", true),
+            (
+                include_str!("../fixtures/annotations/packages/default.puml"),
+                "Dispatch hub",
+                "Vacant",
+                "Job archive",
+                false,
+            ),
+            (
+                include_str!("../fixtures/annotations/packages/rectangle.puml"),
+                "Supply depot",
+                "Queue",
+                "Audit cabinet",
+                true,
+            ),
         ] {
             let prepared = prepare(&app, input, Some(engine));
             let view = prepared.view::<View>().unwrap();
             let measured = structural(&prepared);
             let graph = placement(&prepared);
-            let occurrence = |title| measured.nodes.iter().find(|node| name(&measured, node.id) == title).unwrap();
+            let occurrence = |title| {
+                measured
+                    .nodes
+                    .iter()
+                    .find(|node| name(&measured, node.id) == title)
+                    .unwrap()
+            };
             let parent = occurrence(group);
             let child = occurrence(leaf);
             let folder = occurrence(folder);
             assert_eq!(child.parent, Some(parent.id));
             assert_eq!(child.labels.len(), 2, "alias tab and description");
             assert!(view.nodes.iter().any(|node| {
-                node.id == folder.id && node.kind == ElementKind::Symbol(diagrs::structural::Symbol::Folder)
+                node.id == folder.id
+                    && node.kind == ElementKind::Symbol(diagrs::structural::Symbol::Folder)
             }));
             assert!(graph.nodes[&child.id].bounds.origin.y > graph.nodes[&parent.id].labels[0].y);
             let items = annotation_scene_items(&prepared.scene.items);
-            let has_tab = |id| items.iter().any(|item| {
-                item.occurrence == Some(id)
-                    && matches!(&item.paint, Paint::Path { commands, .. }
+            let has_tab = |id| {
+                items.iter().any(|item| {
+                    item.occurrence == Some(id)
+                        && matches!(&item.paint, Paint::Path { commands, .. }
                         | Paint::StyledPath { commands, .. } if commands.len() == 7)
-            });
+                })
+            };
             assert_eq!(has_tab(parent.id), !rectangle, "{engine} {group}");
             assert!(has_tab(child.id), "{engine} {leaf}");
             assert!(has_tab(folder.id), "{engine} folder");
@@ -1992,9 +2011,13 @@ fn component_package_headers_keep_their_roles_in_each_engine() {
                 let route = &graph.edges[&edge.id].route;
                 assert!(!route.is_empty());
             }
-            let svg = Svg.export(&prepared.scene, &ExportOptions::default()).unwrap();
+            let svg = Svg
+                .export(&prepared.scene, &ExportOptions::default())
+                .unwrap();
             let svg = roxmltree::Document::parse(str::from_utf8(&svg.bytes).unwrap()).unwrap();
-            assert!(svg.descendants().any(|item| item.attribute("stroke-dasharray").is_some()));
+            assert!(svg
+                .descendants()
+                .any(|item| item.attribute("stroke-dasharray").is_some()));
         }
     }
 }
@@ -2040,24 +2063,47 @@ fn quoted_member_notes_land_on_the_measured_rows() {
             (Color(144, 238, 144), "routeCode", true),
             (Color(240, 230, 140), "recalculate", false),
         ] {
-            let (id, commands) = notes.iter().find_map(|item| {
-                let Paint::Path { fill: Some(fill), commands, .. } = &item.paint else { return None };
-                (*fill == color && commands.len() == 9).then_some((item.occurrence.unwrap(), commands))
-            }).expect("folded note and pointer");
+            let (id, commands) = notes
+                .iter()
+                .find_map(|item| {
+                    let Paint::Path {
+                        fill: Some(fill),
+                        commands,
+                        ..
+                    } = &item.paint
+                    else {
+                        return None;
+                    };
+                    (*fill == color && commands.len() == 9)
+                        .then_some((item.occurrence.unwrap(), commands))
+                })
+                .expect("folded note and pointer");
             assert!(matches!(view.object(id), Some(ClassObject::Member(_))));
-            let row = notes.iter().find_map(|item| match &item.paint {
-                Paint::Text { origin, text, .. } if item.occurrence == Some(id) => {
-                    let display = text.lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join(" ");
-                    display.starts_with(expected).then_some(origin.y + text.size.height / 2.0)
-                }
-                _ => None,
-            }).expect("measured text of the targeted row");
+            let row = notes
+                .iter()
+                .find_map(|item| match &item.paint {
+                    Paint::Text { origin, text, .. } if item.occurrence == Some(id) => {
+                        let display = text
+                            .lines
+                            .iter()
+                            .map(|line| line.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        display
+                            .starts_with(expected)
+                            .then_some(origin.y + text.size.height / 2.0)
+                    }
+                    _ => None,
+                })
+                .expect("measured text of the targeted row");
             let tip_x = bounds.origin.x + if left { 0.0 } else { bounds.size.width };
             assert!(commands.iter().any(|p| {
                 matches!(p, PathCommand::Line(tip) if (tip.x - tip_x).abs() < 1e-5 && (tip.y - row).abs() < 1e-5)
             }), "{engine} {expected}");
         }
-        let png = Png::default().export(&prepared.scene, &ExportOptions::default()).unwrap();
+        let png = Png::default()
+            .export(&prepared.scene, &ExportOptions::default())
+            .unwrap();
         assert!(png.bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
     }
 }
@@ -2072,10 +2118,13 @@ fn one_target_named_notes_keep_their_folded_pointer() {
             .replace("component Ticket", &format!("{kind} Ticket"));
         let prepared = prepare(&app, &source, Some("graphviz-rust"));
         let items = annotation_scene_items(&prepared.scene.items);
-        assert!(items.iter().any(|item| matches!(&item.paint,
-            Paint::Path { fill: Some(Color(255, 249, 218)), commands, .. }
-                if commands.len() == 9
-        )), "{kind}");
+        assert!(
+            items.iter().any(|item| matches!(&item.paint,
+                Paint::Path { fill: Some(Color(255, 249, 218)), commands, .. }
+                    if commands.len() == 9
+            )),
+            "{kind}"
+        );
     }
 }
 
@@ -2098,11 +2147,18 @@ fn class_group_note_leader_reaches_the_painted_package_shelf() {
             }
             match &item.paint {
                 Paint::Path { commands, .. } if commands.len() == 7 => {
-                    if let [PathCommand::Move(_), PathCommand::Line(_), PathCommand::Line(point), .., PathCommand::Close] = commands.as_slice() {
+                    if let [PathCommand::Move(_), PathCommand::Line(_), PathCommand::Line(point), .., PathCommand::Close] =
+                        commands.as_slice()
+                    {
                         shelf = Some(point.y);
                     }
                 }
-                Paint::StyledPath { commands, dash: Some(_), fill: None, .. } => {
+                Paint::StyledPath {
+                    commands,
+                    dash: Some(_),
+                    fill: None,
+                    ..
+                } => {
                     if let Some(PathCommand::Move(point)) = commands.first() {
                         tip = Some(point.y);
                     }

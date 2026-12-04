@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "diagrs-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cap-std",
  "clap",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "diagrs-mermaid-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "diagrs",
@@ -534,7 +534,7 @@ dependencies = [
 
 [[package]]
 name = "diagrs-plantuml-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "diagrs",
  "diagrs-plantuml-url",

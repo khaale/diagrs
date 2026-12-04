@@ -1,7 +1,7 @@
 use super::{
-    add_reference_notes, compound_bounds_clear, dense_route_budget, read_graph, routing,
-    name, shafts_fit_viewport, Elk, Id, Input, LayoutMode, MeasuredGraph, PlacedGraph,
-    PlacementProfile, EPSILON,
+    add_reference_notes, compound_bounds_clear, dense_route_budget, name, read_graph, routing,
+    shafts_fit_viewport, Elk, Id, Input, LayoutMode, MeasuredGraph, PlacedGraph, PlacementProfile,
+    EPSILON,
 };
 use diagrs_graphics::{
     LayoutCapabilities, LayoutEngine, LayoutIssue, LayoutOptions, LayoutOutput, MeasuredText,
@@ -194,8 +194,8 @@ fn contain_edges(
         let owner = if source == target {
             parent(source)
         } else {
-            let source_ancestors: BTreeSet<_> = std::iter::successors(Some(source), |&id| parent(id))
-                .collect();
+            let source_ancestors: BTreeSet<_> =
+                std::iter::successors(Some(source), |&id| parent(id)).collect();
             std::iter::successors(Some(target), |&id| parent(id))
                 .find(|id| source_ancestors.contains(id))
         };
@@ -261,7 +261,10 @@ impl RelationLabel {
             };
             let anchor = Rect {
                 origin: Point::default(),
-                size: edge.label.as_ref().map_or_else(Size::default, |label| label.size),
+                size: edge
+                    .label
+                    .as_ref()
+                    .map_or_else(Size::default, |label| label.size),
             };
             let label = labels.entry(note.target).or_insert_with(|| Self {
                 bounds: anchor,
@@ -296,7 +299,10 @@ fn place_relation_notes(
         let Some(label) = labels.get(&edge.id) else {
             continue;
         };
-        let geometry = placed.edges.get_mut(&edge.id).expect("ELK placed the relation");
+        let geometry = placed
+            .edges
+            .get_mut(&edge.id)
+            .expect("ELK placed the relation");
         let Some(origin) = geometry.label.take() else {
             return Err("ELK did not place the relation note envelope".into());
         };

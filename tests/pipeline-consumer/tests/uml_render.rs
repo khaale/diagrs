@@ -248,19 +248,26 @@ fn entity_compartments_and_class_legend_use_measured_text_columns() {
             columns.push(Vec::new());
             continue;
         }
-        let origin = natural.scene.items.iter().find_map(|item| match &item.paint {
-            Paint::Text { origin, .. }
-                if item.occurrence.and_then(|id| view.object(id))
-                    == Some(&ClassObject::Member(member.id)) =>
-            {
-                Some(*origin)
-            }
-            _ => None,
-        }).unwrap();
+        let origin = natural
+            .scene
+            .items
+            .iter()
+            .find_map(|item| match &item.paint {
+                Paint::Text { origin, .. }
+                    if item.occurrence.and_then(|id| view.object(id))
+                        == Some(&ClassObject::Member(member.id)) =>
+                {
+                    Some(*origin)
+                }
+                _ => None,
+            })
+            .unwrap();
         columns.last_mut().unwrap().push(origin.x);
     }
     assert_eq!(columns.iter().map(Vec::len).collect::<Vec<_>>(), [4, 2]);
-    assert!(columns.iter().all(|xs| xs.windows(2).all(|pair| pair[0] == pair[1])));
+    assert!(columns
+        .iter()
+        .all(|xs| xs.windows(2).all(|pair| pair[0] == pair[1])));
     assert!(columns[0][0] > columns[1][0]);
 
     let (_, wrapped) = render(&format!(
@@ -273,7 +280,10 @@ fn entity_compartments_and_class_legend_use_measured_text_columns() {
         items.iter().find_map(|item| match &item.paint {
             Paint::Group { items, .. } => legend_text(items),
             Paint::Text { text, .. }
-                if text.lines.iter().any(|line| line.text.contains("Inventory records")) =>
+                if text
+                    .lines
+                    .iter()
+                    .any(|line| line.text.contains("Inventory records")) =>
             {
                 Some(text)
             }
@@ -282,18 +292,28 @@ fn entity_compartments_and_class_legend_use_measured_text_columns() {
     }
     let legend = legend_text(&natural.scene.items).unwrap();
     let bounds = |word| {
-        legend.rich.iter().find_map(|part| match &part.paint {
-            FragmentPaint::Text(line) if line.text == word => Some(part.bounds),
-            _ => None,
-        }).unwrap()
+        legend
+            .rich
+            .iter()
+            .find_map(|part| match &part.paint {
+                FragmentPaint::Text(line) if line.text == word => Some(part.bounds),
+                _ => None,
+            })
+            .unwrap()
     };
     let current = bounds("Current").origin;
     let previous = bounds("Previous").origin;
     assert_eq!(current.x, previous.x);
     assert!(current.y < previous.y);
     let right = |rect: diagrs::graphics::Rect| rect.origin.x + rect.size.width;
-    assert!((right(bounds("Pending"))
-        - right(bounds("Recorded counts and their monthly reconciliation status"))).abs() < 1e-9);
+    assert!(
+        (right(bounds("Pending"))
+            - right(bounds(
+                "Recorded counts and their monthly reconciliation status"
+            )))
+        .abs()
+            < 1e-9
+    );
 }
 
 #[test]
@@ -723,9 +743,10 @@ fn class_and_er_render_source_linked_endpoint_shapes_and_labels() {
                 }
                 _ => continue,
             };
-            if commands
-                .iter()
-                .any(|step| matches!(step, PathCommand::Cubic(..)))
+            if matches!(commands.last(), Some(PathCommand::Close))
+                && commands
+                    .iter()
+                    .any(|step| matches!(step, PathCommand::Cubic(..)))
             {
                 circle_count += 1;
             } else {
@@ -884,7 +905,7 @@ fn horizontal_multiplicities_have_measured_clearance() {
         structural::{presentation::uml::ClassObject, uml::class::Class},
     };
     let (block, rendered) = render(
-        "left to right direction\nclass A\nclass B\nA \"one or none\" -- \"one or more\" B : owns",
+        "!pragma layout elk\nleft to right direction\nclass A\nclass B\nA \"one or none\" -- \"one or more\" B : owns",
     );
     let model = block.model::<Class>().unwrap();
     let relation = model.graph().relations()[0].id;
@@ -926,7 +947,11 @@ fn horizontal_multiplicities_have_measured_clearance() {
         placement.endpoint_labels[id],
         [Some(source.origin), Some(target.origin)]
     );
-    assert!(source.origin.x < target.origin.x);
+    let route = &placement.edges[id].route;
+    assert!(
+        source.origin.x < target.origin.x,
+        "endpoint labels {source:?}, {target:?}, cards {node_bounds:?}, route {route:?}"
+    );
     let overlaps = |a: Rect, b: Rect| {
         a.origin.x < b.origin.x + b.size.width
             && b.origin.x < a.origin.x + a.size.width

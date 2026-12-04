@@ -741,7 +741,11 @@ impl Layout<'_> {
                     };
                     self.placed.event_rows.insert(event_id, row);
                 }
-                MeasuredEvent::Annotation { height, message, side } => {
+                MeasuredEvent::Annotation {
+                    height,
+                    message,
+                    side,
+                } => {
                     let row = if let Some(message) = message {
                         let arrow = *self.placed.event_rows.get(message).ok_or_else(|| {
                             LayoutIssue::new(

@@ -172,12 +172,24 @@ fn unchanged_c4_exports_library_styles_and_measured_sprite() {
     let api_fill = Color(67, 141, 213);
     let user_card = card(&rendered.prepared, user_fill);
     let api_card = card(&rendered.prepared, api_fill);
-    let point_box = |origin| Rect {
-        origin,
-        size: Default::default(),
+    // Graphviz spline endpoints can sit a fraction of a pixel outside the card.
+    let touches_card = |point: Point, bounds: Rect| {
+        let tolerance = 0.8;
+        point.x >= bounds.origin.x - tolerance
+            && point.y >= bounds.origin.y - tolerance
+            && point.x <= bounds.origin.x + bounds.size.width + tolerance
+            && point.y <= bounds.origin.y + bounds.size.height + tolerance
     };
-    assert!(contained(point_box(route[0]), user_card));
-    assert!(contained(point_box(*route.last().unwrap()), api_card));
+    assert!(
+        touches_card(route[0], user_card),
+        "route starts at {:?}, user card is {user_card:?}",
+        route[0]
+    );
+    assert!(
+        touches_card(*route.last().unwrap(), api_card),
+        "route ends at {:?}, API card is {api_card:?}",
+        route.last().unwrap()
+    );
 
     let mut sprite_origin = None;
     for item in &rendered.prepared.scene.items {

@@ -66,8 +66,18 @@ fn prepare_with_resolver(
         .unwrap();
     let blocks = app.analyze(NOTATION, &source).unwrap();
     blocks[0].validate_strict().unwrap();
-    let engine = blocks[0].model::<diagrs::structural::Structural>().is_some().then_some("elk");
-    app.prepare(&blocks[0], RenderOptions { engine, ..RenderOptions::default() }).unwrap()
+    let engine = blocks[0]
+        .model::<diagrs::structural::Structural>()
+        .is_some()
+        .then_some("elk");
+    app.prepare(
+        &blocks[0],
+        RenderOptions {
+            engine,
+            ..RenderOptions::default()
+        },
+    )
+    .unwrap()
 }
 
 fn items(scene: &Prepared) -> Vec<&Item> {
@@ -92,17 +102,17 @@ fn note(prepared: &Prepared) -> (OccurrenceId, Rect) {
 }
 
 fn folded_note_bounds(item: &Item) -> Option<Rect> {
-    let Paint::Path { commands, fill: Some(NOTE), .. } = &item.paint else {
+    let Paint::Path {
+        commands,
+        fill: Some(NOTE),
+        ..
+    } = &item.paint
+    else {
         return None;
     };
-    let [
-        PathCommand::Move(origin),
-        PathCommand::Line(top_fold),
-        PathCommand::Line(right_fold),
-        PathCommand::Line(bottom_right),
-        PathCommand::Line(bottom_left),
-        PathCommand::Close,
-    ] = commands.as_slice() else {
+    let [PathCommand::Move(origin), PathCommand::Line(top_fold), PathCommand::Line(right_fold), PathCommand::Line(bottom_right), PathCommand::Line(bottom_left), PathCommand::Close] =
+        commands.as_slice()
+    else {
         return None;
     };
     assert_eq!(top_fold.y, origin.y);
@@ -148,8 +158,11 @@ fn filled_callout(prepared: &Prepared, id: OccurrenceId) -> &[PathCommand] {
     items(prepared)
         .into_iter()
         .find_map(|item| match &item.paint {
-            Paint::Path { commands, fill: Some(NOTE), .. }
-                if item.occurrence == Some(id) && commands.len() == 9 => Some(commands.as_slice()),
+            Paint::Path {
+                commands,
+                fill: Some(NOTE),
+                ..
+            } if item.occurrence == Some(id) && commands.len() == 9 => Some(commands.as_slice()),
             _ => None,
         })
         .expect("note body and pointer share one outline")
@@ -355,7 +368,12 @@ fn folded_sequence_notes_keep_content_clear_of_the_seam() {
         if folded_note_bounds(window[0]).is_none() {
             continue;
         }
-        let Paint::Path { commands, fill: None, stroke: Some(_) } = &window[1].paint else {
+        let Paint::Path {
+            commands,
+            fill: None,
+            stroke: Some(_),
+        } = &window[1].paint
+        else {
             panic!("expected a stroked fold seam");
         };
         let [PathCommand::Move(fold), PathCommand::Line(corner), PathCommand::Line(_)] =
@@ -390,7 +408,8 @@ fn folded_standalone_note_viewport_contains_the_authored_border() {
                 stroke: Some((Color(255, 0, 0), width)),
                 fill: Some(_),
                 ..
-            } = &item.paint else {
+            } = &item.paint
+            else {
                 return None;
             };
             let PathCommand::Line(right_fold) = commands[2] else {
@@ -404,7 +423,10 @@ fn folded_standalone_note_viewport_contains_the_authored_border() {
         .into_iter()
         .find_map(|item| match &item.paint {
             Paint::Text { origin, text, .. }
-                if text.lines.first().is_some_and(|line| line.text == "Dispatch checklist") =>
+                if text
+                    .lines
+                    .first()
+                    .is_some_and(|line| line.text == "Dispatch checklist") =>
             {
                 Some(origin.x + text.size.width)
             }
@@ -436,24 +458,38 @@ fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
                     if text.lines.first().is_some_and(|line| line.text == first) =>
                 {
                     if text.rich.is_empty() {
-                        Some(text.lines.iter().map(|line| {
-                            let Some(PathCommand::Move(at)) = line.outline.first() else {
-                                panic!("missing line outline");
-                            };
-                            at.x
-                        }).collect::<Vec<_>>())
+                        Some(
+                            text.lines
+                                .iter()
+                                .map(|line| {
+                                    let Some(PathCommand::Move(at)) = line.outline.first() else {
+                                        panic!("missing line outline");
+                                    };
+                                    at.x
+                                })
+                                .collect::<Vec<_>>(),
+                        )
                     } else {
-                        Some(text.rich.iter().filter_map(|part| {
-                            matches!(part.paint, FragmentPaint::Text(_))
-                                .then_some(part.bounds.origin.x)
-                        }).collect())
+                        Some(
+                            text.rich
+                                .iter()
+                                .filter_map(|part| {
+                                    matches!(part.paint, FragmentPaint::Text(_))
+                                        .then_some(part.bounds.origin.x)
+                                })
+                                .collect(),
+                        )
                     }
                 }
                 _ => None,
             })
             .unwrap_or_else(|| panic!("missing {first}"))
     };
-    for role in ["Wide participant heading", "Wide service heading", "Wide delay caption"] {
+    for role in [
+        "Wide participant heading",
+        "Wide service heading",
+        "Wide delay caption",
+    ] {
         let x = line_starts(&prepared, role);
         assert!(x[0] < x[1], "{role}");
     }
@@ -477,7 +513,8 @@ fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
     let (long_id, long) = messages.next().unwrap();
     let (following_id, following) = messages.next().unwrap();
     let scene = items(&prepared);
-    let request_notes: Vec<_> = scene.iter()
+    let request_notes: Vec<_> = scene
+        .iter()
         .filter(|item| item.occurrence == Some(*request_id))
         .filter_map(|item| folded_note_bounds(item))
         .collect();
@@ -489,7 +526,8 @@ fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
     assert!((right.origin.y - left.origin.y).abs() < 1e-9);
     assert!(left.origin.y + left.size.height < below.origin.y);
 
-    let long_note = scene.iter()
+    let long_note = scene
+        .iter()
         .filter(|item| item.occurrence == Some(*long_id))
         .find_map(|item| folded_note_bounds(item))
         .unwrap();
@@ -502,7 +540,10 @@ fn sequence_text_roles_and_compact_message_notes_keep_their_clearance() {
     assert!(long_note.origin.y + long_note.size.height < following_label.y);
     assert!(long_note.origin.x + long_note.size.width < frame.origin.x + frame.size.width);
     assert!(long_note.origin.y + long_note.size.height < frame.origin.y + frame.size.height);
-    assert_eq!(long.route[1].x - long.route[0].x, short.route[1].x - short.route[0].x);
+    assert_eq!(
+        long.route[1].x - long.route[0].x,
+        short.route[1].x - short.route[0].x
+    );
     assert!(layout.event_rows[following_id] > long.route[3].y);
     assert!(png_contains(&prepared, [255, 249, 218, 255]));
 }

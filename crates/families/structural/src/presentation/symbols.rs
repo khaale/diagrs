@@ -880,7 +880,10 @@ mod tests {
             assert!((endpoint.y - expected.y).abs() < 1e-8);
             // The authored notes attach on each cap's midpoint, which touches
             // the corresponding edge of the layout's bounding rectangle.
-            assert_eq!(note_anchor(symbol, bounds, &outline, placement), bounds);
+            assert_eq!(
+                note_anchor(Some(symbol), bounds, &outline, placement),
+                bounds
+            );
         }
     }
 }

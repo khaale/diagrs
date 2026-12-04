@@ -1358,7 +1358,11 @@ pub fn annotate_with_note_anchors<'a, Id, A: Into<NoteAnchor>>(
                 && annotation.note_shape == NoteShape::Folded
                 && !annotation.style.has_transparent_stroke()
             {
-                let stroke_width = annotation.style.stroke_width.as_ref().map_or(1.0, |v| v.value);
+                let stroke_width = annotation
+                    .style
+                    .stroke_width
+                    .as_ref()
+                    .map_or(1.0, |v| v.value);
                 INSET.max(FOLDED_NOTE_RIGHT_INSET + stroke_width / 2.0)
             } else {
                 INSET

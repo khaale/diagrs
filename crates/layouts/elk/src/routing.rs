@@ -720,8 +720,16 @@ pub(super) fn route_unranked(
         let route = if let Some(rows) = graph.row_anchors.get(&edge.id) {
             let horizontal = a.origin.x >= right(b) || b.origin.x >= right(a);
             let facing_right = start.x < end.x;
-            start.x = if !horizontal || facing_right { right(a) } else { a.origin.x };
-            end.x = if !horizontal || !facing_right { right(b) } else { b.origin.x };
+            start.x = if !horizontal || facing_right {
+                right(a)
+            } else {
+                a.origin.x
+            };
+            end.x = if !horizontal || !facing_right {
+                right(b)
+            } else {
+                b.origin.x
+            };
             if let Some(row) = rows[0] {
                 start.y = a.origin.y + row.offset_y;
             }
@@ -1037,7 +1045,10 @@ pub(super) fn place_relation_note(
     reserved: Option<Rect>,
     annotation: usize,
 ) -> Option<diagrs_graphics::PlacedNote> {
-    let labels = graph.edges.iter().filter_map(|edge| label_obstacle(edge, placed));
+    let labels = graph
+        .edges
+        .iter()
+        .filter_map(|edge| label_obstacle(edge, placed));
     let occupied: Vec<_> = obstacles(graph, placed).into_iter().chain(labels).collect();
     let adjacent = || {
         let bounds: Vec<_> = occupied.iter().map(|item| item.bounds).collect();
@@ -1052,7 +1063,10 @@ pub(super) fn place_relation_note(
                 || occupied.iter().any(|item| {
                     overlaps(note.bounds, item.bounds)
                         || (item.kind != ObstacleKind::EdgeLabel(edge)
-                            && note.leader.windows(2).any(|p| hits(p[0], p[1], item.bounds)))
+                            && note
+                                .leader
+                                .windows(2)
+                                .any(|p| hits(p[0], p[1], item.bounds)))
                 })
             {
                 return false;
@@ -1060,9 +1074,10 @@ pub(super) fn place_relation_note(
             let leader = simplify(note.leader.iter().copied());
             placed.edges.iter().all(|(&id, shaft)| {
                 id == edge
-                    || shaft.route.windows(2).all(|s| {
-                        leader.windows(2).all(|p| !touches(p[0], p[1], s[0], s[1]))
-                    })
+                    || shaft
+                        .route
+                        .windows(2)
+                        .all(|s| leader.windows(2).all(|p| !touches(p[0], p[1], s[0], s[1])))
             })
         })
 }

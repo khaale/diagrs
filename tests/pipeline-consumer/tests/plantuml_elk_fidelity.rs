@@ -421,8 +421,14 @@ B --> C
 @enduml
 "#;
     let noted_source = source
-        .replace("A --> B : Saves request", "A --> B : Saves request\nnote bottom on link : Queues a copy")
-        .replace("B --> C", "B --> C\nnote top on link : Watches the retry queue");
+        .replace(
+            "A --> B : Saves request",
+            "A --> B : Saves request\nnote bottom on link : Queues a copy",
+        )
+        .replace(
+            "B --> C",
+            "B --> C\nnote top on link : Watches the retry queue",
+        );
     let plain = prepare(&app, source, None);
     let noted = prepare(&app, &noted_source, None);
     let plain = plain.placement::<PlacedGraph>().unwrap();
@@ -434,7 +440,10 @@ B --> C
     assert!(placed.size.width > plain.size.width);
     for (index, edge) in measured.edges.iter().enumerate() {
         let geometry = &placed.edges[&edge.id];
-        assert!(on_border(placed.nodes[&edge.from].bounds, geometry.route[0]));
+        assert!(on_border(
+            placed.nodes[&edge.from].bounds,
+            geometry.route[0]
+        ));
         assert!(on_border(
             placed.nodes[&edge.to].bounds,
             *geometry.route.last().unwrap()

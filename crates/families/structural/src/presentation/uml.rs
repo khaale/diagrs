@@ -11,8 +11,8 @@ use diagrs_core::{
 };
 use diagrs_graphics::{
     annotate_with_note_anchors, AnnotationLabel, Color, Font, Item, LightTheme as Theme,
-    MeasuredText, NoteTarget, OccurrenceId as Id, Paint, PathCommand as Path, Point,
-    Presenter, Rect, Scene, Size, Strength,
+    MeasuredText, NoteTarget, OccurrenceId as Id, Paint, PathCommand as Path, Point, Presenter,
+    Rect, Scene, Size, Strength,
 };
 
 use super::{
@@ -1555,21 +1555,31 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
                 }
             }
         }
-        let diamond_labels = view.edges.iter().filter_map(|(id, edge)| {
-            if F::KEY != Object::KEY
-                || !endpoint_labels.contains_key(id)
-                || !matches!(view.edge_ends[id].start, Ending::Diamond { .. })
-            {
-                return None;
-            }
-            let stroke_width = view.source.connector_styles.get(&view.origins[id.0])
-                .and_then(|style| style.stroke_width.as_ref())
-                .map_or(1.0, |width| width.value);
-            Some((*id, DiamondLabelClearance {
-                target_arrow: matches!(edge.ending, Ending::Arrow),
-                stroke_width,
-            }))
-        }).collect();
+        let diamond_labels = view
+            .edges
+            .iter()
+            .filter_map(|(id, edge)| {
+                if F::KEY != Object::KEY
+                    || !endpoint_labels.contains_key(id)
+                    || !matches!(view.edge_ends[id].start, Ending::Diamond { .. })
+                {
+                    return None;
+                }
+                let stroke_width = view
+                    .source
+                    .connector_styles
+                    .get(&view.origins[id.0])
+                    .and_then(|style| style.stroke_width.as_ref())
+                    .map_or(1.0, |width| width.value);
+                Some((
+                    *id,
+                    DiamondLabelClearance {
+                        target_arrow: matches!(edge.ending, Ending::Arrow),
+                        stroke_width,
+                    },
+                ))
+            })
+            .collect();
         let axis = view.source.sideways.map(|sideways| {
             if sideways {
                 Direction::Right
@@ -2130,7 +2140,11 @@ fn paint_ending(
         Ending::None => tip,
         Ending::Arrow | Ending::Triangle => {
             let triangle = matches!(ending, Ending::Triangle);
-            let depth = if triangle { 12.0 } else { endpoint_labels::ARROW_DEPTH };
+            let depth = if triangle {
+                12.0
+            } else {
+                endpoint_labels::ARROW_DEPTH
+            };
             let mut path = vec![
                 Path::Move(at(depth, 4.0)),
                 Path::Line(tip),
