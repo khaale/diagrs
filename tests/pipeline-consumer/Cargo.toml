@@ -9,6 +9,7 @@ render = ["diagrs/structural-render", "diagrs/svg", "diagrs/png", "dep:png", "de
 sequence-render = ["diagrs/sequence-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
 data-render = ["diagrs/data-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
 uml-render = ["diagrs/uml-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
+tala = ["render", "uml-render", "diagrs/tala"]
 classic-layout = ["uml-render", "diagrs/graphviz", "diagrs/graphviz-rust"]
 activity-render = ["diagrs/activity-render", "diagrs/svg", "diagrs/png", "dep:png", "dep:roxmltree"]
 

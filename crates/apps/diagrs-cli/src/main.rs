@@ -181,7 +181,7 @@ fn run(command: Command) -> Result<(), Failure> {
                 Files::KEY: ["outline"], StructuredData::KEY: ["outline"],
                 Class::KEY: structural_engines(), Object::KEY: structural_engines(),
                 UseCase::KEY: structural_engines(), Deployment::KEY: structural_engines(),
-                StateMachine::KEY: ["elk"], Timing::KEY: ["timing"],
+                StateMachine::KEY: state_engines(), Timing::KEY: ["timing"],
             },
             "exporters": [Format::Svg.key(), Format::Png.key()],
         })),
@@ -189,11 +189,22 @@ fn run(command: Command) -> Result<(), Failure> {
 }
 
 fn structural_engines() -> &'static [&'static str] {
-    if cfg!(any(target_os = "macos", target_os = "linux")) {
-        &["elk", "graphviz", "graphviz-rust"]
-    } else {
-        &["elk", "graphviz-rust"]
-    }
+    &[
+        "elk",
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        "graphviz",
+        "graphviz-rust",
+        #[cfg(all(feature = "tala", not(target_arch = "wasm32")))]
+        "tala",
+    ]
+}
+
+fn state_engines() -> &'static [&'static str] {
+    &[
+        "elk",
+        #[cfg(all(feature = "tala", not(target_arch = "wasm32")))]
+        "tala",
+    ]
 }
 
 fn analysis(input: Input) -> Result<(Application, &'static str, SourceFile), Failure> {

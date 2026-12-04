@@ -38,6 +38,7 @@ where
     let mut relationship_positions = std::collections::BTreeMap::new();
     let mut entity_positions = std::collections::BTreeMap::new();
     let mut declaration_positions = HashMap::new();
+    let mut package_layout = Vec::new();
     let mut declarations = Vec::new();
     let mut directives = Vec::new();
     let mut sectioned_bodies = std::collections::HashSet::new();
@@ -199,6 +200,9 @@ where
                                 model.set_spot(id, spot.clone());
                             }
                             if is_package {
+                                if *declaration_kind == DeclarationKind::Package && *opens_body {
+                                    package_layout.push((id, scope, origin));
+                                }
                                 names.packages.insert((scope, key), id);
                                 names.package_paths.insert(id, (scope, qualified.clone()));
                                 if enclosure.is_some() {
@@ -838,6 +842,45 @@ where
             })
         },
     );
+    for (subject, scope, declaration) in package_layout {
+        for (hint, span) in ast
+            .expanded
+            .layout_comments
+            .for_package(ast.expanded, declaration)
+        {
+            let data = presentation.data_mut();
+            let settings = data.package_placement.entry(subject.into()).or_default();
+            if let Err(diagnostic) =
+                crate::layout_directives::apply_hint(settings, hint, span, |name| {
+                    let target = names
+                        .resolve_package(scope, name)
+                        .filter(|target| !names.enclosures.contains(target))
+                        .map_or_else(
+                            || {
+                                let mut candidates =
+                                    names.packages.iter().filter(|((_, key), id)| {
+                                        *key == name && !names.enclosures.contains(id)
+                                    });
+                                let (_, target) = candidates
+                                    .next()
+                                    .ok_or_else(|| format!("Unknown TALA package target {name}"))?;
+                                if candidates.next().is_some() {
+                                    return Err(format!("Ambiguous TALA package target {name}"));
+                                }
+                                Ok(*target)
+                            },
+                            Ok,
+                        )?;
+                    if target == subject {
+                        return Err(format!("TALA package cannot be near itself ({name})"));
+                    }
+                    Ok(target.into())
+                })
+            {
+                data.package_layout_diagnostics.push(diagnostic);
+            }
+        }
+    }
     presentation
         .attach(Block::new::<F>(ast.expanded.source.clone(), model).with_diagnostics(diagnostics))
 }

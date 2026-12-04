@@ -22,7 +22,8 @@ use diagrs_graphics::{
 
 use crate::{
     ComponentStyle, Direction, Element, ElementId, ElementKind, LabelAlignment, LabelBand, Model,
-    PortKind, Presentation, RelationId, RelationKind, Sockets, Structural, Symbol,
+    PackagePlacement, PortKind, Presentation, RelationId, RelationKind, Sockets, Structural,
+    Symbol,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -147,6 +148,8 @@ pub struct View {
     pub conventional_layout: Option<ConventionalLayout>,
     pub orientation: Option<Constraint<Direction>>,
     pub document: diagrs_core::DocumentPresentation<ElementId>,
+    package_placement: BTreeMap<OccurrenceId, PackagePlacement<OccurrenceId>>,
+    package_layout_diagnostics: Vec<diagrs_core::Diagnostic>,
     groups: Vec<Vec<OccurrenceId>>,
     group_base: usize,
 }
@@ -466,8 +469,38 @@ pub struct DiamondLabelClearance {
     pub stroke_width: f64,
 }
 
+/// Paint information that can affect node sizing and route clearance.
+#[derive(Clone, Debug)]
+pub struct NodeAppearance {
+    pub kind: ElementKind,
+    pub style: Style,
+    pub label: String,
+    pub has_rich_label: bool,
+    pub has_link: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct EdgeAppearance {
+    pub kind: RelationKind,
+    pub label: Option<String>,
+    pub stroke: Color,
+    pub stroke_width: f64,
+    pub stroke_opacity: Option<u8>,
+    pub transparent_stroke: bool,
+    pub head_visible: bool,
+    pub has_parallel_shaft: bool,
+    pub dash: Option<diagrs_core::DashPattern>,
+    pub text: Color,
+    pub font_name: Option<String>,
+    pub italic: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct MeasuredGraph {
+    pub package_placement: BTreeMap<OccurrenceId, PackagePlacement<OccurrenceId>>,
+    pub package_layout_diagnostics: Vec<diagrs_core::Diagnostic>,
+    pub node_appearance: BTreeMap<OccurrenceId, NodeAppearance>,
+    pub edge_appearance: BTreeMap<OccurrenceId, EdgeAppearance>,
     pub nodes: Vec<MeasuredNode>,
     pub ports: Vec<MeasuredPort>,
     pub edges: Vec<MeasuredEdge>,
@@ -667,6 +700,8 @@ fn curve_commands(paths: &[CubicPath], start: Point, end: Point) -> Vec<PathComm
 
 #[derive(Clone, Debug, Default)]
 pub struct PlacedGraph {
+    /// Optional paint extent in the root frame. Fitting it never changes the returned placement.
+    pub paint_bounds: Option<Rect>,
     pub size: Size,
     pub nodes: BTreeMap<OccurrenceId, PlacedNode>,
     pub ports: BTreeMap<OccurrenceId, PlacedPort>,
@@ -681,6 +716,17 @@ pub struct PlacedGraph {
 }
 
 impl PlacedGraph {
+    fn for_paint(&self) -> std::borrow::Cow<'_, Self> {
+        match self.paint_bounds {
+            Some(bounds) => {
+                let mut placement = self.clone();
+                placement.include_bounds(bounds);
+                std::borrow::Cow::Owned(placement)
+            }
+            None => std::borrow::Cow::Borrowed(self),
+        }
+    }
+
     /// Expand the layout viewport to contain additional geometry.
     pub fn include_bounds(&mut self, bounds: Rect) {
         let offset = Point {
@@ -1105,6 +1151,18 @@ impl StructuralPresenter {
             document,
             default_direction: presentation.and_then(|data| data.default_direction),
             conventional_layout: presentation.and_then(|data| data.conventional_layout.clone()),
+            package_placement: presentation
+                .into_iter()
+                .flat_map(|data| &data.package_placement)
+                .filter_map(|(id, settings)| {
+                    Some((
+                        *ids.get(id)?,
+                        settings.map_near(|target| ids.get(target).copied()),
+                    ))
+                })
+                .collect(),
+            package_layout_diagnostics: presentation
+                .map_or_else(Vec::new, |data| data.package_layout_diagnostics.clone()),
             groups,
             group_base: model.elements().len() + model.relations().len(),
         };
@@ -1129,6 +1187,8 @@ impl StructuralPresenter {
         measured: &MeasuredGraph,
         placed: &PlacedGraph,
     ) -> Scene {
+        let placement = placed.for_paint();
+        let placed = placement.as_ref();
         let mut scene = Scene {
             size: placed.size,
             ..Scene::default()
@@ -1709,6 +1769,60 @@ impl Presenter for StructuralPresenter {
     ) -> MeasuredGraph {
         let parents: HashSet<_> = view.nodes.iter().filter_map(|node| node.parent).collect();
         let mut result = MeasuredGraph {
+            package_placement: view.package_placement.clone(),
+            package_layout_diagnostics: view.package_layout_diagnostics.clone(),
+            node_appearance: view
+                .nodes
+                .iter()
+                .map(|node| {
+                    let has_link = view.association(node.id).is_some_and(|association| {
+                        match association.model {
+                            ModelObject::Element(id) => view.document.object_link(id).is_some(),
+                            ModelObject::Relation(_) => false,
+                        }
+                    });
+                    (
+                        node.id,
+                        NodeAppearance {
+                            kind: node.kind,
+                            style: node.style.clone(),
+                            label: node.labels.join("\n"),
+                            has_rich_label: node.rich_label.is_some(),
+                            has_link,
+                        },
+                    )
+                })
+                .collect(),
+            edge_appearance: view
+                .edges
+                .iter()
+                .filter(|edge| !edge.hidden)
+                .map(|edge| {
+                    (
+                        edge.id,
+                        EdgeAppearance {
+                            kind: edge.kind,
+                            label: edge.label.clone(),
+                            stroke: edge.stroke,
+                            stroke_width: edge.stroke_width,
+                            stroke_opacity: edge.stroke_opacity,
+                            transparent_stroke: edge.transparent_stroke,
+                            head_visible: !edge.transparent_head
+                                && edge.head_opacity != Some(0)
+                                && (!edge.transparent_stroke || edge.head_color.is_some()),
+                            has_parallel_shaft: edge.parallel_colors.iter().enumerate().any(
+                                |(index, _)| {
+                                    edge.parallel_opacities.get(index).copied().flatten() != Some(0)
+                                },
+                            ),
+                            dash: edge.dash,
+                            text: edge.text,
+                            font_name: edge.font_name.clone(),
+                            italic: edge.italic,
+                        },
+                    )
+                })
+                .collect(),
             orientation: view.orientation.clone(),
             default_direction: view.default_direction,
             conventional_layout: view.conventional_layout.clone(),

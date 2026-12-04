@@ -35,7 +35,11 @@ impl Ast<'_> {
     }
 
     pub(crate) fn lower(&self) -> Block {
-        self.lower_block().with_notation(crate::NOTATION)
+        let (selector, diagnostics) = self.expanded.layout_comments.selector(self.expanded);
+        self.lower_block()
+            .with_notation(crate::NOTATION)
+            .with_source_engine_override(selector)
+            .with_diagnostics(diagnostics)
     }
 
     fn lower_block(&self) -> Block {
@@ -162,6 +166,7 @@ impl<'a> Lowerer<'a> {
         self.presentation.relation_style.fill_end = None;
         use crate::visibility::{self, Selector};
         let mut engine_request = None;
+        let mut package_declarations = Vec::new();
         let mut visibility_rules = Vec::new();
         self.presentation.sideways = ast.nodes().iter().rev().find_map(|node| {
             if let NodeKind::Shared(Command::Orientation { sideways }) = node.kind {
@@ -191,6 +196,11 @@ impl<'a> Lowerer<'a> {
                     };
                     if let Some(id) = element {
                         entity_positions.insert(span.bytes().start, id);
+                        if declaration.kind == DeclarationKind::Package
+                            && declaration.opens_container
+                        {
+                            package_declarations.push((id, origin));
+                        }
                         let rich = crate::creole::label(
                             self.expanded,
                             span,
@@ -559,6 +569,32 @@ impl<'a> Lowerer<'a> {
                             }
                         }
                     }
+                }
+            }
+        }
+        for (subject, declaration) in package_declarations {
+            for (hint, span) in self
+                .expanded
+                .layout_comments
+                .for_package(self.expanded, declaration)
+            {
+                let settings = self
+                    .presentation
+                    .package_placement
+                    .entry(subject)
+                    .or_default();
+                if let Err(diagnostic) =
+                    crate::layout_directives::apply_hint(settings, hint, span, |name| {
+                        crate::layout_directives::resolve_component_package(
+                            &self.model,
+                            subject,
+                            name,
+                        )
+                    })
+                {
+                    self.presentation
+                        .package_layout_diagnostics
+                        .push(diagnostic);
                 }
             }
         }

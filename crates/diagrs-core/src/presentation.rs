@@ -456,10 +456,48 @@ pub enum UmlNodeKey {
     Member(usize),
 }
 
+/// Authored placement controls keyed by the subject in the surrounding graph.
+#[derive(Clone, Debug)]
+pub struct PackagePlacement<Id> {
+    pub near: Option<Styled<Id>>,
+    pub direction: Option<Styled<Direction>>,
+    pub position: Option<Styled<[i64; 2]>>,
+}
+
+impl<Id> Default for PackagePlacement<Id> {
+    fn default() -> Self {
+        Self {
+            near: None,
+            direction: None,
+            position: None,
+        }
+    }
+}
+
+impl<Id> PackagePlacement<Id> {
+    pub fn map_near<Other>(
+        &self,
+        resolve: impl FnOnce(&Id) -> Option<Other>,
+    ) -> PackagePlacement<Other> {
+        PackagePlacement {
+            near: self.near.as_ref().and_then(|near| {
+                Some(Styled {
+                    value: resolve(&near.value)?,
+                    origin: near.origin.clone(),
+                })
+            }),
+            direction: self.direction.clone(),
+            position: self.position.clone(),
+        }
+    }
+}
+
 /// Source-prepared labels shared by typed UML presenters. The frontend keeps
 /// authored markup and resource snapshots separate from the semantic model.
 #[derive(Clone, Debug, Default)]
 pub struct UmlPresentation {
+    pub package_placement: std::collections::HashMap<UmlNodeKey, PackagePlacement<UmlNodeKey>>,
+    pub package_layout_diagnostics: Vec<crate::Diagnostic>,
     pub document: DocumentPresentation<UmlNodeKey>,
     pub canvas: Option<Styled<[u8; 3]>>,
     pub canvas_decoration: CanvasDecoration,

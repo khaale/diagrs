@@ -30,6 +30,7 @@ use crate::input::{
 };
 
 pub struct ExpandedBlock {
+    pub(crate) layout_comments: crate::layout_directives::Comments,
     pub(crate) creole: bool,
     pub(crate) source: SourceSpan,
     pub(crate) text: ExpandedText,
@@ -476,6 +477,7 @@ impl<'a> Expander<'a> {
             })
             .collect();
         ExpandedBlock {
+            layout_comments: block.layout_comments.clone(),
             creole: block.dialect == crate::Dialect::Creole,
             source: block.span.clone(),
             text,

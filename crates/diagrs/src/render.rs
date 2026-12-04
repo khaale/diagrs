@@ -314,6 +314,8 @@ pub fn structural_pipeline(
         });
     }
     pipeline.set_library_engine("elk");
+    #[cfg(all(feature = "tala", not(target_arch = "wasm32")))]
+    pipeline.register_engine("tala", diagrs_tala::Tala);
     #[cfg(all(feature = "graphviz", any(target_os = "macos", target_os = "linux")))]
     pipeline.register_engine("graphviz", diagrs_graphviz::Graphviz);
     #[cfg(feature = "graphviz-rust")]
@@ -375,6 +377,8 @@ where
         RenderPipeline::new(diagrs_structural::presentation::uml::CompoundPresenter::new(font));
     pipeline.register_engine("elk", diagrs_elk::Elk::default());
     pipeline.set_library_engine("elk");
+    #[cfg(all(feature = "tala", not(target_arch = "wasm32")))]
+    pipeline.register_engine("tala", diagrs_tala::Tala);
     #[cfg(any(
         feature = "graphviz-rust",
         all(feature = "graphviz", any(target_os = "macos", target_os = "linux"))
@@ -461,7 +465,10 @@ impl<P: Presenter> ErasedPipeline for RenderPipeline<P> {
         let model = block
             .model::<P::Family>()
             .ok_or_else(|| RenderError::new(block, None, RenderErrorKind::IncompatibleFamily))?;
-        let source = block.engine_request().filter(|_| options.engine.is_none());
+        let source = block
+            .source_engine_override()
+            .or_else(|| block.engine_request())
+            .filter(|_| options.engine.is_none());
         let selected = options
             .engine
             .or(source.map(|request| request.name.as_str()))

@@ -428,6 +428,8 @@ impl<F: CompoundFamily> CompoundPresenter<F> {
         measured_graph: &MeasuredGraph,
         placement: &PlacedGraph,
     ) -> Scene {
+        let paint_placement = placement.for_paint();
+        let placement = paint_placement.as_ref();
         let mut scene = Scene {
             size: placement.size,
             ..Scene::default()
@@ -1625,7 +1627,22 @@ impl<F: CompoundFamily> Presenter for CompoundPresenter<F> {
         } else {
             BTreeMap::new()
         };
+        let occurrences: HashMap<_, _> =
+            view.node_keys.iter().map(|(id, key)| (*key, *id)).collect();
+        let package_placement = view
+            .source
+            .package_placement
+            .iter()
+            .filter_map(|(key, placement)| {
+                Some((
+                    *occurrences.get(key)?,
+                    placement.map_near(|target| occurrences.get(target).copied()),
+                ))
+            })
+            .collect();
         MeasuredGraph {
+            package_placement,
+            package_layout_diagnostics: view.source.package_layout_diagnostics.clone(),
             placement_links,
             compound_terminals,
             clear_edge_labels: F::CLEAR_EDGE_LABELS,

@@ -53,6 +53,25 @@ across commands.
 commands in the same executable. Release bundles include sibling `plantuml`
 and `mmdc` shell launchers (or `.cmd` launchers on Windows).
 
+## Optional TALA layout
+
+Install the native command with TALA using Rust 1.98.1 or later.
+
+```sh
+cargo +1.99.0 install --locked --path crates/apps/diagrs-cli --features tala
+diagrs render --notation plantuml --engine tala --format svg diagram.puml
+```
+
+The existing `--layout` flag and its `--engine` alias override selections
+authored in the input for that call. In a PlantUML header, add
+`' @diagrs engine tala` to select TALA for that block. The ordinary
+`!pragma layout elk` can stay in the header for Java PlantUML. The same
+per-block selection applies in `diagrs plantuml --svg --pipe`.
+
+TALA-enabled distributions include the pinned dependency's license,
+third-party notices and corresponding source location.
+[Build, package and verify TALA](../../../docs/compatibility/plantuml-tala.md)
+
 ## Input permissions
 
 All seven effects start disabled on each invocation.

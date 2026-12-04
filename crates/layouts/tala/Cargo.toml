@@ -1,0 +1,15 @@
+[package]
+name = "diagrs-tala"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+native = ["dep:d2-rs-tala", "dep:diagrs-core", "dep:diagrs-graphics", "dep:diagrs-structural", "dep:serde_json"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+d2-rs-tala = { git = "https://github.com/nelsonjchen/d2-rs.git", rev = "3d5c615d23b8b567373c6f9fedc28df4adac03c8", optional = true }
+diagrs-core = { path = "../../diagrs-core", optional = true }
+diagrs-graphics = { path = "../../diagrs-graphics", optional = true }
+diagrs-structural = { path = "../../families/structural", features = ["presentation"], optional = true }
+serde_json = { version = "1", optional = true }

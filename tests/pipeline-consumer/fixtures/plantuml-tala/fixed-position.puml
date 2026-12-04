@@ -1,0 +1,12 @@
+@startuml
+' @diagrs engine tala
+!pragma layout elk
+package Presentation as presentation {
+  component Controller
+}
+package "Data Transfer Objects" {
+  ' @diagrs tala position left=420 top=160
+  component OrderDTO
+}
+Controller --> OrderDTO : maps
+@enduml

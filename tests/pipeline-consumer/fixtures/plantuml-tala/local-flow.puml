@@ -1,0 +1,18 @@
+@startuml
+!pragma layout elk
+' @diagrs engine tala
+package Presentation as presentation {
+  component Controller
+}
+package Application {
+  package "Order processing" {
+    ' @diagrs tala near presentation
+    ' @diagrs tala direction right
+    component Service
+    component Validator
+    Service --> Validator : calls
+  }
+}
+Controller --> Service : submits
+note right of Controller : Receives orders
+@enduml

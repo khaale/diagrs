@@ -374,8 +374,12 @@ pub enum ComponentStyle {
     Rectangle,
 }
 
+pub use diagrs_core::PackagePlacement;
+
 #[derive(Default, Debug)]
 pub struct Presentation {
+    pub package_placement: std::collections::HashMap<ElementId, PackagePlacement<ElementId>>,
+    pub package_layout_diagnostics: Vec<diagrs_core::Diagnostic>,
     pub rich_elements: std::collections::HashMap<ElementId, diagrs_core::rich_text::RichDocument>,
     pub rich_relations: std::collections::HashMap<RelationId, diagrs_core::rich_text::RichDocument>,
     pub styles: Vec<StyleProperty>,

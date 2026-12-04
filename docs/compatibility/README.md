@@ -17,6 +17,9 @@ records the qualified compound scope and comparisons with pinned Java.
 The [experimental TALA comparison](structural-tala-evaluation.md) records
 matched Component measurements, fixed ELK bounds, and native and WASM evidence.
 
+The [native TALA profile](plantuml-tala.md) covers opt-in engine selection,
+package-local placement hints and Java PlantUML compatibility.
+
 ## Portable PlantUML inspection
 
 The component, sequence, structural UML and behavioral UML subsets expose AST

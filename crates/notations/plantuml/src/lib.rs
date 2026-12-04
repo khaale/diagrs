@@ -9,6 +9,7 @@ mod icons;
 mod images;
 mod input;
 mod inspection;
+mod layout_directives;
 mod lower;
 mod preprocess;
 mod sequence_lower;

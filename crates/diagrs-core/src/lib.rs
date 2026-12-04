@@ -11,6 +11,7 @@ mod source;
 pub use analysis::{Block, Completeness, EngineRequest, Frontend};
 pub use diagnostic::{Diagnostic, DiagnosticKind};
 pub use family::Family;
+pub use presentation::PackagePlacement;
 pub use presentation::{
     Annotation, AnnotationKind, CanvasDecoration, ConnectorTrack, ConventionalLayout, DashPattern,
     Direction, DocumentPresentation, ElementStyle, GradientDirection, GradientStop, Hyperlink,

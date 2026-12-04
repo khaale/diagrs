@@ -17,6 +17,7 @@ members = [
     "crates/notations/bpmn",
     "crates/layouts/elk",
     "crates/layouts/graphviz",
+    "crates/layouts/tala",
     "crates/layouts/sequence",
     "crates/layouts/activity",
     "crates/formats/svg",

@@ -67,6 +67,7 @@ pub struct AuthoredBlock {
     pub body: SourceSpan,
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub dialect: Dialect,
+    pub(crate) layout_comments: crate::layout_directives::Comments,
 }
 
 impl AuthoredBlock {
@@ -119,6 +120,8 @@ impl Document {
         let mut next = 0;
         let mut input = source.text().split_inclusive('\n').peekable();
         let mut comment_open = None;
+        let mut layout_comments = crate::layout_directives::Comments::default();
+        let mut layout_scope = crate::layout_directives::Scope::Header;
         let mut redundant_end = None;
         let mut yaml_redundant_end = false;
         let mut yaml_frames: Option<crate::data::LiteralFrames<'_>> = None;
@@ -171,6 +174,17 @@ impl Document {
                 let was_in_comment = scanner.in_comment;
                 let mut first_comment: Option<SourceSpan> = None;
                 let uml = start.is_some_and(|(_, _, dialect)| dialect == Dialect::Uml);
+                // A conditionally retained package still has its original
+                // authored declaration. Procedure and loop bodies can be expanded.
+                let authored_scope = scanner.jaws.tim.is_empty()
+                    || matches!(layout_scope, crate::layout_directives::Scope::Package(_))
+                        && scanner.jaws.tim.iter().all(|(end, _)| *end == "!endif");
+                let accepts_directives = uml
+                    && !was_in_comment
+                    && !scanner.jaws.owner.shared.unfinished()
+                    && !scanner.jaws.literal
+                    && scanner.jaws.artwork.is_none()
+                    && authored_scope;
                 let command = scan_line(
                     raw,
                     &mut input,
@@ -187,6 +201,9 @@ impl Document {
                             .is_none_or(|first| span.bytes().start < first.bytes().start)
                         {
                             first_comment = Some(span.clone());
+                        }
+                        if accepts_directives {
+                            layout_comments.observe(&layout_scope, raw, &range, &span);
                         }
                         document.comments.push(span);
                     },
@@ -223,7 +240,13 @@ impl Document {
                 redundant_end = None;
                 scanner.jaws = JawsNote::default();
                 if let Some((opening, body, previous)) = start {
-                    document.push_unclosed(opening, body, body_end, previous);
+                    document.push_unclosed(
+                        opening,
+                        body,
+                        body_end,
+                        previous,
+                        std::mem::take(&mut layout_comments),
+                    );
                     document
                         .blocks
                         .last_mut()
@@ -238,6 +261,7 @@ impl Document {
                 yaml_frames = (dialect == Dialect::Yaml)
                     .then(|| crate::data::LiteralFrames::new(&source.text()[next..]));
                 start = Some((span.bytes().start, next, dialect));
+                layout_scope = crate::layout_directives::Scope::Header;
             } else if let Some((opening, body, dialect)) =
                 start.filter(|(_, _, dialect)| dialect.closes(tag))
             {
@@ -253,6 +277,7 @@ impl Document {
                     body: source.span(body..body_end).unwrap(),
                     diagnostics: comment_diagnostic.into_iter().collect(),
                     dialect,
+                    layout_comments: std::mem::take(&mut layout_comments),
                 });
             } else if redundant_end == Some(tag) {
                 // Java ignores a redundant canonical close after these UML aliases
@@ -269,10 +294,12 @@ impl Document {
                     format!("Unexpected {tag}"),
                     span,
                 ));
+            } else if start.is_some_and(|(_, _, dialect)| dialect == Dialect::Uml) {
+                layout_scope.command(&command, &span);
             }
         }
         if let Some((opening, body, dialect)) = start {
-            document.push_unclosed(opening, body, source.text().len(), dialect);
+            document.push_unclosed(opening, body, source.text().len(), dialect, layout_comments);
             if let Some(span) = comment_open {
                 document
                     .blocks
@@ -288,7 +315,14 @@ impl Document {
         document
     }
 
-    fn push_unclosed(&mut self, opening: usize, body: usize, end: usize, dialect: Dialect) {
+    fn push_unclosed(
+        &mut self,
+        opening: usize,
+        body: usize,
+        end: usize,
+        dialect: Dialect,
+        layout_comments: crate::layout_directives::Comments,
+    ) {
         let span = self.source.span(opening..end).unwrap();
         self.blocks.push(AuthoredBlock {
             span: span.clone(),
@@ -299,6 +333,7 @@ impl Document {
                 span,
             )],
             dialect,
+            layout_comments,
         });
     }
 }

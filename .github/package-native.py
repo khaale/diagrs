@@ -12,57 +12,81 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def graphviz_notices(target, directory):
-    metadata = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--locked", "--format-version", "1",
-         "--filter-platform", target], cwd=ROOT,
-    ))
+def dependency_notices(target, directory, tala):
+    command = ["cargo", "metadata", "--locked", "--format-version", "1",
+               "--filter-platform", target]
+    if tala:
+        command += ["--features", "diagrs-cli/tala"]
+    metadata = json.loads(subprocess.check_output(command, cwd=ROOT))
     packages = {pkg["id"]: pkg for pkg in metadata["packages"]}
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
-    pending = [next(pkg["id"] for pkg in packages.values() if pkg["name"] == "graphviz-pure")]
-    visited = set()
+    package_ids = {pkg["name"]: pkg["id"] for pkg in packages.values()
+                   if pkg["name"] in ("graphviz-pure", "d2-rs-tala")}
+    roots = {"graphviz": package_ids["graphviz-pure"]}
+    if tala:
+        roots["tala"] = package_ids["d2-rs-tala"]
     files = {}
-    notices = []
     prefix = "share/diagrs/licenses"
-    while pending:
-        pkg_id = pending.pop()
-        if pkg_id in visited:
-            continue
-        visited.add(pkg_id)
-        pkg = packages[pkg_id]
-        name, version = pkg["name"], pkg["version"]
-        label = f"{name}-{version}"
-        source = Path(pkg["manifest_path"]).parent
-        def notice_file(file):
-            return file.is_file() and file.name.lower().startswith(
-                ("license", "licence", "notice", "copying", "copyright")
-            )
-        notices_for_crate = [file for file in source.iterdir() if notice_file(file)]
-        if pkg["license_file"]:
-            notices_for_crate.append(source / pkg["license_file"])
-        notices_for_crate.extend(file for file in (source / "LICENSES").glob("**/*") if file.is_file())
-        if not notices_for_crate:
-            raise RuntimeError(f"Missing notice files for {label}")
-        for file in notices_for_crate:
-            files[f"{prefix}/{label}/{file.relative_to(source)}"] = file
-        notices.append(f"{label}: {pkg['license']} (https://crates.io/crates/{name}/{version})")
-        pending.extend(dep["pkg"] for dep in nodes[pkg_id]["deps"]
-                       if any(kind["kind"] is None for kind in dep["dep_kinds"]))
-    index = directory / "graphviz-source.txt"
-    index.write_text("\n".join(sorted(notices)) + "\n", encoding="utf-8")
-    files[f"{prefix}/{index.name}"] = index
+    for engine, pkg_id in roots.items():
+        pending = [pkg_id]
+        visited = set()
+        notices = []
+        while pending:
+            pkg_id = pending.pop()
+            if pkg_id in visited:
+                continue
+            visited.add(pkg_id)
+            pkg = packages[pkg_id]
+            name, version = pkg["name"], pkg["version"]
+            label = f"{name}-{version}"
+            source = Path(pkg["manifest_path"]).parent
+            if (pkg["source"] or "").startswith("git+"):
+                url, revision = pkg["source"].removeprefix("git+").rsplit("#", 1)
+                url = url.split("?", 1)[0].removesuffix(".git")
+                checkout = source.parents[1]
+                for filename in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+                    file = checkout / filename
+                    if not file.is_file():
+                        raise RuntimeError(f"Missing notice file for {label}: {file}")
+                    files[f"{prefix}/d2-rs/{filename}"] = file
+                source_url = f"{url}/tree/{revision}"
+            else:
+                def notice_file(file):
+                    return file.is_file() and file.name.lower().startswith(
+                        ("license", "licence", "notice", "copying", "copyright")
+                    )
+                notices_for_crate = [file for file in source.iterdir() if notice_file(file)]
+                if pkg["license_file"]:
+                    notices_for_crate.append(source / pkg["license_file"])
+                notices_for_crate.extend(file for file in (source / "LICENSES").glob("**/*")
+                                         if file.is_file())
+                if not notices_for_crate:
+                    raise RuntimeError(f"Missing notice files for {label}")
+                for file in notices_for_crate:
+                    files[f"{prefix}/{label}/{file.relative_to(source)}"] = file
+                source_url = f"https://crates.io/crates/{name}/{version}"
+            notices.append(f"{label}: {pkg['license']} ({source_url})")
+            pending.extend(dep["pkg"] for dep in nodes[pkg_id]["deps"]
+                           if any(kind["kind"] is None for kind in dep["dep_kinds"]))
+        index = directory / f"{engine}-source.txt"
+        header = "TALA and D2 Core source is available under MPL-2.0 at the revision below.\n\n" if engine == "tala" else ""
+        index.write_text(header + "\n".join(sorted(notices)) + "\n", encoding="utf-8")
+        files[f"{prefix}/{index.name}"] = index
     return files
 
 
-def package(target, smoke=False):
+def package(target, smoke=False, tala=False):
     windows = target.endswith("-windows-msvc")
     suffix = ".exe" if windows else ""
     build = ROOT / "target" / target / "release"
-    name = f"diagrs-{target}"
+    name = f"diagrs-{target}" + ("-tala" if tala else "")
     binary = build / f"diagrs{suffix}"
     if smoke:
         for arguments in (("--version",), ("plantuml", "--version"), ("mmdc", "--version")):
             subprocess.run([binary, *arguments], check=True)
+        capabilities = json.loads(subprocess.check_output([binary, "capabilities"]))
+        if ("tala" in capabilities["layouts"]["diagrs.structural"]) != tala:
+            raise RuntimeError("The binary and packaging options disagree about TALA support")
 
     bundle = {f"bin/{binary.name}": binary}
     bundle["README.md"] = ROOT / "README.md"
@@ -88,7 +112,7 @@ def package(target, smoke=False):
     output = ROOT / "target/dist"
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as temporary:
-        bundle.update(graphviz_notices(target, Path(temporary)))
+        bundle.update(dependency_notices(target, Path(temporary), tala))
         for mode in ("plantuml", "mmdc"):
             wrapper = Path(temporary) / (f"{mode}.cmd" if windows else mode)
             if windows:
@@ -121,5 +145,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", help="Native Rust target triple")
     parser.add_argument("--smoke", action="store_true", help="Run all three CLI modes before archiving")
+    parser.add_argument("--tala", action="store_true", help="Bundle a TALA-enabled build and its licenses")
     args = parser.parse_args()
-    print(package(args.target, smoke=args.smoke), flush=True)
+    print(package(args.target, smoke=args.smoke, tala=args.tala), flush=True)

@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+tala = ["diagrs/tala"]
+
 [dependencies]
 diagrs-plantuml-url = { path = "../plantuml-url" }
 diagrs = { path = "../../diagrs", features = ["uml-render", "graphviz", "graphviz-rust", "sequence-render", "activity-render", "data-render", "svg", "png"] }

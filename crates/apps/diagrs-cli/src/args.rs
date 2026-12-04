@@ -39,7 +39,7 @@ pub(crate) enum Command {
         #[arg(long, value_enum)]
         format: Format,
         /// Override the selected family's layout engine for this call.
-        #[arg(long, value_name = "ENGINE")]
+        #[arg(long, visible_alias = "engine", value_name = "ENGINE")]
         layout: Option<String>,
         /// Write to this file instead of stdout. Use '-' for stdout.
         #[arg(short, long, value_name = "FILE")]

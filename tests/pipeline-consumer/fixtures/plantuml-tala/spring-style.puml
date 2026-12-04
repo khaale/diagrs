@@ -1,0 +1,37 @@
+@startuml
+!pragma layout elk
+' @diagrs engine tala
+
+package Presentation as presentation {
+  component Controller
+  component Serializer
+  Controller --> Serializer : writes
+}
+package Application as application {
+  package "Order processing" {
+    ' @diagrs tala near presentation
+    component OrderService
+    component Validator
+    OrderService --> Validator : checks
+  }
+  component EventPublisher
+  OrderService --> EventPublisher : publishes
+}
+package Persistence as persistence {
+  ' @diagrs tala direction down
+  component OrderRepository
+  component DataSource
+  OrderRepository --> DataSource : queries
+}
+package "Data Transfer Objects" as dto {
+  ' @diagrs tala position left=420 top=160
+  component OrderDTO
+}
+Controller --> OrderService : submits
+OrderService --> OrderRepository : stores
+OrderService --> OrderDTO : creates
+Serializer --> OrderDTO : encodes
+note right of OrderService
+  Validates the request before persistence.
+end note
+@enduml

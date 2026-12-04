@@ -58,6 +58,7 @@ Finish and review the current implementation checkpoint first. Continue one chan
 | 11 | [Annotations](../openspec/changes/complete-plantuml-annotations/proposal.md) | Complete note attachments across families, including colored notes on sequence messages. |
 | 12 | [Conventional structural layout](../openspec/changes/archive/2026-12-03-add-plantuml-classic-layout/proposal.md) | Compare conventional graph layout with ELK on shared views and verify host defaults and the explicit ELK pragma. |
 | 13 | [TALA evaluation](#tala-evaluation) | Compare an optional TALA adapter with ELK and Graphviz on the same measured architecture graphs. |
+| Follow-up | [Optional TALA and PlantUML layout hints](../openspec/changes/add-structural-tala-layout/proposal.md) | Build on the TALA evaluation. Ship native opt-in selection and verify diagram-scoped overrides and package hints with unchanged Java, ELK and DOT controls. |
 
 Continue the remaining shared-feature changes in dependency order. The [style authoring and host follow-up](../openspec/changes/complete-plantuml-style-authoring-and-hosts/proposal.md) tracks the visual cases deferred at Style Cascade acceptance. Keep Mindmap as a separate follow-up.
 

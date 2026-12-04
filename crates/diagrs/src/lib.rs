@@ -33,6 +33,8 @@ pub use diagrs_sequence_layout as sequence_layout;
 pub use diagrs_structural as structural;
 #[cfg(feature = "svg")]
 pub use diagrs_svg as svg;
+#[cfg(all(feature = "tala", not(target_arch = "wasm32")))]
+pub use diagrs_tala as tala;
 #[cfg(feature = "activity-render")]
 pub use render::activity_pipeline;
 #[cfg(feature = "process-render")]

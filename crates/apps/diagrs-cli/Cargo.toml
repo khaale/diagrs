@@ -9,6 +9,9 @@ description = "Native command for inspecting and rendering diagrams with diagrs"
 name = "diagrs"
 path = "src/main.rs"
 
+[features]
+tala = ["diagrs/tala"]
+
 [dependencies]
 diagrs-plantuml-url = { path = "../plantuml-url" }
 cap-std = "4"

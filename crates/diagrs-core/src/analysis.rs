@@ -44,6 +44,7 @@ pub struct Block {
     syntax: Option<Box<dyn Any + Send + Sync>>,
     diagnostics: Vec<Diagnostic>,
     engine_request: Option<EngineRequest>,
+    source_engine_override: Option<EngineRequest>,
 }
 
 impl Block {
@@ -58,6 +59,7 @@ impl Block {
             syntax: None,
             diagnostics: Vec::new(),
             engine_request: None,
+            source_engine_override: None,
         }
     }
 
@@ -77,6 +79,7 @@ impl Block {
             syntax: None,
             diagnostics: vec![diagnostic],
             engine_request: None,
+            source_engine_override: None,
         }
     }
 
@@ -149,6 +152,16 @@ impl Block {
 
     pub fn engine_request(&self) -> Option<&EngineRequest> {
         self.engine_request.as_ref()
+    }
+
+    /// A diagrs-specific source selector, independent of the notation request.
+    pub fn with_source_engine_override(mut self, request: Option<EngineRequest>) -> Self {
+        self.source_engine_override = request;
+        self
+    }
+
+    pub fn source_engine_override(&self) -> Option<&EngineRequest> {
+        self.source_engine_override.as_ref()
     }
 
     pub fn diagnostics(&self) -> &[Diagnostic] {
